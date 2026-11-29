@@ -51,7 +51,8 @@ async def test_imported_rule_approval_controls_the_tool_boundary(console_roles):
             for excluded in (command_id, managed_id):
                 assert (await api.post(f"{checks}/{excluded}/{action}", headers=admin)).status_code == 404
 
-        deps = ToolGovernanceResolver().build_dependencies()
+        # Production caches hook rules for 15 s per worker; TTL 0 shows each change on the next call.
+        deps = ToolGovernanceResolver(lookup_cache_ttl_seconds=0).build_dependencies()
         context = ToolGovernanceContext(agent_id=roles.agent, user_id=roles.member.id,
             tenant_id=str(roles.admin.tenant_id), tool_name="write_file", arguments={})
         assert await _run_tenant_governance_hooks(context, deps) is None

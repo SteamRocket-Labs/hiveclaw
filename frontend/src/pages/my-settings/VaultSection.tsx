@@ -1,6 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import Connections from '../Connections';
 
+const VAULT_KINDS = ['api', 'email', 'bot', 'company'] as const;
+
 export default function VaultSection() {
   const { t } = useTranslation();
 
@@ -13,7 +15,7 @@ export default function VaultSection() {
         </p>
       </div>
 
-      <Connections embedded />
+      <Connections embedded kinds={VAULT_KINDS} />
 
       <p className="v3-meta">
         {t('v3Settings.vault.footerHint', 'You do not need to add new secrets here: colleagues will prompt you in chat when needed.')}

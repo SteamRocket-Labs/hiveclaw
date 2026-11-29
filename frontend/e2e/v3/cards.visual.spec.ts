@@ -27,6 +27,8 @@ interface State {
   /** Bring the state on screen after the page loaded (open a drawer, tap a card). */
   act?: (page: Page, viewport: Viewport) => Promise<void>;
   ready: (page: Page) => Promise<void>;
+  /** Frame the screenshot once the page has settled (the list scrolls itself to the bottom while it loads). */
+  frame?: (page: Page) => Promise<void>;
   /** Also shoot a dark version (the brief asks for dark on one state). */
   dark?: boolean;
 }
@@ -38,6 +40,12 @@ const tapResultCard = async (page: Page, viewport: Viewport) => {
     await expect(page.getByTestId('session-artifact-preview-inspector')).toHaveCount(0);
     await page.getByTestId('chat-artifact-row-open').first().click();
   }
+};
+
+// The card is taller than the space on a phone and the page opens scrolled to the bottom: centre the card so the screenshot shows its band.
+const showNameCard = async (page: Page) => {
+  const card = page.locator('.hr-blueprint-card.v3c-idc');
+  await card.evaluate((element) => element.scrollIntoView({ block: 'center' }));
 };
 
 const states: State[] = [
@@ -100,10 +108,12 @@ const states: State[] = [
   {
     name: 'hire-s1', scenario: 'hire-draft',
     ready: async (page) => { await expect(page.locator('.hr-blueprint-card.v3c-idc')).toBeVisible(); },
+    frame: showNameCard,
   },
   {
     name: 'hire-s2', scenario: 'hire-done',
     ready: async (page) => { await expect(page.locator('.hr-blueprint-card.v3c-idc')).toBeVisible(); },
+    frame: showNameCard,
   },
   {
     name: 'hire-s3', scenario: 'hire-first',
@@ -128,6 +138,7 @@ async function open(page: Page, state: State, viewport: Viewport, theme: 'light'
   if (state.act) await state.act(page, viewport);
   await state.ready(page);
   await settle(page);
+  if (state.frame) { await state.frame(page); await page.waitForTimeout(150); }
   return { mock, cards };
 }
 

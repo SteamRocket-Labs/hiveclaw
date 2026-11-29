@@ -127,6 +127,8 @@ export const permissionDecision = (sequence: number, action: 'allow_once' | 'all
 export const runtimeFailure = (sequence: number): Json => canonical(sequence, {
   item_type: 'error', actor_type: 'system', event_type: 'runtime_failure', type: 'runtime_failure', role: 'system',
   item_status: 'failed', content: '', item_data: { code: 'timeout', retryable: false },
+  // runtimeFailurePresentation maps a timeout to its own sentence only when the delivery state is unknown.
+  metadata: { status: 'failed', delivery_state: 'unknown' },
   user_action: { kind: 'retry_turn', label: 'Retry', token: null },
 });
 

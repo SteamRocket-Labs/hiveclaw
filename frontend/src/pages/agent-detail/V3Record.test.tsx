@@ -77,9 +77,11 @@ describe('v3 failure card follow-up', () => {
     window.removeEventListener('hc:detailed-record', open);
   });
 
-  it('tells a retryable stop that nothing is required and, with no steps, that nothing changed', () => {
+  // v3: the card no longer says "nothing changed" when no step finished: the step that failed may have had effects, and the card cannot know.
+  it('tells a retryable stop that nothing is required and, with no finished step, says only that', () => {
     render(<FailureFollowUp item={failure('retryable', true)} stepsDone={0} />);
-    expect(screen.getByTestId('failure-follow-up').textContent).toContain('Nothing was started');
+    expect(screen.getByTestId('failure-follow-up').textContent).toContain('No step was finished');
+    expect(screen.getByTestId('failure-follow-up').textContent).not.toContain('changed');
     expect(screen.getByTestId('failure-follow-up').textContent).toContain('you can try again');
   });
 

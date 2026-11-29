@@ -46,7 +46,7 @@ export default function FailureFollowUp({ item, stepsDone }: { item: ThreadItem;
   const act = ACT[presentation.kind];
   const done = stepsDone > 0
     ? t('v3Cards.failure.done', '{{count}} steps were finished; the rest was not done.', { count: stepsDone })
-    : t('v3Cards.failure.noneDone', 'Nothing was started, so no data was changed.');
+    : t('v3Cards.failure.noneDone', 'No step was finished before it stopped.');
   return (
     <>
       <p className="v3c-fail-do" data-testid="failure-follow-up">

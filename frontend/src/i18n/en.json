@@ -6671,7 +6671,7 @@
     "failure": {
       "title": "This did not finish",
       "done": "{{count}} steps were finished; the rest was not done.",
-      "noneDone": "Nothing was started, so no data was changed.",
+      "noneDone": "No step was finished before it stopped.",
       "record": "See the detailed record",
       "act": {
         "retry": "You do not need to do anything; you can try again.",

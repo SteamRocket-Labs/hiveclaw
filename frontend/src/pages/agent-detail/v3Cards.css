@@ -521,3 +521,135 @@
     border-radius: 16px 16px 0 0;
   }
 }
+
+/* ── Approval: the waiting card (design .ask) and the decided receipt (.receipt) ──
+   The session-permission card keeps the messages slice's markup
+   (.thread-item-card.thread-item-approval_request); only its look changes here. */
+.v3c-ask,
+.thread-item-card.thread-item-approval_request[data-thread-item-status='waiting_user'] {
+  display: grid;
+  gap: 12px;
+  max-width: 34rem;
+  padding: 16px;
+  border: 0;
+  border-radius: 16px;
+  background: linear-gradient(180deg, var(--honey-tint), var(--surface) 72%);
+  box-shadow: 0 0 0 1px var(--honey-line), var(--shadow-sm);
+  color: var(--ink);
+}
+
+.v3c-ask-head,
+.thread-item-approval_request[data-thread-item-status='waiting_user'] .thread-item-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--honey);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.v3c-ask-head strong,
+.thread-item-approval_request[data-thread-item-status='waiting_user'] .thread-item-header strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* The "waiting for approval" label repeats what the honey card already says. */
+.thread-item-approval_request[data-thread-item-status='waiting_user'] .thread-item-status-text {
+  display: none;
+}
+
+.thread-item-approval_request[data-thread-item-status='waiting_user'] .thread-item-status-icon {
+  display: inline-grid;
+  place-items: center;
+  box-sizing: content-box;
+  width: 15px;
+  height: 15px;
+  padding: 6px;
+  border-radius: 50%;
+  background: var(--honey-tint);
+  box-shadow: inset 0 0 0 1px var(--honey-line);
+  color: var(--honey);
+}
+
+.thread-item-approval_request[data-thread-item-status='waiting_user'] .thread-item-content {
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.thread-item-approval_request[data-thread-item-status='waiting_user'] .thread-item-disclosure summary {
+  color: var(--muted);
+}
+
+.v3c-ask-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.v3c-ask-why {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+  line-height: 1.5;
+}
+
+.v3c-receipt-wrap {
+  display: grid;
+  gap: 8px;
+}
+
+.v3c-receipt-fold {
+  display: block;
+}
+
+.v3c-receipt-fold > summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: fit-content;
+  max-width: 100%;
+  list-style: none;
+  cursor: pointer;
+}
+
+.v3c-receipt-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.v3c-receipt-label {
+  color: var(--ink-2);
+}
+
+.v3c-receipt svg.v3c-receipt-chev {
+  color: var(--muted);
+  transition: transform var(--t-fast) var(--ease);
+}
+
+.v3c-receipt-fold[open] svg.v3c-receipt-chev {
+  transform: rotate(90deg);
+}
+
+.v3c-receipt.is-wait svg:not(.v3c-receipt-chev) {
+  color: var(--honey);
+}
+
+.v3c-receipt-body {
+  display: grid;
+  gap: 6px;
+  max-width: 34rem;
+  margin: 8px 0 0 23px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--rule);
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.v3c-receipt-body p {
+  margin: 0;
+}

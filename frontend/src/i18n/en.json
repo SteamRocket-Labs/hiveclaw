@@ -6643,6 +6643,17 @@
       "delivered": "This delivery",
       "original": "Original",
       "versionFailed": "This version could not be opened."
+    },
+    "approval": {
+      "why": "Why we ask: your permission settings need your yes before this step.",
+      "whyCompany": "Why we ask: this step needs the responsible approver before it runs.",
+      "youApprovedAt": "You approved at {{time}}",
+      "youDeclinedAt": "You declined at {{time}}",
+      "approvedAt": "Approved at {{time}}",
+      "declinedAt": "Declined at {{time}}",
+      "scopeOnce": "Allowed once; the next one asks again.",
+      "scopeSession": "Allowed for this conversation; the same kind of step will not ask again.",
+      "scopeDeny": "Not done. Nothing was changed."
     }
   }
 }

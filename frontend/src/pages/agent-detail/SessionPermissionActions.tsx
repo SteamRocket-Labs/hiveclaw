@@ -1,6 +1,8 @@
 import React from 'react';
 import type { SessionPermissionRequest } from './chatRuntime';
 
+import './v3Cards.css';
+
 export function permissionOnceOnlyMessageKey(request: SessionPermissionRequest): string {
   return request.risk_class === 'destructive_delete'
     ? 'agent.chat.permission.deleteOnceOnly' : 'agent.chat.permission.onceOnly';
@@ -64,13 +66,12 @@ export default function SessionPermissionActions({
           >{JSON.stringify(permissionRequest.arguments, null, 2)}</pre>
         </details>
       )}
-      <div style={{ marginTop: '10px', display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+      <div className="v3c-ask-actions">
         <button
           type="button"
-          className="btn btn-secondary"
+          className="btn btn-primary"
           disabled={applying || !onResolveSessionPermission}
           onClick={() => void resolve('allow_once')}
-          style={{ fontSize: '12px', padding: '6px 10px' }}
         >
           {t('agent.chat.permission.allowOnce', 'Allow once')}
         </button>
@@ -80,7 +81,6 @@ export default function SessionPermissionActions({
             className="btn btn-secondary"
             disabled={applying || !onResolveSessionPermission}
             onClick={() => void resolve('allow_session')}
-            style={{ fontSize: '12px', padding: '6px 10px' }}
           >
             {t('agent.chat.permission.allowSession', 'Allow for this session')}
           </button>
@@ -90,7 +90,6 @@ export default function SessionPermissionActions({
           className="btn btn-secondary"
           disabled={applying || !onResolveSessionPermission}
           onClick={() => void resolve('deny')}
-          style={{ fontSize: '12px', padding: '6px 10px' }}
         >
           {t('agent.chat.permission.deny', 'Deny')}
         </button>
@@ -98,12 +97,13 @@ export default function SessionPermissionActions({
       {applying && <p role="status">{t('agent.chat.permission.applying', 'Applying decision…')}</p>}
       {error && <p role="alert">{error}</p>}
       {!allowSession && (
-        <div style={{ marginTop: '7px', fontSize: '11px', color: 'var(--text-tertiary)' }}>
+        <div className="v3c-ask-why">
           {permissionOnceOnlyMessageKey(permissionRequest) === 'agent.chat.permission.deleteOnceOnly'
             ? t('agent.chat.permission.deleteOnceOnly', 'Delete actions can only be allowed once.')
             : t('agent.chat.permission.onceOnly', 'This action can only be allowed once.')}
         </div>
       )}
+      <p className="v3c-ask-why">{t('v3Cards.approval.why', 'Why we ask: your permission settings need your yes before this step.')}</p>
     </>
   );
 }

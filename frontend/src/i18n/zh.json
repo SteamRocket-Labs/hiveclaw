@@ -6643,6 +6643,17 @@
       "delivered": "本次交付",
       "original": "原件",
       "versionFailed": "这一版打不开。"
+    },
+    "approval": {
+      "why": "为什么问你：按当前的权限设置，这一步要先问你。",
+      "whyCompany": "为什么问你：这一步要由负责人批准后才会执行。",
+      "youApprovedAt": "你批准于 {{time}}",
+      "youDeclinedAt": "你拒绝于 {{time}}",
+      "approvedAt": "批准于 {{time}}",
+      "declinedAt": "拒绝于 {{time}}",
+      "scopeOnce": "只允许了这一次，下一次还会再问你。",
+      "scopeSession": "本次对话里，同类的步骤不会再问你。",
+      "scopeDeny": "没有执行，也没有改动任何东西。"
     }
   }
 }

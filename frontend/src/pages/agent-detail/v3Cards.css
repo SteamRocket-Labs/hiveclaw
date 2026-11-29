@@ -98,6 +98,21 @@
   opacity: 1;
 }
 
+/* The legacy .chat-artifact-action is a bare text link and wins on source order; the Open button keeps the .btn look. */
+.v3c-art .chat-artifact-actions > .chat-artifact-action.btn {
+  min-height: 28px;
+  padding: 4px 11px;
+  border: 1px solid var(--rule-strong);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-xs);
+}
+
+.v3c-art .chat-artifact-actions > .chat-artifact-action.btn:hover {
+  background: var(--sunken);
+  color: var(--ink);
+}
+
 /* Download is the icon-only direct child; the "Open" button keeps the .btn look. */
 .v3c-art .chat-artifact-actions > .chat-artifact-action:not(.btn) {
   display: inline-grid;
@@ -491,7 +506,7 @@
 
 .v3c-raw li {
   display: grid;
-  grid-template-columns: 5.2em minmax(0, 1fr) 3.6em 1.2em;
+  grid-template-columns: 5.2em minmax(0, 1fr) 4.4em 1.2em;
   gap: 2px 8px;
   margin: 0;
   padding: 9px 2px;
@@ -501,7 +516,7 @@
 .v3c-raw .tool { grid-column: 2; color: var(--ink); }
 .v3c-raw .arg { grid-column: 2; color: var(--muted); overflow-wrap: anywhere; }
 .v3c-raw .t { grid-row: span 2; color: var(--muted); }
-.v3c-raw .d { grid-row: span 2; text-align: right; color: var(--ink-2); }
+.v3c-raw .d { grid-row: span 2; text-align: right; color: var(--ink-2); white-space: nowrap; }
 .v3c-raw .s { grid-row: span 2; }
 .v3c-raw .ok { color: var(--ok); }
 .v3c-raw .bad { color: var(--bad); }
@@ -529,12 +544,13 @@
 .thread-item-card.thread-item-approval_request[data-thread-item-status='waiting_user'] {
   display: grid;
   gap: 12px;
-  max-width: 34rem;
+  max-width: 44rem;
   padding: 16px;
-  border: 0;
+  /* A real border, not a shadow ring: a parent that clips at the card's edge must not cut the line. */
+  border: 1px solid var(--honey-line);
   border-radius: 16px;
   background: linear-gradient(180deg, var(--honey-tint), var(--surface) 72%);
-  box-shadow: 0 0 0 1px var(--honey-line), var(--shadow-sm);
+  box-shadow: var(--shadow-sm);
   color: var(--ink);
 }
 
@@ -580,6 +596,12 @@
 
 .thread-item-approval_request[data-thread-item-status='waiting_user'] .thread-item-disclosure summary {
   color: var(--muted);
+}
+
+/* The legacy action row is a flex row; the choices and the reason below them stack. */
+.thread-item-approval_request[data-thread-item-status='waiting_user'] .thread-item-actions {
+  display: grid;
+  gap: 10px;
 }
 
 .v3c-ask-actions {
@@ -657,12 +679,12 @@
 /* ── Failure card (design .fail): the platform's own sentence is the cause; follow-up lines sit in the action row ── */
 .thread-item-card.thread-item-error {
   gap: 10px;
-  max-width: 34rem;
+  max-width: 44rem;
   padding: 14px 16px;
-  border: 0;
+  border: 1px solid var(--bad-line);
   border-radius: 16px;
   background: linear-gradient(180deg, var(--bad-tint), var(--surface) 80%);
-  box-shadow: 0 0 0 1px var(--bad-line), var(--shadow-xs);
+  box-shadow: var(--shadow-xs);
 }
 
 .thread-item-error .thread-item-header {
@@ -702,12 +724,13 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 10px;
-  max-width: 34rem;
+  max-width: 44rem;
   margin-top: 8px;
   padding: 9px 12px;
+  border: 1px solid var(--rule);
   border-radius: var(--r-card);
   background: var(--surface);
-  box-shadow: 0 0 0 1px var(--rule), var(--shadow-xs);
+  box-shadow: var(--shadow-xs);
   font-size: 13px;
   line-height: 1.5;
 }

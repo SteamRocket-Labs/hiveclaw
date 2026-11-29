@@ -70,7 +70,8 @@ function clockWithSeconds(iso: string | null, language: string): string {
     ? '' : date.toLocaleTimeString(language || undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
 }
 
-const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+// One decimal for short steps ("0.6 s"), whole seconds once it is long ("120 s").
+const seconds = (ms: number) => `${ms >= 100_000 ? Math.round(ms / 1000) : (ms / 1000).toFixed(1)} s`;
 
 export default function DetailedRecordDrawer({ messages, sessionId }: { messages: AgentChatMessage[]; sessionId?: string | null }) {
   const { t, i18n } = useTranslation();

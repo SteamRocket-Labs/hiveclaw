@@ -205,18 +205,9 @@ function TaskList({
   const { t } = useTranslation();
   if (items.length === 0) return null;
 
-  const statusOrder: Record<CanonicalTaskStatus, number> = {
-    in_progress: 0,
-    pending: 1,
-    completed: 2,
-  };
-  const visibleItems = [...items].sort((a, b) => {
-    if (prioritizeActive) {
-      const byStatus = statusOrder[taskStatus(a.status)] - statusOrder[taskStatus(b.status)];
-      if (byStatus) return byStatus;
-    }
-    return byTaskIdAsc(a, b);
-  });
+  // v3 (design .plan): the steps read in the order they happen, done above the current one, so the list
+  // never reshuffles as the run moves on. (It used to float the active step to the top.)
+  const visibleItems = [...items].sort(byTaskIdAsc);
 
   return (
     <div id="agent-task-list" data-testid="agent-task-list" className="chat-work-ledger-list">

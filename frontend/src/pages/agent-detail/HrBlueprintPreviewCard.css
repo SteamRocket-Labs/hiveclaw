@@ -208,10 +208,11 @@
   max-width: 27rem;
   padding: 0 18px 16px;
   overflow: hidden;
-  border: 0;
+  /* A real border, not a shadow ring: a parent that clips at the card's edge must not cut the line. */
+  border: 1px solid var(--rule);
   border-radius: 18px;
   background: var(--surface);
-  box-shadow: 0 0 0 1px var(--rule), var(--shadow-sm);
+  box-shadow: var(--shadow-sm);
   color: var(--ink);
 }
 
@@ -238,6 +239,12 @@
 
 .v3c-idc > header .v3c-idc-av {
   grid-area: av;
+  /* The legacy `header span` eyebrow rule (grey, tiny, uppercase) must not restyle the avatar's letter. */
+  color: #FFFFFF;
+  font-size: 22px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
   box-shadow: 0 0 0 3px var(--surface), 0 2px 8px rgba(0, 0, 0, 0.12);
 }
 
@@ -299,6 +306,14 @@
   gap: 4px 12px;
   padding-top: 10px;
   border-top: 1px solid var(--rule);
+}
+
+@media (max-width: 760px) {
+  /* On a phone the card is narrow: the label sits above its sentence instead of squeezing it. */
+  .v3c-idc .hr-blueprint-boundaries {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
 }
 
 .v3c-idc .hr-blueprint-boundaries p {

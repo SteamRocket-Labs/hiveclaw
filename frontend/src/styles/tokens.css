@@ -153,7 +153,8 @@
 .login-page {
   --shadow-float: var(--shadow-md);
 
-  --bg-primary: var(--page);
+  /* The app window is --surface (prototype .win); --page is only the backdrop behind it (body). */
+  --bg-primary: var(--surface);
   --bg-secondary: var(--paper);
   --bg-tertiary: var(--sunken);
   --bg-elevated: var(--surface);

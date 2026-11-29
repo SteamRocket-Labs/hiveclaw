@@ -1278,6 +1278,12 @@ RLS_BYPASS_ALLOWLIST = (
         )
     ),
     _grant(
+        "app/ops/runtime_retention.py",
+        "run_retention",
+        "'operator runtime retention'",
+        ("delete:SessionEventOutbox",),
+    ),
+    _grant(
         *(
             "app/scripts/audit_tenant_null_semantics.py",
             "audit_tenant_null_semantics",

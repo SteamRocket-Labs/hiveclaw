@@ -83,4 +83,4 @@ build-backend = "setuptools.build_meta"
 include = ["app*"]
 
 [tool.setuptools.package-data]
-app = ["ontology/domain_packs/*/*.json", "services/browser_pipe_bridge.mjs"]
+app = ["ontology/domain_packs/*/*.json", "ops/*.sql", "services/browser_pipe_bridge.mjs"]

@@ -94,6 +94,29 @@ class TestToneStyleSection:
     def test_has_header(self) -> None:
         assert "## Tone and Style" in build_tone_style_section()
 
+    def test_colleague_replies_keep_chat_short_and_deliver_work_in_full(self) -> None:
+        section = build_tone_style_section()
+        assert len(section) <= 3_594 + 900  # Built section at 1c539f14 plus its growth allowance.
+        for phrase in (
+            "result in the first sentence",
+            "at most three short lines",
+            "in full in a file or artifact",
+            "by title in one short chat line",
+            "at most one question and put it last",
+            # Review 11-29: one rule for every channel; the interface-scoped wording left a gap.
+            "Do not retell your process",
+            "unless the user asks for them in chat",
+            "never invent a link",
+            "attachment marker lines the run asks for stay exactly as specified",
+            "first person",
+            "Give the cause",
+            "whether the user needs to act",
+            "Avoid audit phrases",
+        ):
+            assert phrase in section
+        for term in ("如实说明", "口径", "待确认", "可回溯", "for the record", "pending confirmation", "traceable"):
+            assert f'"{term}"' in section
+
     def test_prose_over_bullets_discipline(self) -> None:
         section = build_tone_style_section()
         assert "Default to prose" in section

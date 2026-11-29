@@ -208,7 +208,7 @@ export function SessionWorkbenchHeader({ model, history, manageHref }: {
             type="button"
             className={`ui-icon-btn swb-header-back is-${shell.rosterEntry}`}
             onClick={shell.openRoster}
-            aria-label={shell.rosterEntry === 'list' ? t('v3Shell.backToList', '返回同事列表') : t('v3Shell.openMenu', '打开侧栏')}
+            aria-label={shell.rosterEntry === 'list' ? t('v3Shell.backToList', 'Back to colleagues') : t('v3Shell.openMenu', 'Open sidebar')}
           >
             {shell.rosterEntry === 'list'
               ? <IconChevronLeft size={19} stroke={1.75} aria-hidden="true" />
@@ -238,7 +238,7 @@ export function SessionWorkbenchHeader({ model, history, manageHref }: {
             <Link
               className="ui-icon-btn swb-header-settings"
               to={settingsHref}
-              aria-label={identity ? t('v3Shell.colleagueSettings', '{{name}}的设置', { name: identity.name }) : t('nav.settings', 'Settings')}
+              aria-label={identity ? t('v3Shell.colleagueSettings', 'Settings for {{name}}', { name: identity.name }) : t('nav.settings', 'Settings')}
               title={t('nav.settings', 'Settings')}
             >
               <IconAdjustmentsHorizontal size={17} stroke={1.75} aria-hidden="true" />

@@ -115,7 +115,7 @@ describe('Layout extracted sections', () => {
     expect(markup).toContain('href="/agents/agent-5"');
     expect(markup).toContain('Codex on Mac');
     expect(markup).toContain('Local');
-    expect(markup).toContain('新同事'); // v3: was "New digital employee"
+    expect(markup).toContain('New colleague'); // v3: was "New digital employee"
     expect(markup).not.toContain('aria-label="New conversation with');
     expect(markup).not.toContain('aria-label="Expand sessions"');
     expect(markup).not.toContain('sidebar-session-row');
@@ -138,13 +138,13 @@ describe('Layout extracted sections', () => {
 
     expect(markup).not.toContain('Workspace search');
     expect(markup).toContain('Research Lead');
-    // v3: the hiring entry is the footer item 新同事 (was "New digital employee", class sidebar-create-agent-link).
-    expect(markup).toContain('新同事');
+    // v3: the hiring entry is the footer item New colleague (was "New digital employee", class sidebar-create-agent-link).
+    expect(markup).toContain('New colleague');
     expect(markup).toContain('data-testid="sidebar-create-agent-block"');
     expect(markup).toContain('class="v3-roster-foot-item"');
   });
 
-  // v3: the footer is exactly 资料, 新同事 and 设置. Knowledge is the footer link; the local bridge and the
+  // v3: the footer is exactly Library, New colleague and 设置. Knowledge is the footer link; the local bridge and the
   // company console are reached from 我的设置 (settings slice), so the account menu no longer lists them.
   it('keeps knowledge and settings as footer links and the account actions in the brand menu', () => {
     const markup = renderSidebar(<AppSidebar

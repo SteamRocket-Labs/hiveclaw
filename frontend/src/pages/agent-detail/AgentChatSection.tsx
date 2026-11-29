@@ -1202,8 +1202,8 @@ function AgentChatSection({
     attachedFiles.length > 0
         ? t('agent.chat.askAboutFile', { name: attachedFiles.length === 1 ? attachedFiles[0].name : `${attachedFiles.length} files` })
         : visibleChatMessages.length === 0
-          ? t('v3Shell.composer.placeholderEmpty', '交给{{name}}任何事，也可以直接把文件拖进来', { name: agentDisplayName })
-          : t('v3Shell.composer.placeholder', '交给{{name}}…', { name: agentDisplayName });
+          ? t('v3Shell.composer.placeholderEmpty', 'Hand anything to {{name}}, or drag files in', { name: agentDisplayName })
+          : t('v3Shell.composer.placeholder', 'Hand it to {{name}}…', { name: agentDisplayName });
 
 	  const startBranchAction = React.useCallback(
 	    async (message: AgentChatMessage) => {

@@ -118,35 +118,35 @@ export function SessionComposer({
   const actions = [
     {
       key: 'upload' as const,
-      label: t('v3Shell.composer.upload', '上传'),
-      description: t('v3Shell.composer.uploadDesc', '把文件或截图加到这一条消息里'),
+      label: t('v3Shell.composer.upload', 'Upload'),
+      description: t('v3Shell.composer.uploadDesc', 'Add files or screenshots to this message'),
       icon: uploading ? <IconLoader2 size={16} /> : <IconPaperclip size={16} />,
       disabled: disabled || uploading || attachments.length >= 10,
     },
     {
       key: 'project' as const,
-      label: t('v3Shell.composer.fromLibrary', '从资料里选'),
-      description: t('v3Shell.composer.fromLibraryDesc', '在下一条消息里引用资料里的文件'),
+      label: t('v3Shell.composer.fromLibrary', 'Pick from Library'),
+      description: t('v3Shell.composer.fromLibraryDesc', 'Refer to files from your library in the next message'),
       icon: <IconFolder size={16} />,
       selected: projectContextSelected,
       disabled: disabled,
     },
     {
       key: 'plan' as const,
-      label: t('v3Shell.composer.plan', '先给我看计划'),
+      label: t('v3Shell.composer.plan', 'Show me the plan first'),
       description: planModeRequested
-        ? t('v3Shell.composer.planOnDesc', '下一条消息会先给你看计划')
-        : t('v3Shell.composer.planDesc', '先说打算怎么做，你点头再动手'),
+        ? t('v3Shell.composer.planOnDesc', 'The next message will start with a plan for you')
+        : t('v3Shell.composer.planDesc', 'Say how it will be done, and wait for your go-ahead'),
       icon: <IconChecklist size={16} />,
       selected: planModeRequested,
       disabled: disabled || running,
     },
     {
       key: 'goal' as const,
-      label: t('v3Shell.composer.goal', '一直做到完成'),
+      label: t('v3Shell.composer.goal', 'Keep going until done'),
       description: goalModeRequested
-        ? t('v3Shell.composer.goalOnDesc', '下一条消息会作为一个目标，做到完成为止')
-        : t('v3Shell.composer.goalDesc', '把下一件事当作目标，中途不用你盯着'),
+        ? t('v3Shell.composer.goalOnDesc', 'The next message becomes a goal that runs until it is finished')
+        : t('v3Shell.composer.goalDesc', 'Treat the next thing as a goal, no need to watch over it'),
       icon: <IconTargetArrow size={16} />,
       selected: goalModeRequested,
       disabled: disabled || running,
@@ -155,8 +155,8 @@ export function SessionComposer({
       // Session permissions stay reachable from "+" while the badge is hidden
       // on the agent's default mode (product definition P3).
       key: 'permission' as const,
-      label: t('v3Shell.composer.permission', '这次怎么办事'),
-      description: t('v3Shell.composer.permissionDesc', '看看或改改这段对话里它可以不问你就做什么'),
+      label: t('v3Shell.composer.permission', 'How to work this time'),
+      description: t('v3Shell.composer.permissionDesc', 'See or change what it may do in this conversation without asking you'),
       icon: <IconShieldCheck size={16} />,
       disabled: disabled,
     },

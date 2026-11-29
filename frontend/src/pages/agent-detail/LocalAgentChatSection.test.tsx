@@ -27,7 +27,7 @@ describe('LocalAgentChatSection local-channel projection', () => {
         message_id: 'message-1',
         direction: 'hive_to_local',
         type: 'message',
-        payload: { content: '证明你是本地 agent，并上传 proof md' },
+        payload: { content: '证明你是本地 agent，并Upload proof md' },
         created_at: '2026-06-25T01:00:00Z',
       },
       {
@@ -38,7 +38,7 @@ describe('LocalAgentChatSection local-channel projection', () => {
         direction: 'local_to_hive',
         type: 'result',
         payload: {
-          output: '我是本地 Codex agent，文件已上传。',
+          output: '我是本地 Codex agent，文件已Upload。',
           artifacts: [
             {
               path: 'workspace/uploads/hive-local-agent-proof.md',
@@ -72,12 +72,12 @@ describe('LocalAgentChatSection local-channel projection', () => {
       {
         id: 'event-user-1',
         role: 'user',
-        content: '证明你是本地 agent，并上传 proof md',
+        content: '证明你是本地 agent，并Upload proof md',
       },
       {
         id: 'event-local-1',
         role: 'assistant',
-        content: '我是本地 Codex agent，文件已上传。',
+        content: '我是本地 Codex agent，文件已Upload。',
         artifacts: [
           {
             name: 'hive-local-agent-proof.md',
@@ -200,11 +200,11 @@ describe('LocalAgentChatSection local-channel projection', () => {
     expect(markup).not.toContain('height:calc(100vh - 206px)');
     expect(markup).toContain('data-testid="session-composer-shell"');
     expect(markup).toContain('data-testid="session-composer-plus-menu"');
-    // v3: the "+" menu is relabeled (上传 / 先给我看计划 / 一直做到完成) and no longer offers a scheduled task
+    // v3: the "+" menu is relabeled (Upload / Show me the plan first / Keep going until done) and no longer offers a scheduled task
     // (you say it in the conversation and confirm the card); the same capabilities are asserted under the new names.
-    expect(markup).toContain('上传');
-    expect(markup).toContain('先给我看计划');
-    expect(markup).not.toContain('一直做到完成');
+    expect(markup).toContain('Upload');
+    expect(markup).toContain('Show me the plan first');
+    expect(markup).not.toContain('Keep going until done');
     expect(markup).not.toContain('Scheduled task');
     expect(markup).toContain('data-testid="session-composer-action-plan-switch"');
     expect(markup).not.toContain('data-testid="session-composer-action-goal-switch"');

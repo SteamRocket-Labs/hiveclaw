@@ -90,15 +90,15 @@ describe('SessionComposer', () => {
     const markup = renderComposer({ goalModeRequested: true });
 
     expect(markup).toContain('data-testid="session-composer-action-goal-switch"');
-    // v3: relabeled 一直做到完成 (was "Goal mode")
-    expect(markup).toContain('aria-label="一直做到完成"');
+    // v3: relabeled Keep going until done (was "Goal mode")
+    expect(markup).toContain('aria-label="Keep going until done"');
     expect(markup).toContain('aria-checked="true"');
-    expect(markup).toContain('下一条消息会作为一个目标，做到完成为止');
+    expect(markup).toContain('The next message becomes a goal that runs until it is finished');
   });
 
   it('does not advertise Goal mode on transports without the durable Goal contract', () => {
     const markup = renderComposer({ goalModeAvailable: false });
 
-    expect(markup).not.toContain('一直做到完成'); // v3: was "Goal mode"
+    expect(markup).not.toContain('Keep going until done'); // v3: was "Goal mode"
   });
 });

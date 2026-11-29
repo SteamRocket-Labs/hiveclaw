@@ -83,8 +83,8 @@ export function SessionRunControls({
           data-testid="session-composer-attach"
           className="session-composer-icon-button"
           onClick={onAttach}
-          aria-label={t('v3Shell.composer.attach', '添加文件')}
-          title={t('v3Shell.composer.attach', '添加文件')}
+          aria-label={t('v3Shell.composer.attach', 'Add a file')}
+          title={t('v3Shell.composer.attach', 'Add a file')}
           disabled={attachDisabled ?? disabled}
         >
           <IconPaperclip size={18} stroke={1.75} aria-hidden="true" />

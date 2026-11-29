@@ -210,7 +210,7 @@ it('keeps selected project inputs and the same input identifier after an unconfi
   fireEvent.click(screen.getByRole('menuitem', { name: /Remote tasks/ }));
   await waitFor(() => expect(remotePanel.hidden).toBe(false));
   fireEvent.click(screen.getByRole('button', { name: 'Open composer actions' }));
-  fireEvent.click(screen.getByRole('menuitem', { name: /从资料里选/ })); // v3: was "Project files"
+  fireEvent.click(screen.getByRole('menuitem', { name: /Pick from Library/ })); // v3: was "Project files"
   await waitFor(() => expect(screen.getByRole('option', { name: 'Research' })).toBeTruthy());
   fireEvent.change(screen.getByRole('combobox', { name: 'projects.contextProject' }), { target: { value: 'project' } });
   fireEvent.click(await screen.findByRole('checkbox', { name: 'source.md' }));

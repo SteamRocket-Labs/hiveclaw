@@ -152,8 +152,8 @@ describe('AppSidebar bot-list authority (B3: the bot is the way in)', () => {
         hrAgent={{ id: 'hr-agent-1', name: 'HR Agent', status: 'running' } as any} />,
     );
 
-    // v3: the footer item is 新同事 (was "New digital employee"); it still navigates to '/'
-    fireEvent.click(screen.getByRole('button', { name: '新同事' }));
+    // v3: the footer item is New colleague (was "New digital employee"); it still navigates to '/'
+    fireEvent.click(screen.getByRole('button', { name: 'New colleague' }));
 
     expect(harness.navigate).toHaveBeenCalledTimes(1);
     expect(harness.navigate).toHaveBeenCalledWith('/');

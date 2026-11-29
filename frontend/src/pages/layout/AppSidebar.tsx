@@ -169,9 +169,9 @@ export default function AppSidebar({
     .sort((a, b) => a.rank - b.rank || a.index - b.index)
     .map(({ agent }) => agent);
   const stateLabels = {
-    running: t('v3Shell.state.running', '在办'),
-    waiting: t('v3Shell.state.waiting', '等你决定'),
-    failed: t('v3Shell.state.failed', '没做完'),
+    running: t('v3Shell.state.running', 'Working'),
+    waiting: t('v3Shell.state.waiting', 'Needs your decision'),
+    failed: t('v3Shell.state.failed', 'Not finished'),
   };
 
   // Only active companies may ever be selected or shown as the current
@@ -228,7 +228,7 @@ export default function AppSidebar({
   return (
     <nav
       className={`v3-roster${isSidebarCollapsed ? ' collapsed' : ''}${overlay ? ' is-overlay' : ''}`}
-      aria-label={t('v3Shell.rosterLabel', '同事')}
+      aria-label={t('v3Shell.rosterLabel', 'Colleagues')}
     >
       <div className="v3-roster-top">
         <div ref={accountMenuRef} className="v3-roster-brand-wrap">
@@ -294,7 +294,7 @@ export default function AppSidebar({
             type="button"
             className="ui-icon-btn v3-roster-close"
             onClick={onToggleSidebar}
-            aria-label={t('v3Shell.closeRoster', '关闭')}
+            aria-label={t('v3Shell.closeRoster', 'Close')}
           >
             <IconX size={17} stroke={1.75} aria-hidden="true" />
           </button>
@@ -327,7 +327,7 @@ export default function AppSidebar({
         )}
       </div>
 
-      <div className="v3-roster-label">{t('v3Shell.rosterLabel', '同事')}</div>
+      <div className="v3-roster-label">{t('v3Shell.rosterLabel', 'Colleagues')}</div>
       <div className="v3-roster-list">
         {sortedAgents.map((agent) => {
           const badge = getAgentBadgeStatus(agent);
@@ -389,18 +389,18 @@ export default function AppSidebar({
       <div className="v3-roster-foot">
         <NavLink to="/knowledge" className={footLink}>
           <IconBooks size={16} stroke={1.75} aria-hidden="true" />
-          <span>{t('v3Shell.library', '资料')}</span>
+          <span>{t('v3Shell.library', 'Library')}</span>
         </NavLink>
         {user && (
           <div data-testid="sidebar-create-agent-block" className="v3-roster-foot-block">
             <button
               type="button"
               className="v3-roster-foot-item"
-              title={t('v3Shell.newColleagueTitle', '新建一位同事')}
+              title={t('v3Shell.newColleagueTitle', 'Create a new colleague')}
               onClick={() => navigate('/')}
             >
               <IconUsers size={16} stroke={1.75} aria-hidden="true" />
-              <span>{t('v3Shell.newColleague', '新同事')}</span>
+              <span>{t('v3Shell.newColleague', 'New colleague')}</span>
             </button>
           </div>
         )}

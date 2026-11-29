@@ -43,8 +43,8 @@ function InflightBarInner({ running, waiting, items }: { running: number; waitin
   return (
     <div className="v3-inflight-wrap" ref={wrapRef}>
       {open && (
-        <div className="v3-inflight-pop" role="dialog" aria-label={t('v3Shell.inflight.title', '在办清单')}>
-          <div className="v3-inflight-pop-title">{t('v3Shell.inflight.popTitle', '所有同事手上的事')}</div>
+        <div className="v3-inflight-pop" role="dialog" aria-label={t('v3Shell.inflight.title', 'In progress')}>
+          <div className="v3-inflight-pop-title">{t('v3Shell.inflight.popTitle', 'What every colleague has in hand')}</div>
           {items.map((item) => (
             <button
               key={`${item.agentId}:${item.sessionId}`}
@@ -57,11 +57,11 @@ function InflightBarInner({ running, waiting, items }: { running: number; waitin
             >
               <Avatar id={item.agentId} name={item.agentName} size="sm" tone={item.isAssistant ? 'ink' : undefined} />
               <span className="v3-inflight-row-main">
-                <b>{item.preview || (item.state === 'waiting' ? t('v3Shell.state.waiting', '等你决定') : t('v3Shell.state.running', '在办'))}</b>
+                <b>{item.preview || (item.state === 'waiting' ? t('v3Shell.state.waiting', 'Needs your decision') : t('v3Shell.state.running', 'Working'))}</b>
                 <span className="v3-inflight-row-meta">{item.agentName}</span>
               </span>
               <span className={`ui-chip ${item.state === 'waiting' ? 'ui-chip-warning' : 'ui-chip-info'}`}>
-                {item.state === 'waiting' ? t('v3Shell.state.waiting', '等你决定') : t('v3Shell.state.running', '在办')}
+                {item.state === 'waiting' ? t('v3Shell.state.waiting', 'Needs your decision') : t('v3Shell.state.running', 'Working')}
               </span>
             </button>
           ))}
@@ -77,13 +77,13 @@ function InflightBarInner({ running, waiting, items }: { running: number; waitin
         {running > 0 && (
           <span>
             <i className="v3-dot is-run ui-breathe" aria-hidden="true" />
-            {t('v3Shell.inflight.running', '在办 {{count}}', { count: running })}
+            {t('v3Shell.inflight.running', 'Working {{count}}', { count: running })}
           </span>
         )}
         {waiting > 0 && (
           <span className="is-honey">
             <i className="v3-dot is-honey" aria-hidden="true" />
-            {t('v3Shell.inflight.waiting', '等你 {{count}}', { count: waiting })}
+            {t('v3Shell.inflight.waiting', 'Waiting for you {{count}}', { count: waiting })}
           </span>
         )}
       </button>

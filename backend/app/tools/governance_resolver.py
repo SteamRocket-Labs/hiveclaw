@@ -108,14 +108,12 @@ class ToolGovernanceResolver:
         self._security_zone_cache = _TtlSingleFlightCache(ttl_seconds=lookup_cache_ttl_seconds)
         self._capability_cache = _TtlSingleFlightCache(ttl_seconds=lookup_cache_ttl_seconds)
         self._mcp_tool_mode_cache = _TtlSingleFlightCache(ttl_seconds=lookup_cache_ttl_seconds)
-        self._governance_hooks_cache = _TtlSingleFlightCache(ttl_seconds=lookup_cache_ttl_seconds)
         self._guard_policy_cache = _TtlSingleFlightCache(ttl_seconds=lookup_cache_ttl_seconds)
 
     def clear_lookup_cache(self) -> None:
         self._security_zone_cache.clear()
         self._capability_cache.clear()
         self._mcp_tool_mode_cache.clear()
-        self._governance_hooks_cache.clear()
         self._guard_policy_cache.clear()
 
     async def build_context(
@@ -343,53 +341,54 @@ class ToolGovernanceResolver:
             agent_id: uuid.UUID,
             _tool_name: str,
         ) -> list[GovernanceHookSpec]:
-            # §1.5 fast/slow-lane hook specs. Loading is tenant-scoped and TTL
-            # cached; matcher filtering happens inside the governance pipeline.
+            from app.models.external_capability import ExternalCapabilitySnapshot, ExternalExtensionHookRegistration
+
             if self._governance_hooks_disabled() or not tenant_id:
                 return []
 
-            async def _load() -> list[GovernanceHookSpec]:
-                from app.models.external_capability import ExternalExtensionHookRegistration
-
-                tenant_uuid = uuid.UUID(str(tenant_id))
-                async with tenant_scoped_session(tenant_uuid) as db:
-                    result = await db.execute(
-                        select(ExternalExtensionHookRegistration).where(
-                            ExternalExtensionHookRegistration.tenant_id == tenant_uuid,
-                            ExternalExtensionHookRegistration.status == "approved",
-                            ExternalExtensionHookRegistration.event.in_(tuple(PRE_TOOL_USE_EVENTS)),
-                        )
+            # A committed rule or snapshot change applies on the next preflight in every worker.
+            tenant_uuid = uuid.UUID(str(tenant_id))
+            async with tenant_scoped_session(tenant_uuid) as db:
+                result = await db.execute(
+                    select(ExternalExtensionHookRegistration)
+                    .join(ExternalCapabilitySnapshot,
+                          ExternalCapabilitySnapshot.id == ExternalExtensionHookRegistration.snapshot_id)
+                    .where(
+                        ExternalCapabilitySnapshot.tenant_id == tenant_uuid,
+                        ExternalCapabilitySnapshot.status == "approved",
+                        ExternalExtensionHookRegistration.tenant_id == tenant_uuid,
+                        ExternalExtensionHookRegistration.status == "approved",
+                        ExternalExtensionHookRegistration.event.in_(tuple(PRE_TOOL_USE_EVENTS)),
                     )
-                    rows = list(result.scalars().all())
-                specs: list[GovernanceHookSpec] = []
-                for row in rows:
-                    spec = spec_from_registration(row)
-                    if spec is None:
-                        # Config-parse failure: management-plane problem, surfaced
-                        # through audit — runtime failures are what fail closed.
-                        logger.warning(
-                            "[Governance] Skipping malformed governance hook registration %s (tenant %s)",
-                            getattr(row, "qualified_name", getattr(row, "id", "?")),
-                            tenant_id,
-                        )
-                        await _write_audit_event(
-                            event_type="governance_hook.malformed",
-                            severity="warn",
-                            actor_type="system",
-                            actor_id=agent_id,
-                            tenant_id=tenant_uuid,
-                            action="governance_hook_skipped",
-                            resource_type="hook_registration",
-                            resource_id=getattr(row, "id", None),
-                            details={"qualified_name": getattr(row, "qualified_name", None)},
-                        )
-                        continue
-                    specs.append(spec)
-                if self._managed_hooks_only():
-                    specs = [spec for spec in specs if spec.layer == "managed"]
-                return specs
-
-            return await self._governance_hooks_cache.get(("governance_hooks", str(tenant_id)), _load)
+                )
+                rows = list(result.scalars().all())
+            specs: list[GovernanceHookSpec] = []
+            for row in rows:
+                spec = spec_from_registration(row)
+                if spec is None:
+                    # Config-parse failure: management-plane problem, surfaced
+                    # through audit — runtime failures are what fail closed.
+                    logger.warning(
+                        "[Governance] Skipping malformed governance hook registration %s (tenant %s)",
+                        getattr(row, "qualified_name", getattr(row, "id", "?")),
+                        tenant_id,
+                    )
+                    await _write_audit_event(
+                        event_type="governance_hook.malformed",
+                        severity="warn",
+                        actor_type="system",
+                        actor_id=agent_id,
+                        tenant_id=tenant_uuid,
+                        action="governance_hook_skipped",
+                        resource_type="hook_registration",
+                        resource_id=getattr(row, "id", None),
+                        details={"qualified_name": getattr(row, "qualified_name", None)},
+                    )
+                    continue
+                specs.append(spec)
+            if self._managed_hooks_only():
+                specs = [spec for spec in specs if spec.layer == "managed"]
+            return specs
 
         async def _run_command_hook(spec: GovernanceHookSpec, payload: dict[str, Any]) -> HookVerdict:
             return await run_sandboxed_governance_hook(spec, payload)

@@ -176,6 +176,11 @@ def spec_from_registration(row: Any) -> GovernanceHookSpec | None:
     """
     if str(getattr(row, "status", "") or "") != "approved":
         return None
+    return parse_registration_rule(row)
+
+
+def parse_registration_rule(row: Any) -> GovernanceHookSpec | None:
+    """Read the rule definition independently of its approval state."""
     if str(getattr(row, "event", "") or "") not in PRE_TOOL_USE_EVENTS:
         return None
     handler = str(getattr(row, "handler", "") or "")

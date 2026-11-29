@@ -8,6 +8,7 @@ import en from '../../i18n/en.json';
 import zh from '../../i18n/zh.json';
 import { translateFromCatalog } from '../../test/i18nMock';
 import RunDisclosureBlock from './RunDisclosureBlock';
+import { openRun } from './runDisclosureTestHelpers';
 import type { AgentChatMessage, ChatTranscriptEventPayload } from './chatRuntime';
 import { hydrateSessionTranscriptEvents } from './sessionEventConsumer';
 import { applyTranscriptToSessionRuntime, type SessionTranscriptApplierDeps } from './sessionTranscriptApplier';
@@ -77,8 +78,9 @@ function mount(messages: AgentChatMessage[]) {
 }
 
 function expandRows(container: HTMLElement) {
-  for (const group of container.querySelectorAll<HTMLDetailsElement>('details.run-tool-group')) group.open = true;
-  for (const button of container.querySelectorAll<HTMLButtonElement>('.run-step-toggle, .run-tool-history-toggle')) {
+  // v3: the run's line opens the flat rows (there is no tool group); a row with more to say opens on its own toggle.
+  openRun(container);
+  for (const button of container.querySelectorAll<HTMLButtonElement>('.v3-step-toggle')) {
     if (button.getAttribute('aria-expanded') === 'false') fireEvent.click(button);
   }
 }
@@ -90,16 +92,17 @@ it('X5c-1: denied edit/write rows retain their safe filename and explain the den
       for (const filename of ['sales-analysis-sales-run21.md', 'client_secret.pem']) {
         for (const messages of both(deniedFile(tool, filename))) {
           const { container, unmount } = mount(messages);
-          // Preserve the catalog's existing English singular for one expandable row.
-          expect(container.querySelector('.run-disclosure-count')?.textContent).toBe(language === 'zh' ? '1 个步骤' : '1 step');
-          const row = container.querySelector('.run-step, .run-tool-history-item');
-          expect(row?.getAttribute('data-status')).toBe('failed');
-          const subtitle = () => row?.querySelector('.run-step-summary, .run-tool-history-summary')?.textContent;
-          const safe = filename === 'sales-analysis-sales-run21.md';
-          expect(subtitle()).toBe(safe ? filename : undefined);
+          // v3: no step count on the line (the one row is listed by opening it).
+          expect(container.querySelector('.run-disclosure-count')).toBeNull();
           expandRows(container);
-          expect(subtitle()).toBe(safe ? filename : undefined);
-          expect(row?.querySelector('p')?.textContent).toBe((language === 'zh' ? zh : en).agent.chat.disclosure.failure.permission);
+          const row = container.querySelector('[data-testid="run-disclosure-step"]');
+          expect(container.querySelectorAll('[data-testid="run-disclosure-step"]')).toHaveLength(1);
+          expect(row?.getAttribute('data-status')).toBe('failed');
+          const safe = filename === 'sales-analysis-sales-run21.md';
+          // v3: the safe basename follows the failure sentence in the one row (there is no separate subtitle
+          // span); an unsafe name stays out.
+          const permission = (language === 'zh' ? zh : en).agent.chat.disclosure.failure.permission;
+          expect(row?.querySelector('p')?.textContent).toBe(safe ? `${permission} · ${filename}` : permission);
           expect(row?.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe((language === 'zh' ? zh : en).agent.chat.disclosure.failedMarker);
           expect(container.textContent).not.toMatch(/workspace\/|client_secret|auth_or_permission|denied|edit_file|write_file/);
           unmount();
@@ -118,12 +121,11 @@ it('X5c-3: a private-reasoning-only block has no count and preserves its status/
     event(6, 'run', 'completed', 'run', { started_at: '2026-11-14T17:52:05Z' }, 17)];
   for (const messages of both(reasoning)) {
     const { container, unmount } = mount(messages);
-    expect(container.querySelector('.run-step-toggle')?.textContent).toBe('已思考');
-    expect(container.querySelector<HTMLButtonElement>('.run-step-toggle')?.disabled).toBe(true);
-    expect(container.querySelector('.run-disclosure-title')?.textContent).toBe('完成');
-    expect(container.querySelector('[data-testid="run-disclosure-block"]')?.getAttribute('data-status')).toBe('done');
-    // Preserve the existing localized duration format, including its space.
-    expect(container.querySelector('.run-disclosure-duration')?.textContent).toBe('17 秒');
+    // v3: a run that only reasoned privately shows no process block at all: never an empty "已思考" row,
+    // no disabled toggle, and no status line with nothing under it (the reply itself is the result).
+    expect(container.textContent).not.toContain('已思考');
+    expect(container.querySelector('.run-step-toggle')).toBeNull();
+    expect(container.querySelector('[data-testid="run-disclosure-block"]')).toBeNull();
     expect(container.querySelector('.run-disclosure-count')).toBeNull();
     unmount();
   }

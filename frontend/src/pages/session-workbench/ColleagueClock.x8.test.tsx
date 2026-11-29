@@ -48,7 +48,8 @@ it.each(['live', 'reload'] as const)('advances the colleague handoff clock (%s)'
   if (parent?.kind !== 'active_run') throw new Error('Expected the outstanding colleague handoff');
   expect(parent.timeline.durationIsFinal).toBe(false);
   const { container } = render(<RunDisclosureBlock timeline={parent.timeline} />);
-  expect(container.querySelector('.run-disclosure-title')?.textContent).toBe('运行中');
+  // v3: while the colleague works the block is one live line that says so (no "运行中" title).
+  expect(container.querySelector('[data-testid="run-live-line"]')?.textContent).toContain('同事');
   const before = container.querySelector('.run-disclosure-duration')?.textContent;
   act(() => { vi.advanceTimersByTime(10_000); });
   expect(container.querySelector('.run-disclosure-duration')?.textContent).not.toBe(before);

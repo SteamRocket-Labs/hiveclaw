@@ -29,6 +29,14 @@ function expand(container: HTMLElement) {
   for (const button of container.querySelectorAll<HTMLButtonElement>('button[aria-expanded="false"]')) fireEvent.click(button);
 }
 
+/** v3: a settled block says 完成 / 已停止 / 没做完 in its activity line; a running block has no title
+ * (its live line is the status word). */
+function blockStatus(container: HTMLElement): string {
+  const title = container.querySelector('.run-disclosure-title')?.textContent;
+  if (title) return title;
+  return container.querySelector('[data-testid="run-live-line"]') ? '运行中' : '';
+}
+
 function renderBlock(timeline: Parameters<typeof RunDisclosureBlock>[0]['timeline']) {
   const view = render(<RunDisclosureBlock timeline={timeline} />);
   expand(view.container);
@@ -37,7 +45,8 @@ function renderBlock(timeline: Parameters<typeof RunDisclosureBlock>[0]['timelin
 
 /** Rows a member can expand inside one rendered block. */
 function renderedRowTitles(container: HTMLElement): string[] {
-  return [...container.querySelectorAll('.run-disclosure-steps [data-testid="run-disclosure-step"], .run-disclosure-steps .run-tool-history-item, .run-disclosure-steps [data-testid="run-disclosure-prose"], .run-disclosure-steps [data-testid="run-disclosure-commentary"]')]
+  // v3: the opened rows are the flat `.v3-steps` list (the old `.run-disclosure-steps` container is gone).
+  return [...container.querySelectorAll('.v3-steps [data-testid="run-disclosure-step"], .v3-steps .run-tool-history-item, .v3-steps [data-testid="run-disclosure-prose"], .v3-steps [data-testid="run-disclosure-commentary"]')]
     .map(node => node.textContent || '');
 }
 
@@ -228,13 +237,13 @@ it.each(discoveryProjections)('SP4d: counts and shows only the plaza read (%s)',
   const model = timelineFor(projectBoth(events)[projection]);
   const [run] = model.cells.filter(cell => cell.kind === 'active_run');
   expect(run?.timeline.status).toBe('done');
-  const { container, getByTestId } = renderBlock(run.timeline);
-  (getByTestId('run-disclosure-tool-group') as HTMLDetailsElement).open = true;
+  const { container } = renderBlock(run.timeline);
 
-  expect.soft(container.querySelector('.run-disclosure-count')?.textContent).toBe('1 个步骤');
-  expect.soft(container.querySelector('.run-tool-group-label')?.textContent).toBe('本次操作：浏览广场');
-  expect.soft([...container.querySelectorAll('.run-tool-history-title, .run-step-title')]
-    .map(row => row.textContent)).toEqual(['浏览广场']);
+  // v3: no step count and no tool-group label; the plaza read is the one plain row.
+  expect.soft(container.querySelector('.run-disclosure-count')).toBeNull();
+  expect.soft(container.querySelector('.run-tool-group-label')).toBeNull();
+  expect.soft(renderedRowTitles(container)).toHaveLength(1);
+  expect.soft(renderedRowTitles(container)[0]).toContain('广场');
 });
 
 it.each(discoveryProjections)('SP4d: a discovery-only run has no count, summary or rows (%s)', (_path, projection) => {
@@ -283,10 +292,10 @@ it('x2a: the step count equals the expandable rows, live and after reload (run 1
     const { container, unmount } = renderBlock(run.timeline);
     const rows = renderedRowTitles(container);
     const header = headerText(container);
-    const match = header.match(/(\d+)\s*个步骤/);
-    expect(match, `header must state a step count for ${rows.length} rows: ${header}`).toBeTruthy();
-    // Every counted step is a row the member can expand.
-    expect(rows.length).toBe(Number(match![1]));
+    // v3: the line no longer states a step count (steps are listed by opening it); what stays true
+    // is that the rows are exactly the member's two page reads, with no skill-preparation rows.
+    expect(header).not.toMatch(/\d+\s*个步骤/);
+    expect(rows.length, `rows: ${rows.join(' | ')}`).toBe(2);
     expect(rows.some(row => row.includes('准备所需功能'))).toBe(false);
     unmount();
   }
@@ -608,7 +617,7 @@ it('x2d: every reload prefix renders the final status or no status (run 18 cance
   for (const cell of timelineFor(hydrateSessionTranscriptEvents(events, 0).messages).cells) {
     if (cell.kind !== 'active_run' || !cell.runId) continue;
     const { container } = render(<RunDisclosureBlock timeline={cell.timeline} />);
-    settledStatuses.set(cell.runId, container.querySelector('.run-disclosure-title')?.textContent || '');
+    settledStatuses.set(cell.runId, blockStatus(container));
   }
   expect([...settledStatuses.values()]).toContain('已停止');
   // The incremental hydration publishes each newest-first page before older
@@ -618,7 +627,7 @@ it('x2d: every reload prefix renders the final status or no status (run 18 cance
     for (const cell of timelineFor(reloadPage(events, prefix)).cells) {
       if (cell.kind !== 'active_run') continue;
       const { container } = render(<RunDisclosureBlock timeline={cell.timeline} />);
-      const title = container.querySelector('.run-disclosure-title')?.textContent || '';
+      const title = blockStatus(container);
       const final = cell.runId ? settledStatuses.get(cell.runId) : undefined;
       expect(
         !title || (final !== undefined && title === final),
@@ -635,14 +644,14 @@ it('x2d: every reload prefix renders the final status or no status (handoff whil
   for (const cell of settled.cells) {
     if (cell.kind !== 'active_run' || !cell.runId) continue;
     const { container } = render(<RunDisclosureBlock timeline={cell.timeline} />);
-    settledStatuses.set(cell.runId, container.querySelector('.run-disclosure-title')?.textContent || '');
+    settledStatuses.set(cell.runId, blockStatus(container));
   }
   expect([...settledStatuses.values()]).toContain('运行中');
   for (let prefix = 2; prefix <= events.length; prefix += 1) {
     for (const cell of timelineFor(reloadPage(events, prefix)).cells) {
       if (cell.kind !== 'active_run') continue;
       const { container } = render(<RunDisclosureBlock timeline={cell.timeline} />);
-      const title = container.querySelector('.run-disclosure-title')?.textContent || '';
+      const title = blockStatus(container);
       const final = cell.runId ? settledStatuses.get(cell.runId) : undefined;
       expect(
         !title || (final !== undefined && title === final),
@@ -667,7 +676,7 @@ it('x2d: a mid-turn page renders no status for a cell with no status source; the
     for (const cell of timelineFor(reloadPage(events, from)).cells) {
       if (cell.kind !== 'active_run') continue;
       const { container, unmount } = render(<RunDisclosureBlock timeline={cell.timeline} />);
-      expect(container.querySelector('.run-disclosure-title')?.textContent || '',
+      expect(blockStatus(container),
         `page from sequence ${from} must render no status`).toBe('');
       unmount();
     }
@@ -711,14 +720,14 @@ it('x2df: D and F hold when the colleague rows carry the task id as run_id, live
   for (const cell of timelineFor(hydrateSessionTranscriptEvents(events, 0).messages).cells) {
     if (cell.kind !== 'active_run' || !cell.runId) continue;
     const { container } = render(<RunDisclosureBlock timeline={cell.timeline} />);
-    settledStatuses.set(cell.runId, container.querySelector('.run-disclosure-title')?.textContent || '');
+    settledStatuses.set(cell.runId, blockStatus(container));
   }
   expect([...settledStatuses.values()]).toContain('已停止');
   for (let prefix = 2; prefix <= events.length; prefix += 1) {
     for (const cell of timelineFor(reloadPage(events, prefix)).cells) {
       if (cell.kind !== 'active_run') continue;
       const { container } = render(<RunDisclosureBlock timeline={cell.timeline} />);
-      const title = container.querySelector('.run-disclosure-title')?.textContent || '';
+      const title = blockStatus(container);
       const final = cell.runId ? settledStatuses.get(cell.runId) : undefined;
       expect(!title || (final !== undefined && title === final),
         `run_id-stamped prefix from ${prefix}, cell ${cell.runId || cell.id}: ${JSON.stringify(title)} vs ${JSON.stringify(final)}`).toBe(true);
@@ -950,7 +959,9 @@ it('X3d r3-1 folds the X2 handoff start without a child session after its task f
     const run = model.cells.find(cell => cell.kind === 'active_run');
     if (run?.kind !== 'active_run') throw new Error('missing X2 handoff run');
     const { container, unmount } = renderBlock(run.timeline);
-    expect(container.textContent).toContain('委派工作');
+    // v3: the row is the plain sentence of the delegation (the colleague finished), not a separate
+    // "委派工作" title span; the English tool name still never shows.
+    expect(container.textContent).toContain('同事已完成这项工作。');
     expect(container.textContent).not.toContain('Delegate work');
     expect(container.textContent).not.toContain('后台执行中');
     expect(model.header.status).toBe('complete');

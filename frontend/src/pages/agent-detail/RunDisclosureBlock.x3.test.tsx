@@ -7,6 +7,7 @@ import { translateFromCatalog } from '../../test/i18nMock';
 import { hydrateSessionTranscriptEvents } from './sessionEventConsumer';
 import { buildRunTimelineFromMessages } from './chatDisclosureReducer';
 import RunDisclosureBlock from './RunDisclosureBlock';
+import { openRun } from './runDisclosureTestHelpers';
 
 // X3: an expanded step of a summarized tool shows one plain sentence, never
 // the model-facing result bytes, and offers no way to view the raw text.
@@ -19,9 +20,9 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({
 afterEach(cleanup);
 
 function expand(container: HTMLElement) {
-  const group = container.querySelector('[data-testid="run-disclosure-tool-group-toggle"]');
-  if (group) fireEvent.click(group);
-  for (const toggle of container.querySelectorAll<HTMLButtonElement>('.run-step-toggle, .run-tool-history-toggle')) {
+  // v3: the run's line opens the flat rows; a row with more to say opens on its own toggle.
+  openRun(container);
+  for (const toggle of container.querySelectorAll<HTMLButtonElement>('.v3-step-toggle')) {
     if (toggle.getAttribute('aria-expanded') === 'false') fireEvent.click(toggle);
   }
 }
@@ -194,7 +195,8 @@ it('a refusal page that rode a success frame renders a failed step with the not-
   // The step status agrees with the sentence: the history item carries
   // data-status=failed (not the quiet done), and the expanded body renders
   // the not-read sentence.
-  expect(container.querySelector('.run-tool-history-item')?.getAttribute('data-status')).toBe('failed');
+  // v3: a failed row is a surfaced row, not a tool-history item; the row itself carries the status.
+  expect(container.querySelector('[data-testid="run-disclosure-step"]')?.getAttribute('data-status')).toBe('failed');
   expect(container.textContent).toContain('同事的结果这次没读到');
 });
 

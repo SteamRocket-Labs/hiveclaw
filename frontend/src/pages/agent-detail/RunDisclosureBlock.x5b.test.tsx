@@ -6,6 +6,7 @@ import en from '../../i18n/en.json';
 import zh from '../../i18n/zh.json';
 import { translateFromCatalog } from '../../test/i18nMock';
 import RunDisclosureBlock from './RunDisclosureBlock';
+import { openRun } from './runDisclosureTestHelpers';
 import { buildRunTimelineFromMessages } from './chatDisclosureReducer';
 import { hydrateSessionTranscriptEvents } from './sessionEventConsumer';
 import { toolStepLabel } from './toolStepLabel';
@@ -48,7 +49,9 @@ function renderEvents(events: unknown[]) {
 }
 
 function expandRows(container: HTMLElement) {
-  for (const button of container.querySelectorAll<HTMLButtonElement>('.run-step-toggle, .run-tool-history-toggle')) {
+  // v3: the run's line opens the flat rows; a row with more to say opens on its own toggle.
+  openRun(container);
+  for (const button of container.querySelectorAll<HTMLButtonElement>('.v3-step-toggle')) {
     if (button.getAttribute('aria-expanded') === 'false') fireEvent.click(button);
   }
 }
@@ -98,10 +101,10 @@ it.each([
   [35, 'read_file', 'weekly-report-2026-11-02_2026-11-08.md', 'auth_or_permission'],
 ])('keeps the failed-read basename expanded (run20 step4 row %s)', (_row, tool, filename, error_class) => {
   const { container } = renderEvents(settled(tool, { kind: 'file_read', state: 'not_done', filename, error_class }, 'failed'));
-  const subtitle = () => container.querySelector('.run-step-summary')?.textContent;
-  expect(subtitle()).toBe(filename);
+  // v3: the safe basename ends the row's one sentence (there is no separate subtitle span), before and after
+  // opening the run.
   expandRows(container);
-  expect(subtitle()).toBe(filename);
+  expect(container.querySelector('[data-testid="run-disclosure-step"] .v3-step-text')?.textContent).toMatch(new RegExp(` · ${filename.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
   expect(container.querySelector('[data-status="failed"] [role="img"][aria-label="未完成"]')).toBeTruthy();
   expect(container.textContent).not.toContain('workspace/');
 });
@@ -113,6 +116,7 @@ it.each(['.env', 'client_secret.pem', 'api_key.txt', 'notes.txt?token=secret', '
     expandRows(container);
     expect(container.textContent).not.toContain(filename);
     expect(container.querySelector('.run-step-summary')).toBeNull();
+    // v3: the row is the bare failure sentence, with no filename after it.
     expect(container.querySelector('p')?.textContent).toBe(zh.agent.chat.disclosure.failure.timeout);
   },
 );
@@ -121,14 +125,22 @@ it.each([
   ['get_current_time', undefined, '查看时间', 'Check time'],
   ['load_skill', { kind: 'skill_load', state: 'done' }, '加载技能', 'Load skill'],
   ['plaza_get_new_posts', undefined, '浏览广场', 'Browse Plaza'],
-])('names the native %s row and group in both languages', (tool, summary, chinese, english) => {
+])('names the native %s row in both languages', (tool, summary, chinese, english) => {
   for (const language of ['zh', 'en'] as const) {
     locale.language = language;
     const title = language === 'zh' ? chinese : english;
     const { container } = renderEvents(settled(tool, summary));
-    expect(container.querySelector('.run-tool-history-title')?.textContent).toBe(title);
-    expect(container.querySelector('.run-tool-group-label')?.textContent).toContain(title);
     expandRows(container);
+    const rows = [...container.querySelectorAll('[data-testid="run-disclosure-step"]')].map(row => row.textContent);
+    if (tool === 'load_skill') {
+      // v3: loading a skill is the platform's own bookkeeping; it is never a row and its name never shows.
+      expect(rows).toEqual([]);
+      expect(container.textContent).not.toContain(title);
+    } else {
+      // v3: one plain row (no tool group and no separate title span) that names the action.
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toContain(title);
+    }
     expect(container.textContent).not.toMatch(/处理请求|其他操作/);
     cleanup();
   }
@@ -139,13 +151,12 @@ it.each(WEB_FETCH_TOOLS)('titles every %s channel as a web-page read, with its h
   for (const state of ['done', 'not_done']) {
     const host = state === 'done' ? 'example.com' : 'no-such-host-e2e.invalid';
     const { container } = renderEvents(settled(tool, { kind: 'web_fetch', state, host }, state === 'done' ? 'success' : 'failed'));
-    const title = container.querySelector('.run-tool-history-title, .run-step-title');
-    expect(title?.textContent).toBe('读取网页');
-    expect(container.querySelector('.run-tool-history-summary, .run-step-summary')?.textContent).toBe(host);
     expandRows(container);
+    // v3: the web-page action and its host are one sentence in one row (no separate title, host summary or
+    // tool-group label), and the host appears exactly once.
     expect(container.querySelector('p')?.textContent).toBe(state === 'done' ? `打开了网页 ${host}` : `没有打开网页 ${host}`);
+    expect(container.textContent?.split(host)).toHaveLength(2);
     expect(container.textContent).not.toMatch(/处理请求|其他操作|https?:\/\//);
-    if (state === 'done') expect(container.querySelector('.run-tool-group-label')?.textContent).toContain('读取网页');
     cleanup();
   }
 });

@@ -270,7 +270,9 @@ it('keeps the hello block after a reply and a fresh hydration', () => {
     expect(runs(model)[0].timeline.steps.map(step => step.id)).toEqual(['hello-text']);
     expect(model.cells.filter(cell => cell.kind === 'assistant_final')).toHaveLength(1);
     const view = render(<RunDisclosureBlock timeline={runs(model)[0].timeline} />);
-    expect(view.getAllByTestId('run-disclosure-block')).toHaveLength(1);
+    // v3: a run that only said hello has no actions to summarize, so it draws no process block (the reply
+    // itself is the result); the model keeps the run and its one prose step above.
+    expect(view.queryAllByTestId('run-disclosure-block')).toHaveLength(0);
     view.unmount();
   }
 });

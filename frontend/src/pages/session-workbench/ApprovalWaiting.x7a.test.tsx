@@ -14,6 +14,7 @@ import { hydrateSessionTranscriptEvents } from '../agent-detail/sessionEventCons
 import { applyTranscriptToSessionRuntime, type SessionTranscriptApplierDeps } from '../agent-detail/sessionTranscriptApplier';
 import { sessionRunStateFromPayload } from '../agent-detail/runtimeBudgetState';
 import RunDisclosureBlock from '../agent-detail/RunDisclosureBlock';
+import { openRun } from '../agent-detail/runDisclosureTestHelpers';
 import { SessionWorkbenchHeader } from './SessionWorkbenchChrome';
 import { buildThreadTimeline } from './timelineModel';
 
@@ -82,7 +83,10 @@ function status(label: string, blockStatus: string) {
   expect.soft(screen.getByTestId('session-workbench-header').querySelector('.swb-header-status')?.textContent).toBe(label);
   const block = screen.getByTestId('run-disclosure-block');
   expect.soft(block.getAttribute('data-status')).toBe(blockStatus);
-  expect.soft(block.querySelector('.run-disclosure-header')?.textContent).toContain(label);
+  // v3: a running block is one live line (no status word); a settled one says 完成 / 已停止 / 没做完 / 等你决定
+  // on its activity line (the waiting word is read by screen readers, the honey icon shows it).
+  if (label === '运行中') expect.soft(block.querySelector('[data-testid="run-live-line"]')).not.toBeNull();
+  else expect.soft(block.querySelector('.run-disclosure-header')?.textContent).toContain(label === '失败' ? '没做完' : label);
 }
 
 it.each((['live', 'reload'] as const).flatMap(mode => [4, 5, 6].map(through => ({ mode, through }))))(
@@ -131,6 +135,8 @@ it.each(['live', 'reload'] as const)('X7a: %s waits on the real permission item,
   act(() => { vi.advanceTimersByTime(84_000); });
   expect(duration()).toBe(waiting);
   const pendingBlock = screen.getByTestId('run-disclosure-block');
+  // v3: the waiting row is listed once the activity line is opened.
+  openRun(pendingBlock);
   expect(pendingBlock.querySelector('[data-status="blocked"] [role="img"][aria-label="等待处理"]')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: /^停止$/ }));
   expect(stop).toHaveBeenCalledTimes(1);

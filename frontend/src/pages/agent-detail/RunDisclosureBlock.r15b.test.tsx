@@ -5,7 +5,7 @@ import zh from '../../i18n/zh.json';
 import { translateFromCatalog } from '../../test/i18nMock';
 import { buildRunTimelineFromMessages } from './chatDisclosureReducer';
 import RunDisclosureBlock from './RunDisclosureBlock';
-import { openRun } from './runDisclosureTestHelpers';
+import { openRun, stepSentences } from './runDisclosureTestHelpers';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({
   t: (key: string, fallback?: string, values?: Record<string, unknown>) => translateFromCatalog(zh, key, fallback, values),
@@ -24,7 +24,9 @@ it.each([
   const timeline = buildRunTimelineFromMessages([{ role: 'tool_call', content: '', toolName, toolStatus: 'done' }]);
   const { container } = render(<RunDisclosureBlock timeline={timeline} />);
   fireEvent.click(container.querySelector('.run-disclosure-header')!);
-  expect(container.querySelector('.run-step-title, .run-tool-history-title')?.textContent).toBe(title);
+  // v3: the row is one plain sentence that opens with the member action's name; there is no separate title span.
+  expect(stepSentences(container)).toHaveLength(1);
+  expect(stepSentences(container)[0]).toContain(title);
 });
 
 it.each(['pending', 'running'])('does not claim a returned result for a %s delegate', status => {

@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { agentApi } from '../../api/domains/agents';
 import Avatar from '../../components/ui/Avatar';
 import { useAuthStore } from '../../stores';
-import { useAssistantAgentId } from '../assistant/assistantScope';
+import { assistantNameForDisplay, useAssistantAgentId } from '../assistant/assistantScope';
 import SettingsPlaceShell, { type PlaceNavEntry } from '../my-settings/SettingsPlaceShell';
 import AbilitiesSection from './AbilitiesSection';
 import HistorySection from './HistorySection';
@@ -54,24 +54,45 @@ export default function ColleagueSettings() {
     ?? (user?.role === 'org_admin' || user?.role === 'platform_admin'),
   );
 
-  const isAssistant = Boolean(agent && (agent.id === assistantAgentId || agent.name === '我的助理'));
+  const isAssistant = Boolean(agent && assistantAgentId && String(agent.id) === String(assistantAgentId));
   const isOwner = Boolean(agent?.is_owner || (agent?.owner_user_id && agent.owner_user_id === user?.id));
+  const displayName = agent
+    ? assistantNameForDisplay(agent.name, t('assistant.title', 'My Assistant'))
+    : '';
 
   const subtitle = useMemo(() => {
     if (!agent) return undefined;
+    const apiOwnerName = (
+      (agent as typeof agent & { owner_display_name?: string | null; owner_username?: string | null }).owner_display_name
+      || (agent as typeof agent & { owner_username?: string | null }).owner_username
+      || ''
+    ).trim();
     const owner = isOwner
       ? t('v3Settings.colleague.ownerYou', 'You')
-      : t('v3Settings.colleague.ownerOther', 'Owner');
-    const visibility =
-      permissions?.scope_type === 'company'
-        ? t('v3Settings.colleague.visibilityCompany', 'Whole company')
+      : apiOwnerName || null;
+
+    let visibility: string | null = null;
+    if (permissions?.scope_type === 'company') {
+      visibility = t('v3Settings.colleague.visibilityCompany', 'Whole company');
+    } else if (permissions?.scope_type === 'user') {
+      const sharedCount = permissions.scope_ids?.length ?? 0;
+      visibility = sharedCount > 0
+        ? t('v3Settings.colleague.visibilitySpecificUsers', {
+            defaultValue: 'Shared with {{count}} people',
+            count: sharedCount,
+          })
         : t('v3Settings.colleague.visibilityOnlyYou', 'Only you');
-    return t('v3Settings.colleague.ownerSummary', {
-      defaultValue: 'Owner: {{owner}} · {{visibility}}',
-      owner,
-      visibility,
-    });
-  }, [agent, isOwner, permissions?.scope_type, t]);
+    }
+
+    const parts: string[] = [];
+    if (owner) {
+      parts.push(t('v3Settings.colleague.ownerPart', { defaultValue: 'Owner: {{owner}}', owner }));
+    }
+    if (visibility) {
+      parts.push(visibility);
+    }
+    return parts.length > 0 ? parts.join(' · ') : undefined;
+  }, [agent, isOwner, permissions?.scope_ids, permissions?.scope_type, t]);
 
   const navItems = useMemo<PlaceNavEntry[]>(
     () => [
@@ -104,7 +125,7 @@ export default function ColleagueSettings() {
   );
 
   const pageTitle = agent
-    ? t('v3Settings.colleague.titleSuffix', { defaultValue: '{{name}} · Settings', name: agent.name })
+    ? t('v3Settings.colleague.titleSuffix', { defaultValue: '{{name}} · Settings', name: displayName })
     : t('v3Settings.title', 'Settings');
 
   return (
@@ -112,7 +133,7 @@ export default function ColleagueSettings() {
       ariaLabel={pageTitle}
       backTo={id ? `/agents/${id}` : '/'}
       backLabel={t('v3Settings.backToConversation', 'Back to conversation')}
-      lead={agent ? <Avatar id={agent.id} name={agent.name} tone={isAssistant ? 'ink' : undefined} /> : undefined}
+      lead={agent ? <Avatar id={agent.id} name={displayName} tone={isAssistant ? 'ink' : undefined} /> : undefined}
       title={pageTitle}
       subtitle={subtitle}
       navLabel={t('v3Settings.colleague.navLabel', 'Colleague settings sections')}

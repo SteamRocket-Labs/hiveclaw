@@ -6,6 +6,7 @@ import { activityApi } from '../../api/domains/activity';
 import { chatApi } from '../../api/domains/chat';
 import { taskApi } from '../../api/domains/tasks';
 import { triggerApi } from '../../api/domains/triggers';
+import { useAuthStore } from '../../stores';
 import type { Agent, Task } from '../../types';
 import ScheduledWork from '../ScheduledWork';
 import { SettingsIcon } from '../my-settings/settingsIcons';
@@ -35,6 +36,7 @@ interface HistorySectionProps {
 
 export default function HistorySection({ agent }: HistorySectionProps) {
   const { t } = useTranslation();
+  const user = useAuthStore((state) => state.user);
   const [expandedPanel, setExpandedPanel] = useState<'tasks' | 'logs' | null>(null);
   const [logFilter, setLogFilter] = useState('user');
   const [expandedLogId, setExpandedLogId] = useState<string | null>(null);
@@ -65,6 +67,9 @@ export default function HistorySection({ agent }: HistorySectionProps) {
 
   const tasks = Array.isArray(tasksQuery.data) ? (tasksQuery.data as Task[]) : [];
   const triggers = Array.isArray(triggersQuery.data) ? triggersQuery.data : [];
+  const ownedTriggers = agent.access_level === 'operator'
+    ? []
+    : triggers.filter((item: any) => item?.config?.created_by === user?.id);
   const sessions = Array.isArray(sessionsQuery.data) ? sessionsQuery.data : [];
   const activityLogs = Array.isArray(activityQuery.data) ? activityQuery.data : [];
 
@@ -106,7 +111,7 @@ export default function HistorySection({ agent }: HistorySectionProps) {
         </div>
         <div className="v3-stat">
           <span className="v3-meta">{t('v3Settings.colleague.history.statSchedules', 'Scheduled tasks')}</span>
-          <b>{triggers.length}</b>
+          <b>{ownedTriggers.length}</b>
         </div>
       </div>
 

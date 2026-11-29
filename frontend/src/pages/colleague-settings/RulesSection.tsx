@@ -28,7 +28,7 @@ export default function RulesSection({
   canManage,
   canManagePermissions,
 }: RulesSectionProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const user = useAuthStore((state) => state.user);
   const tenant = useAssistantTenant(user?.tenant_id || null);
@@ -39,10 +39,17 @@ export default function RulesSection({
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const [expandedPanel, setExpandedPanel] = useState<'action-policy' | 'approvals' | 'memory-files' | null>(null);
 
+  const currentAccess: 'private' | 'users' | 'company' | 'unknown' = useMemo(() => {
+    if (!permissions || permissions.scope_type === 'effective') return 'unknown';
+    if (permissions.scope_type === 'company') return 'company';
+    if (permissions.scope_type === 'user') {
+      return (permissions.scope_ids?.length ?? 0) > 0 ? 'users' : 'private';
+    }
+    return 'unknown';
+  }, [permissions]);
+
   const [showAccessModal, setShowAccessModal] = useState(false);
-  const [accessDraft, setAccessDraft] = useState<'private' | 'company'>(
-    permissions?.scope_type === 'company' ? 'company' : 'private',
-  );
+  const [accessDraft, setAccessDraft] = useState<'private' | 'users' | 'company'>('private');
   const [savingAccess, setSavingAccess] = useState(false);
 
   const memoryQueryKey = ['my-bot-memory', user?.id, tenant, agent.id];
@@ -116,6 +123,10 @@ export default function RulesSection({
 
   const handleSaveAccess = async () => {
     if (!canManagePermissions || savingAccess) return;
+    if (accessDraft === currentAccess || accessDraft === 'users') {
+      setShowAccessModal(false);
+      return;
+    }
     setSavingAccess(true);
     setFeedback(null);
     try {
@@ -148,7 +159,28 @@ export default function RulesSection({
     { id: 'tool.local_read', title: t('v3Settings.colleague.rules.actionLocalRead', 'Reading files and internal info') },
   ];
 
-  const isCompanyShared = permissions?.scope_type === 'company';
+  const separator = i18n.language.startsWith('zh') ? '、' : ', ';
+  const sharedNames = (permissions?.scope_names ?? []).map((item) => item.name).filter(Boolean);
+  const scopeTitle = useMemo(() => {
+    if (currentAccess === 'company') {
+      return t('v3Settings.colleague.visibilityCompany', 'Whole company');
+    }
+    if (currentAccess === 'private') {
+      return t('v3Settings.colleague.visibilityOnlyYou', 'Only you');
+    }
+    if (currentAccess === 'users') {
+      return sharedNames.length > 0
+        ? t('v3Settings.colleague.rules.visibilityUsersNamed', {
+            defaultValue: 'Shared with {{names}}',
+            names: sharedNames.join(separator),
+          })
+        : t('v3Settings.colleague.visibilitySpecificUsers', {
+            defaultValue: 'Shared with {{count}} people',
+            count: permissions?.scope_ids?.length ?? 0,
+          });
+    }
+    return null;
+  }, [currentAccess, permissions?.scope_ids?.length, separator, sharedNames, t]);
 
   return (
     <>
@@ -322,11 +354,7 @@ export default function RulesSection({
               <SettingsIcon name="users" />
             </span>
             <span className="v3-li-main">
-              <b>
-                {isCompanyShared
-                  ? t('v3Settings.colleague.visibilityCompany', 'Whole company')
-                  : t('v3Settings.colleague.visibilityOnlyYou', 'Only you')}
-              </b>
+              {scopeTitle && <b>{scopeTitle}</b>}
               <span>
                 {canManagePermissions
                   ? t('v3Settings.colleague.rules.whoCanUseDesc', 'Colleagues you create are private by default. Sharing with more people requires admin permission; each person uses their own identity.')
@@ -339,7 +367,7 @@ export default function RulesSection({
                   type="button"
                   className="btn btn-sm btn-secondary"
                   onClick={() => {
-                    setAccessDraft(isCompanyShared ? 'company' : 'private');
+                    setAccessDraft(currentAccess === 'unknown' ? 'private' : currentAccess);
                     setShowAccessModal(true);
                   }}
                 >
@@ -431,6 +459,27 @@ export default function RulesSection({
                 {t('v3Settings.colleague.rules.accessPrivateDesc', 'Only you and admins can manage this colleague.')}
               </span>
             </button>
+            {currentAccess === 'users' && (
+              <button
+                type="button"
+                role="radio"
+                aria-checked={accessDraft === 'users'}
+                className="v3-opt"
+                disabled={savingAccess}
+                onClick={() => setAccessDraft('users')}
+              >
+                <span className="v3-radio" aria-hidden="true" />
+                <span>
+                  <b>{t('v3Settings.colleague.rules.accessUsersTitle', 'Specific members')}</b>
+                  {sharedNames.length > 0
+                    ? sharedNames.join(separator)
+                    : t('v3Settings.colleague.rules.accessUsersDesc', {
+                        defaultValue: 'Currently shared with {{count}} members.',
+                        count: permissions?.scope_ids?.length ?? 0,
+                      })}
+                </span>
+              </button>
+            )}
             <button
               type="button"
               role="radio"

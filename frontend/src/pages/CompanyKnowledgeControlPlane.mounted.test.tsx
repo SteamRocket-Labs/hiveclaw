@@ -165,16 +165,16 @@ describe('Company Knowledge control plane — mounted authority views', () => {
   it('exposes the exact role:platform_admin audience and a successful grant refreshes the mounted review queue and selected workspace', async () => {
     renderPlane();
 
-    // Review lane: the queue and the selected workspace are mounted views.
-    fireEvent.click(screen.getByRole('button', { name: 'Review & publish' }));
+    // v3: Pending Review is the default tab (admin-s6) with a CountBadge; clicking Review opens the memory-s5 detail view.
+    await screen.findByText('Employee Handbook');
+    fireEvent.click(screen.getByRole('button', { name: 'Review' }));
     await screen.findByRole('heading', { name: 'Employee Handbook' });
     await screen.findByText('workspace-snapshot-v1');
     const reviewCallsBeforeGrant = api.listReviews.mock.calls.length;
 
-    // Access lane: the audience selector must offer the platform administrator
-    // role with the exact backend-supported key; nothing is granted before the
-    // operator explicitly saves the rule.
-    fireEvent.click(screen.getByRole('button', { name: 'Access' }));
+    // v3: Back to Pending Review then switch to Who Can See (Access) tab.
+    fireEvent.click(screen.getByRole('button', { name: /Back to pending/i }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Who Can See' }));
     const platformOption = (await screen.findByRole('option', {
       name: 'Platform administrators',
     })) as HTMLOptionElement;
@@ -202,8 +202,9 @@ describe('Company Knowledge control plane — mounted authority views', () => {
     await waitFor(() => expect(api.getReviewWorkspace.mock.calls.length).toBeGreaterThan(1));
 
     // Back on the review lane the mounted views already show the new truth.
-    fireEvent.click(screen.getByRole('button', { name: 'Review & publish' }));
+    fireEvent.click(screen.getByRole('tab', { name: /Pending Review/i }));
     await screen.findByText('Security Runbook');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Review' })[0]!);
     await screen.findByText('workspace-snapshot-v2');
     expect(screen.queryByText('workspace-snapshot-v1')).toBeNull();
   });
@@ -212,11 +213,14 @@ describe('Company Knowledge control plane — mounted authority views', () => {
     accessRules = [platformRule];
     renderPlane();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Review & publish' }));
+    // v3: Pending Review is default; click Review to open workspace detail.
+    await screen.findByText('Employee Handbook');
+    fireEvent.click(screen.getByRole('button', { name: 'Review' }));
     await screen.findByRole('heading', { name: 'Employee Handbook' });
     await screen.findByText('workspace-snapshot-v1');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Access' }));
+    fireEvent.click(screen.getByRole('button', { name: /Back to pending/i }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Who Can See' }));
     await screen.findByRole('button', { name: 'Remove access' });
     fireEvent.change(screen.getByRole('textbox'), {
       target: { value: 'Re-scoping review authority' },
@@ -231,11 +235,9 @@ describe('Company Knowledge control plane — mounted authority views', () => {
       expect(api.revokeAccess).toHaveBeenCalledWith('permission-1', 'Re-scoping review authority'),
     );
     await waitFor(() => expect(api.listReviews).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(api.getReviewWorkspace).toHaveBeenCalledTimes(2));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Review & publish' }));
+    fireEvent.click(screen.getByRole('tab', { name: /Pending Review/i }));
     await screen.findByText('No authorized review items are waiting for you.');
-    await screen.findByText('Select an item to review its business content.');
     expect(screen.queryByText('Employee Handbook')).toBeNull();
   });
 
@@ -246,7 +248,8 @@ describe('Company Knowledge control plane — mounted authority views', () => {
     });
     renderPlane();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Access' }));
+    // v3: Who Can See replaces Access tab button.
+    fireEvent.click(screen.getByRole('tab', { name: 'Who Can See' }));
     const ada = (await screen.findByRole('option', { name: 'Ada' })) as HTMLOptionElement;
     expect(screen.queryByRole('option', { name: 'Unregistered Pat' })).toBeNull();
     expect(screen.getByText('Unregistered Pat')).toBeTruthy();
@@ -276,7 +279,9 @@ it('keeps an unknown analysis read-only until an explicit authorized exception i
       override: { reason: reason! }, can_override: false } };
   });
   renderPlane();
-  fireEvent.click(screen.getByRole('button', { name: 'Review & publish' }));
+  // v3: Pending Review is default; click Review to open workspace detail.
+  await screen.findByText('Employee Handbook');
+  fireEvent.click(screen.getByRole('button', { name: 'Review' }));
   await screen.findByText(/The model request has an unknown outcome/);
   expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Refresh analysis' }));

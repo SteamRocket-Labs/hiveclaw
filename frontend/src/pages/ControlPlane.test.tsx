@@ -81,9 +81,9 @@ describe('ControlPlane', () => {
   });
 
   it('embeds legacy workspace sections inside the new control-plane shell', () => {
+    // v3: extensions is a primary v3 admin page (公司连接) and owns its own page title inside WorkspaceExtensionsSection.
     const markup = renderToStaticMarkup(<ControlPlane tab="extensions" />);
 
-    expect(markup).toContain('Extension Catalog');
     expect(markup).toContain('Enterprise section extensions chrome=embedded');
     expect(markup).not.toContain('Company Admin');
   });

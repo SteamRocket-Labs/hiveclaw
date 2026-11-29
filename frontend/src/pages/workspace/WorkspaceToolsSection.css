@@ -7,36 +7,41 @@
 /* ── Tabs — 安静的分段切换，三态齐全 ───────────────── */
 
 .ws-tools-tabs {
-  display: flex;
-  gap: var(--space-2);
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
   margin-bottom: var(--space-4);
-  border-bottom: 1px solid var(--border-subtle);
-  padding-bottom: var(--space-2);
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1px var(--rule);
 }
 
 .ws-tools-tab {
-  padding: var(--space-1) var(--space-4);
-  border-radius: var(--radius-md);
-  font-size: var(--text-row);
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 7px;
+  font-size: var(--fs-ui);
   font-weight: 500;
-  background: var(--bg-tertiary);
-  color: var(--text-secondary);
-  transition: background var(--transition-fast), color var(--transition-fast);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background var(--t-fast), color var(--t-fast), box-shadow var(--t-fast);
 }
 
 .ws-tools-tab:hover {
-  background: var(--bg-hover);
-  color: var(--text-primary);
+  color: var(--ink);
 }
 
 .ws-tools-tab.active {
-  background: var(--accent-primary);
-  color: var(--text-inverse);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-xs);
 }
 
 .ws-tools-tab.active:hover {
-  background: var(--accent-hover);
-  color: var(--text-inverse);
+  background: var(--surface);
+  color: var(--ink);
 }
 
 /* ── Generic layout ────────────────────────────────── */

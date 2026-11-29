@@ -1,17 +1,16 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
-  IconBook,
-  IconBuilding,
-  IconDatabase,
+  IconChevronLeft,
+  IconFileText,
   IconRefresh,
-  IconShieldCheck,
-  IconUsers,
+  IconUpload,
 } from '@tabler/icons-react';
 
 import { agentApi } from '../api/domains/agents';
+import { CountBadge, Tabs } from '../components/ui';
 import {
   companyKnowledgeApi,
   type CompanyImportJobSummary,
@@ -159,39 +158,48 @@ export function ReviewQueueView({
   const { t } = useTranslation();
   if (!reviews.length) {
     return (
-      <div className="company-control-empty">
-        {t('companyKnowledge.reviewEmpty', 'No authorized review items are waiting for you.')}
+      <div className="v3a-list">
+        <div className="v3a-li-empty">
+          {t('companyKnowledge.reviewEmpty', 'No authorized review items are waiting for you.')}
+        </div>
       </div>
     );
   }
   return (
-    <div className="company-control-list">
-      {reviews.map((review) => (
-        <button
-          type="button"
+    <div className="v3a-list">
+      {reviews.map((review, index) => (
+        <div
           key={review.reviewKey}
-          className={
-            selectedKey === review.reviewKey
-              ? 'company-control-row company-control-select active'
-              : 'company-control-row company-control-select'
-          }
-          onClick={() => onSelect(review.reviewKey)}
+          className={`v3a-li top${selectedKey === review.reviewKey ? ' is-selected' : ''}`}
         >
-          <div>
-            <strong>{review.title}</strong>
-            <small>
+          <span className="v3a-li-ic" aria-hidden="true">
+            <IconFileText size={16} stroke={1.75} />
+          </span>
+          <div className="v3a-li-main">
+            <b>{review.title}</b>
+            <span>
               {review.createdBy === 'digital_employee'
                 ? t('companyKnowledge.createdByEmployee', 'Proposed by a digital employee')
                 : t('companyKnowledge.createdByMember', 'Submitted by a company member')}
-            </small>
-            <span>
-              {areaLabel(review.area, t)} · {sensitivityLabel(review.sensitivity, t)}
+              {' · '}
+              {areaLabel(review.area, t)}
+              {review.reason ? ` · "${review.reason}"` : ''}
+            </span>
+            <span className="v3a-meta">
+              {sensitivityLabel(review.sensitivity, t)} · {reviewStatusLabel(review.status, t)}
+              {review.updatedAt ? ` · ${review.updatedAt.slice(0, 16).replace('T', ' ')}` : ''}
             </span>
           </div>
-          <span className={`ui-chip status-${review.status}`}>
-            {reviewStatusLabel(review.status, t)}
-          </span>
-        </button>
+          <div className="v3a-li-end">
+            <button
+              type="button"
+              className={`btn btn-sm${index === 0 ? ' btn-primary' : ''}`}
+              onClick={() => onSelect(review.reviewKey)}
+            >
+              {t('v3Admin.knowledge.reviewBtn', 'Review')}
+            </button>
+          </div>
+        </div>
       ))}
     </div>
   );
@@ -265,44 +273,66 @@ export function KnowledgeLifecycleView({
   const { t } = useTranslation();
   if (!publications.length) {
     return (
-      <div className="company-control-empty">
-        {t('companyKnowledge.lifecycleEmpty', 'No lifecycle items are available for this account.')}
+      <div className="v3a-list">
+        <div className="v3a-li-empty">
+          {t('companyKnowledge.lifecycleEmpty', 'No lifecycle items are available for this account.')}
+        </div>
       </div>
     );
   }
   return (
-    <div className="company-control-list">
-      {publications.map((publication) => (
-        <article key={publication.publicationKey} className="company-control-row">
-          <div>
-            <strong>{publication.title}</strong>
-            {publication.status === 'active' && <CompanyKnowledgeProjectionPanel publicationKey={publication.publicationKey} />}
-            <small>
-              {t('companyKnowledge.publishedVersion', 'Published version')} {publication.version}
-            </small>
-            <span>
-              {areaLabel(publication.area, t)} · {sensitivityLabel(publication.sensitivity, t)}
-            </span>
-          </div>
-          <div className="company-control-row-actions">
-            <span className={`ui-chip status-${publication.status}`}>
-              {publication.status === 'retired'
-                ? t('companyKnowledge.status.retired', 'Retired')
-                : t('companyKnowledge.status.active', 'Available')}
-            </span>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              disabled={!actionReady || busyKey === publication.publicationKey}
-              onClick={() => onLifecycleAction(publication)}
-            >
-              {publication.availableAction === 'restore'
-                ? t('companyKnowledge.restore', 'Restore')
-                : t('companyKnowledge.retire', 'Retire')}
-            </button>
-          </div>
-        </article>
-      ))}
+    <div className="v3a-table-wrap">
+      <table className="ui-table">
+        <thead>
+          <tr>
+            <th>{t('v3Admin.knowledge.colTitle', 'Knowledge')}</th>
+            <th>{t('v3Admin.knowledge.colArea', 'Scope / Area')}</th>
+            <th>{t('v3Admin.knowledge.colVersion', 'Version')}</th>
+            <th>{t('v3Admin.knowledge.colStatus', 'Status')}</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {publications.map((publication) => (
+            <tr key={publication.publicationKey}>
+              <td>
+                <div style={{ display: 'grid', gap: 2 }}>
+                  <b>{publication.title}</b>
+                  <span className="v3a-meta">{sensitivityLabel(publication.sensitivity, t)}</span>
+                  {publication.status === 'active' && (
+                    <CompanyKnowledgeProjectionPanel publicationKey={publication.publicationKey} />
+                  )}
+                </div>
+              </td>
+              <td><span className="v3a-meta">{areaLabel(publication.area, t)}</span></td>
+              <td>
+                <span className="v3a-meta">
+                  {t('companyKnowledge.publishedVersion', 'Published version')} {publication.version}
+                </span>
+              </td>
+              <td>
+                <span className={`ui-chip ${publication.status === 'retired' ? 'ui-chip-neutral' : 'ui-chip-success'}`}>
+                  {publication.status === 'retired'
+                    ? t('companyKnowledge.status.retired', 'Retired')
+                    : t('companyKnowledge.status.active', 'Available')}
+                </span>
+              </td>
+              <td>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  disabled={!actionReady || busyKey === publication.publicationKey}
+                  onClick={() => onLifecycleAction(publication)}
+                >
+                  {publication.availableAction === 'restore'
+                    ? t('companyKnowledge.restore', 'Restore')
+                    : t('companyKnowledge.retire', 'Retire')}
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -490,6 +520,7 @@ function ReviewWorkspace({
   onDecision,
   onPublish,
   onRecoverAnalysis,
+  onBack,
 }: {
   workspace: CompanyKnowledgeReviewWorkspace | null;
   loading: boolean;
@@ -500,6 +531,7 @@ function ReviewWorkspace({
   onDecision: (decision: 'approve' | 'reject' | 'request_changes', reason: string) => void;
   onPublish: () => void;
   onRecoverAnalysis: (reason?: string) => void;
+  onBack?: () => void;
 }) {
   const { t } = useTranslation();
   const [title, setTitle] = useState('');
@@ -541,70 +573,131 @@ function ReviewWorkspace({
   const analysisReady = workspace.kind === 'ontology' || Boolean(analysis?.override) || Boolean(analysis?.legacy_review) ||
     Boolean(analysis?.job?.status === 'completed' && analysis.candidate && !analysis.error_code);
   const canReview = !requiresContent && workspace.status !== 'approved' && analysisReady;
+  const conflictCount = analysis?.candidate?.unresolved_conflicts?.length ?? 0;
 
   return (
-    <section className="company-review-workspace">
-      <div>
-        <span className="workbench-eyebrow">{reviewStatusLabel(workspace.status, t)}</span>
-        <h2>{workspace.title}</h2>
-        {workspace.reason && <p>{workspace.reason}</p>}
+    <section className="v3a-sec company-review-workspace" style={{ gap: 16 }}>
+      <div style={{ display: 'grid', gap: 8, justifyItems: 'start' }}>
+        {onBack && (
+          <button type="button" className="v3a-src-link" onClick={onBack}>
+            <IconChevronLeft size={14} stroke={1.75} />
+            {t('v3Admin.knowledge.backToPending', 'Back to pending')}
+          </button>
+        )}
+        <div className="v3a-pg-title">
+          <h2>{workspace.title}</h2>
+          <p>{t('v3Admin.knowledge.reviewSub', 'Once published, digital employees within the target scope will cite it automatically. You can take it down at any time.')}</p>
+        </div>
       </div>
+
+      <dl className="v3a-kv-list">
+        <div className="v3a-kv">
+          <dt>{t('v3Admin.knowledge.kvSubmitter', 'Submitted by')}</dt>
+          <dd>
+            {workspace.createdBy === 'digital_employee'
+              ? t('companyKnowledge.createdByEmployee', 'Proposed by a digital employee')
+              : t('companyKnowledge.createdByMember', 'Submitted by a company member')}
+          </dd>
+        </div>
+        <div className="v3a-kv">
+          <dt>{t('v3Admin.knowledge.kvScope', 'Target scope')}</dt>
+          <dd>{areaLabel(workspace.area, t)}</dd>
+        </div>
+        {workspace.reason && (
+          <div className="v3a-kv">
+            <dt>{t('v3Admin.knowledge.kvReason', 'Reason')}</dt>
+            <dd>{workspace.reason}</dd>
+          </div>
+        )}
+        <div className="v3a-kv">
+          <dt>{t('v3Admin.knowledge.kvSensitivity', 'Sensitivity')}</dt>
+          <dd>{sensitivityLabel(workspace.sensitivity, t)} · {reviewStatusLabel(workspace.status, t)}</dd>
+        </div>
+        {!requiresContent && workspace.kind !== 'ontology' && (
+          <div className="v3a-kv">
+            <dt>{t('v3Admin.knowledge.kvConflict', 'Existing knowledge')}</dt>
+            <dd>
+              {analysis?.legacy_review
+                ? t('companyKnowledge.analysis.legacyReview')
+                : analysis?.override
+                  ? t('companyKnowledge.analysis.overridden')
+                  : analysisReady
+                    ? (conflictCount > 0
+                      ? t('v3Admin.knowledge.kvConflictCount', '{{count}} conflict(s) to check', { count: conflictCount })
+                      : t('v3Admin.knowledge.kvNoConflict', 'No conflicts detected'))
+                    : t('companyKnowledge.analysis.waiting')}
+            </dd>
+          </div>
+        )}
+      </dl>
+
+      {workspace.candidateMarkdown && !requiresContent && (
+        <div className="v3a-preview-doc">
+          <b>{workspace.candidateTitle || workspace.title}</b>
+          <pre>{workspace.candidateMarkdown}</pre>
+        </div>
+      )}
+
       {!requiresContent && workspace.kind !== 'ontology' && (
-        <div className="company-control-form">
+        analysis?.override || analysis?.job?.model_execution === 'unknown' || analysis?.job?.error_code || !analysisReady || conflictCount > 0 || (analysis?.candidate?.unresolved_questions?.length ?? 0) > 0
+      ) && (
+        <div className="card" style={{ display: 'grid', gap: 8 }}>
           <strong>{t('companyKnowledge.analysis.title')}</strong>
-          <p>{analysis?.legacy_review ? t('companyKnowledge.analysis.legacyReview') : analysis?.override ?
-            t('companyKnowledge.analysis.overridden') :
-            t(analysisReady ? 'companyKnowledge.analysis.ready' : 'companyKnowledge.analysis.waiting')}</p>
           {analysis?.override && <p role="status">{analysis.override.reason}</p>}
           {analysis?.job?.model_execution === 'unknown' && <p role="alert">{t('companyKnowledge.analysis.unknown')}</p>}
           {analysis?.job?.error_code === 'company_analysis_output_incomplete' && <p role="alert">{t('companyKnowledge.analysis.outputLimit')}</p>}
           {analysis?.candidate && (
             <>
-              <p>{t('companyKnowledge.analysis.coverage', { count: analysis.candidate.covered_source_refs.length })}</p>
-              <p>{t('companyKnowledge.analysis.comparisonScope')}</p>
+              <p className="v3a-meta">{t('companyKnowledge.analysis.coverage', { count: analysis.candidate.covered_source_refs.length })} · {t('companyKnowledge.analysis.comparisonScope')}</p>
               {[
                 { label: t('companyKnowledge.analysis.conflicts'), findings: analysis.candidate.unresolved_conflicts },
                 { label: t('companyKnowledge.analysis.resolved'), findings: analysis.candidate.resolved_conflicts },
                 { label: t('companyKnowledge.analysis.duplicates'), findings: analysis.candidate.duplicate_candidates },
               ].map(({ label, findings }) => (
-                <div key={label}>
-                  <strong>{label}</strong>
-                  {findings.length ? findings.map((item, index) => (
+                findings.length > 0 ? (
+                  <div key={label}>
+                    <strong>{label}</strong>
+                    {findings.map((item, index) => (
                       <p key={index}>{item.summary} — {item.reason}</p>
-                    )) : <p>{t('companyKnowledge.analysis.noneReported')}</p>}
-                </div>
+                    ))}
+                  </div>
+                ) : null
               ))}
               {analysis.candidate.unresolved_questions.map((question, index) => <p key={index}>{question}</p>)}
             </>
           )}
           {!analysisReady && (
             <div className="company-control-actions">
-              <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => onRecoverAnalysis()}>
+              <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onRecoverAnalysis()}>
                 {t(analysis?.job?.can_retry ? 'companyKnowledge.analysis.retry' : 'companyKnowledge.analysis.refresh')}
               </button>
               {analysis?.can_override && (
-                <label>
-                  <span>{t('companyKnowledge.analysis.overrideReason')}</span>
-                  <textarea value={overrideReason} maxLength={10000} rows={3} onChange={(event) => setOverrideReason(event.target.value)} />
-                  <button type="button" className="btn btn-secondary btn-sm" disabled={busy || !overrideReason.trim()}
-                    onClick={() => onRecoverAnalysis(overrideReason)}>{t('companyKnowledge.analysis.override')}</button>
+                <label style={{ display: 'grid', gap: 6, width: '100%' }}>
+                  <span className="v3a-meta">{t('companyKnowledge.analysis.overrideReason')}</span>
+                  <textarea className="form-input" value={overrideReason} maxLength={10000} rows={3} onChange={(event) => setOverrideReason(event.target.value)} />
+                  <div>
+                    <button type="button" className="btn btn-sm" disabled={busy || !overrideReason.trim()}
+                      onClick={() => onRecoverAnalysis(overrideReason)}>{t('companyKnowledge.analysis.override')}</button>
+                  </div>
                 </label>
               )}
             </div>
           )}
         </div>
       )}
+
       {requiresContent && (
-        <>
-          <label>
-            <span>{t('companyKnowledge.reviewedTitle', 'Reviewed title')}</span>
-            <input value={title} maxLength={300} onChange={(event) => setTitle(event.target.value)} />
+        <div className="card" style={{ display: 'grid', gap: 10 }}>
+          <label className="form-group">
+            <span className="form-label">{t('companyKnowledge.reviewedTitle', 'Reviewed title')}</span>
+            <input className="form-input" value={title} maxLength={300} onChange={(event) => setTitle(event.target.value)} />
           </label>
-          <label>
-            <span>{t('companyKnowledge.reviewedContent', 'Complete reviewed content')}</span>
+          <label className="form-group">
+            <span className="form-label">{t('companyKnowledge.reviewedContent', 'Complete reviewed content')}</span>
             <textarea
+              className="form-input"
               value={markdown}
-              rows={14}
+              rows={12}
               onChange={(event) => setMarkdown(event.target.value)}
               placeholder={t(
                 'companyKnowledge.reviewedContentPlaceholder',
@@ -621,26 +714,44 @@ function ReviewWorkspace({
               )}
             </span>
           </label>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            disabled={!title.trim() || !markdown.trim() || !attested || busy}
-            onClick={() => onMaterialize(title, markdown)}
-          >
-            {t('companyKnowledge.saveReviewedContent', 'Save reviewed content')}
-          </button>
-        </>
-      )}
-      {canReview && (
-        <>
-          <label>
-            <span>{t('companyKnowledge.reviewReason', 'Review reason')}</span>
-            <textarea value={reason} rows={3} maxLength={10000} onChange={(event) => setReason(event.target.value)} />
-          </label>
-          <div className="company-control-actions">
+          <div>
             <button
               type="button"
-              className="btn btn-secondary btn-sm"
+              className="btn btn-primary btn-sm"
+              disabled={!title.trim() || !markdown.trim() || !attested || busy}
+              onClick={() => onMaterialize(title, markdown)}
+            >
+              {t('companyKnowledge.saveReviewedContent', 'Save reviewed content')}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {canReview && (
+        <div className="v3a-sec" style={{ gap: 10 }}>
+          <label className="form-group">
+            <span className="form-label">{t('companyKnowledge.reviewReason', 'Review reason')}</span>
+            <textarea
+              className="form-input"
+              value={reason}
+              rows={2}
+              maxLength={10000}
+              placeholder={t('v3Admin.knowledge.decisionReasonPlaceholder', 'Add a short reason when requesting changes or declining')}
+              onChange={(event) => setReason(event.target.value)}
+            />
+          </label>
+          <div className="v3a-decide-bar">
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={!reason.trim() || busy}
+              onClick={() => onDecision('approve', reason)}
+            >
+              {t('companyKnowledge.approve', 'Approve')}
+            </button>
+            <button
+              type="button"
+              className="btn"
               disabled={!reason.trim() || busy}
               onClick={() => onDecision('request_changes', reason)}
             >
@@ -648,28 +759,24 @@ function ReviewWorkspace({
             </button>
             <button
               type="button"
-              className="btn btn-secondary btn-sm"
+              className="btn btn-ghost"
               disabled={!reason.trim() || busy}
               onClick={() => onDecision('reject', reason)}
             >
               {t('companyKnowledge.reject', 'Reject')}
             </button>
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              disabled={!reason.trim() || busy}
-              onClick={() => onDecision('approve', reason)}
-            >
-              {t('companyKnowledge.approve', 'Approve')}
-            </button>
           </div>
-        </>
+        </div>
       )}
+
       {workspace.status === 'approved' && (
-        <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={onPublish}>
-          {t('companyKnowledge.publish', 'Publish to Company Library')}
-        </button>
+        <div className="v3a-decide-bar">
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={onPublish}>
+            {t('companyKnowledge.publish', 'Publish to Company Library')}
+          </button>
+        </div>
       )}
+
       {Boolean(actionError) && <ActionUnconfirmed />}
     </section>
   );
@@ -1265,8 +1372,22 @@ export function DirectImportWizard({
 export default function CompanyKnowledgeControlPlane() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const [activeLane, setActiveLane] = useState<ControlLane>('intake');
-  const [selectedReviewKey, setSelectedReviewKey] = useState<string | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialReviewParam = searchParams.get('review');
+  const initialTabParam = searchParams.get('tab');
+  const initialLane: ControlLane =
+    initialTabParam === 'published' || initialTabParam === 'lifecycle'
+      ? 'lifecycle'
+      : initialTabParam === 'import' || initialTabParam === 'intake'
+        ? 'intake'
+        : initialTabParam === 'access'
+          ? 'access'
+          : 'review';
+  const [activeLane, setActiveLane] = useState<ControlLane>(initialLane);
+  const [selectedReviewKey, setSelectedReviewKey] = useState<string | null>(
+    initialReviewParam && initialReviewParam !== 'first' ? initialReviewParam : null,
+  );
+  const [reviewDetailOpen, setReviewDetailOpen] = useState<boolean>(Boolean(initialReviewParam));
   const [retryingKey, setRetryingKey] = useState<string | null>(null);
   const [revokingKey, setRevokingKey] = useState<string | null>(null);
   const [lifecycleBusyKey, setLifecycleBusyKey] = useState<string | null>(null);
@@ -1575,57 +1696,129 @@ export default function CompanyKnowledgeControlPlane() {
     return [...roles, ...users, ...agents];
   }, [agentsQuery.data, identityQuery.data, t]);
 
-  const lanes: Array<{ key: ControlLane; label: string; icon: ReactNode }> = [
-    { key: 'intake', label: t('companyKnowledge.tabs.intake', 'Intake & recovery'), icon: <IconDatabase size={15} /> },
-    { key: 'review', label: t('companyKnowledge.tabs.review', 'Review & publish'), icon: <IconShieldCheck size={15} /> },
-    { key: 'access', label: t('companyKnowledge.tabs.access', 'Access'), icon: <IconUsers size={15} /> },
-    { key: 'lifecycle', label: t('companyKnowledge.tabs.lifecycle', 'Library & models'), icon: <IconBook size={15} /> },
+  const pendingReviewCount = reviews.filter((r) =>
+    ['submitted', 'in_review', 'changes_requested', 'publish_failed'].includes(r.status),
+  ).length;
+
+  const tabItems = [
+    {
+      value: 'review' as const,
+      label: (
+        <>
+          {t('v3Admin.knowledge.tabPending', 'Pending Review')}
+          <CountBadge count={pendingReviewCount} />
+        </>
+      ),
+    },
+    { value: 'lifecycle' as const, label: t('v3Admin.knowledge.tabPublished', 'Published') },
+    { value: 'intake' as const, label: t('v3Admin.knowledge.tabImport', 'Import') },
+    { value: 'access' as const, label: t('v3Admin.knowledge.tabAccess', 'Who Can See') },
   ];
 
-  return (
-    <div className="company-control-page">
-      <header className="company-control-hero">
-        <div>
-          <span className="workbench-eyebrow">
-            {t('companyKnowledge.controlEyebrow', 'Company operating console')}
-          </span>
-          <h1>{t('companyKnowledge.controlTitle', 'Company Knowledge')}</h1>
-          <p>
-            {t(
-              'companyKnowledge.controlSubtitle',
-              'Move reviewed evidence into the company library, decide what becomes official, and manage who can use it.',
-            )}
-          </p>
-        </div>
-        <IconBuilding size={24} stroke={1.6} />
-      </header>
+  const handleOpenReview = (reviewKey: string) => {
+    setSelectedReviewKey(reviewKey);
+    setReviewDetailOpen(true);
+    setActiveLane('review');
+  };
 
-      <div className="company-control-links">
-        <Link to="/knowledge/company" className="btn btn-secondary btn-sm">
-          {t('companyKnowledge.openLibrary', 'Open Company Library')}
-        </Link>
-        <Link to="/knowledge" className="btn btn-secondary btn-sm">
-          {t('companyKnowledge.openPersonal', 'Open Personal Knowledge')}
-        </Link>
+  const handleCloseReview = () => {
+    setReviewDetailOpen(false);
+    if (searchParams.has('review')) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('review');
+      setSearchParams(next, { replace: true });
+    }
+  };
+
+  if (activeLane === 'review' && reviewDetailOpen) {
+    return (
+      <div className="v3a-sec" style={{ gap: 18 }}>
+        <ReviewWorkspace
+          workspace={workspaceQuery.data ?? null}
+          loading={workspaceQuery.isLoading}
+          error={workspaceQuery.isError ? workspaceQuery.error : null}
+          actionError={
+            materializeMutation.error || decisionMutation.error || publishMutation.error || analysisMutation.error
+          }
+          busy={
+            materializeMutation.isPending ||
+            decisionMutation.isPending ||
+            publishMutation.isPending || analysisMutation.isPending
+          }
+          onBack={handleCloseReview}
+          onMaterialize={(title, markdown) => {
+            if (workspaceQuery.data) {
+              materializeMutation.mutate({ workspace: workspaceQuery.data, title, markdown });
+            }
+          }}
+          onDecision={(decision, reason) => {
+            if (workspaceQuery.data) {
+              decisionMutation.mutate({ workspace: workspaceQuery.data, decision, reason });
+            }
+          }}
+          onPublish={() => {
+            if (workspaceQuery.data) publishMutation.mutate(workspaceQuery.data);
+          }}
+          onRecoverAnalysis={(reason) => {
+            if (!workspaceQuery.data) return;
+            if (reason !== undefined || workspaceQuery.data.analysis?.job?.can_retry || !workspaceQuery.data.analysis?.job) {
+              analysisMutation.mutate({ workspace: workspaceQuery.data, reason });
+            } else {
+              void workspaceQuery.refetch();
+            }
+          }}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="v3a-sec company-control-page" style={{ gap: 18 }}>
+      <div className="v3a-pg-title">
+        <h2>{t('v3Admin.knowledge.title', 'Company Knowledge')}</h2>
+        <p>{t('v3Admin.knowledge.subtitle', 'What digital employees can cite. Members submit from their library for your review, or you can import company documents directly.')}</p>
       </div>
 
-      <nav className="company-control-tabs" aria-label={t('companyKnowledge.controlNav', 'Company Knowledge sections')}>
-        {lanes.map((lane) => (
-          <button
-            key={lane.key}
-            type="button"
-            className={activeLane === lane.key ? 'active' : ''}
-            aria-current={activeLane === lane.key ? 'page' : undefined}
-            onClick={() => setActiveLane(lane.key)}
-          >
-            {lane.icon}
-            {lane.label}
-          </button>
-        ))}
-      </nav>
+      <div className="v3a-tab-row">
+        <Tabs
+          items={tabItems}
+          value={activeLane}
+          onChange={(next) => {
+            setActiveLane(next);
+            if (next !== 'review') setReviewDetailOpen(false);
+          }}
+          aria-label={t('companyKnowledge.controlNav', 'Company Knowledge sections')}
+        />
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <Link to="/knowledge/company" className="btn btn-ghost btn-sm">
+            {t('companyKnowledge.openLibrary', 'Open Company Library')}
+          </Link>
+        </div>
+      </div>
+
+      {activeLane === 'review' && (
+        <div className="v3a-sec" style={{ gap: 14 }}>
+          {reviewsQuery.isError ? (
+            <SectionError onRetry={() => void reviewsQuery.refetch()} />
+          ) : (
+            <ReviewQueueView
+              reviews={reviews}
+              selectedKey={selectedReviewKey}
+              onSelect={handleOpenReview}
+            />
+          )}
+        </div>
+      )}
 
       {activeLane === 'intake' && (
-        <div className="company-control-grid">
+        <div className="v3a-sec" style={{ gap: 18 }}>
+          <div className="v3a-drop">
+            <IconUpload size={20} stroke={1.75} style={{ color: 'var(--muted)', flex: 'none' }} />
+            <span className="v3a-drop-copy">
+              <b>{t('v3Admin.knowledge.dropTitle', 'Import company files into Company Knowledge')}</b>
+              <span className="v3a-meta">{t('v3Admin.knowledge.dropDesc', 'Choose the target scope during import; supports file uploads and legacy file recovery.')}</span>
+            </span>
+          </div>
           <DirectImportWizard
             contracts={sourceContractsQuery.data ?? []}
             contractsState={
@@ -1672,7 +1865,7 @@ export default function CompanyKnowledgeControlPlane() {
                   )}
                 </p>
               </div>
-              <Link to="/knowledge" className="btn btn-secondary btn-sm">
+              <Link to="/knowledge" className="btn btn-sm">
                 {t('companyKnowledge.choosePersonalItem', 'Choose a Personal item')}
               </Link>
             </div>
@@ -1701,69 +1894,6 @@ export default function CompanyKnowledgeControlPlane() {
                 onSubmit={(input) => legacyMutation.mutate(input)}
               />
             )}
-          </section>
-        </div>
-      )}
-
-      {activeLane === 'review' && (
-        <div className="company-control-review-grid">
-          <section className="company-control-panel">
-            <div className="company-control-panel-head">
-              <div>
-                <h2>{t('companyKnowledge.reviewQueueTitle', 'Review queue')}</h2>
-                <p>
-                  {t(
-                    'companyKnowledge.reviewQueueDescription',
-                    'Only items you are currently authorized to review appear here.',
-                  )}
-                </p>
-              </div>
-            </div>
-            {reviewsQuery.isError ? (
-              <SectionError onRetry={() => void reviewsQuery.refetch()} />
-            ) : (
-              <ReviewQueueView
-                reviews={reviews}
-                selectedKey={selectedReviewKey}
-                onSelect={setSelectedReviewKey}
-              />
-            )}
-          </section>
-          <section className="company-control-panel">
-            <ReviewWorkspace
-              workspace={workspaceQuery.data ?? null}
-              loading={workspaceQuery.isLoading}
-              error={workspaceQuery.isError ? workspaceQuery.error : null}
-              actionError={
-                materializeMutation.error || decisionMutation.error || publishMutation.error || analysisMutation.error
-              }
-              busy={
-                materializeMutation.isPending ||
-                decisionMutation.isPending ||
-                publishMutation.isPending || analysisMutation.isPending
-              }
-              onMaterialize={(title, markdown) => {
-                if (workspaceQuery.data) {
-                  materializeMutation.mutate({ workspace: workspaceQuery.data, title, markdown });
-                }
-              }}
-              onDecision={(decision, reason) => {
-                if (workspaceQuery.data) {
-                  decisionMutation.mutate({ workspace: workspaceQuery.data, decision, reason });
-                }
-              }}
-              onPublish={() => {
-                if (workspaceQuery.data) publishMutation.mutate(workspaceQuery.data);
-              }}
-              onRecoverAnalysis={(reason) => {
-                if (!workspaceQuery.data) return;
-                if (reason !== undefined || workspaceQuery.data.analysis?.job?.can_retry || !workspaceQuery.data.analysis?.job) {
-                  analysisMutation.mutate({ workspace: workspaceQuery.data, reason });
-                } else {
-                  void workspaceQuery.refetch();
-                }
-              }}
-            />
           </section>
         </div>
       )}
@@ -1827,22 +1957,12 @@ export default function CompanyKnowledgeControlPlane() {
       )}
 
       {activeLane === 'lifecycle' && (
-        <div className="company-control-grid">
-          <section className="company-control-panel">
-            <div className="company-control-panel-head">
-              <div>
-                <h2>{t('companyKnowledge.lifecycleTitle', 'Published knowledge lifecycle')}</h2>
-                <p>
-                  {t(
-                    'companyKnowledge.lifecycleDescription',
-                    'Retire outdated guidance or restore a reviewed version. Both actions remain recoverable and audited.',
-                  )}
-                </p>
-              </div>
-            </div>
+        <div className="v3a-sec" style={{ gap: 18 }}>
+          <section className="v3a-sec">
             <label className="company-control-reason">
               <span>{t('companyKnowledge.lifecycleReason', 'Reason for this lifecycle change')}</span>
               <input
+                className="form-input"
                 value={lifecycleReason}
                 maxLength={1000}
                 onChange={(event) => setLifecycleReason(event.target.value)}
@@ -1864,24 +1984,22 @@ export default function CompanyKnowledgeControlPlane() {
             )}
             {lifecycleMutation.isError && <ActionUnconfirmed />}
           </section>
-          <section className="company-control-panel">
-            <div className="company-control-panel-head">
-              <div>
-                <h2>{t('companyKnowledge.ontologyTitle', 'Company model status')}</h2>
-                <p>
-                  {t(
-                    'companyKnowledge.ontologyDescription',
-                    'Current domain packs and releases used for governed company concepts.',
-                  )}
-                </p>
+          {ontologyQuery.data && (
+            <section className="company-control-panel">
+              <div className="company-control-panel-head">
+                <div>
+                  <h2>{t('companyKnowledge.ontologyTitle', 'Company model status')}</h2>
+                  <p>
+                    {t(
+                      'companyKnowledge.ontologyDescription',
+                      'Current domain packs and releases used for governed company concepts.',
+                    )}
+                  </p>
+                </div>
               </div>
-            </div>
-            {ontologyQuery.isError ? (
-              <SectionError onRetry={() => void ontologyQuery.refetch()} />
-            ) : (
-              <OntologyStatusView status={ontologyQuery.data ?? null} />
-            )}
-          </section>
+              <OntologyStatusView status={ontologyQuery.data} />
+            </section>
+          )}
         </div>
       )}
     </div>

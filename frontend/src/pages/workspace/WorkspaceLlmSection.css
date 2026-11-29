@@ -8,8 +8,21 @@
 
 .ws-llm-toolbar {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
-  margin-bottom: var(--space-4);
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.ws-llm-toolbar.ws-llm-toolbar-titled {
+  justify-content: space-between;
+}
+
+.ws-llm-toolbar-titled h3 {
+  margin: 0;
+  font-size: var(--fs-name);
+  font-weight: 600;
+  color: var(--ink);
 }
 
 .ws-llm-card {
@@ -79,6 +92,11 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+}
+
+.v3a-list.ws-llm-list {
+  display: grid;
+  gap: 0;
 }
 
 .card.ws-llm-row {

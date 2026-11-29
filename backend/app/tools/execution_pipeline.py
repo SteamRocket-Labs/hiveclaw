@@ -1153,7 +1153,7 @@ async def _execute_tool(state: _ToolExecutionState) -> Any:
                 # Shorten only after the full result has crossed the secret boundary.
                 memory = result.metadata["remembered"]
                 request.trace_metadata_sink["remembered"] = {
-                    "memory_id": memory["memory_id"], "text": " ".join(memory["text"][:60].split()),
+                    "memory_id": memory["memory_id"], "text": " ".join(memory["text"].split())[:60].strip(),
                 }
         return result
     except ports.asyncio.TimeoutError:

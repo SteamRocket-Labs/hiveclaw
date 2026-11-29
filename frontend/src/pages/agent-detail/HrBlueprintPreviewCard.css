@@ -198,3 +198,148 @@
   gap: 7px;
   padding-top: 2px;
 }
+
+/* ── v3 name card (design .idc): tone band, avatar, quiet rows ──
+   Scoped to .v3c-idc; the legacy rules above still style the parts this block does not override. */
+.hr-blueprint-card.v3c-idc {
+  --av-from: var(--t1-from);
+  --av-to: var(--t1-to);
+  gap: 10px;
+  max-width: 27rem;
+  padding: 0 18px 16px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--rule), var(--shadow-sm);
+  color: var(--ink);
+}
+
+.v3c-idc.tone-1 { --av-from: var(--t1-from); --av-to: var(--t1-to); }
+.v3c-idc.tone-2 { --av-from: var(--t2-from); --av-to: var(--t2-to); }
+.v3c-idc.tone-3 { --av-from: var(--t3-from); --av-to: var(--t3-to); }
+.v3c-idc.tone-4 { --av-from: var(--t4-from); --av-to: var(--t4-to); }
+.v3c-idc.tone-5 { --av-from: var(--t5-from); --av-to: var(--t5-to); }
+.v3c-idc.tone-6 { --av-from: var(--t6-from); --av-to: var(--t6-to); }
+
+.v3c-idc-band {
+  height: 54px;
+  margin: 0 -18px;
+  background: linear-gradient(120deg, var(--av-from), var(--av-to));
+}
+
+.hr-blueprint-card.v3c-idc > header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "av pill" "txt txt";
+  gap: 10px 12px;
+  margin-top: -36px;
+}
+
+.v3c-idc > header .v3c-idc-av {
+  grid-area: av;
+  box-shadow: 0 0 0 3px var(--surface), 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+
+.v3c-idc > header > div {
+  grid-area: txt;
+}
+
+.v3c-idc > header > .hr-blueprint-status {
+  grid-area: pill;
+  align-self: end;
+}
+
+/* The "Agent Blueprint Preview" eyebrow is builder vocabulary; the card says who it is, not what it is. */
+.v3c-idc > header > div > span {
+  display: none;
+}
+
+.hr-blueprint-card.v3c-idc h3 {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--fs-title, 16px);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.v3c-idc .hr-blueprint-status {
+  background: var(--sunken);
+  color: var(--ink-2) !important;
+  font-size: var(--fs-meta);
+  font-weight: 500;
+}
+
+.v3c-idc .hr-blueprint-mission {
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.v3c-idc .hr-blueprint-facts span {
+  border: 0;
+  background: var(--sunken);
+  color: var(--ink-2);
+  font-size: var(--fs-meta);
+}
+
+.v3c-idc .hr-blueprint-card h4,
+.v3c-idc h4 {
+  color: var(--muted);
+  font-size: var(--fs-meta);
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* First task and boundaries read as rows: label left, sentence right (design .idc-dl). */
+.v3c-idc .hr-blueprint-boundaries {
+  grid-template-columns: 6em minmax(0, 1fr);
+  align-items: baseline;
+  gap: 4px 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+}
+
+.v3c-idc .hr-blueprint-boundaries p {
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.v3c-idc .hr-blueprint-list ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0;
+  list-style: none;
+}
+
+.v3c-idc .hr-blueprint-list li {
+  padding: 1px 9px;
+  border-radius: var(--radius-full, 999px);
+  background: var(--av-bg, var(--sunken));
+  color: var(--ink-2);
+  font-size: var(--fs-meta);
+}
+
+.v3c-idc .hr-blueprint-technical-details {
+  border: 0;
+  background: none;
+  padding: 0;
+}
+
+.v3c-idc .hr-blueprint-technical-details > summary {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.v3c-idc .hr-blueprint-error {
+  color: var(--bad) !important;
+}
+
+.hr-blueprint-card.v3c-idc > footer {
+  gap: 8px;
+  padding-top: 4px;
+}

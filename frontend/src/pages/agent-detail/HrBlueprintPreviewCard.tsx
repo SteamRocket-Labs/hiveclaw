@@ -8,6 +8,7 @@ import { agentApi } from '../../api/domains/agents';
 import { ApiError } from '../../api/core';
 import { parsePreviewAgentBlueprintResult, type HrPreviewToolResult } from './toolResultEnvelope';
 import { useAuthStore } from '../../stores';
+import Avatar, { avatarToneIndex } from '../../components/ui/Avatar';
 import './HrBlueprintPreviewCard.css';
 import { blueprintStatusLabel } from './hrCreationStatus';
 import { buildNewSessionDraftNavigation } from './newSessionNavigation';
@@ -264,11 +265,14 @@ export function HrBlueprintPreviewCard({ agentId, preview, onSendMessage }: HrBl
   const canRevise = canReviseOrReject && canonicalPreview.authorizationMode !== 'policy_direct';
   const canCancel = canLoad && ['confirmed', 'creating', 'provisioning'].includes(status);
   const openEmployee = createdAgentId && durableAction !== 'retry';
+  // The created colleague's own id keeps the tone it will wear in the sidebar; before that the draft id does.
+  const identityId = createdAgentId || preview.blueprintId || canonicalPreview.name || 'new';
 
   if (canonicalPreview.authorizationMode === 'policy_direct' && status && status !== 'awaiting_confirmation') {
     const conversation = createdAgentId ? buildNewSessionDraftNavigation(createdAgentId) : null;
-    return <article className="hr-blueprint-card">
-      <header><div><h3>{canonicalPreview.name}</h3></div>
+    return <article className={`hr-blueprint-card v3c-idc tone-${avatarToneIndex(identityId)}`}>
+      <div className="v3c-idc-band" aria-hidden="true" />
+      <header><Avatar id={identityId} name={canonicalPreview.name || '?'} size="lg" className="v3c-idc-av" /><div><h3>{canonicalPreview.name}</h3></div>
         <span className="hr-blueprint-status">{stopped ? t('agent.chat.toolResults.createdBotStopped', 'Stopped') : statusLabel}</span>
       </header>
       {canonicalPreview.mission && <p className="hr-blueprint-mission">{canonicalPreview.mission}</p>}
@@ -290,8 +294,10 @@ export function HrBlueprintPreviewCard({ agentId, preview, onSendMessage }: HrBl
   }
 
   return (
-    <article className="hr-blueprint-card">
+    <article className={`hr-blueprint-card v3c-idc tone-${avatarToneIndex(identityId)}`}>
+      <div className="v3c-idc-band" aria-hidden="true" />
       <header>
+        <Avatar id={identityId} name={canonicalPreview.name || '?'} size="lg" className="v3c-idc-av" />
         <div>
           <span>{canonicalPreview.authorizationMode === 'policy_direct'
             ? t('agent.chat.toolResults.directCreationTitle', 'Employee creation')

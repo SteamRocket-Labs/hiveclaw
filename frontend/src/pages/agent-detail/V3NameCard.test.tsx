@@ -1,0 +1,48 @@
+/** @vitest-environment jsdom */
+import React from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const hr = vi.hoisted(() => ({ get: vi.fn(), confirm: vi.fn(), reject: vi.fn(), retry: vi.fn(), cancel: vi.fn() }));
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (key: string, fallback?: string | Record<string, unknown>) => (typeof fallback === 'string' ? fallback : key) }),
+}));
+vi.mock('../../api/domains/hrCreation', () => ({ hrCreationApi: hr }));
+
+import { HrBlueprintPreviewCard } from './HrBlueprintPreviewCard';
+import { avatarToneIndex } from '../../components/ui/Avatar';
+import type { HrPreviewToolResult } from './toolResultEnvelope';
+
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+const preview: HrPreviewToolResult = {
+  kind: 'hr_preview', blueprintId: 'draft-1', blueprintVersion: 1, blueprintHash: 'h', status: 'awaiting_confirmation',
+  name: 'Weekly Reporter', mission: 'Writes the weekly sales report.', firstMission: 'Send the first draft on Monday.',
+  primaryUsers: [], coreOutputs: ['Weekly report'], boundaries: 'Asks before sending outside.', permissionScope: 'company',
+  firstTaskAutostart: null, sourceAttributions: [], riskClass: 'standard', missingGates: [], knowledgeDebt: [], confirmationRequirements: [],
+  readyNow: [], willInstall: [], deferredCapabilities: [], warnings: [], manualSteps: [],
+};
+const mount = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+  <MemoryRouter><HrBlueprintPreviewCard agentId="assistant" preview={preview} /></MemoryRouter></QueryClientProvider>);
+
+describe('v3 name card', () => {
+  it('shows the colleague as a card with a tone band and an avatar, before it is created', async () => {
+    hr.get.mockResolvedValue({ blueprint_id: 'draft-1', blueprint_version: 1, draft_status: 'awaiting_confirmation', blueprint: {} });
+    mount();
+    const card = document.querySelector('.hr-blueprint-card') as HTMLElement;
+    expect(card.classList.contains('v3c-idc')).toBe(true);
+    expect(card.classList.contains(`tone-${avatarToneIndex('draft-1')}`)).toBe(true);
+    expect(card.querySelector('.v3c-idc-band')).toBeTruthy();
+    expect(card.querySelector('.ui-avatar')?.textContent).toBe('W');
+    expect(screen.getByText('Weekly Reporter')).toBeTruthy();
+    await waitFor(() => expect(screen.getByRole('button', { name: /confirmAndCreate|Confirm/i })).toBeTruthy());
+  });
+
+  it('keeps the created colleague tone: it switches to the agent id once the colleague exists', async () => {
+    hr.get.mockResolvedValue({ blueprint_id: 'draft-1', blueprint_version: 1, draft_status: 'completed', created_agent_id: 'agent-9', blueprint: {} });
+    mount();
+    await waitFor(() => expect(document.querySelector('.hr-blueprint-card')?.classList.contains(`tone-${avatarToneIndex('agent-9')}`)).toBe(true));
+  });
+});

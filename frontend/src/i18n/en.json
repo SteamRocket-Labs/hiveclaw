@@ -6726,7 +6726,7 @@
       "title": "Models & Budget",
       "subtitle": "Which models are available, usage, and where limits stop work. Members only see the model name in chat.",
       "statMonthTokens": "Tokens this month",
-      "statTodayTokens": "Today {{count}}",
+      "statTodayTokens": "Today {{value}}",
       "statTopEmployee": "Highest usage",
       "statActiveModels": "Enabled models",
       "statModelsCount": "{{enabled}} / {{total}}",

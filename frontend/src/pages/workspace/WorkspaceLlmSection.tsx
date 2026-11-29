@@ -96,6 +96,7 @@ export function buildProviderDefaultPatch(
 }
 
 interface WorkspaceLlmSectionProps {
+  sectionTitle?: string;
   models: WorkspaceLlmModel[];
   providerOptions: WorkspaceLlmProviderSpec[];
   showAddModel: boolean;
@@ -115,6 +116,7 @@ interface WorkspaceLlmSectionProps {
 }
 
 export default function WorkspaceLlmSection({
+  sectionTitle,
   models,
   providerOptions,
   showAddModel,
@@ -244,7 +246,8 @@ export default function WorkspaceLlmSection({
 
   return (
     <div className="ws-llm-v3">
-      <div className="ws-llm-toolbar">
+      <div className={`ws-llm-toolbar${sectionTitle ? ' ws-llm-toolbar-titled' : ''}`}>
+        {sectionTitle ? <h3>{sectionTitle}</h3> : null}
         <button type="button" className="btn btn-ghost btn-sm" onClick={onStartCreateModel}>
           <IconPlus size={14} stroke={2} />
           {t('enterprise.llm.addModel', 'Add Model')}

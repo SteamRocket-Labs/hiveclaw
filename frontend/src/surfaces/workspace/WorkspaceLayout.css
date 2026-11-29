@@ -141,7 +141,11 @@
   min-height: 12px;
 }
 
-.v3a-main {
+.v3a-shell .v3a-main {
+  margin: 0;
+  margin-left: 0;
+  width: auto;
+  max-width: none;
   overflow: auto;
   min-height: 0;
   padding: 22px clamp(18px, 3vw, 40px) 48px;
@@ -275,6 +279,13 @@
 .v3a-li-main > span:not(.v3a-meta) {
   font-size: var(--fs-ui);
   color: var(--ink-2);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.v3a-li-main .v3a-meta {
+  overflow-wrap: anywhere;
+  min-width: 0;
 }
 
 .v3a-li-end {
@@ -337,9 +348,10 @@
 
 .v3a-person {
   display: inline-flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 4px 10px;
+  gap: 10px;
+  min-width: 0;
 }
 
 .v3a-person b {
@@ -645,15 +657,25 @@
     margin-left: 4px;
   }
 
-  .v3a-main {
+  .v3a-shell .v3a-main {
     padding: 18px 16px 36px;
+  }
+
+  .v3a-person {
+    flex-wrap: wrap;
+    gap: 4px 10px;
   }
 
   .v3a-li {
     flex-wrap: wrap;
   }
 
+  .v3a-li-main {
+    flex: 1 1 11rem;
+  }
+
   .v3a-li-end {
+    flex-wrap: wrap;
     margin-left: auto;
   }
 

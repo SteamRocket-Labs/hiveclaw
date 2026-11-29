@@ -6726,7 +6726,7 @@
       "title": "模型和预算",
       "subtitle": "用什么模型、花多少钱、到哪儿停。成员在对话里只看到模型的名字，不能切换。",
       "statMonthTokens": "本月已用 Token",
-      "statTodayTokens": "今日 {{count}}",
+      "statTodayTokens": "今日 {{value}}",
       "statTopEmployee": "用量最多",
       "statActiveModels": "已启用模型",
       "statModelsCount": "{{enabled}} / {{total}} 个",

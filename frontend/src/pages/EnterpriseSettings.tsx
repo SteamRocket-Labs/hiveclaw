@@ -715,6 +715,7 @@ export default function EnterpriseSettings({ forcedTab, hideTabs = false, chrome
                         models={models}
                         modelPool={(
                             <WorkspaceLlmSection
+                                sectionTitle={t('v3Admin.models.sectionModels', 'Models')}
                                 models={models}
                                 providerOptions={providerOptions}
                                 showAddModel={showAddModel}

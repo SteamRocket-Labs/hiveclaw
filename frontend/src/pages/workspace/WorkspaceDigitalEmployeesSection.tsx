@@ -367,7 +367,7 @@ export default function WorkspaceDigitalEmployeesSection({ selectedTenantId }: W
                 <div className="ws-employees-loading">{t('common.loading', 'Loading...')}</div>
             ) : (
                 <div className="v3a-table-wrap">
-                    <table className="ui-table">
+                    <table className="ui-table ws-employees-table">
                         <thead>
                             <tr>
                                 <th>{t('workspace.digitalEmployees.employeeName', 'Employee')}</th>

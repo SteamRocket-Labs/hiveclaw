@@ -33,10 +33,20 @@
 }
 
 .ws-employees-role {
-  max-width: 24rem;
+  max-width: 17rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@media (min-width: 761px) {
+  .ws-employees-table th,
+  .ws-employees-table td:nth-child(4),
+  .ws-employees-table td:nth-child(5),
+  .ws-employees-table td:nth-child(6),
+  .ws-employees-table td:nth-child(7) {
+    white-space: nowrap;
+  }
 }
 
 .ws-employees-owner-name {

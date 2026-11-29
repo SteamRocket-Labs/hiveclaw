@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
-import { IconLaptop } from '@tabler/icons-react';
+import { IconDeviceLaptop } from '@tabler/icons-react';
 
 import { extensionsApi } from '../../api/domains/extensions';
 import { localBridgeApi } from '../../api/domains/localBridge';
@@ -178,7 +178,7 @@ export default function WorkspaceExtensionsSection({ selectedTenantId }: Workspa
           <div className="v3a-sec" data-testid="workspace-extensions-local-view">
             <div className="v3a-list">
               <div className="v3a-li top">
-                <span className="v3a-li-ic" aria-hidden="true"><IconLaptop size={16} stroke={1.75} /></span>
+                <span className="v3a-li-ic" aria-hidden="true"><IconDeviceLaptop size={16} stroke={1.75} /></span>
                 <div className="v3a-li-main">
                   <b>{t('v3Admin.connections.localTitle', 'Connected local computers')}</b>
                   <span className="v3a-meta">
@@ -198,7 +198,7 @@ export default function WorkspaceExtensionsSection({ selectedTenantId }: Workspa
                   const online = conn.presence_status === 'online';
                   return (
                     <div key={conn.id} className="v3a-li">
-                      <span className="v3a-li-ic" aria-hidden="true"><IconLaptop size={16} stroke={1.75} /></span>
+                      <span className="v3a-li-ic" aria-hidden="true"><IconDeviceLaptop size={16} stroke={1.75} /></span>
                       <div className="v3a-li-main">
                         <b>{conn.device_name || conn.client_kind}</b>
                         <span className="v3a-meta">{conn.runtime_kind || conn.client_kind}</span>

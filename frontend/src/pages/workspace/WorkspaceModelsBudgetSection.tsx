@@ -61,7 +61,7 @@ export default function WorkspaceModelsBudgetSection({
           <span className="v3a-meta">{t('v3Admin.models.statMonthTokens', 'Tokens this month')}</span>
           <b>{formatCompactTokens(monthTokens)}</b>
           <span className="v3a-meta">
-            {t('v3Admin.models.statTodayTokens', 'Today {{count}}', { count: formatCompactTokens(todayTokens) })}
+            {t('v3Admin.models.statTodayTokens', 'Today {{value}}', { value: formatCompactTokens(todayTokens) })}
           </span>
         </div>
         <div className="v3a-stat">
@@ -81,9 +81,6 @@ export default function WorkspaceModelsBudgetSection({
       </div>
 
       <section className="v3a-sec">
-        <div className="v3a-sec-head">
-          <h3>{t('v3Admin.models.sectionModels', 'Models')}</h3>
-        </div>
         {modelPool}
       </section>
 

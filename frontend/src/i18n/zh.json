@@ -6963,7 +6963,7 @@
         "identitySaveFailed": "保存失败，请重试。",
         "model": "模型",
         "modelManageDesc": "从公司已启用的模型里选择，或跟随公司默认。",
-        "modelReadonlyDesc": "由负责人或管理员配置，暂不支持在此修改。",
+        "modelReadonlyDesc": "需要这位同事的管理权限才能换。",
         "modelSaveFailed": "更换模型失败，请重试。",
         "modelUnset": "使用公司默认模型",
         "adminSet": "管理员设",

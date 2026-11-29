@@ -6963,7 +6963,7 @@
         "identitySaveFailed": "Could not save identity. Please try again.",
         "model": "Model",
         "modelManageDesc": "Choose from enabled company models, or follow the company default.",
-        "modelReadonlyDesc": "Configured by the owner or an admin.",
+        "modelReadonlyDesc": "Requires manage permission for this colleague to change.",
         "modelSaveFailed": "Could not save model. Please try again.",
         "modelUnset": "Company default model",
         "adminSet": "Admin set",

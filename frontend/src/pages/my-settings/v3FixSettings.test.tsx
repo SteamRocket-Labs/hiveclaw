@@ -758,4 +758,25 @@ describe('v3-fix-set regressions', () => {
     expect(screen.getByText('能用 Codex')).toBeTruthy();
     expect(screen.queryByText(/能用 Hive Connect|Hive Connect/)).toBeNull();
   });
+
+  it('v3-fix2 #7 explains why model is read-only for members without manage access instead of saying unsupported', async () => {
+    agentApiMocks.getById.mockResolvedValue({
+      ...baseAgent,
+      owner_user_id: 'u-other',
+      is_owner: false,
+      access_level: 'use',
+      action_capabilities: {
+        can_use: true,
+        can_manage: false,
+        can_manage_schedule: false,
+        can_manage_channel: false,
+        can_manage_permissions: false,
+        can_transfer_ownership: false,
+      },
+    });
+    renderRoute('/agents/agent-weekly/settings/abilities', memberUser);
+    await screen.findByText('MiniMax M3');
+    expect(screen.getByText('需要这位同事的管理权限才能换。')).toBeTruthy();
+    expect(screen.queryByText(/暂不支持在此修改/)).toBeNull();
+  });
 });

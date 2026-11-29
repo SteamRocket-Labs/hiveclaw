@@ -6679,6 +6679,13 @@
         "ask": "You do not need to do anything; tell me if you want to go on.",
         "unsure": "Do not send it again yet: it is not certain the other side got it."
       }
+    },
+    "delegation": {
+      "colleague": "A colleague",
+      "working": "Working",
+      "done": "Done",
+      "retry": "Ask it to look again",
+      "retryMessage": "Please ask {{name}} to look at it once more."
     }
   }
 }

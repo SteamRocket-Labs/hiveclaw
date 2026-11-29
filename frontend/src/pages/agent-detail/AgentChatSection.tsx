@@ -114,6 +114,7 @@ import { useArtifactPreview } from './useArtifactPreview';
 import { rememberCanvasClosed, useAutoOpenResult } from './useAutoOpenResult';
 import DetailedRecordDrawer from './DetailedRecordDrawer';
 import FailureFollowUp, { isFailureCard, stepsDoneBefore } from './FailureFollowUp';
+import DelegationCard, { isDelegationCardMessage } from './DelegationCard';
 import type { SessionMessageOptions } from './ArtifactContinuation';
 import {
   isRuntimeRecord,
@@ -1435,6 +1436,15 @@ function AgentChatSection({
 	    );
 	  };
 
+  // v3-cards: the colleagues this reply handed work to, one row each under the reply (design .dele).
+  const renderDelegationCards = (source: AgentChatMessage[], keyPrefix: string) => source.filter(isDelegationCardMessage).map((entry, position) => (
+    <div key={`${keyPrefix}-dele-${entry.transcriptEventId || entry.id || position}`} className="session-tui-render-cell" style={{ paddingInlineStart: '36px', marginBottom: '8px' }}>
+      <DelegationCard message={entry} onRetry={canMutateSession && onSendMessage
+        ? (name) => void onSendMessage(t('v3Cards.delegation.retryMessage', 'Please ask {{name}} to look at it once more.', { name }))
+        : undefined} />
+    </div>
+  ));
+
   const renderConversationMessages = (
     messages: AgentChatMessage[],
     resolveIsLeft: (message: AgentChatMessage, index: number) => boolean,
@@ -1460,6 +1470,7 @@ function AgentChatSection({
 	      }
 	      if (cell.kind === 'assistant_final') {
 	        nodes.push(renderConversationMessage(cell.message, cell.index, resolveIsLeft(cell.message, cell.index), checkpointByIndex));
+        nodes.push(...renderDelegationCards(cell.message.runSourceMessages || [], `final-${cell.index}`));
         return;
       }
       if (cell.kind === 'active_run') {
@@ -1485,6 +1496,7 @@ function AgentChatSection({
                   ? renderInlinePlanToolCall(entry.message, entry.index)
                   : null
             ))}
+            {renderDelegationCards(cell.sourceMessages.map((entry) => entry.message), `run-${cell.id}`)}
           </div>,
         );
         return;

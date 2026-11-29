@@ -695,3 +695,45 @@
   font-size: 13px;
   line-height: 1.6;
 }
+
+/* ── Delegation card (design .dele) ─────────────────── */
+.v3c-dele {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  max-width: 34rem;
+  margin-top: 8px;
+  padding: 9px 12px;
+  border-radius: var(--r-card);
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--rule), var(--shadow-xs);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.v3c-dele-main {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  min-width: 11rem;
+  color: var(--ink-2);
+}
+
+.v3c-dele-main b {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.v3c-pill-run .ui-chip-dot {
+  animation: v3c-breathe 1.6s var(--ease) infinite;
+}
+
+@keyframes v3c-breathe {
+  50% { opacity: 0.35; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v3c-pill-run .ui-chip-dot { animation: none; }
+}

@@ -6679,6 +6679,13 @@
         "ask": "不需要你处理，想继续的话直接告诉我。",
         "unsure": "先别重复发送：不确定对方有没有收到。"
       }
+    },
+    "delegation": {
+      "colleague": "同事",
+      "working": "在办",
+      "done": "完成",
+      "retry": "再请它看一次",
+      "retryMessage": "请再请{{name}}看一次。"
     }
   }
 }

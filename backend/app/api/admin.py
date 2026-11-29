@@ -12,12 +12,12 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from loguru import logger
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import func as sqla_func, select
+from sqlalchemy import func as sqla_func, literal, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import require_role
-from app.core.tenant_scope import TENANT_SCOPE_QUARANTINE_ID
+from app.core.tenant_scope import TENANT_SCOPE_QUARANTINE_ID, resolve_and_pin_tenant_scope
 from app.database import enter_rls_bypass, get_db, pin_rls_tenant_context
 from app.models.agent import Agent
 from app.models.invitation_code import InvitationCode
@@ -145,6 +145,52 @@ async def _load_platform_admin_agent_and_pin(
 
 
 # ─── Company Management ────────────────────────────────
+
+
+@router.get("/pending-counts")
+async def get_pending_counts(
+    tenant_id: uuid.UUID | None = None,
+    current_user: User = Depends(require_role("org_admin", "platform_admin")),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, int]:
+    """Count the current company's outstanding administration work."""
+    from app.models.audit import ApprovalRequest
+    from app.models.company_knowledge import CompanyKnowledgeProposal
+    from app.models.external_capability import (
+        ExternalCapabilityReview, ExternalCapabilitySnapshot, ExternalExtensionHookRegistration,
+    )
+    from app.services.approval_service import MAX_APPROVAL_AGE
+    from app.services.enterprise_approval_visibility import enterprise_visible_approval_filter
+
+    tenant = await resolve_and_pin_tenant_scope(db, current_user, tenant_id)
+
+    def count(model, *conditions):
+        statement = select(sqla_func.count()).select_from(model).where(model.tenant_id == tenant, *conditions)
+        return statement.scalar_subquery()
+
+    # Members: the waiting work is an offboarding handover that is due (design §12).
+    # Offboarding hands over inside its own transaction and keeps no due record, so
+    # there is nothing to count yet; an open invitation code is not waiting work.
+    reviews = count(ExternalCapabilityReview, ExternalCapabilityReview.status == "review_required")
+    submissions = count(CompanyKnowledgeProposal, CompanyKnowledgeProposal.status.in_(("submitted", "in_review")))
+    approvals = count(
+        ApprovalRequest, ApprovalRequest.status == "pending", ApprovalRequest.consumed_at.is_(None),
+        enterprise_visible_approval_filter(ApprovalRequest),
+        ApprovalRequest.agent_id.in_(select(Agent.id).where(Agent.tenant_id == tenant)),
+        ApprovalRequest.created_at >= sqla_func.now() - MAX_APPROVAL_AGE,
+        or_(ApprovalRequest.expires_at.is_(None), ApprovalRequest.expires_at > sqla_func.now()),
+    )
+    hooks = count(
+        ExternalExtensionHookRegistration, ExternalExtensionHookRegistration.status == "pending_approval",
+        ExternalExtensionHookRegistration.snapshot_id.in_(select(ExternalCapabilitySnapshot.id).where(
+            ExternalCapabilitySnapshot.tenant_id == tenant, ExternalCapabilitySnapshot.status == "approved",
+        )),
+    )
+    row = (await db.execute(select(
+        literal(0).label("members"), literal(0).label("digital_employees"), reviews.label("connections"),
+        submissions.label("knowledge"), (approvals + hooks).label("rules"),
+    ))).mappings().one()
+    return dict(row)
 
 
 @router.get("/companies", response_model=list[CompanyStats])

@@ -180,6 +180,10 @@ async def save_memory(
     content = ToolContentEnvelope(
         text=f"已记住：{result.content}",
         model_visible_text=f"Saved memory [{result.category}] ({result.target_hint}): {result.content}",
+        metadata=(
+            {"remembered": {"memory_id": result.entry_id, "text": result.content}}
+            if execution_context is not None else {}
+        ),
     )
     if execution_context is not None:
         return await _record_memory_output(

@@ -340,7 +340,9 @@ export function ThreadItemRenderer({
   const [showArguments, setShowArguments] = React.useState(false);
   const sourceNotice = item.event_type === 'source_access_notice';
   const details = sourceNotice ? [] : detailsFor(item, t, i18n.language, approvalArguments).filter((detail) => detail.value !== null && detail.value !== undefined && detail.value !== '');
+  // v3: a runtime failure reads "didn't finish", not "runtime error" (design .fail).
   const title = sourceNotice ? t('agent.chat.sourceAccess', 'Source access')
+    : item.item_type === 'error' && item.event_type === 'runtime_failure' ? t('v3Cards.failure.title', 'This did not finish')
     : t(`sessionWorkbench.threadItem.type.${item.item_type}`, TITLES[item.item_type]);
   const status = sourceNotice ? t('agent.chat.sourceUnavailable', 'Unavailable')
     : t(`sessionWorkbench.threadItem.status.${item.item_status}`, item.item_status);

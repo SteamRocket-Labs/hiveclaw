@@ -112,6 +112,8 @@ import {
 } from './ArtifactSurface';
 import { useArtifactPreview } from './useArtifactPreview';
 import { rememberCanvasClosed, useAutoOpenResult } from './useAutoOpenResult';
+import DetailedRecordDrawer from './DetailedRecordDrawer';
+import FailureFollowUp, { isFailureCard, stepsDoneBefore } from './FailureFollowUp';
 import type { SessionMessageOptions } from './ArtifactContinuation';
 import {
   isRuntimeRecord,
@@ -1316,7 +1318,7 @@ function AgentChatSection({
       const recoveryActions = canMutateSession && retryAnchor && onBranchMessage ? (
         <button
           type="button"
-          className="btn btn-secondary"
+          className="btn btn-primary"
           data-testid="thread-item-retry-turn"
           onClick={() => void onBranchMessage(retryAnchor, 'edit', retryAnchor.content)}
         >
@@ -1341,7 +1343,7 @@ function AgentChatSection({
             approvalArguments={item.item_type === 'approval_request' && !permissionReadOnly
               ? permissionRequest?.arguments
               : undefined}
-            actions={recoveryActions}
+            actions={recoveryActions || isFailureCard(item) ? <>{recoveryActions}<FailureFollowUp item={item} stepsDone={stepsDoneBefore(visibleTimeline, index)} /></> : undefined}
           />
         </div>
       );
@@ -2317,6 +2319,8 @@ function AgentChatSection({
         />
       )}
       {/* v3-cards canvas end */}
+      {/* v3-cards: 详细记录 drawer, opened by openDetailedRecord() from the message list or the failure card */}
+      <DetailedRecordDrawer messages={visibleTimeline} sessionId={activeSessionId} />
       {activeSession && operatorReadEnabled ? (
         <SessionRuntimePanel
           messages={visibleTimeline}

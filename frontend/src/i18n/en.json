@@ -6654,6 +6654,31 @@
       "scopeOnce": "Allowed once; the next one asks again.",
       "scopeSession": "Allowed for this conversation; the same kind of step will not ask again.",
       "scopeDeny": "Not done. Nothing was changed."
+    },
+    "record": {
+      "title": "Detailed record",
+      "hint": "For engineers and administrators. You do not need to open this in daily use.",
+      "steps": "{{count}} steps",
+      "spent": "{{time}} in total",
+      "copy": "Copy diagnostics",
+      "copied": "Diagnostics copied.",
+      "copyFailed": "Could not copy. Select the rows and copy them by hand.",
+      "failed": "Failed",
+      "running": "Running",
+      "ok": "Done",
+      "empty": "This conversation has no recorded steps yet."
+    },
+    "failure": {
+      "title": "This did not finish",
+      "done": "{{count}} steps were finished; the rest was not done.",
+      "noneDone": "Nothing was started, so no data was changed.",
+      "record": "See the detailed record",
+      "act": {
+        "retry": "You do not need to do anything; you can try again.",
+        "admin": "Needs you: ask an administrator to check the settings.",
+        "ask": "You do not need to do anything; tell me if you want to go on.",
+        "unsure": "Do not send it again yet: it is not certain the other side got it."
+      }
     }
   }
 }

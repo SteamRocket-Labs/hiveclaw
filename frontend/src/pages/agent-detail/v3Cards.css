@@ -653,3 +653,45 @@
 .v3c-receipt-body p {
   margin: 0;
 }
+
+/* ── Failure card (design .fail): the platform's own sentence is the cause; follow-up lines sit in the action row ── */
+.thread-item-card.thread-item-error {
+  gap: 10px;
+  max-width: 34rem;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 16px;
+  background: linear-gradient(180deg, var(--bad-tint), var(--surface) 80%);
+  box-shadow: 0 0 0 1px var(--bad-line), var(--shadow-xs);
+}
+
+.thread-item-error .thread-item-header {
+  color: var(--bad);
+  font-size: 14px;
+}
+
+.thread-item-error .thread-item-header strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.thread-item-error .thread-item-status-text {
+  display: none;
+}
+
+.thread-item-error .thread-item-content {
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.v3c-fail-do {
+  display: grid;
+  flex: 1 0 100%;
+  order: -1;
+  gap: 2px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}

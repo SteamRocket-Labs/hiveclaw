@@ -95,8 +95,9 @@ for (const scheme of themes) {
   });
 }
 
-// The sidebar Theme button is the only control today: it flips the theme that is showing and
-// stores that explicit choice; the choice then survives a reload even if the system disagrees.
+// The brand menu's Theme button flips the theme that is showing and stores that explicit
+// choice; the choice then survives a reload even if the system disagrees. (v3: the shell slice
+// moved the account entries from the old settings row into the brand menu.)
 test('Theme button stores an explicit choice that beats the system on reload', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ colorScheme: 'dark' });
@@ -105,7 +106,7 @@ test('Theme button stores an explicit choice that beats the system on reload', a
   await expect(page.getByText('周报已经写好了').first()).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBeNull();
 
-  await page.locator('.sidebar-settings-row').click();
+  await page.getByRole('button', { name: /HiveClaw/ }).click();
   await page.getByRole('button', { name: 'Theme' }).click();
   await expect.poll(() => page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe('light');
   expect(await page.evaluate(() => localStorage.getItem('theme'))).toBe('light');

@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const oidcMocks = vi.hoisted(() => ({
-  getOIDCConfig: vi.fn().mockResolvedValue({ configured: false }),
-  updateOIDCConfig: vi.fn().mockResolvedValue(undefined),
+const apiMocks = vi.hoisted(() => ({
+  getOIDCConfig: vi.fn(),
+  getLoginSettings: vi.fn(),
+  updateLoginSettings: vi.fn(),
 }));
 
 vi.mock('react-i18next', () => ({
@@ -21,9 +22,14 @@ vi.mock('react-i18next', () => ({
 
 vi.mock('../../api/domains/enterprise', () => ({
   enterpriseApi: {
-    getOIDCConfig: oidcMocks.getOIDCConfig,
-    updateOIDCConfig: oidcMocks.updateOIDCConfig,
+    getOIDCConfig: apiMocks.getOIDCConfig,
+    getLoginSettings: apiMocks.getLoginSettings,
+    updateLoginSettings: apiMocks.updateLoginSettings,
   },
+}));
+
+vi.mock('../../components/AppDialogs', () => ({
+  showAppToast: vi.fn(),
 }));
 
 vi.mock('../UserManagement', () => ({
@@ -44,6 +50,12 @@ vi.mock('../../components/TenantFeishuSettings', () => ({
 
 import WorkspaceUsersSection from './WorkspaceUsersSection';
 
+beforeEach(() => {
+  apiMocks.getOIDCConfig.mockResolvedValue({ configured: false });
+  apiMocks.getLoginSettings.mockResolvedValue({ invite_code_join_enabled: true });
+  apiMocks.updateLoginSettings.mockImplementation(async (data) => data);
+});
+
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
@@ -51,16 +63,28 @@ afterEach(() => {
 
 function renderSection() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={qc}>
-      <WorkspaceUsersSection selectedTenantId="tenant-1" />
-    </QueryClientProvider>,
-  );
+  return {
+    qc,
+    ...render(
+      <QueryClientProvider client={qc}>
+        <WorkspaceUsersSection selectedTenantId="tenant-1" />
+      </QueryClientProvider>,
+    ),
+  };
 }
 
 describe('WorkspaceUsersSection (v3 Members & Login)', () => {
-  it('renders the v3 title, four tabs (Members, Invites, Sign-in Methods, Departments), and switches tabs cleanly', async () => {
-    renderSection();
+  it('renders four tabs, shows read-only SSO status without edit form or secrets, and toggles invitation-code join', async () => {
+    apiMocks.getOIDCConfig.mockResolvedValue({
+      configured: true,
+      display_name: 'Okta Enterprise',
+      issuer_url: 'https://sso.example.com',
+      client_id: 'hive-client',
+      client_secret_set: true,
+      client_secret: 'TOP_SECRET_SHOULD_NEVER_RENDER',
+    });
+
+    const { container, qc } = renderSection();
 
     expect(screen.getByRole('heading', { name: 'Members & Login' })).toBeTruthy();
     expect(screen.getByTestId('user-management-mock')).toBeTruthy();
@@ -69,29 +93,61 @@ describe('WorkspaceUsersSection (v3 Members & Login)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Invite members/i }));
     expect(screen.getByTestId('invitation-codes-mock')).toBeTruthy();
 
-    // Switch to Sign-in Methods and configure OIDC via existing API
+    // Switch to Sign-in Methods
+    // v3 fix: OIDC edit form removed (backend requires client_secret and old UI never wrote it);
+    // show read-only SSO status and wire the invitation-code join switch instead.
     fireEvent.click(screen.getByRole('tab', { name: 'Sign-in Methods' }));
-    await waitFor(() => expect(oidcMocks.getOIDCConfig).toHaveBeenCalled());
-    expect(screen.getByText('Company SSO (OIDC)')).toBeTruthy();
+    await waitFor(() => expect(apiMocks.getOIDCConfig).toHaveBeenCalled());
+    await waitFor(() => expect(apiMocks.getLoginSettings).toHaveBeenCalledWith('tenant-1'));
 
-    const configureButtons = screen.getAllByRole('button', { name: 'Configure' });
-    fireEvent.click(configureButtons[configureButtons.length - 1]!);
-    fireEvent.change(screen.getByLabelText('Identity Provider Issuer URL'), {
-      target: { value: 'https://sso.example.com' },
-    });
-    fireEvent.change(screen.getByLabelText('Client ID'), {
-      target: { value: 'hive-client' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Save SSO settings' }));
-    await waitFor(() => expect(oidcMocks.updateOIDCConfig).toHaveBeenCalledWith(
-      expect.objectContaining({
-        issuer_url: 'https://sso.example.com',
-        client_id: 'hive-client',
-      }),
-    ));
+    expect(screen.getByText('Company SSO')).toBeTruthy();
+    expect(await screen.findByText('SSO enabled · Okta Enterprise')).toBeTruthy();
+
+    // No OIDC edit form or client secret ever renders
+    expect(container.textContent).not.toContain('TOP_SECRET_SHOULD_NEVER_RENDER');
+    expect(screen.queryByLabelText('Client Secret')).toBeNull();
+    expect(screen.queryByLabelText('Identity Provider Issuer URL')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save SSO settings' })).toBeNull();
+
+    // Invitation-code switch renders with explanatory note and sends { invite_code_join_enabled }
+    expect(screen.getByText('Allow joining with invitation codes')).toBeTruthy();
+    expect(screen.getByText(/invitation codes can no longer be used to join/i)).toBeTruthy();
+    const toggle = screen.getByRole('switch', { name: 'Allow joining with invitation codes' });
+    await waitFor(() => expect(toggle.getAttribute('aria-checked')).toBe('true'));
+
+    fireEvent.click(toggle);
+    await waitFor(() =>
+      expect(apiMocks.updateLoginSettings).toHaveBeenCalledWith(
+        { invite_code_join_enabled: false },
+        'tenant-1',
+      ),
+    );
+    await waitFor(() => expect(toggle.getAttribute('aria-checked')).toBe('false'));
 
     // Switch to Departments
     fireEvent.click(screen.getByRole('tab', { name: 'Departments' }));
     expect(screen.getByTestId('workspace-org-mock')).toBeTruthy();
+    qc.clear();
+  });
+
+  it('shows read-only unconfigured SSO status and falls back to issuer_url when display_name is absent', async () => {
+    const r1 = renderSection();
+    fireEvent.click(screen.getByRole('tab', { name: 'Sign-in Methods' }));
+    await waitFor(() => expect(apiMocks.getOIDCConfig).toHaveBeenCalled());
+    expect(screen.getAllByText('SSO is not enabled').length).toBeGreaterThan(0);
+    r1.qc.clear();
+    cleanup();
+
+    apiMocks.getOIDCConfig.mockResolvedValue({
+      configured: true,
+      display_name: '',
+      issuer_url: 'https://id.qinghe.example',
+      client_id: 'cid',
+      client_secret_set: true,
+    });
+    const r2 = renderSection();
+    fireEvent.click(screen.getByRole('tab', { name: 'Sign-in Methods' }));
+    expect(await screen.findByText('SSO enabled · https://id.qinghe.example')).toBeTruthy();
+    r2.qc.clear();
   });
 });

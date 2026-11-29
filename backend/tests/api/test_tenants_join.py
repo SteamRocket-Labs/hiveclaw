@@ -257,6 +257,7 @@ async def test_join_company_uses_the_role_bound_to_the_invitation(
             _ScalarResult(code),
             _ScalarResult(tenant),
             _ScalarResult(current_user),
+            _ScalarResult(None),
             _ScalarResult(existing_admin_count),
         ]
     )
@@ -370,7 +371,7 @@ async def test_join_company_uses_audited_bypass_for_invite_lookup_then_scopes_ta
         tokens_used_total=400,
         tokens_reset_at=datetime.now(timezone.utc),
     )
-    db = _FakeDB([_ScalarResult(code), _ScalarResult(tenant), _ScalarResult(current_user)])
+    db = _FakeDB([_ScalarResult(code), _ScalarResult(tenant), _ScalarResult(current_user), _ScalarResult(None)])
     bypass_calls: list[dict] = []
     bypass_exit_flushed: list[bool] = []
     token_calls: list[dict] = []
@@ -452,7 +453,7 @@ async def test_join_company_normalizes_invitation_code_before_lookup(monkeypatch
         tokens_used_total=0,
         tokens_reset_at=None,
     )
-    db = _FakeDB([_ScalarResult(code), _ScalarResult(tenant), _ScalarResult(current_user)])
+    db = _FakeDB([_ScalarResult(code), _ScalarResult(tenant), _ScalarResult(current_user), _ScalarResult(None)])
 
     @contextlib.asynccontextmanager
     async def fake_enter_rls_bypass(session, *, reason: str, actor_id: str | None = None):

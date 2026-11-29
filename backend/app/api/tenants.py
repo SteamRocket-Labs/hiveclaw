@@ -24,6 +24,7 @@ from app.models.audit import AuditLog
 from app.models.local_bridge import LocalAgentBridgePairingSession
 from app.models.tenant import Tenant
 from app.models.user import User
+from app.services.tenant_login_settings import invite_code_join_enabled
 from app.services.user_offboarding_service import (
     publish_user_authority_runtime_cancellations,
     revoke_user_authority,
@@ -299,6 +300,8 @@ async def join_company(
             raise HTTPException(status_code=409, detail="User already belongs to a company")
         if locked_user.role == "platform_admin":
             raise HTTPException(status_code=409, detail="Platform administrators cannot consume company invitations")
+        if not await invite_code_join_enabled(bypass_db, tenant.id):
+            raise HTTPException(status_code=403, detail="This company has paused invitation-code joining")
 
         # The old User row is tenantless and therefore invisible to a target-
         # tenant UPDATE policy.  Complete the validated NULL→tenant transition

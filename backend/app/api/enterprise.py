@@ -43,6 +43,7 @@ from app.services.enterprise_approval_visibility import enterprise_visible_appro
 from app.services.enterprise_sync import enterprise_sync_service
 from app.services.llm_client import get_provider_manifest
 from app.services.secrets_provider import get_secrets_provider
+from app.services.tenant_login_settings import invite_code_join_enabled, set_invite_code_join_enabled
 from app.services.storage_retention import RetentionPolicyUpdate
 from app.services.original_reconciliation import OriginalReconciliationRequest
 from app.services.original_retention import OriginalRetentionPolicyUpdate, OriginalRetentionRequest
@@ -1337,6 +1338,37 @@ async def update_tenant_quotas(
 
 class SettingUpdate(BaseModel):
     value: dict
+
+
+class TenantLoginSettings(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    invite_code_join_enabled: bool = Field(strict=True)
+
+
+@router.get("/login-settings", response_model=TenantLoginSettings)
+async def get_login_settings(
+    tenant_id: uuid.UUID | None = None, current_user: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    target = await resolve_and_pin_tenant_scope(db, current_user, tenant_id)
+    return TenantLoginSettings(invite_code_join_enabled=await invite_code_join_enabled(db, target))
+
+
+@router.put("/login-settings", response_model=TenantLoginSettings)
+async def update_login_settings(
+    data: TenantLoginSettings, tenant_id: uuid.UUID | None = None,
+    current_user: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db),
+):
+    from app.core.policy import write_audit_event
+
+    target = await resolve_and_pin_tenant_scope(db, current_user, tenant_id)
+    await set_invite_code_join_enabled(db, target, data.invite_code_join_enabled)
+    await write_audit_event(db, event_type="tenant.login_settings_updated", actor_type="user",
+                            actor_id=current_user.id, tenant_id=target, action="update_login_settings",
+                            resource_type="tenant", resource_id=target, details=data.model_dump())
+    await db.commit()
+    return data
 
 
 # ─── OIDC Configuration ──────────────────────────────

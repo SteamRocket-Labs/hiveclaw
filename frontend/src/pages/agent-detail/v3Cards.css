@@ -737,3 +737,124 @@
 @media (prefers-reduced-motion: reduce) {
   .v3c-pill-run .ui-chip-dot { animation: none; }
 }
+
+/* ── Long task (design .live:has(.plan)): the work-ledger checklist above the composer ──
+   Markup and test ids are the legacy ones (index.css .chat-work-ledger-*, controller owned); the element
+   selector below outranks them without editing that file. */
+section.chat-work-ledger-dock,
+details.chat-work-ledger-dock {
+  width: min(44rem, calc(100% - 24px));
+  margin: 0 auto 8px;
+  border: 0;
+  border-radius: var(--r-card);
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+
+section.chat-work-ledger-dock.is-live {
+  border: 0;
+}
+
+.chat-work-ledger-dock .chat-work-ledger-summary {
+  padding: 12px 16px 4px;
+  gap: 10px;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.chat-work-ledger-dock .chat-work-ledger-heading {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.chat-work-ledger-dock .chat-work-ledger-progress {
+  color: var(--muted);
+  font-size: var(--fs-meta);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.chat-work-ledger-dock .chat-work-ledger-dot {
+  width: 7px;
+  height: 7px;
+  border: 0;
+  background: var(--muted);
+}
+
+.chat-work-ledger-dock .chat-work-ledger-dot.is-running {
+  border: 0;
+  background: var(--ink-2);
+  animation: v3c-breathe 1.6s var(--ease) infinite;
+}
+
+.chat-work-ledger-dock .chat-work-ledger-panel {
+  max-height: min(280px, 36vh);
+  padding: 0 16px 14px;
+  border-top: 0;
+}
+
+.chat-work-ledger-dock .chat-work-ledger-list {
+  padding-top: 6px;
+}
+
+.chat-work-ledger-dock .chat-work-ledger-list-grid {
+  gap: 5px;
+}
+
+.chat-work-ledger-dock .chat-work-ledger-item {
+  grid-template-columns: 14px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.chat-work-ledger-dock .chat-work-ledger-item-title {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.chat-work-ledger-dock .chat-work-ledger-item.is-in_progress .chat-work-ledger-item-title {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.chat-work-ledger-dock .chat-work-ledger-item.is-completed .chat-work-ledger-item-title {
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.chat-work-ledger-dock .chat-work-ledger-item-meta,
+.chat-work-ledger-dock .chat-work-ledger-active-form {
+  color: var(--muted);
+}
+
+.v3c-plan-ic.is-done {
+  color: var(--ok);
+}
+
+.v3c-plan-dot {
+  justify-self: center;
+  box-sizing: border-box;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.v3c-plan-dot.is-todo {
+  box-shadow: inset 0 0 0 1.5px var(--faint);
+}
+
+.v3c-plan-dot.is-now {
+  width: 9px;
+  height: 9px;
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.v3c-leave {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}

@@ -6693,6 +6693,9 @@
       "removed": "Removed from your materials; the file here can still be downloaded.",
       "putBack": "Put it back",
       "failed": "That did not work. Try again in a moment."
+    },
+    "longTask": {
+      "leave": "This takes a few minutes. You can go and do something else; I will tell you when it is done."
     }
   }
 }

@@ -1,10 +1,11 @@
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import { IconCheck, IconChevronRight, IconSquare, IconSquareFilled } from '@tabler/icons-react';
+import { IconCheck, IconChevronRight } from '@tabler/icons-react';
 
 import { autonomyApi, type RuntimeWorkLedgerItem, type RuntimeWorkLedgerView } from '../../api/domains/autonomy';
 import { assistantNameForDisplay } from '../assistant/assistantScope';
 import { runtimeStatusKey, runtimeStatusLabel } from './runtimeStatus';
+import './v3Cards.css';
 
 interface ChatWorkLedgerDockProps {
   agentId: string;
@@ -168,6 +169,10 @@ export default function ChatWorkLedgerDock({
         {summary}
         <div data-testid="chat-work-ledger-panel" className="chat-work-ledger-panel">
           <TaskList items={displayItems} prioritizeActive />
+          {/* v3 (design .leave): a long task tells the member they can go and do something else. */}
+          {counts.completed < counts.total && (
+            <p className="v3c-leave">{t('v3Cards.longTask.leave', 'This takes a few minutes. You can go and do something else; I will tell you when it is done.')}</p>
+          )}
         </div>
       </section>
     );
@@ -257,12 +262,7 @@ function TaskList({
 }
 
 function TaskStatusIcon({ status }: { status: CanonicalTaskStatus }) {
-  const shared = { size: 13, stroke: 2 } as const;
-  if (status === 'completed') {
-    return <IconCheck {...shared} color="var(--accent-primary)" style={{ marginTop: '2px' }} />;
-  }
-  if (status === 'in_progress') {
-    return <IconSquareFilled size={10} color="var(--accent-primary)" style={{ marginTop: '4px' }} />;
-  }
-  return <IconSquare {...shared} color="var(--text-tertiary)" style={{ marginTop: '2px' }} />;
+  // v3 (design .plan): done is a green tick, the current step a dark ring, the rest a faint ring.
+  if (status === 'completed') return <IconCheck size={14} stroke={2} className="v3c-plan-ic is-done" aria-hidden="true" />;
+  return <span className={`v3c-plan-dot ${status === 'in_progress' ? 'is-now' : 'is-todo'}`} aria-hidden="true" />;
 }

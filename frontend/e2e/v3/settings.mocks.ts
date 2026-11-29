@@ -118,7 +118,8 @@ export async function installSettingsMocks(page: Page, options: SettingsMockOpti
           user_id: USER_ID,
           device_name: '公司台式机',
           client_kind: 'hive-connect',
-          runtime_kind: 'codex',
+          // v3 fix: backend falls back to client_kind when no runtime is reported; UI must omit runtime label
+          runtime_kind: 'hive-connect',
           status: 'active',
           presence_status: 'offline',
           scopes: [],

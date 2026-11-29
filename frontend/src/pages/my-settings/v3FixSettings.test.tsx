@@ -741,4 +741,21 @@ describe('v3-fix-set regressions', () => {
     expect(status.textContent).toBe('已撤销。对方不再能查阅这份资料。');
     expect(status.textContent).not.toContain('下次用到时会先问你');
   });
+
+  it('v3-fix2 #6 omits runtime line when runtime_kind or client_kind is hive-connect / hive_connect', async () => {
+    localBridgeApiMocks.listConnections.mockResolvedValue({
+      connections: [
+        { id: 'hc-1', tenant_id: 't-1', user_id: 'u-1', device_name: 'Mac Fallback', client_kind: 'hive-connect', runtime_kind: 'hive-connect', status: 'active', presence_status: 'online', scopes: [] },
+        { id: 'hc-2', tenant_id: 't-1', user_id: 'u-1', device_name: 'Mac Underscore', client_kind: 'hive_connect', runtime_kind: 'hive_connect', status: 'active', presence_status: 'offline', scopes: [] },
+        { id: 'hc-3', tenant_id: 't-1', user_id: 'u-1', device_name: 'Mac Null Runtime', client_kind: 'hive-connect', runtime_kind: null, status: 'active', presence_status: 'offline', scopes: [] },
+        { id: 'hc-4', tenant_id: 't-1', user_id: 'u-1', device_name: 'Mac Codex', client_kind: 'hive-connect', runtime_kind: 'codex', status: 'active', presence_status: 'online', scopes: [] },
+      ],
+    });
+    renderRoute('/settings/local');
+    await screen.findByText('Mac Fallback');
+    expect(screen.getByText('Mac Underscore')).toBeTruthy();
+    expect(screen.getByText('Mac Null Runtime')).toBeTruthy();
+    expect(screen.getByText('能用 Codex')).toBeTruthy();
+    expect(screen.queryByText(/能用 Hive Connect|Hive Connect/)).toBeNull();
+  });
 });

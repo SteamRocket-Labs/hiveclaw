@@ -18,19 +18,12 @@ const RUNTIME_LABELS: Record<string, string> = {
   'claude-code': 'Claude Code',
   claude: 'Claude Code',
   codex: 'Codex',
-  'hive-connect': 'Hive Connect',
-  hive_connect: 'Hive Connect',
 };
 
-function formatLocalRuntimeLabel(runtimeKind?: string | null, clientKind?: string | null): string | null {
+function formatLocalRuntimeLabel(runtimeKind?: string | null): string | null {
   const normalizedRuntime = (runtimeKind || '').trim().toLowerCase();
-  if (normalizedRuntime) {
-    if (normalizedRuntime === 'unknown') return null;
-    return RUNTIME_LABELS[normalizedRuntime] ?? null;
-  }
-  const normalizedClient = (clientKind || '').trim().toLowerCase();
-  if (!normalizedClient || normalizedClient === 'unknown') return null;
-  return RUNTIME_LABELS[normalizedClient] ?? null;
+  if (!normalizedRuntime || normalizedRuntime === 'unknown') return null;
+  return RUNTIME_LABELS[normalizedRuntime] ?? null;
 }
 
 function hasPendingReconciliation(item: LocalBridgeConnection): boolean {
@@ -195,7 +188,7 @@ export default function LocalConnectSection() {
               const isOnline = presence === 'online';
               const isExpired = connection.status === 'expired';
               const isRevokedReconcile = hasPendingReconciliation(connection);
-              const runtime = formatLocalRuntimeLabel(connection.runtime_kind, connection.client_kind);
+              const runtime = formatLocalRuntimeLabel(connection.runtime_kind);
               const expiry = formatExpiryDate(connection.expires_at);
               const subParts = [
                 ...(runtime ? [t('v3Settings.local.canUseRuntime', { defaultValue: 'Supports {{runtime}}', runtime })] : []),

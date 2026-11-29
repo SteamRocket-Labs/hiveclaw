@@ -107,6 +107,7 @@ const states: StateSpec[] = [
     ready: async (page) => {
       await expect(page.getByText('李想的 MacBook Pro')).toBeVisible();
       await expect(page.getByText('在线', { exact: true })).toBeVisible();
+      await expect(page.getByText('能用 Hive Connect')).toHaveCount(0);
     },
   },
   {

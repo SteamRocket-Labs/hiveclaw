@@ -1,0 +1,94 @@
+import hashlib
+import json
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
+
+import pytest
+
+from app.memory.t0 import ledger
+
+
+@pytest.mark.parametrize("case", ["normal", "chinese_metadata", "large", "earlier_header"])
+def test_event_projection_matches_original_writer_bytes(tmp_path, case):
+    ids = {"agent_id": uuid4(), "session_id": uuid4()}
+    first = datetime(2025, 4, 7, 3, 2, 1, 123456, tzinfo=UTC)
+    if case == "earlier_header":
+        # A segment header can already exist when its first recorded event arrives.
+        session = ledger._session_dir(tmp_path, **ids)
+        index = ledger._load_or_create_index(session, **ids, now=first)
+        segment = ledger._ensure_open_segment(index, now=first, runtime_task_id=None, turn_id=None)
+        ledger._ensure_segment_file(session / segment["path"], **ids, segment_id=segment["segment_id"], now=first)
+        ledger._write_index(session, index)
+    content, metadata = "A regular message.", {}
+    if case == "chinese_metadata":
+        content = "你好 <朋友> & 同事\r\n第二行。"
+        metadata = {"嵌套": {"备注": ['"甲"', "<乙> & 丙"]}, "turn_id": "轮次一", "runtime_task_id": "任务一"}
+    if case == "large":
+        content = "long sentence & <quoted text>\n" * 40_000
+    written = ledger.append_t0_session_event(**ids, tenant_id=uuid4(), actor_id=uuid4(), message_id=uuid4(),
+        role="user", event_type="user_message", content=content, metadata=metadata,
+        created_at=first + timedelta(days=1), data_root=tmp_path)
+    ledger.seal_t0_session_segment(**ids, reason="complete", created_at=first + timedelta(days=2), data_root=tmp_path)
+    original = written.path.read_bytes()
+    assert case != "large" or len(original) > 1024 * 1024
+    if case == "earlier_header":
+        assert f"created_at: {first.isoformat()}\n".encode() in original
+        assert json.loads(written.jsonl_path.read_bytes().splitlines()[0])["created_at"] != first.isoformat()
+    written.path.unlink()
+    assert ledger.read_t0_segment_markdown(written.path) == original
+    assert not written.path.exists()
+
+
+def test_physical_markdown_has_priority_and_legacy_is_read_verbatim(tmp_path):
+    written = ledger.append_t0_session_event(agent_id=uuid4(), session_id=uuid4(), role="user",
+        event_type="user_message", content="original", data_root=tmp_path)
+    original = b"legacy or edited\r\nwith original bytes \xff\n"
+    written.path.write_bytes(original)
+    assert ledger.read_t0_segment_markdown(written.path) == original
+    written.jsonl_path.unlink()
+    assert ledger.read_t0_segment_markdown(written.path) == original
+
+
+@pytest.mark.asyncio
+async def test_quarantined_markdown_preserves_t2_package_and_t3_evidence(tmp_path, monkeypatch):
+    from app.memory import t3_consolidation as t3
+    from app.memory.t2 import segment_package as t2
+    from tests.memory.test_t2_segment_package_builder import _approved_review_xml, _labels_xml, _summary_xml
+
+    ids = {"agent_id": uuid4(), "session_id": uuid4(), "tenant_id": uuid4()}
+    written = ledger.append_t0_session_event(**ids, role="user", event_type="user_message",
+        content="保留原始换行\r\n和引用。", data_root=tmp_path)
+    ledger.seal_t0_session_segment(agent_id=ids["agent_id"], session_id=ids["session_id"],
+        reason="turn completed", data_root=tmp_path)
+    original = written.path.read_bytes()
+    source_text = written.path.read_text(encoding="utf-8")
+    truth_digest = hashlib.sha256(written.jsonl_path.read_bytes()).hexdigest()
+    monkeypatch.setattr(t2, "_now", lambda: "2025-04-07T00:00:00+00:00")
+    monkeypatch.setattr(t3, "_now", t2._now)
+
+    async def build():
+        args = {**ids, "t0_segment_id": written.segment_id, "package_id": "t2pkg-comparison"}
+        bundle = t2._build_source_bundle(root=tmp_path, **args)
+        result = await t2.build_t2_segment_package(**args, data_root=tmp_path, job_id="comparison",
+            _source_bundle=bundle, summary_agent=_summary_xml, learning_brain=lambda source, summary: _labels_xml(source),
+            memory_gate=lambda source, summary, labels: _approved_review_xml(
+                package_id=source["package_id"], ref=source["source_refs"][0]["uri"]))
+        assert result.status == "committed", result.issues
+        batch = t3.build_t3_consolidation_batch(agent_id=ids["agent_id"], data_root=tmp_path,
+            package_dirs=[result.package_dir], job_id="comparison")
+        assert batch.status == "staged", batch.issues
+        package = {p.name: p.read_bytes() for p in result.package_dir.iterdir()}
+        evidence_bundle = json.loads((batch.job_dir / "source_bundle.json").read_bytes())
+        return bundle, package, evidence_bundle
+
+    before = await build()
+    ref = before[0]["source_refs"][0]
+    assert ref["sha256"] == hashlib.sha256(source_text.encode()).hexdigest()
+    assert ref["truth_sha256"] == truth_digest
+    evidence = before[2]["source_packages"][0]["t0_evidence"][0]
+    assert evidence["available"] and evidence["source_md"] == source_text
+    assert evidence["source_sha256"] == hashlib.sha256(original).hexdigest()
+    assert evidence["events_sha256"] == truth_digest
+    written.path.rename(tmp_path / "quarantined.md")
+    assert await build() == before
+    assert not written.path.exists()

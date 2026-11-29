@@ -6,6 +6,7 @@ not decide memory semantics and does not write accepted T3 truth.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import uuid
@@ -17,7 +18,7 @@ from typing import Any
 
 from app.memory.explicit_overlay import ExplicitMemoryOverlayEntry, load_explicit_overlay_entries
 from app.memory.md_store import ensure_t3_layout, memory_dir
-from app.memory.t0.ledger import T0LedgerIntegrityError, read_t0_evidence_file
+from app.memory.t0.ledger import T0LedgerIntegrityError, read_t0_evidence_file, read_t0_segment_markdown, t0_markdown_text
 from app.memory.t3_platform_gate import PROFILE_PLANE_TARGETS, file_sha256
 
 # Dynamic knowledge-plane targets are pattern-shaped, so the allowed-target
@@ -424,7 +425,11 @@ def _load_t0_evidence(
         source_path = segment_dir / "source.md"
         events_path = segment_dir / "events.jsonl"
         try:
-            source_md = read_t0_evidence_file(source_path) if source_path.exists() else ""
+            try:
+                source_bytes = read_t0_segment_markdown(source_path, check_blocks=True)
+            except OSError:
+                source_bytes = None
+            source_md = t0_markdown_text(source_bytes) if source_bytes is not None else ""
             events_jsonl = read_t0_evidence_file(events_path) if events_path.exists() else ""
         except T0LedgerIntegrityError as exc:
             evidence.append({"ref": source_ref, "available": False, "unavailable_reason": exc.code,
@@ -436,7 +441,7 @@ def _load_t0_evidence(
             "available": available,
             "source_path": _relative_agent_path(root, agent_id, source_path),
             "events_path": _relative_agent_path(root, agent_id, events_path),
-            "source_sha256": _sha256_file(source_path),
+            "source_sha256": hashlib.sha256(source_bytes).hexdigest() if source_bytes is not None else "",
             "events_sha256": _sha256_file(events_path),
             "source_md": source_md,
             "events_jsonl": events_jsonl,

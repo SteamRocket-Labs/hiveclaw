@@ -72,7 +72,7 @@ export default function DisplaySection() {
         <div className="v3-li">
           <span className="v3-li-main">
             <b>{t('v3Settings.display.languageTitle', 'Language')}</b>
-            <span>{t('v3Settings.display.languageDesc', 'Colleagues reply in your chosen language')}</span>
+            <span>{t('v3Settings.display.languageDesc', 'Interface display language')}</span>
           </span>
           <span className="v3-li-end">
             <select

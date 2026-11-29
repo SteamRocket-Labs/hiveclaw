@@ -93,11 +93,11 @@ const states: StateSpec[] = [
   },
   {
     id: 'local-s2',
-    path: '/settings/local?user_code=HQ7K-29PX',
+    path: '/settings/local?user_code=HIVE-HQ7K-29PX',
     mockOpts: { localConnected: false },
     ready: async (page) => {
       await expect(page.getByRole('dialog')).toBeVisible();
-      await expect(page.getByText('HQ7K-29PX')).toBeVisible();
+      await expect(page.getByText('HIVE-HQ7K-29PX')).toBeVisible();
     },
   },
   {

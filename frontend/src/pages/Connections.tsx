@@ -11,15 +11,43 @@ import './Connections.css';
 
 export interface ConnectionsProps {
   embedded?: boolean;
+  kinds?: readonly string[];
+  variant?: 'vault' | 'connections';
 }
 
-export default function Connections({ embedded = false }: ConnectionsProps = {}) {
+function serviceMark(name: string): string {
+  const trimmed = name.trim();
+  return trimmed ? trimmed.slice(0, 1).toUpperCase() : '?';
+}
+
+export default function Connections({ embedded = false, kinds, variant = 'vault' }: ConnectionsProps = {}) {
   const user = useAuthStore((state) => state.user);
   const tenant = useAssistantTenant(user?.tenant_id || null);
-  return <VaultList key={`${user?.id}:${tenant}`} userId={user?.id} tenant={tenant} embedded={embedded} />;
+  return (
+    <VaultList
+      key={`${user?.id}:${tenant}`}
+      userId={user?.id}
+      tenant={tenant}
+      embedded={embedded}
+      kinds={kinds}
+      variant={variant}
+    />
+  );
 }
 
-function VaultList({ userId, tenant, embedded }: { userId?: string; tenant: string | null; embedded: boolean }) {
+export function VaultList({
+  userId,
+  tenant,
+  embedded,
+  kinds,
+  variant = 'vault',
+}: {
+  userId?: string;
+  tenant: string | null;
+  embedded: boolean;
+  kinds?: readonly string[];
+  variant?: 'vault' | 'connections';
+}) {
   const { t, i18n } = useTranslation();
   const client = useQueryClient();
   const queryKey = ['vault', userId, tenant];
@@ -90,6 +118,57 @@ function VaultList({ userId, tenant, embedded }: { userId?: string; tenant: stri
     }
   };
 
+  const separator = i18n.language.startsWith('zh') ? '、' : ', ';
+  const visibleRows = rows.data
+    ? (kinds ? rows.data.filter((row) => kinds.includes(row.kind)) : rows.data)
+    : undefined;
+  const personalRows = (visibleRows ?? []).filter((row) => row.scope === 'personal');
+  const companyRows = (visibleRows ?? []).filter((row) => row.scope === 'company');
+  const otherRows = (visibleRows ?? []).filter((row) => row.scope !== 'personal' && row.scope !== 'company');
+
+  const renderConnectionRow = (row: VaultRow) => {
+    const botsText = row.bots.length
+      ? t('v3Settings.connections.usedBy', {
+          defaultValue: 'Used by {{bots}}',
+          bots: row.bots.map((bot) => bot.name).join(separator),
+        })
+      : t('v3Settings.connections.unassigned', 'No colleagues using this yet');
+
+    return (
+      <div className="v3-li" key={`${row.kind}:${row.id}:${row.field || ''}`}>
+        <span className="v3-svc" aria-hidden="true">
+          {serviceMark(row.name)}
+        </span>
+        <span className="v3-li-main">
+          <b>{row.name}</b>
+          <span>{botsText}</span>
+          <span className="v3-meta">
+            {row.configured
+              ? t('v3Settings.connections.configured', 'Connected')
+              : t('v3Settings.connections.notConfigured', 'Needs setup')}
+          </span>
+        </span>
+        <span className="v3-li-end">
+          {row.read_only ? (
+            <span className="v3-lock">
+              <SettingsIcon name="lock" />
+              <span>{t('v3Settings.connections.companyLock', 'Company')}</span>
+            </span>
+          ) : (
+            <>
+              <button type="button" className="btn btn-sm btn-ghost" onClick={() => open(row, true)}>
+                {t('v3Settings.connections.disconnect', 'Disconnect')}
+              </button>
+              <button type="button" className="btn btn-sm btn-secondary" onClick={() => open(row, false)}>
+                {t('v3Settings.connections.replace', 'Replace')}
+              </button>
+            </>
+          )}
+        </span>
+      </div>
+    );
+  };
+
   return (
     <section className={embedded ? 'vault-page vault-page--embedded' : 'vault-page'}>
       {!embedded && (
@@ -109,14 +188,46 @@ function VaultList({ userId, tenant, embedded }: { userId?: string; tenant: stri
         </p>
       )}
       {rows.isPending && <p className="v3-meta">{t('common.loading')}</p>}
-      {rows.data?.length === 0 && (
+      {visibleRows && visibleRows.length === 0 && (
         <div className="v3-list">
-          <p className="v3-li-empty">{t('vault.empty')}</p>
+          <p className="v3-li-empty">
+            {variant === 'connections'
+              ? t('v3Settings.connections.empty', 'No connected accounts yet. When a colleague needs an external tool, it will ask in the conversation.')
+              : embedded
+                ? t('v3Settings.vault.empty', t('vault.empty'))
+                : t('vault.empty')}
+          </p>
         </div>
       )}
-      {rows.data && rows.data.length > 0 && (
+      {visibleRows && visibleRows.length > 0 && variant === 'connections' && (
+        <>
+          {personalRows.length > 0 && (
+            <section className="v3-sec">
+              <div className="v3-sec-head">
+                <h3>{t('v3Settings.connections.personalSection', 'Your own accounts')}</h3>
+              </div>
+              <div className="v3-list">{personalRows.map(renderConnectionRow)}</div>
+            </section>
+          )}
+          {companyRows.length > 0 && (
+            <section className="v3-sec">
+              <div className="v3-sec-head">
+                <h3>{t('v3Settings.connections.companySection', 'Connected by your company')}</h3>
+                <p>
+                  {t('v3Settings.connections.companySectionDesc', 'Managed by company admins. Ask an admin if one needs to be turned off.')}
+                </p>
+              </div>
+              <div className="v3-list">{companyRows.map(renderConnectionRow)}</div>
+            </section>
+          )}
+          {otherRows.length > 0 && (
+            <div className="v3-list">{otherRows.map(renderConnectionRow)}</div>
+          )}
+        </>
+      )}
+      {visibleRows && visibleRows.length > 0 && variant === 'vault' && (
         <div className="v3-list vault-list">
-          {rows.data.map((row) => (
+          {visibleRows.map((row) => (
             <article className="v3-li vault-row" key={`${row.kind}:${row.id}:${row.field || ''}`}>
               <span className="v3-li-ic" aria-hidden="true">
                 <SettingsIcon name="key" />
@@ -126,7 +237,7 @@ function VaultList({ userId, tenant, embedded }: { userId?: string; tenant: stri
                 {row.field && <span>{fieldLabel(row.fields[0])}</span>}
                 <span>
                   {row.bots.length
-                    ? row.bots.map((bot) => bot.name).join(i18n.language.startsWith('zh') ? '、' : ', ')
+                    ? row.bots.map((bot) => bot.name).join(separator)
                     : t('vault.unassigned')}
                 </span>
                 <div className="v3-meta vault-facts">

@@ -15,13 +15,6 @@ const AgentActionPolicyCard = lazy(() => import('../agent-detail/AgentActionPoli
 const AgentApprovalsSection = lazy(() => import('../agent-detail/AgentApprovalsSection'));
 const AgentKnowledgeSection = lazy(() => import('../agent-detail/AgentKnowledgeSection'));
 
-function formatTokens(n: number): string {
-  if (!n) return '0';
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
-  return String(n);
-}
-
 interface RulesSectionProps {
   agent: Agent;
   permissions?: AgentPermissions;
@@ -35,24 +28,28 @@ export default function RulesSection({
   canManage,
   canManagePermissions,
 }: RulesSectionProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const user = useAuthStore((state) => state.user);
   const tenant = useAssistantTenant(user?.tenant_id || null);
   const isAdmin = user?.role === 'org_admin' || user?.role === 'platform_admin';
 
   const [deletingMemoryId, setDeletingMemoryId] = useState<string | null>(null);
+  const [confirmDeleteMemory, setConfirmDeleteMemory] = useState<{ id: string; content: string } | null>(null);
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const [expandedPanel, setExpandedPanel] = useState<'action-policy' | 'approvals' | 'memory-files' | null>(null);
 
-  const [showRulesModal, setShowRulesModal] = useState(false);
-  const [rulesDraft, setRulesDraft] = useState(agent.role_description || '');
-  const [savingRules, setSavingRules] = useState(false);
+  const currentAccess: 'private' | 'users' | 'company' | 'unknown' = useMemo(() => {
+    if (!permissions || permissions.scope_type === 'effective') return 'unknown';
+    if (permissions.scope_type === 'company') return 'company';
+    if (permissions.scope_type === 'user') {
+      return (permissions.scope_ids?.length ?? 0) > 0 ? 'users' : 'private';
+    }
+    return 'unknown';
+  }, [permissions]);
 
   const [showAccessModal, setShowAccessModal] = useState(false);
-  const [accessDraft, setAccessDraft] = useState<'private' | 'company'>(
-    permissions?.scope_type === 'company' ? 'company' : 'private',
-  );
+  const [accessDraft, setAccessDraft] = useState<'private' | 'users' | 'company'>('private');
   const [savingAccess, setSavingAccess] = useState(false);
 
   const memoryQueryKey = ['my-bot-memory', user?.id, tenant, agent.id];
@@ -87,15 +84,6 @@ export default function RulesSection({
     [approvalsQuery.data],
   );
 
-  const ruleLines = useMemo(() => {
-    const raw = (agent.role_description || '').trim();
-    if (!raw) return [];
-    return raw
-      .split(/\n+/)
-      .map((line) => line.replace(/^[-*•\d.\s]+/, '').trim())
-      .filter(Boolean);
-  }, [agent.role_description]);
-
   const guardRules = useMemo(() => {
     if (!guardPolicyQuery.data) return [];
     const zoneRules = guardPolicyQuery.data.zone_guard?.tool_rules ?? [];
@@ -120,6 +108,7 @@ export default function RulesSection({
     setFeedback(null);
     try {
       await memoryApi.deleteOwn(agent.id, memoryId);
+      setConfirmDeleteMemory(null);
       setFeedback({ kind: 'ok', text: t('v3Settings.colleague.rules.memoryDeleted', 'Memory forgotten and no longer used.') });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: memoryQueryKey }),
@@ -132,29 +121,12 @@ export default function RulesSection({
     }
   };
 
-  const handleSaveRules = async () => {
-    if (!canManage || savingRules) return;
-    setSavingRules(true);
-    setFeedback(null);
-    try {
-      await agentApi.update(agent.id, {
-        role_description: rulesDraft,
-        ...(agent.role_revision ? { expected_role_revision: agent.role_revision } : {}),
-      });
-      await queryClient.invalidateQueries({ queryKey: ['agent', agent.id] });
-      setShowRulesModal(false);
-    } catch (err: any) {
-      setFeedback({
-        kind: 'error',
-        text: err?.message || t('v3Settings.colleague.abilities.identitySaveFailed', 'Could not save identity. Please try again.'),
-      });
-    } finally {
-      setSavingRules(false);
-    }
-  };
-
   const handleSaveAccess = async () => {
     if (!canManagePermissions || savingAccess) return;
+    if (accessDraft === currentAccess || accessDraft === 'users') {
+      setShowAccessModal(false);
+      return;
+    }
     setSavingAccess(true);
     setFeedback(null);
     try {
@@ -187,7 +159,28 @@ export default function RulesSection({
     { id: 'tool.local_read', title: t('v3Settings.colleague.rules.actionLocalRead', 'Reading files and internal info') },
   ];
 
-  const isCompanyShared = permissions?.scope_type === 'company';
+  const separator = i18n.language.startsWith('zh') ? '、' : ', ';
+  const sharedNames = (permissions?.scope_names ?? []).map((item) => item.name).filter(Boolean);
+  const scopeTitle = useMemo(() => {
+    if (currentAccess === 'company') {
+      return t('v3Settings.colleague.visibilityCompany', 'Whole company');
+    }
+    if (currentAccess === 'private') {
+      return t('v3Settings.colleague.visibilityOnlyYou', 'Only you');
+    }
+    if (currentAccess === 'users') {
+      return sharedNames.length > 0
+        ? t('v3Settings.colleague.rules.visibilityUsersNamed', {
+            defaultValue: 'Shared with {{names}}',
+            names: sharedNames.join(separator),
+          })
+        : t('v3Settings.colleague.visibilitySpecificUsers', {
+            defaultValue: 'Shared with {{count}} people',
+            count: permissions?.scope_ids?.length ?? 0,
+          });
+    }
+    return null;
+  }, [currentAccess, permissions?.scope_ids?.length, separator, sharedNames, t]);
 
   return (
     <>
@@ -222,7 +215,7 @@ export default function RulesSection({
               </button>
             </span>
           )}
-          <p>{t('v3Settings.colleague.rules.memoryDesc', 'Preferences and facts it noted for working with you. Delete any item you do not want kept.')}</p>
+          <p>{t('v3Settings.colleague.rules.memoryDesc', 'Things you asked it to remember. Once deleted, it stops using them.')}</p>
         </div>
 
         <div className="v3-list">
@@ -230,14 +223,13 @@ export default function RulesSection({
             <p className="v3-li-empty">{t('common.loading', 'Loading...')}</p>
           ) : memories.length === 0 ? (
             <p className="v3-li-empty">
-              {t('v3Settings.colleague.rules.memoryEmpty', 'Nothing remembered yet. Tell it to remember something in chat.')}
+              {t('v3Settings.colleague.rules.memoryEmpty', 'Nothing you asked it to remember yet.')}
             </p>
           ) : (
             memories.map((entry) => (
               <div className="v3-li" key={entry.id}>
                 <span className="v3-li-main">
                   <q>{entry.content}</q>
-                  <span className="v3-meta">{t('v3Settings.colleague.rules.onlyYouCanSee', 'Only you can see')}</span>
                 </span>
                 <span className="v3-li-end">
                   <button
@@ -246,7 +238,7 @@ export default function RulesSection({
                     aria-label={t('v3Settings.colleague.rules.deleteMemory', 'Delete')}
                     title={t('v3Settings.colleague.rules.deleteMemory', 'Delete')}
                     disabled={deletingMemoryId === entry.id}
-                    onClick={() => void handleDeleteMemory(entry.id)}
+                    onClick={() => setConfirmDeleteMemory(entry)}
                   >
                     <SettingsIcon name="trash" />
                   </button>
@@ -263,43 +255,6 @@ export default function RulesSection({
             </Suspense>
           </div>
         )}
-      </section>
-
-      {/* 你交代的规矩 */}
-      <section className="v3-sec">
-        <div className="v3-sec-head">
-          <h3>{t('v3Settings.colleague.rules.yourRulesTitle', 'Rules you gave it')}</h3>
-          {canManage && (
-            <span className="v3-sec-actions">
-              <button
-                type="button"
-                className="btn btn-sm btn-ghost"
-                onClick={() => {
-                  setRulesDraft(agent.role_description || '');
-                  setShowRulesModal(true);
-                }}
-              >
-                <SettingsIcon name="plus" />
-                <span>{t('v3Settings.colleague.rules.editRules', 'Edit rules')}</span>
-              </button>
-            </span>
-          )}
-          <p>{t('v3Settings.colleague.rules.yourRulesDesc', 'Standing instructions it follows every time. Only the owner can edit.')}</p>
-        </div>
-        <div className="v3-list">
-          {ruleLines.length === 0 ? (
-            <p className="v3-li-empty">{t('v3Settings.colleague.rules.noRules', 'No standing rules written yet.')}</p>
-          ) : (
-            ruleLines.map((line, index) => (
-              <div className="v3-li" key={`${index}-${line.slice(0, 16)}`}>
-                <span className="v3-li-main">
-                  <q>{line}</q>
-                  <span className="v3-meta">{t('v3Settings.colleague.rules.writtenByOwner', 'Set by owner')}</span>
-                </span>
-              </div>
-            ))
-          )}
-        </div>
       </section>
 
       {/* 什么时候问你 */}
@@ -359,96 +314,34 @@ export default function RulesSection({
         )}
       </section>
 
-      {/* 公司规定（只读） */}
-      <section className="v3-sec">
-        <div className="v3-sec-head">
-          <h3>{t('v3Settings.colleague.rules.companyRulesTitle', 'Company rules')}</h3>
-          <p>{t('v3Settings.colleague.rules.companyRulesDesc', 'Set by admins in Company Console › Rules. Cannot be bypassed in chat.')}</p>
-        </div>
-        <div className="v3-list">
-          {guardRules.map((rule, idx) => (
-            <div className="v3-li" key={rule.rule_id || `guard-${idx}`}>
-              <span className="v3-li-ic" aria-hidden="true">
-                <SettingsIcon name="shield" />
-              </span>
-              <span className="v3-li-main">
-                <b>{rule.reason || rule.tools?.join(', ') || rule.rule_id}</b>
-                <span>{guardDecisionLabel(rule.decision)}</span>
-              </span>
-              <span className="v3-li-end">
-                <span className="v3-lock">
-                  <SettingsIcon name="lock" />
-                  <span>{t('v3Settings.colleague.rules.companyLock', 'Company')}</span>
+      {/* 公司规定（只读，仅在有返回规则时显示） */}
+      {guardRules.length > 0 && (
+        <section className="v3-sec">
+          <div className="v3-sec-head">
+            <h3>{t('v3Settings.colleague.rules.companyRulesTitle', 'Company rules')}</h3>
+            <p>{t('v3Settings.colleague.rules.companyRulesDesc', 'Set by admins in Company Console › Rules. Cannot be bypassed in chat.')}</p>
+          </div>
+          <div className="v3-list">
+            {guardRules.map((rule, idx) => (
+              <div className="v3-li" key={rule.rule_id || `guard-${idx}`}>
+                <span className="v3-li-ic" aria-hidden="true">
+                  <SettingsIcon name="shield" />
                 </span>
-              </span>
-            </div>
-          ))}
-
-          {guardRules.length === 0 && (
-            <div className="v3-li">
-              <span className="v3-li-ic" aria-hidden="true">
-                <SettingsIcon name="shield" />
-              </span>
-              <span className="v3-li-main">
-                <b>{t('v3Settings.colleague.rules.companyGuardActive', 'Company automatic checks & guard rules')}</b>
-                <span>{t('v3Settings.colleague.rules.companyGuardActiveDesc', 'Maintained by admins in Company Console and enforced automatically.')}</span>
-              </span>
-              <span className="v3-li-end">
-                <span className="v3-lock">
-                  <SettingsIcon name="lock" />
-                  <span>{t('v3Settings.colleague.rules.companyLock', 'Company')}</span>
+                <span className="v3-li-main">
+                  <b>{rule.reason || rule.tools?.join(', ') || rule.rule_id}</b>
+                  <span>{guardDecisionLabel(rule.decision)}</span>
                 </span>
-              </span>
-            </div>
-          )}
-
-          {agent.max_tokens_per_month ? (
-            <div className="v3-li">
-              <span className="v3-li-ic" aria-hidden="true">
-                <SettingsIcon name="chip" />
-              </span>
-              <span className="v3-li-main">
-                <b>
-                  {t('v3Settings.colleague.rules.monthlyCapTitle', {
-                    defaultValue: 'Monthly usage cap {{cap}}',
-                    cap: formatTokens(agent.max_tokens_per_month),
-                  })}
-                </b>
-                <span>{t('v3Settings.colleague.rules.monthlyCapDesc', 'Stops when reached and notifies you')}</span>
-              </span>
-              <span className="v3-li-end">
-                <span className="v3-lock">
-                  <SettingsIcon name="lock" />
-                  <span>{t('v3Settings.colleague.rules.companyLock', 'Company')}</span>
+                <span className="v3-li-end">
+                  <span className="v3-lock">
+                    <SettingsIcon name="lock" />
+                    <span>{t('v3Settings.colleague.rules.companyLock', 'Company')}</span>
+                  </span>
                 </span>
-              </span>
-            </div>
-          ) : null}
-
-          {agent.max_tokens_per_day ? (
-            <div className="v3-li">
-              <span className="v3-li-ic" aria-hidden="true">
-                <SettingsIcon name="chip" />
-              </span>
-              <span className="v3-li-main">
-                <b>
-                  {t('v3Settings.colleague.rules.dailyCapTitle', {
-                    defaultValue: 'Daily usage cap {{cap}}',
-                    cap: formatTokens(agent.max_tokens_per_day),
-                  })}
-                </b>
-                <span>{t('v3Settings.colleague.rules.dailyCapDesc', 'Stops when reached and notifies you')}</span>
-              </span>
-              <span className="v3-li-end">
-                <span className="v3-lock">
-                  <SettingsIcon name="lock" />
-                  <span>{t('v3Settings.colleague.rules.companyLock', 'Company')}</span>
-                </span>
-              </span>
-            </div>
-          ) : null}
-        </div>
-      </section>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* 谁能用 */}
       <section className="v3-sec">
@@ -461,11 +354,7 @@ export default function RulesSection({
               <SettingsIcon name="users" />
             </span>
             <span className="v3-li-main">
-              <b>
-                {isCompanyShared
-                  ? t('v3Settings.colleague.visibilityCompany', 'Whole company')
-                  : t('v3Settings.colleague.visibilityOnlyYou', 'Only you')}
-              </b>
+              {scopeTitle && <b>{scopeTitle}</b>}
               <span>
                 {canManagePermissions
                   ? t('v3Settings.colleague.rules.whoCanUseDesc', 'Colleagues you create are private by default. Sharing with more people requires admin permission; each person uses their own identity.')
@@ -478,7 +367,7 @@ export default function RulesSection({
                   type="button"
                   className="btn btn-sm btn-secondary"
                   onClick={() => {
-                    setAccessDraft(isCompanyShared ? 'company' : 'private');
+                    setAccessDraft(currentAccess === 'unknown' ? 'private' : currentAccess);
                     setShowAccessModal(true);
                   }}
                 >
@@ -494,44 +383,45 @@ export default function RulesSection({
         {t('v3Settings.colleague.rules.footerNoDelete', 'Colleagues cannot be deleted, only deactivated and restored by admins; their work and files remain.')}
       </p>
 
-      {/* Edit rules modal */}
+      {/* Delete memory confirmation modal */}
       <Modal
-        open={showRulesModal}
-        onClose={() => !savingRules && setShowRulesModal(false)}
-        title={t('v3Settings.colleague.rules.yourRulesTitle', 'Rules you gave it')}
-        ariaLabel={t('v3Settings.colleague.rules.yourRulesTitle', 'Rules you gave it')}
+        open={Boolean(confirmDeleteMemory)}
+        onClose={() => !deletingMemoryId && setConfirmDeleteMemory(null)}
+        title={t('v3Settings.colleague.rules.deleteMemoryConfirmTitle', 'Delete this memory?')}
+        ariaLabel={t('v3Settings.colleague.rules.deleteMemoryConfirmTitle', 'Delete this memory?')}
       >
-        <form
-          className="v3-modal-stack"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void handleSaveRules();
-          }}
-        >
-          <p>{t('v3Settings.colleague.rules.yourRulesDesc', 'Standing instructions it follows every time. Only the owner can edit.')}</p>
-          <textarea
-            className="v3-field-input"
-            rows={5}
-            value={rulesDraft}
-            disabled={savingRules}
-            onChange={(event) => setRulesDraft(event.target.value)}
-          />
-          <div className="v3-modal-actions">
-            <button
-              type="button"
-              className="btn btn-secondary"
-              disabled={savingRules}
-              onClick={() => setShowRulesModal(false)}
-            >
-              {t('common.cancel', 'Cancel')}
-            </button>
-            <button type="submit" className="btn btn-primary" disabled={savingRules}>
-              {savingRules
-                ? t('v3Settings.colleague.abilities.saving', 'Saving…')
-                : t('v3Settings.colleague.abilities.save', 'Save')}
-            </button>
+        {confirmDeleteMemory && (
+          <div className="v3-modal-stack">
+            <p>{t('v3Settings.colleague.rules.deleteMemoryConfirmDesc', 'Once deleted, this colleague will no longer use it.')}</p>
+            <div className="v3-list">
+              <div className="v3-li">
+                <span className="v3-li-main">
+                  <q>{confirmDeleteMemory.content}</q>
+                </span>
+              </div>
+            </div>
+            <div className="v3-modal-actions">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={Boolean(deletingMemoryId)}
+                onClick={() => setConfirmDeleteMemory(null)}
+              >
+                {t('common.cancel', 'Cancel')}
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                disabled={Boolean(deletingMemoryId)}
+                onClick={() => void handleDeleteMemory(confirmDeleteMemory.id)}
+              >
+                {deletingMemoryId
+                  ? t('v3Settings.colleague.rules.deletingMemory', 'Deleting…')
+                  : t('v3Settings.colleague.rules.deleteMemory', 'Delete')}
+              </button>
+            </div>
           </div>
-        </form>
+        )}
       </Modal>
 
       {/* Access scope modal (real agentApi.updatePermissions) */}
@@ -569,6 +459,27 @@ export default function RulesSection({
                 {t('v3Settings.colleague.rules.accessPrivateDesc', 'Only you and admins can manage this colleague.')}
               </span>
             </button>
+            {currentAccess === 'users' && (
+              <button
+                type="button"
+                role="radio"
+                aria-checked={accessDraft === 'users'}
+                className="v3-opt"
+                disabled={savingAccess}
+                onClick={() => setAccessDraft('users')}
+              >
+                <span className="v3-radio" aria-hidden="true" />
+                <span>
+                  <b>{t('v3Settings.colleague.rules.accessUsersTitle', 'Specific members')}</b>
+                  {sharedNames.length > 0
+                    ? sharedNames.join(separator)
+                    : t('v3Settings.colleague.rules.accessUsersDesc', {
+                        defaultValue: 'Currently shared with {{count}} members.',
+                        count: permissions?.scope_ids?.length ?? 0,
+                      })}
+                </span>
+              </button>
+            )}
             <button
               type="button"
               role="radio"

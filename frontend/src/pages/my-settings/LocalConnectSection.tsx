@@ -3,9 +3,8 @@ import { Link, useLocation } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { localBridgeApi, type LocalBridgeConnection } from '../../api/domains/localBridge';
+import LocalAgentDeviceControls from '../../components/LocalAgentDeviceControls';
 import Modal from '../../components/ui/Modal';
-import { useAuthStore } from '../../stores';
-import { useAssistantTenant } from '../assistant/assistantScope';
 import {
   DEFAULT_HIVE_CONNECT_INSTALL_GUIDE,
   activationCodeFromSearch,
@@ -13,6 +12,33 @@ import {
   connectionPresenceStatus,
 } from '../LocalAgents';
 import { SettingsIcon } from './settingsIcons';
+
+const RUNTIME_LABELS: Record<string, string> = {
+  claude_code: 'Claude Code',
+  'claude-code': 'Claude Code',
+  claude: 'Claude Code',
+  codex: 'Codex',
+  'hive-connect': 'Hive Connect',
+  hive_connect: 'Hive Connect',
+};
+
+function formatLocalRuntimeLabel(runtimeKind?: string | null, clientKind?: string | null): string | null {
+  const normalizedRuntime = (runtimeKind || '').trim().toLowerCase();
+  if (normalizedRuntime) {
+    if (normalizedRuntime === 'unknown') return null;
+    return RUNTIME_LABELS[normalizedRuntime] ?? null;
+  }
+  const normalizedClient = (clientKind || '').trim().toLowerCase();
+  if (!normalizedClient || normalizedClient === 'unknown') return null;
+  return RUNTIME_LABELS[normalizedClient] ?? null;
+}
+
+function hasPendingReconciliation(item: LocalBridgeConnection): boolean {
+  return item.status === 'revoked' && (
+    !item.work_control
+    || (item.work_control.request_counts?.needs_reconciliation ?? 0) > 0
+  );
+}
 
 function formatExpiryDate(value?: string | null): string | null {
   if (!value) return null;
@@ -27,8 +53,6 @@ export default function LocalConnectSection() {
   const { t } = useTranslation();
   const location = useLocation();
   const queryClient = useQueryClient();
-  const user = useAuthStore((state) => state.user);
-  const tenant = useAssistantTenant(user?.tenant_id || null);
 
   const urlCode = useMemo(() => activationCodeFromSearch(location.search), [location.search]);
 
@@ -39,7 +63,7 @@ export default function LocalConnectSection() {
   const [pairBusy, setPairBusy] = useState(false);
   const [pairError, setPairError] = useState('');
   const [copied, setCopied] = useState(false);
-  const [disconnectingId, setDisconnectingId] = useState<string | null>(null);
+  const [disconnectTarget, setDisconnectTarget] = useState<LocalBridgeConnection | null>(null);
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
 
   useEffect(() => {
@@ -66,7 +90,9 @@ export default function LocalConnectSection() {
   const fullInstruction = useMemo(() => buildSetupInstruction(installGuide), [installGuide]);
 
   const connections = connectionsQuery.data?.connections ?? [];
-  const visibleConnections = connections.filter((item) => item.status === 'active' || item.status === 'expired');
+  const visibleConnections = connections.filter(
+    (item) => item.status === 'active' || item.status === 'expired' || hasPendingReconciliation(item),
+  );
   const hasDevices = visibleConnections.length > 0 && !showConnectForm;
 
   const copyCommand = async () => {
@@ -132,24 +158,6 @@ export default function LocalConnectSection() {
     }
   };
 
-  const handleDisconnect = async (connection: LocalBridgeConnection) => {
-    if (!user?.id || !tenant) return;
-    setDisconnectingId(connection.id);
-    setFeedback(null);
-    try {
-      await localBridgeApi.revokeConnection(connection.id, {
-        expected_user_id: user.id,
-        expected_tenant_id: tenant,
-      });
-      setFeedback({ kind: 'ok', text: t('v3Settings.local.disconnected', 'Disconnected. The device token has been revoked.') });
-      await queryClient.invalidateQueries({ queryKey: ['local-bridge-connections'] });
-    } catch {
-      setFeedback({ kind: 'error', text: t('v3Settings.local.disconnectError', 'Could not disconnect this computer. Refresh and try again.') });
-    } finally {
-      setDisconnectingId(null);
-    }
-  };
-
   return (
     <>
       <div className="v3-pg-title">
@@ -186,11 +194,12 @@ export default function LocalConnectSection() {
               const presence = connectionPresenceStatus(connection);
               const isOnline = presence === 'online';
               const isExpired = connection.status === 'expired';
-              const runtime = connection.runtime_kind || connection.client_kind || 'Hive Connect';
+              const isRevokedReconcile = hasPendingReconciliation(connection);
+              const runtime = formatLocalRuntimeLabel(connection.runtime_kind, connection.client_kind);
               const expiry = formatExpiryDate(connection.expires_at);
               const subParts = [
-                t('v3Settings.local.canUseRuntime', { defaultValue: 'Supports {{runtime}}', runtime }),
-                ...(expiry ? [t('v3Settings.local.expiresOn', { defaultValue: 'Valid until {{date}}', date: expiry })] : []),
+                ...(runtime ? [t('v3Settings.local.canUseRuntime', { defaultValue: 'Supports {{runtime}}', runtime })] : []),
+                ...(expiry && !isRevokedReconcile ? [t('v3Settings.local.expiresOn', { defaultValue: 'Valid until {{date}}', date: expiry })] : []),
               ];
               return (
                 <div className={`v3-li${isOnline ? '' : ' muted-row'}`} key={connection.id}>
@@ -199,28 +208,37 @@ export default function LocalConnectSection() {
                   </span>
                   <span className="v3-li-main">
                     <b>{connection.device_name}</b>
-                    <span>{subParts.join(' · ')}</span>
+                    {subParts.length > 0 && <span>{subParts.join(' · ')}</span>}
+                    {isRevokedReconcile && connection.work_control && (
+                      <span className="v3-meta">
+                        {t('localDevices.counts', 'Cancelled before dispatch: {{cancelled}}. Execution needs review: {{unknown}}.', {
+                          cancelled: connection.work_control.request_counts.cancelled_before_dispatch,
+                          unknown: connection.work_control.request_counts.needs_reconciliation,
+                        })}
+                      </span>
+                    )}
                   </span>
                   <span className="v3-li-end">
                     <span className={`ui-presence${isOnline ? ' on' : ''}`}>
                       <i aria-hidden="true" />
-                      {isExpired
-                        ? t('v3Settings.local.expired', 'Expired')
-                        : isOnline
-                          ? t('v3Settings.local.online', 'Online')
-                          : presence === 'offline'
-                            ? t('v3Settings.local.offline', 'Offline')
-                            : t('v3Settings.local.unknown', 'Status unknown')}
+                      {isRevokedReconcile
+                        ? t('v3Settings.local.revokedPendingReconcile', 'Revoked · Needs review')
+                        : isExpired
+                          ? t('v3Settings.local.expired', 'Expired')
+                          : isOnline
+                            ? t('v3Settings.local.online', 'Online')
+                            : presence === 'offline'
+                              ? t('v3Settings.local.offline', 'Offline')
+                              : t('v3Settings.local.unknown', 'Status unknown')}
                     </span>
-                    {connection.status === 'active' && (
+                    {(connection.status === 'active' || isRevokedReconcile) && (
                       <button
                         type="button"
                         className="btn btn-sm btn-ghost"
-                        disabled={disconnectingId === connection.id}
-                        onClick={() => void handleDisconnect(connection)}
+                        onClick={() => setDisconnectTarget(connection)}
                       >
-                        {disconnectingId === connection.id
-                          ? t('v3Settings.local.disconnecting', 'Disconnecting…')
+                        {isRevokedReconcile
+                          ? t('v3Settings.local.reconcileAction', 'Review work')
                           : t('v3Settings.local.disconnect', 'Disconnect')}
                       </button>
                     )}
@@ -273,7 +291,7 @@ export default function LocalConnectSection() {
               <span className="v3-step-n">2</span>
               <span>
                 <b>{t('v3Settings.local.step2Title', 'Note the pairing code')}</b>
-                {t('v3Settings.local.step2Desc', '8 characters, valid for 15 minutes.')}
+                {t('v3Settings.local.step2Desc', 'Formatted like HIVE-XXXX-XXXX, valid for 15 minutes.')}
               </span>
             </li>
             <li>
@@ -343,7 +361,7 @@ export default function LocalConnectSection() {
                 className="v3-field-input code"
                 value={pairCode}
                 disabled={pairBusy}
-                placeholder={t('v3Settings.local.pairCodePlaceholder', 'Enter the 8-character code, e.g. HQ7K-29PX')}
+                placeholder={t('v3Settings.local.pairCodePlaceholder', 'Enter the code shown in your terminal, e.g. HIVE-HQ7K-29PX')}
                 onChange={(event) => {
                   setPairCode(event.target.value.toUpperCase());
                   setPairError('');
@@ -375,6 +393,35 @@ export default function LocalConnectSection() {
             </button>
           </div>
         </form>
+      </Modal>
+
+      <Modal
+        open={Boolean(disconnectTarget)}
+        onClose={() => setDisconnectTarget(null)}
+        title={
+          disconnectTarget
+            ? t('v3Settings.local.disconnectModalTitle', {
+                defaultValue: 'Device access · {{name}}',
+                name: disconnectTarget.device_name,
+              })
+            : t('localDevices.title', 'Device access')
+        }
+        ariaLabel={t('localDevices.title', 'Device access')}
+      >
+        {disconnectTarget && (
+          <div className="v3-modal-stack">
+            <LocalAgentDeviceControls
+              embedded
+              connectionId={disconnectTarget.id}
+              onRevoked={() => queryClient.invalidateQueries({ queryKey: ['local-bridge-connections'] })}
+            />
+            <div className="v3-modal-actions">
+              <button type="button" className="btn btn-secondary" onClick={() => setDisconnectTarget(null)}>
+                {t('common.close', 'Close')}
+              </button>
+            </div>
+          </div>
+        )}
       </Modal>
     </>
   );

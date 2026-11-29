@@ -3,7 +3,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { agentApi } from '../../api/domains/agents';
 import { knowledgeApi, type PersonalKnowledgeGrantSummary } from '../../api/domains/knowledge';
+import { plazaApi } from '../../api/domains/plaza';
 import { useAuthStore } from '../../stores';
+import { assistantNameForDisplay, useAssistantTenant } from '../assistant/assistantScope';
 import { SettingsIcon } from './settingsIcons';
 
 function formatGrantDate(value?: string | null): string | null {
@@ -18,6 +20,7 @@ function formatGrantDate(value?: string | null): string | null {
 export default function AlwaysAllowSection() {
   const { t } = useTranslation();
   const user = useAuthStore((state) => state.user);
+  const tenant = useAssistantTenant(user?.tenant_id || null);
   const queryClient = useQueryClient();
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
@@ -28,6 +31,16 @@ export default function AlwaysAllowSection() {
     enabled: Boolean(user?.id),
   });
 
+  const activeGrants = useMemo(
+    () => (grantsQuery.data?.grants ?? []).filter((grant) => grant.active && !grant.revoked_at),
+    [grantsQuery.data],
+  );
+
+  const hasOtherUserGrant = useMemo(
+    () => activeGrants.some((grant) => grant.grantee_type === 'user' && grant.grantee_id !== user?.id),
+    [activeGrants, user?.id],
+  );
+
   const agentsQuery = useQuery({
     queryKey: ['agents'],
     queryFn: () => agentApi.list(),
@@ -35,18 +48,37 @@ export default function AlwaysAllowSection() {
     staleTime: 60_000,
   });
 
+  const orgUsersQuery = useQuery({
+    queryKey: ['org-users', tenant],
+    queryFn: () => plazaApi.listUsers(tenant || undefined),
+    enabled: Boolean(user?.id && hasOtherUserGrant),
+    staleTime: 60_000,
+    retry: false,
+  });
+
   const agentNameById = useMemo(() => {
     const map = new Map<string, string>();
+    const assistantLabel = t('assistant.title', 'My Assistant');
     for (const agent of agentsQuery.data ?? []) {
-      map.set(agent.id, agent.name);
+      map.set(agent.id, assistantNameForDisplay(agent.name, assistantLabel));
     }
     return map;
-  }, [agentsQuery.data]);
+  }, [agentsQuery.data, t]);
 
-  const activeGrants = useMemo(
-    () => (grantsQuery.data?.grants ?? []).filter((grant) => grant.active && !grant.revoked_at),
-    [grantsQuery.data],
-  );
+  const userNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    if (user?.id) {
+      const ownName = (user.display_name || user.username || '').trim();
+      if (ownName) map.set(user.id, ownName);
+    }
+    const rawUsers = Array.isArray(orgUsersQuery.data) ? orgUsersQuery.data : [];
+    for (const item of rawUsers as Array<{ id?: string; display_name?: string; username?: string }>) {
+      if (!item?.id) continue;
+      const name = (item.display_name || item.username || '').trim();
+      if (name) map.set(String(item.id), name);
+    }
+    return map;
+  }, [orgUsersQuery.data, user?.display_name, user?.id, user?.username]);
 
   const grantTitle = (grant: PersonalKnowledgeGrantSummary): string => {
     if (grant.permission === 'read') return t('v3Settings.alwaysAllow.permRead', 'Read your materials');
@@ -74,7 +106,7 @@ export default function AlwaysAllowSection() {
       <div className="v3-pg-title">
         <h2>{t('v3Settings.alwaysAllow.title', 'Always allow')}</h2>
         <p>
-          {t('v3Settings.alwaysAllow.intro', 'Standing permissions you approved are listed here. Revoke any item to be asked again next time. Company rules still apply.')}
+          {t('v3Settings.alwaysAllow.intro', 'Long-term access permissions you granted on the Library page are listed here. Revoke any item to remove access. Company rules still apply.')}
         </p>
       </div>
 
@@ -101,14 +133,19 @@ export default function AlwaysAllowSection() {
       ) : (
         <div className="v3-list">
           {activeGrants.map((grant) => {
+            const metadataName =
+              typeof grant.metadata?.grantee_name === 'string' && grant.metadata.grantee_name.trim()
+                ? grant.metadata.grantee_name.trim()
+                : null;
             const targetName =
               grant.grantee_type === 'agent'
-                ? agentNameById.get(grant.grantee_id) || t('v3Settings.alwaysAllow.colleagueFallback', 'Colleague')
-                : grant.grantee_id;
+                ? agentNameById.get(grant.grantee_id) || metadataName || null
+                : userNameById.get(grant.grantee_id) || metadataName || null;
             const dateText = formatGrantDate(grant.created_at);
-            const sub = dateText
-              ? `${targetName} · ${t('v3Settings.alwaysAllow.since', { defaultValue: 'Since {{date}}', date: dateText })}`
-              : targetName;
+            const subParts = [
+              targetName,
+              dateText ? t('v3Settings.alwaysAllow.since', { defaultValue: 'Since {{date}}', date: dateText }) : null,
+            ].filter(Boolean) as string[];
             return (
               <div className="v3-li" key={grant.grant_id}>
                 <span className="v3-li-ic" aria-hidden="true">
@@ -116,7 +153,7 @@ export default function AlwaysAllowSection() {
                 </span>
                 <span className="v3-li-main">
                   <b>{grantTitle(grant)}</b>
-                  <span>{sub}</span>
+                  {subParts.length > 0 && <span>{subParts.join(' · ')}</span>}
                 </span>
                 <span className="v3-li-end">
                   <button

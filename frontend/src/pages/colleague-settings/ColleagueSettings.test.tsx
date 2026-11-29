@@ -93,6 +93,7 @@ vi.mock('../../api/domains/governance', () => ({ governanceApi: governanceApiMoc
 vi.mock('../assistant/assistantScope', () => ({
   useAssistantAgentId: () => 'agent-me',
   useAssistantTenant: (fallback: string | null) => fallback || 't-1',
+  assistantNameForDisplay: (name: string, label: string) => (name === 'My Assistant' ? label : name), // v3 fix: ColleagueSettings uses assistantScope helper instead of hard-coded name check
   PLATFORM_ASSISTANT_ROLE: 'platform_assistant',
 }));
 
@@ -129,7 +130,6 @@ const baseAgent: Agent = {
   primary_model_id: 'm-1',
   tokens_used_today: 12000,
   tokens_used_month: 234000,
-  max_tokens_per_month: 500000,
   heartbeat_enabled: false,
   heartbeat_interval_minutes: 240,
   heartbeat_active_hours: '09:00-18:00',
@@ -258,12 +258,17 @@ describe('ColleagueSettings', () => {
   it('shows rules with per-item memory deletion, action boundaries, and read-only company rules without calling admin guard API for members', async () => {
     renderAt('/agents/agent-weekly/settings/rules');
     await screen.findByText('周报用表格，一页以内');
-    expect(screen.getByText('你交代的规矩')).toBeTruthy();
+    // v3 fix: 你交代的规矩 was removed because backend has no separate rules field (it overwrote role_description)
+    expect(screen.queryByText('你交代的规矩')).toBeNull();
     expect(screen.getByText('什么时候问你')).toBeTruthy();
-    expect(screen.getByText('公司规定')).toBeTruthy();
+    // v3 fix: 公司规定 is omitted when no guard rules are returned (members never run the admin guard query)
+    expect(screen.queryByText('公司规定')).toBeNull();
     expect(governanceApiMocks.getGuardPolicy).not.toHaveBeenCalled();
 
+    // v3 fix: deleting a memory now asks for confirmation first
     fireEvent.click(screen.getByRole('button', { name: '删除' }));
+    const confirmDialog = screen.getByRole('dialog');
+    fireEvent.click(within(confirmDialog).getByRole('button', { name: '删除' }));
     await waitFor(() => {
       expect(memoryApiMocks.deleteOwn).toHaveBeenCalledWith('agent-weekly', 'mem-1');
     });

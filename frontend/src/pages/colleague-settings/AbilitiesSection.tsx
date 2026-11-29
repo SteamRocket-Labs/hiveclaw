@@ -9,7 +9,6 @@ import { subagentApi } from '../../api/domains/subagents';
 import Avatar from '../../components/ui/Avatar';
 import Modal from '../../components/ui/Modal';
 import Switch from '../../components/ui/Switch';
-import { useAuthStore } from '../../stores';
 import type { Agent } from '../../types';
 import { SettingsIcon } from '../my-settings/settingsIcons';
 
@@ -32,8 +31,6 @@ interface AbilitiesSectionProps {
 export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const user = useAuthStore((state) => state.user);
-  const isAdmin = user?.role === 'org_admin' || user?.role === 'platform_admin';
 
   const [showIdentityModal, setShowIdentityModal] = useState(false);
   const [nameDraft, setNameDraft] = useState(agent.name);
@@ -45,8 +42,10 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
   const [showModelModal, setShowModelModal] = useState(false);
   const [modelDraft, setModelDraft] = useState(agent.primary_model_id || '');
   const [savingModel, setSavingModel] = useState(false);
+  const [modelError, setModelError] = useState<string | null>(null);
 
   const [togglingServerId, setTogglingServerId] = useState<string | null>(null);
+  const [mcpToggleError, setMcpToggleError] = useState<string | null>(null);
   const [expandedPanel, setExpandedPanel] = useState<'skills' | 'connections' | 'subagents' | 'workspace' | null>(null);
 
   const modelsQuery = useQuery({
@@ -122,12 +121,15 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
   };
 
   const handleSaveModel = async () => {
-    if (!isAdmin || !canManage || savingModel) return;
+    if (!canManage || savingModel) return;
     setSavingModel(true);
+    setModelError(null);
     try {
-      await agentApi.update(agent.id, { primary_model_id: modelDraft || undefined });
+      await agentApi.update(agent.id, { primary_model_id: modelDraft || null } as any);
       await queryClient.invalidateQueries({ queryKey: ['agent', agent.id] });
       setShowModelModal(false);
+    } catch (err: any) {
+      setModelError(err?.message || t('v3Settings.colleague.abilities.modelSaveFailed', 'Could not save model. Please try again.'));
     } finally {
       setSavingModel(false);
     }
@@ -136,6 +138,7 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
   const handleToggleServer = async (server: AgentMcpServer, nextEnabled: boolean) => {
     if (!canManage || togglingServerId) return;
     setTogglingServerId(server.id);
+    setMcpToggleError(null);
     try {
       await extensionsApi.setAgentMcpAssignment(agent.id, server.id, {
         enabled: nextEnabled,
@@ -143,6 +146,8 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
         always_load: server.always_load,
       });
       await queryClient.invalidateQueries({ queryKey: ['agent-extensions', agent.id] });
+    } catch (err: any) {
+      setMcpToggleError(err?.message || t('v3Settings.colleague.abilities.mcpToggleFailed', 'Could not update connection. Please try again.'));
     } finally {
       setTogglingServerId(null);
     }
@@ -221,15 +226,20 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
             </span>
             <span className="v3-li-main">
               <b>{modelLabel}</b>
-              <span>{t('v3Settings.colleague.abilities.modelDesc', 'Selected by your company admin. Ask an admin if you need a change.')}</span>
+              <span>
+                {canManage
+                  ? t('v3Settings.colleague.abilities.modelManageDesc', 'Choose from enabled company models, or follow the company default.')
+                  : t('v3Settings.colleague.abilities.modelReadonlyDesc', 'Configured by the owner or an admin.')}
+              </span>
             </span>
             <span className="v3-li-end">
-              {isAdmin && canManage ? (
+              {canManage ? (
                 <button
                   type="button"
                   className="btn btn-sm btn-secondary"
                   onClick={() => {
                     setModelDraft(agent.primary_model_id || '');
+                    setModelError(null);
                     setShowModelModal(true);
                   }}
                 >
@@ -267,6 +277,8 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
         <div className="v3-list">
           {extensionsQuery.isLoading ? (
             <p className="v3-li-empty">{t('common.loading', 'Loading...')}</p>
+          ) : extensionsQuery.isError ? (
+            <p className="v3-li-empty" role="alert">{t('v3Settings.colleague.abilities.loadError', 'Could not load. Try again later.')}</p>
           ) : skills.length === 0 ? (
             <p className="v3-li-empty">{t('v3Settings.colleague.abilities.noSkills', 'No additional skills installed yet.')}</p>
           ) : (
@@ -307,9 +319,16 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
           )}
           <p>{t('v3Settings.colleague.abilities.connectionsDesc', 'Company connections work by default; your own accounts are used only when you ask.')}</p>
         </div>
+        {mcpToggleError && (
+          <div className="v3-banner error" role="alert">
+            {mcpToggleError}
+          </div>
+        )}
         <div className="v3-list">
           {extensionsQuery.isLoading ? (
             <p className="v3-li-empty">{t('common.loading', 'Loading...')}</p>
+          ) : extensionsQuery.isError ? (
+            <p className="v3-li-empty" role="alert">{t('v3Settings.colleague.abilities.loadError', 'Could not load. Try again later.')}</p>
           ) : mcpServers.length === 0 ? (
             <p className="v3-li-empty">{t('v3Settings.colleague.abilities.noConnections', 'No external connections configured.')}</p>
           ) : (
@@ -374,6 +393,8 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
         <div className="v3-list">
           {subagentsQuery.isLoading ? (
             <p className="v3-li-empty">{t('common.loading', 'Loading...')}</p>
+          ) : subagentsQuery.isError ? (
+            <p className="v3-li-empty" role="alert">{t('v3Settings.colleague.abilities.loadError', 'Could not load. Try again later.')}</p>
           ) : subagents.length === 0 ? (
             <p className="v3-li-empty">{t('v3Settings.colleague.abilities.noHandoff', 'No sub-agents configured.')}</p>
           ) : (
@@ -517,7 +538,10 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
               className="v3-field-input"
               value={modelDraft}
               disabled={savingModel}
-              onChange={(event) => setModelDraft(event.target.value)}
+              onChange={(event) => {
+                setModelDraft(event.target.value);
+                setModelError(null);
+              }}
             >
               <option value="">{t('v3Settings.colleague.abilities.modelUnset', 'Company default model')}</option>
               {llmModels
@@ -529,6 +553,11 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
                 ))}
             </select>
           </label>
+          {modelError && (
+            <div className="v3-banner error" role="alert">
+              {modelError}
+            </div>
+          )}
           <div className="v3-modal-actions">
             <button
               type="button"

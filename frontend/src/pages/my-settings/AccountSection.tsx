@@ -33,9 +33,6 @@ export default function AccountSection() {
         : t('v3Settings.account.roleMember', 'Member');
 
   const feishuId = user?.feishu_user_id || user?.feishu_open_id || '';
-  const loginMethodLabel = feishuId
-    ? t('v3Settings.account.loginFeishuAndPassword', 'Feishu QR · Password')
-    : t('v3Settings.account.loginPasswordOnly', 'Password');
 
   const openProfileModal = () => {
     setDisplayName(user?.display_name || '');
@@ -200,10 +197,6 @@ export default function AccountSection() {
           <div className="v3-kv">
             <dt>{t('v3Settings.account.role', 'Role')}</dt>
             <dd>{roleLabel}</dd>
-          </div>
-          <div className="v3-kv">
-            <dt>{t('v3Settings.account.loginMethod', 'Sign-in method')}</dt>
-            <dd>{loginMethodLabel}</dd>
           </div>
         </dl>
       </section>

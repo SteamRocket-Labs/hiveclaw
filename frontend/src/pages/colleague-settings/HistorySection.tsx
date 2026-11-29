@@ -6,6 +6,7 @@ import { activityApi } from '../../api/domains/activity';
 import { chatApi } from '../../api/domains/chat';
 import { taskApi } from '../../api/domains/tasks';
 import { triggerApi } from '../../api/domains/triggers';
+import { useAuthStore } from '../../stores';
 import type { Agent, Task } from '../../types';
 import ScheduledWork from '../ScheduledWork';
 import { SettingsIcon } from '../my-settings/settingsIcons';
@@ -35,6 +36,7 @@ interface HistorySectionProps {
 
 export default function HistorySection({ agent }: HistorySectionProps) {
   const { t } = useTranslation();
+  const user = useAuthStore((state) => state.user);
   const [expandedPanel, setExpandedPanel] = useState<'tasks' | 'logs' | null>(null);
   const [logFilter, setLogFilter] = useState('user');
   const [expandedLogId, setExpandedLogId] = useState<string | null>(null);
@@ -65,12 +67,13 @@ export default function HistorySection({ agent }: HistorySectionProps) {
 
   const tasks = Array.isArray(tasksQuery.data) ? (tasksQuery.data as Task[]) : [];
   const triggers = Array.isArray(triggersQuery.data) ? triggersQuery.data : [];
+  const ownedTriggers = agent.access_level === 'operator'
+    ? []
+    : triggers.filter((item: any) => item?.config?.created_by === user?.id);
   const sessions = Array.isArray(sessionsQuery.data) ? sessionsQuery.data : [];
   const activityLogs = Array.isArray(activityQuery.data) ? activityQuery.data : [];
 
   const monthUsed = agent.tokens_used_month || 0;
-  const monthCap = agent.max_tokens_per_month || 0;
-  const usagePct = monthCap > 0 ? Math.min(100, Math.round((monthUsed / monthCap) * 100)) : 0;
 
   const taskStatusMeta = (status: string): { label: string; cls: string } => {
     if (status === 'done') return { label: t('v3Settings.colleague.history.statusDone', 'Done'), cls: 'ok' };
@@ -99,30 +102,16 @@ export default function HistorySection({ agent }: HistorySectionProps) {
         <div className="v3-stat">
           <span className="v3-meta">{t('v3Settings.colleague.history.statUsage', 'Monthly usage')}</span>
           <b>{formatTokens(monthUsed)}</b>
-          {monthCap > 0 ? (
-            <>
-              <div className={`v3-meter${usagePct >= 85 ? ' honey' : ''}`}>
-                <i style={{ width: `${usagePct}%` }} />
-              </div>
-              <span className="v3-meta">
-                {t('v3Settings.colleague.history.statUsageCap', {
-                  defaultValue: 'Cap {{cap}} (admin set)',
-                  cap: formatTokens(monthCap),
-                })}
-              </span>
-            </>
-          ) : (
-            <span className="v3-meta">
-              {t('v3Settings.colleague.history.statUsageToday', {
-                defaultValue: 'Today {{today}}',
-                today: formatTokens(agent.tokens_used_today || 0),
-              })}
-            </span>
-          )}
+          <span className="v3-meta">
+            {t('v3Settings.colleague.history.statUsageToday', {
+              defaultValue: 'Today {{today}}',
+              today: formatTokens(agent.tokens_used_today || 0),
+            })}
+          </span>
         </div>
         <div className="v3-stat">
           <span className="v3-meta">{t('v3Settings.colleague.history.statSchedules', 'Scheduled tasks')}</span>
-          <b>{triggers.length}</b>
+          <b>{ownedTriggers.length}</b>
         </div>
       </div>
 

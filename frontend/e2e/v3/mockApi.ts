@@ -353,12 +353,20 @@ export async function mockMemberApp(page: Page, options: MockOptions = {}): Prom
     ['GET', /^\/api\/enterprise\/system-settings\/notification_bar\/public$/, () => ({ enabled: false, text: '' })],
     ['GET', /^\/api\/enterprise\/system-settings\/company_intro_[^/]+$/, () => ({ value: { content: '实验室用于验证新版界面和数字同事。' } })],
     ['GET', /^\/api\/enterprise\/external-principals$/, () => []],
+    // Same four fields as backend/app/api/enterprise.py get_stats.
     ['GET', /^\/api\/enterprise\/stats$/, () => ({
       total_users: 3,
       total_agents: COLLEAGUES.length,
-      active_agents: 1,
-      tokens_used_today: 12000,
-      tokens_used_month: 480000,
+      running_agents: 1,
+      pending_approvals: 0,
+    })],
+    // backend/app/api/admin.py pending-counts; every member below is active, so nothing waits.
+    ['GET', /^\/api\/admin\/pending-counts$/, () => ({
+      members: 0,
+      digital_employees: 0,
+      connections: 0,
+      knowledge: 0,
+      rules: 0,
     })],
     ['GET', /^\/api\/users\/?$/, () => [
       { ...user, quota_message_limit: 50, quota_messages_used: 4, quota_max_agents: 6, agents_count: COLLEAGUES.length, tokens_used_today: 12000, tokens_used_month: 480000 },

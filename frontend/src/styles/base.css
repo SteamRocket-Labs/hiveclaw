@@ -50,23 +50,19 @@ a:hover {
   color: var(--accent-hover);
 }
 
-[data-theme="light"] a:hover {
-  color: var(--accent-hover);
-}
-
 code, kbd, samp, pre {
   font-family: var(--font-mono);
 }
 
 ::selection {
-  background: color-mix(in srgb, var(--text-primary) 18%, transparent);
+  background: color-mix(in srgb, var(--ink) 18%, transparent);
 }
 
 /* ── 全局交互反馈 — 每个可点元素三态的地基 ─────────── */
 
 :focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 :focus:not(:focus-visible) {
@@ -93,12 +89,12 @@ select {
   font-family: inherit;
   font-size: var(--text-body);
   color: inherit;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-default);
+  background: var(--surface);
+  border: 1px solid var(--rule-strong);
   border-radius: var(--radius-md);
-  padding: 5px 10px;
+  padding: 5px 12px;
   outline: none;
-  transition: border-color var(--transition-fast), background var(--transition-fast);
+  transition: border-color var(--transition-fast), background var(--transition-fast), box-shadow var(--transition-fast);
 }
 
 input::placeholder,
@@ -111,11 +107,12 @@ input[type="checkbox"] {
   accent-color: var(--accent-primary);
 }
 
+/* Focus keeps a visible 2px edge in ink (same as the composer), never a coloured glow. */
 input:focus,
 textarea:focus,
 select:focus {
-  border-color: var(--border-strong);
-  box-shadow: var(--shadow-focus);
+  border-color: var(--ink-2);
+  box-shadow: 0 0 0 1px var(--ink-2);
 }
 
 /* ── 滚动条 — 细、低对比、无轨道底色 ───────────────── */

@@ -31,10 +31,12 @@ from app.database import async_session, enter_rls_bypass
 from app.models.agent import Agent
 from app.services import agent_asset_transaction as asset_tx
 from app.services.storage_lifecycle import (
+    apply_staging_cleanup,
     apply_transaction_backfill,
     apply_transaction_quarantine,
     apply_transaction_sweep,
     build_staging_manifest,
+    build_staging_sweep_manifest,
     build_transaction_backfill_manifest,
     build_transaction_gc_manifest,
     build_transaction_sweep_manifest,
@@ -170,7 +172,19 @@ async def _run(args: argparse.Namespace) -> dict[str, Any]:
         payload["artifact_path"] = str(artifact)
         return payload
 
-    if args.command == "staging":
+    if args.command in {"staging", "staging-restore", "staging-sweep"}:
+        if args.apply:
+            _require_apply_confirmation(args)
+            action = {"staging": "quarantine", "staging-restore": "restore", "staging-sweep": "sweep"}[args.command]
+            return apply_staging_cleanup(
+                data_root, _load_manifest(args.manifest), expected_manifest_sha256=args.manifest_sha256, action=action
+            )
+        if args.command == "staging-sweep":
+            return build_staging_sweep_manifest(
+                data_root, _load_manifest(args.manifest), expected_manifest_sha256=args.manifest_sha256
+            )
+        if args.command == "staging-restore":
+            raise SystemExit("staging-restore requires --apply --confirm")
         if args.older_than_days is None or args.older_than_days < 0:
             raise SystemExit("staging dry run requires a nonnegative --older-than-days")
         return build_staging_manifest(data_root, older_than_days=args.older_than_days)
@@ -216,8 +230,11 @@ def build_parser() -> argparse.ArgumentParser:
     _add_trailing_json_argument(sweep)
     staging = subparsers.add_parser("staging", help="Mark or quarantine verified duplicate drafts of finished T2 jobs.")
     staging.add_argument("--older-than-days", type=int, help="Minimum age since job completion for a dry run.")
-    staging.add_argument("--dry-run", action="store_true", help="Print the selected copies and byte count.")
-    _add_trailing_json_argument(staging)
+    staging_restore = subparsers.add_parser("staging-restore", help="Restore drafts using the reviewed quarantine manifest.")
+    staging_sweep = subparsers.add_parser("staging-sweep", help="Mark or remove quarantined drafts still present in the published package.")
+    for operation in (staging, staging_restore, staging_sweep):
+        _add_dry_run_apply_arguments(operation)
+        _add_trailing_json_argument(operation)
     return parser
 
 

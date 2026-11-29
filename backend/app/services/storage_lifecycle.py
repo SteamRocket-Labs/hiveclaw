@@ -904,3 +904,121 @@ def build_staging_manifest(data_root: Path | str, *, older_than_days: int) -> di
             except (OSError, ValueError, RuntimeError) as exc:
                 holds.append({**identity, "reason": str(exc)})
     return _staging_manifest(root, mode="staging_quarantine", cutoff=cutoff, candidates=candidates, holds=holds)
+
+
+def _staging_paths(root, item, run_id):
+    agent_id, job_id, filename = item["agent_id"], item["job_id"], item["filename"]
+    uuid.UUID(agent_id)
+    if not job_id or Path(job_id).name != job_id or job_id == ".." or filename not in _T2_DRAFTS:
+        raise StorageLifecycleError("invalid staging candidate")
+    agent = root / agent_id
+    draft = agent / "memory/.staging/t2_jobs" / job_id / filename
+    archived = root / ".storage_lifecycle/quarantine" / run_id / agent_id / job_id / filename
+    if draft.resolve() != draft or archived.resolve() != archived:
+        raise ValueError("linked_candidate")
+    return agent, draft, archived
+
+
+def _staging_binding(root, manifest, digest, mode):
+    _validate_manifest(manifest, digest, mode=mode)
+    run_id = manifest["quarantine_run_id"] if mode == "staging_sweep" else manifest["run_id"]
+    for value in (run_id, manifest["run_id"]):
+        if not isinstance(value, str) or not value.startswith("staging-") or uuid.UUID(hex=value[8:]).hex != value[8:]:
+            raise StorageLifecycleError("invalid staging run id")
+    cutoff = _parse_timestamp(manifest.get("cutoff"))
+    if manifest.get("data_root") != str(root) or cutoff is None:
+        raise StorageLifecycleError("staging manifest data root or cutoff mismatch")
+    return run_id, cutoff
+
+
+def _check_staging_copy(item, draft, source, cutoff):
+    package, manifest = _finished_t2_package(draft.parent, cutoff)
+    published_name = _T2_DRAFTS[draft.name]
+    info = manifest["files"].get(published_name)
+    if (
+        manifest["package_id"] != item["package_id"]
+        or not isinstance(info, dict)
+        or info.get("sha256") != item["sha256"]
+        or not _duplicate_draft(source, package / published_name, item["sha256"])
+    ):
+        raise ValueError("distinct_or_missing_copy")
+
+
+def build_staging_sweep_manifest(data_root, manifest, *, expected_manifest_sha256):
+    root = Path(data_root).resolve()
+    run_id, cutoff = _staging_binding(root, manifest, expected_manifest_sha256, "staging_quarantine")
+    candidates, holds = [], []
+    for item in manifest["candidates"]:
+        try:
+            _, draft, archived = _staging_paths(root, item, run_id)
+            if not archived.exists():
+                continue
+            _check_staging_copy(item, draft, archived, cutoff)
+            candidates.append(item)
+        except (ValueError, OSError, RuntimeError) as exc:
+            holds.append({**item, "reason": str(exc)})
+    return _staging_manifest(
+        root, mode="staging_sweep", cutoff=cutoff, candidates=candidates, holds=holds, quarantine_run_id=run_id
+    )
+
+
+def _restore_draft(archived: Path, draft: Path) -> None:
+    # A writer may have recreated the draft. Only finish an interrupted link
+    # when both names already identify the very same file.
+    try:
+        os.link(archived, draft)
+    except FileExistsError:
+        if draft.is_symlink() or not archived.samefile(draft):
+            raise
+    archived.unlink()
+
+
+def apply_staging_cleanup(data_root, manifest, *, expected_manifest_sha256, action):
+    root = Path(data_root).resolve()
+    if action not in {"quarantine", "restore", "sweep"}:
+        raise StorageLifecycleError("unsupported staging operation")
+    mode = "staging_sweep" if action == "sweep" else "staging_quarantine"
+    run_id, cutoff = _staging_binding(root, manifest, expected_manifest_sha256, mode)
+    processed, skipped = [], []
+    for item in manifest["candidates"]:
+        try:
+            agent, draft, archived = _staging_paths(root, item, run_id)
+            if not agent.is_dir():
+                raise ValueError("agent_missing")
+            handle = asset_tx._lock(agent)
+            try:
+                if action == "restore":
+                    if not archived.is_file() or _sha256_file(archived) != item["sha256"]:
+                        raise ValueError("quarantine_missing_or_changed")
+                    _restore_draft(archived, draft)
+                elif action == "quarantine":
+                    _check_staging_copy(item, draft, draft, cutoff)
+                    if os.path.lexists(archived):
+                        raise ValueError("quarantine_destination_exists")
+                    archived.parent.mkdir(parents=True, exist_ok=True)
+                    os.replace(draft, archived)
+                    if _sha256_file(archived) != item["sha256"]:
+                        _restore_draft(archived, draft)
+                        raise ValueError("draft_changed_during_quarantine")
+                else:
+                    _check_staging_copy(item, draft, archived, cutoff)
+                    archived.unlink()
+                if action != "quarantine":
+                    _remove_empty_parents(archived.parent, stop=root / ".storage_lifecycle/quarantine")
+                processed.append(item)
+            finally:
+                asset_tx._unlock(handle)
+        except (OSError, RuntimeError, ValueError) as exc:
+            skipped.append({**item, "reason": str(exc)})
+    report = {
+        "schema_version": RECEIPT_SCHEMA,
+        "mode": f"staging_{action}",
+        "run_id": manifest["run_id"],
+        "manifest_sha256": expected_manifest_sha256,
+        "processed_count": len(processed),
+        "processed_bytes": sum(item["candidate_bytes"] for item in processed),
+        "skipped": skipped,
+        "finished_at": _now().isoformat(),
+    }
+    report["receipt_path"] = _relative(root, _write_receipt(root, report["run_id"], f"staging-{action}", report))
+    return report

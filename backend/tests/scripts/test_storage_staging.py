@@ -1,9 +1,16 @@
+import json
+import shutil
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
 
 from app.scripts import storage_lifecycle as cli
+from app.services.storage_lifecycle import StorageManifestMismatchError
+
+
+def _put_json(path, value):
+    path.write_text(json.dumps(value), encoding="utf-8")
 
 
 @pytest.fixture
@@ -56,6 +63,100 @@ async def _run(root, *argv):
     return await cli._run(cli.build_parser().parse_args(["--data-root", str(root), *argv]))
 
 
+def _reviewed(tmp_path, manifest):
+    path = tmp_path / (manifest["run_id"] + ".json")
+    _put_json(path, manifest)
+    return ["--manifest", str(path), "--manifest-sha256", manifest["manifest_sha256"]]
+
+
+@pytest.mark.asyncio
+async def test_staging_cli_marks_only_finished_duplicates_and_restores_them(tmp_path, committed_job):
+    root, job, package = committed_job
+    (job / "operator-note.md").write_text("keep this unique note")
+    (job / "summary.candidate.md").write_text("keep this earlier draft")
+    for name in ("held", "running", "not_applicable", "queued", "failed", "recent", "unknown"):
+        other = shutil.copytree(job, job.parent / name)
+        manifest = json.loads((other / "job_manifest.json").read_bytes())
+        manifest.update(job_id=name, status=name)
+        if name == "recent":
+            manifest.update(status="committed", updated_at=datetime.now(UTC).isoformat())
+        _put_json(other / "job_manifest.json", manifest)
+    shutil.copytree(job, job.parent.parent / "t3_jobs" / job.name)
+    before = {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
+    mark = await _run(root, "staging", "--dry-run", "--older-than-days", "30")
+    wanted = [job / "labels.candidate.md", job / "review.candidate.md"]
+    assert mark["candidate_count"] == 2
+    assert mark["candidate_bytes"] == sum(len(before[p]) for p in wanted)
+    assert {p: p.read_bytes() for p in root.rglob("*") if p.is_file()} == before
+    assert not (root / ".storage_lifecycle").exists()
+    args = _reviewed(tmp_path, mark)
+    with pytest.raises(SystemExit, match="confirm"):
+        await _run(root, "staging", "--apply", *args)
+    with pytest.raises(StorageManifestMismatchError):
+        await _run(root, "staging", "--apply", *args, "--manifest-sha256", "wrong", "--confirm")
+    applied = await _run(root, "staging", "--apply", *args, "--confirm")
+    assert applied["processed_count"] == 2 and applied["skipped"] == []
+    assert all(not p.exists() for p in wanted)
+    assert all(p.read_bytes() == data for p, data in before.items() if p not in wanted)
+    assert not (await _run(root, "staging", "--dry-run", "--older-than-days", "30"))["candidates"]
+    (package / "review.md").write_text("A later published version")
+    restored = await _run(root, "staging-restore", "--apply", *args, "--confirm")
+    assert restored["processed_count"] == 2
+    assert all(p.read_bytes() == before[p] for p in wanted)
+    assert (package / "review.md").read_text() == "A later published version"
+    assert (await _run(root, "staging-restore", "--apply", *args, "--confirm"))["processed_count"] == 0
+
+
+@pytest.mark.asyncio
+async def test_staging_apply_and_sweep_recheck_current_copies(tmp_path, committed_job):
+    root, job, package = committed_job
+    mark = await _run(root, "staging", "--dry-run", "--older-than-days", "30")
+    assert mark["candidate_count"] == 3
+    args = _reviewed(tmp_path, mark)
+    (job / "summary.candidate.md").write_text("changed after mark")
+    applied = await _run(root, "staging", "--apply", *args, "--confirm")
+    assert applied["processed_count"] == 2 and len(applied["skipped"]) == 1
+    sweep = await _run(root, "staging-sweep", "--dry-run", *args)
+    assert sweep["candidate_count"] == 2
+    (package / "review.md").unlink()
+    result = await _run(root, "staging-sweep", "--apply", *_reviewed(tmp_path, sweep), "--confirm")
+    assert result["processed_count"] == 1 and len(result["skipped"]) == 1
+    (job / "review.candidate.md").write_text("new work")
+    assert (await _run(root, "staging-restore", "--apply", *args, "--confirm"))["processed_count"] == 0
+    assert (job / "review.candidate.md").read_text() == "new work"
+    (job / "review.candidate.md").unlink()
+    assert (await _run(root, "staging-restore", "--apply", *args, "--confirm"))["processed_count"] == 1
+    assert (job / "summary.candidate.md").read_text() == "changed after mark"
+    assert (job / "job_manifest.json").exists() and (job / "source_bundle.json").exists()
+    assert not (job / "labels.candidate.md").exists() and (package / "labels.md").exists()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("change", ["recent", "running", "damaged", "mismatched_package", "linked_candidate"])
+async def test_staging_holds_changed_or_unproven_jobs(tmp_path, committed_job, change):
+    root, job, package = committed_job
+    mark = await _run(root, "staging", "--dry-run", "--older-than-days", "30")
+    args = _reviewed(tmp_path, mark)
+    job_manifest = job / "job_manifest.json"
+    if change in {"recent", "running"}:
+        manifest = json.loads(job_manifest.read_bytes())
+        manifest.update({"updated_at": datetime.now(UTC).isoformat()} if change == "recent" else {"status": "running"})
+        _put_json(job_manifest, manifest)
+    elif change == "damaged":
+        job_manifest.write_text("{")
+    elif change == "mismatched_package":
+        path = package / "manifest.json"
+        _put_json(path, {**json.loads(path.read_bytes()), "job_id": "other"})
+    else:
+        for kind in ("labels", "summary", "review"):
+            path = job / f"{kind}.candidate.md"
+            path.unlink()
+            path.symlink_to(package / f"{kind}.md")
+    assert (await _run(root, "staging", "--dry-run", "--older-than-days", "30"))["candidate_count"] == 0
+    assert (await _run(root, "staging", "--apply", *args, "--confirm"))["processed_count"] == 0
+    assert len(list(job.glob("*.candidate.md"))) == 3
+
+
 @pytest.mark.asyncio
 async def test_direct_build_gate_is_completion_evidence_for_its_own_package(committed_job):
     root, job, package = committed_job
@@ -63,3 +164,22 @@ async def test_direct_build_gate_is_completion_evidence_for_its_own_package(comm
     assert (await _run(root, "staging", "--dry-run", "--older-than-days", "30"))["candidate_count"] == 3
     (package / "manifest.json").unlink()
     assert (await _run(root, "staging", "--dry-run", "--older-than-days", "30"))["candidate_count"] == 0
+
+
+@pytest.mark.asyncio
+async def test_concurrent_replacement_keeps_the_new_draft(tmp_path, committed_job, monkeypatch):
+    import os
+
+    root, job, _ = committed_job
+    mark = await _run(root, "staging", "--dry-run", "--older-than-days", "30")
+    move = os.replace
+
+    def replace(source, destination):
+        if source == job / "summary.candidate.md":
+            source.write_text("concurrent draft")
+        move(source, destination)
+
+    monkeypatch.setattr(os, "replace", replace)
+    report = await _run(root, "staging", "--apply", *_reviewed(tmp_path, mark), "--confirm")
+    assert report["processed_count"] == 2 and report["skipped"][0]["reason"] == "draft_changed_during_quarantine"
+    assert (job / "summary.candidate.md").read_text() == "concurrent draft"

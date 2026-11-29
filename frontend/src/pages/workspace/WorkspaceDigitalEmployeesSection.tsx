@@ -114,6 +114,7 @@ export default function WorkspaceDigitalEmployeesSection({ selectedTenantId }: W
         queryClient.invalidateQueries({ queryKey: ['agents'] });
         queryClient.invalidateQueries({ queryKey: ['agents', selectedTenantId, 'admin-management'] });
         queryClient.invalidateQueries({ queryKey: ['enterprise-stats'] });
+        queryClient.invalidateQueries({ queryKey: ['admin-pending-counts'] });
     };
 
     const deactivateAgentMutation = useMutation({
@@ -160,6 +161,7 @@ export default function WorkspaceDigitalEmployeesSection({ selectedTenantId }: W
             await queryClient.invalidateQueries({ queryKey: ['agent-permissions', agent.id] });
             await queryClient.invalidateQueries({ queryKey: ['agents'] });
             await queryClient.invalidateQueries({ queryKey: ['agents', selectedTenantId, 'admin-management'] });
+            await queryClient.invalidateQueries({ queryKey: ['admin-pending-counts'] });
             setOwnershipAgent(null);
             setOwnerCandidates([]);
             setNewOwnerId('');
@@ -200,7 +202,10 @@ export default function WorkspaceDigitalEmployeesSection({ selectedTenantId }: W
         }),
         onSuccess: () => showAppToast(t('workspace.digitalEmployees.trackingEnded', 'Local tracking ended. External execution is still unknown. Retirement can now be reviewed again.'), 'success'),
         onError: (error: any) => showAppToast(error?.message || t('workspace.digitalEmployees.trackingChanged', 'The work or requester changed. Review the refreshed status before deciding again.'), 'error'),
-        onSettled: () => queryClient.invalidateQueries({ queryKey: retirementQueryKey }),
+        onSettled: () => {
+            queryClient.invalidateQueries({ queryKey: retirementQueryKey });
+            queryClient.invalidateQueries({ queryKey: ['admin-pending-counts'] });
+        },
     });
 
     const endInactiveTracking = async (employee: AgentRetirementPending) => {

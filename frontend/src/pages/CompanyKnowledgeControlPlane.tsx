@@ -1491,6 +1491,7 @@ export default function CompanyKnowledgeControlPlane() {
     void queryClient.invalidateQueries({ queryKey: ['company-knowledge-review-workspace'] });
     void queryClient.invalidateQueries({ queryKey: ['company-knowledge-publication-lifecycle'] });
     void queryClient.invalidateQueries({ queryKey: ['company-knowledge-library'] });
+    void queryClient.invalidateQueries({ queryKey: ['admin-pending-counts'] });
   };
 
   // When an import job transitions to a terminal lifecycle state, the intake,
@@ -1697,7 +1698,7 @@ export default function CompanyKnowledgeControlPlane() {
   }, [agentsQuery.data, identityQuery.data, t]);
 
   const pendingReviewCount = reviews.filter((r) =>
-    ['submitted', 'in_review', 'changes_requested', 'publish_failed'].includes(r.status),
+    ['submitted', 'in_review', 'approved', 'publish_failed'].includes(r.status),
   ).length;
 
   const tabItems = [

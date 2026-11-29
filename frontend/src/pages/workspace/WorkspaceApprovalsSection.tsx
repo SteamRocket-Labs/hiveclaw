@@ -47,6 +47,7 @@ export default function WorkspaceApprovalsSection({
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey });
       queryClient.invalidateQueries({ queryKey: ['notifications-unread'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-pending-counts'] });
     },
   });
 

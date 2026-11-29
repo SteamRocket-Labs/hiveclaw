@@ -1,7 +1,8 @@
 /**
  * User Management — tenant member roles, quotas, identity bindings, and offboarding.
  */
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useContext, useEffect, useState } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { IconAlertCircle, IconArrowRight, IconHistory, IconLock, IconSearch } from '@tabler/icons-react';
 
@@ -35,6 +36,7 @@ function formatCompactTokens(value: number): string {
 
 export default function UserManagement() {
     const { t } = useTranslation();
+    const queryClient = useContext(QueryClientContext);
     const { user: currentUser, setUser } = useAuthStore();
     const [users, setUsers] = useState<ManagedUser[]>([]);
     const [loading, setLoading] = useState(true);
@@ -212,6 +214,7 @@ export default function UserManagement() {
             setOffboardingTarget(null);
             setOffboardingPreview(null);
             setOffboardingRequestId('');
+            void queryClient?.invalidateQueries({ queryKey: ['admin-pending-counts'] });
             await Promise.all([loadUsers(), loadExternalPrincipals()]);
         } catch (error: any) {
             const retryable = error?.status === 409 && error?.data?.code === 'offboarding_knowledge_processing'

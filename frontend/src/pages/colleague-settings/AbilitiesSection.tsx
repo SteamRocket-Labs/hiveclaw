@@ -229,7 +229,7 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
               <span>
                 {canManage
                   ? t('v3Settings.colleague.abilities.modelManageDesc', 'Choose from enabled company models, or follow the company default.')
-                  : t('v3Settings.colleague.abilities.modelReadonlyDesc', 'Configured by the owner or an admin.')}
+                  : t('v3Settings.colleague.abilities.modelReadonlyDesc', 'Requires manage permission for this colleague to change.')}
               </span>
             </span>
             <span className="v3-li-end">

@@ -157,6 +157,13 @@ export default function ColleagueSettings() {
             <RulesSection
               agent={agent}
               permissions={permissions}
+              permissionsStatus={
+                permissionsQuery.isError
+                  ? 'error'
+                  : permissionsQuery.isPending || permissionsQuery.isLoading
+                    ? 'loading'
+                    : 'ready'
+              }
               canManage={canManage}
               canManagePermissions={canManagePermissions}
             />

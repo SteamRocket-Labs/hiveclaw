@@ -88,6 +88,8 @@ describe('WorkspaceExtensionsSection (v3 Company Connections)', () => {
     const pendingTab = screen.getByRole('tab', { name: /Pending Review/i });
     await waitFor(() => expect(pendingTab.querySelector('.ui-count-badge')?.textContent).toBe('2'));
     expect(screen.getByRole('tab', { name: 'Connections' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tab', { name: 'Skills' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Chat Apps' })).toBeTruthy();
     qc.clear();
   });
 

@@ -332,13 +332,17 @@ it('v3 fix items 1, 9, 11: aligns pending count, formats queue time locally, exp
   expect(timeEl?.textContent).toBe(formatLibraryDate('2026-07-24T00:00:00Z'));
   expect(container.textContent).not.toContain('2026-07-24 00:00');
 
-  // Item 9: reason required for Approve/Request changes/Decline with visible disabled-reason explanation
+  // Item 9 / v3-fix2 item 1: reason required for Approve/Request changes/Reject with copy matching actual button labels
   fireEvent.click(screen.getAllByRole('button', { name: 'Review' })[0]!);
   await screen.findByRole('heading', { name: 'Employee Handbook' });
-  const reasonBox = screen.getByPlaceholderText(/required for approve, request changes, and decline/i);
+  // v3 fix: match actual button label Reject (companyKnowledge.reject)
+  const reasonBox = screen.getByPlaceholderText(/required for approve, request changes, and reject/i);
   expect(reasonBox).toBeTruthy();
-  expect(screen.getByTestId('review-reason-required-hint')).toBeTruthy();
+  const reasonHint = screen.getByTestId('review-reason-required-hint');
+  expect(reasonHint.textContent).toMatch(/Approve.*Request changes.*Reject/);
   expect((screen.getByRole('button', { name: 'Approve' }) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole('button', { name: 'Request changes' }) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole('button', { name: 'Reject' }) as HTMLButtonElement).disabled).toBe(true);
 
   fireEvent.change(reasonBox, { target: { value: 'Verified policy accuracy' } });
   expect(screen.queryByTestId('review-reason-required-hint')).toBeNull();
@@ -353,5 +357,10 @@ it('v3 fix items 1, 9, 11: aligns pending count, formats queue time locally, exp
   await waitFor(() => expect(api.getOntologyStatus).toHaveBeenCalledTimes(2));
 
   const zh = (await import('../i18n/zh.json')).default;
-  expect(zh.v3Admin.knowledge.decisionReasonPlaceholder).toBe('写一句理由（通过、要求修改、不收都要写）');
+  const en = (await import('../i18n/en.json')).default;
+  // v3 fix: align placeholder and hint with actual button labels 批准/要求修改/拒绝 (companyKnowledge.approve/requestChanges/reject)
+  expect(zh.v3Admin.knowledge.decisionReasonPlaceholder).toBe('写一句理由（批准、要求修改、拒绝都要写）');
+  expect(zh.v3Admin.knowledge.decisionReasonHint).toBe('请先填写理由，再点击批准、要求修改或拒绝。');
+  expect(en.v3Admin.knowledge.decisionReasonPlaceholder).toBe('Add a short reason (required for Approve, Request changes, and Reject)');
+  expect(en.v3Admin.knowledge.decisionReasonHint).toBe('Enter a reason first to enable Approve, Request changes, or Reject.');
 });

@@ -670,4 +670,113 @@ describe('v3-fix-set regressions', () => {
     const scheduledSource = readFileSync(resolve(__dirname, '../ScheduledWork.tsx'), 'utf8');
     expect(scheduledSource).toMatch(/import\s+['"]\.\/Connections\.css['"]/);
   });
+
+  it('v3-fix2 #3 blocks 谁能用 dialog and sends no request while permissions query is pending or failed', async () => {
+    const adminUser: User = { ...memberUser, role: 'org_admin' };
+    agentApiMocks.getById.mockResolvedValue({
+      ...baseAgent,
+      action_capabilities: { ...baseAgent.action_capabilities!, can_manage_permissions: true },
+    });
+
+    // 1. Pending permissions query -> loading state next to control, button disabled, dialog never opens
+    agentApiMocks.getPermissions.mockReturnValue(new Promise(() => {}));
+    renderRoute('/agents/agent-weekly/settings/rules', adminUser);
+    await screen.findByText('谁能用');
+    const pendingBtn = screen.getByRole('button', { name: '更改使用范围' }) as HTMLButtonElement;
+    expect(pendingBtn.disabled).toBe(true);
+    const pendingRow = pendingBtn.closest('.v3-li') as HTMLElement;
+    expect(within(pendingRow).getByRole('status').textContent).toMatch(/加载/);
+    fireEvent.click(pendingBtn);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(agentApiMocks.updatePermissions).not.toHaveBeenCalled();
+
+    // 2. Failed permissions query -> error copy next to control, button disabled, dialog never opens, no request sent
+    cleanup();
+    agentApiMocks.getPermissions.mockRejectedValue(new Error('network error'));
+    renderRoute('/agents/agent-weekly/settings/rules', adminUser);
+    await screen.findByText('谁能用');
+    const failedBtn = screen.getByRole('button', { name: '更改使用范围' }) as HTMLButtonElement;
+    const failedRow = failedBtn.closest('.v3-li') as HTMLElement;
+    const errorEl = await within(failedRow).findByRole('alert');
+    expect(errorEl.textContent).toBe('没加载出来，稍后再试');
+    expect(failedBtn.disabled).toBe(true);
+    fireEvent.click(failedBtn);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(agentApiMocks.updatePermissions).not.toHaveBeenCalled();
+  });
+
+  it('v3-fix2 #4 shows truthful revoke toast in 以后都允许 without claiming it will ask next time', async () => {
+    knowledgeApiMocks.myPersonalGrants.mockResolvedValue({
+      grants: [
+        {
+          grant_id: 'g-revoke-1',
+          resource_type: 'scope',
+          resource_id: 'all',
+          document_id: null,
+          grantee_type: 'agent',
+          grantee_id: 'agent-weekly',
+          permission: 'read',
+          requester_user_id: 'u-1',
+          session_id: null,
+          purpose: 'autonomous_agent',
+          delegation_id: null,
+          sensitivity_ceiling: 'PL2',
+          binding_key: 'b-revoke',
+          expires_at: null,
+          revoked_at: null,
+          revoked_by_user_id: null,
+          active: true,
+          metadata: {},
+          created_at: '2026-11-29T00:00:00Z',
+        },
+      ],
+    });
+    knowledgeApiMocks.myPersonalDeleteGrant.mockResolvedValue({ revoked: true, deleted: false });
+
+    renderRoute('/settings/always-allow');
+    await screen.findByText('读你的资料');
+    fireEvent.click(screen.getByRole('button', { name: '撤销' }));
+
+    const status = await screen.findByRole('status');
+    expect(status.textContent).toBe('已撤销。对方不再能查阅这份资料。');
+    expect(status.textContent).not.toContain('下次用到时会先问你');
+  });
+
+  it('v3-fix2 #6 omits runtime line when runtime_kind or client_kind is hive-connect / hive_connect', async () => {
+    localBridgeApiMocks.listConnections.mockResolvedValue({
+      connections: [
+        { id: 'hc-1', tenant_id: 't-1', user_id: 'u-1', device_name: 'Mac Fallback', client_kind: 'hive-connect', runtime_kind: 'hive-connect', status: 'active', presence_status: 'online', scopes: [] },
+        { id: 'hc-2', tenant_id: 't-1', user_id: 'u-1', device_name: 'Mac Underscore', client_kind: 'hive_connect', runtime_kind: 'hive_connect', status: 'active', presence_status: 'offline', scopes: [] },
+        { id: 'hc-3', tenant_id: 't-1', user_id: 'u-1', device_name: 'Mac Null Runtime', client_kind: 'hive-connect', runtime_kind: null, status: 'active', presence_status: 'offline', scopes: [] },
+        { id: 'hc-4', tenant_id: 't-1', user_id: 'u-1', device_name: 'Mac Codex', client_kind: 'hive-connect', runtime_kind: 'codex', status: 'active', presence_status: 'online', scopes: [] },
+      ],
+    });
+    renderRoute('/settings/local');
+    await screen.findByText('Mac Fallback');
+    expect(screen.getByText('Mac Underscore')).toBeTruthy();
+    expect(screen.getByText('Mac Null Runtime')).toBeTruthy();
+    expect(screen.getByText('能用 Codex')).toBeTruthy();
+    expect(screen.queryByText(/能用 Hive Connect|Hive Connect/)).toBeNull();
+  });
+
+  it('v3-fix2 #7 explains why model is read-only for members without manage access instead of saying unsupported', async () => {
+    agentApiMocks.getById.mockResolvedValue({
+      ...baseAgent,
+      owner_user_id: 'u-other',
+      is_owner: false,
+      access_level: 'use',
+      action_capabilities: {
+        can_use: true,
+        can_manage: false,
+        can_manage_schedule: false,
+        can_manage_channel: false,
+        can_manage_permissions: false,
+        can_transfer_ownership: false,
+      },
+    });
+    renderRoute('/agents/agent-weekly/settings/abilities', memberUser);
+    await screen.findByText('MiniMax M3');
+    expect(screen.getByText('需要这位同事的管理权限才能换。')).toBeTruthy();
+    expect(screen.queryByText(/暂不支持在此修改/)).toBeNull();
+  });
 });

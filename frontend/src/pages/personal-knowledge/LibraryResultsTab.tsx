@@ -25,7 +25,6 @@ import {
   formatLibraryFileSize,
   isAssistantColleague,
   isBinaryPlaceholderContent,
-  isTextDeliverableName,
   parseLibraryTimestamp,
 } from './libraryHelpers';
 
@@ -118,12 +117,10 @@ function DeliverablePreviewDrawer({
 }) {
   const { t } = useTranslation();
   const [selectedVersionId, setSelectedVersionId] = useState<string>('current');
-  const isTextFile = isTextDeliverableName(item.name);
 
   const contentQuery = useQuery({
     queryKey: ['v3-library-deliverable-content', item.agentId, item.path],
     queryFn: () => fileApi.read(item.agentId, item.path),
-    enabled: isTextFile,
   });
 
   const versionsQuery = useQuery({
@@ -134,7 +131,7 @@ function DeliverablePreviewDrawer({
   const versionContentQuery = useQuery({
     queryKey: ['v3-library-deliverable-version-content', item.agentId, item.path, selectedVersionId],
     queryFn: () => fileApi.readVersion(item.agentId, item.path, selectedVersionId),
-    enabled: isTextFile && selectedVersionId !== 'current',
+    enabled: selectedVersionId !== 'current',
   });
 
   const versions = versionsQuery.data?.versions ?? [];
@@ -142,15 +139,12 @@ function DeliverablePreviewDrawer({
     selectedVersionId === 'current'
       ? contentQuery.data?.content
       : versionContentQuery.data?.content;
-  const isLoading = isTextFile && (
-    selectedVersionId === 'current' ? contentQuery.isLoading : versionContentQuery.isLoading
-  );
-  const isError = isTextFile && (
-    selectedVersionId === 'current' ? contentQuery.isError : versionContentQuery.isError
-  );
+  const isLoading =
+    selectedVersionId === 'current' ? contentQuery.isLoading : versionContentQuery.isLoading;
+  const isError =
+    selectedVersionId === 'current' ? contentQuery.isError : versionContentQuery.isError;
   const isBinaryPreview =
-    !isTextFile
-    || isBinaryPlaceholderContent(activeContent)
+    isBinaryPlaceholderContent(activeContent)
     || (selectedVersionId !== 'current' && Boolean(versionContentQuery.data?.is_binary));
   const isMarkdown = /\.(md|markdown)$/i.test(item.name);
 
@@ -267,13 +261,14 @@ export default function LibraryResultsTab({
   const [previewItem, setPreviewItem] = useState<DeliverableRow | null>(null);
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [savedKeys, setSavedKeys] = useState<Record<string, boolean>>({});
+  const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
 
   const savedLookup = useMemo(() => {
     const uris = new Set<string>();
     const titles = new Set<string>();
     for (const doc of personalDocuments) {
-      if (doc.status === 'archived') continue;
+      if (doc.status === 'archived' || doc.status === 'failed') continue;
       if (doc.source_uri) uris.add(doc.source_uri);
       titles.add(doc.title.trim().toLowerCase());
     }
@@ -320,10 +315,6 @@ export default function LibraryResultsTab({
         });
       };
 
-      if (!isTextDeliverableName(item.name)) {
-        return importAsFile();
-      }
-
       const file = await fileApi.read(item.agentId, item.path);
       if (isBinaryPlaceholderContent(file.content)) {
         return importAsFile();
@@ -340,6 +331,23 @@ export default function LibraryResultsTab({
     },
     onSuccess: (result, item) => {
       setSavingKey(null);
+      const errorCode = (result as { error_code?: string | null } | undefined)?.error_code;
+      if (result?.status === 'failed' || Boolean(errorCode)) {
+        setRowErrors((prev) => ({
+          ...prev,
+          [item.key]: t(
+            'v3Library.results.saveImportFailed',
+            'This file cannot be converted and was not saved to library.',
+          ),
+        }));
+        return;
+      }
+      setRowErrors((prev) => {
+        if (!(item.key in prev)) return prev;
+        const next = { ...prev };
+        delete next[item.key];
+        return next;
+      });
       setSavedKeys((prev) => ({ ...prev, [item.key]: true }));
       setNotice({
         kind: 'ok',
@@ -347,12 +355,12 @@ export default function LibraryResultsTab({
       });
       onSavedToMine(result.document_id);
     },
-    onError: () => {
+    onError: (_err, item) => {
       setSavingKey(null);
-      setNotice({
-        kind: 'error',
-        text: t('v3Library.results.saveFailed', 'Could not save this file. Please try again.'),
-      });
+      setRowErrors((prev) => ({
+        ...prev,
+        [item.key]: t('v3Library.results.saveFailed', 'Could not save this file. Please try again.'),
+      }));
     },
   });
 
@@ -404,6 +412,7 @@ export default function LibraryResultsTab({
         ) : (
           filtered.map((item) => {
             const alreadySaved = isSaved(item);
+            const rowError = rowErrors[item.key];
             const sizeLabel = formatLibraryFileSize(item.size);
             const subParts = [
               item.agentName,
@@ -412,7 +421,7 @@ export default function LibraryResultsTab({
             ].filter(Boolean);
             const timeLabel = formatLibraryDate(item.modifiedAt);
             return (
-              <div key={item.key} className="v3-lib-row">
+              <div key={item.key} className={`v3-lib-row${rowError ? ' has-row-error' : ''}`}>
                 <Avatar
                   id={item.agentId}
                   name={item.agentName}
@@ -433,6 +442,12 @@ export default function LibraryResultsTab({
                       disabled={savingKey === item.key}
                       onClick={() => {
                         setNotice(null);
+                        setRowErrors((prev) => {
+                          if (!(item.key in prev)) return prev;
+                          const next = { ...prev };
+                          delete next[item.key];
+                          return next;
+                        });
                         setSavingKey(item.key);
                         saveMutation.mutate(item);
                       }}
@@ -450,6 +465,11 @@ export default function LibraryResultsTab({
                     {t('v3Library.results.open', 'Open')}
                   </button>
                 </div>
+                {rowError && (
+                  <div className="v3-lib-row-error" role="alert">
+                    {rowError}
+                  </div>
+                )}
               </div>
             );
           })

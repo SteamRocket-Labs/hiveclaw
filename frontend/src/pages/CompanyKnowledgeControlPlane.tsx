@@ -737,7 +737,7 @@ function ReviewWorkspace({
         const reasonEmpty = !reason.trim();
         const reasonRequiredHint = t(
           'v3Admin.knowledge.decisionReasonHint',
-          'Enter a reason first to enable Approve, Request changes, or Decline.',
+          'Enter a reason first to enable Approve, Request changes, or Reject.',
         );
         return (
           <div className="v3a-sec" style={{ gap: 10 }}>
@@ -750,7 +750,7 @@ function ReviewWorkspace({
                 maxLength={10000}
                 placeholder={t(
                   'v3Admin.knowledge.decisionReasonPlaceholder',
-                  'Add a short reason (required for approve, request changes, and decline)',
+                  'Add a short reason (required for Approve, Request changes, and Reject)',
                 )}
                 onChange={(event) => setReason(event.target.value)}
               />

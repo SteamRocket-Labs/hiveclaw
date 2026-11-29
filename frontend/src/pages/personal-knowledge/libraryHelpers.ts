@@ -15,21 +15,6 @@ export function isAssistantColleague(agent: Pick<Agent, 'name'>, index: number):
   );
 }
 
-const TEXT_FILE_EXTENSIONS = new Set([
-  '.md', '.markdown', '.txt', '.csv', '.tsv', '.json', '.jsonl', '.yaml', '.yml',
-  '.xml', '.html', '.htm', '.css', '.scss', '.less', '.js', '.jsx', '.mjs', '.cjs',
-  '.ts', '.tsx', '.py', '.rb', '.go', '.rs', '.java', '.kt', '.c', '.h', '.cpp', '.hpp',
-  '.sh', '.bash', '.zsh', '.sql', '.log', '.ini', '.toml', '.env', '.cfg', '.conf',
-  '.rst', '.tex', '.svg',
-]);
-
-export function isTextDeliverableName(name: string): boolean {
-  const trimmed = String(name || '').trim().toLowerCase();
-  const lastDot = trimmed.lastIndexOf('.');
-  if (lastDot <= 0) return false;
-  return TEXT_FILE_EXTENSIONS.has(trimmed.slice(lastDot));
-}
-
 export function isBinaryPlaceholderContent(content: string | null | undefined): boolean {
   if (typeof content !== 'string') return false;
   return /^\[二进制文件:\s/.test(content.trim());

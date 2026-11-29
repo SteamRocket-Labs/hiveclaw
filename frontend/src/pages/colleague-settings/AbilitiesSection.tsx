@@ -51,7 +51,7 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
 
   const modelsQuery = useQuery({
     queryKey: ['enterprise-llm-models'],
-    queryFn: () => enterpriseApi.getLlmModels(),
+    queryFn: () => enterpriseApi.llmModels(),
     staleTime: 60_000,
   });
 

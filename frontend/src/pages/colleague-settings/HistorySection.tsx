@@ -31,10 +31,9 @@ function formatShortDate(value?: string | null): string {
 
 interface HistorySectionProps {
   agent: Agent;
-  canManage: boolean;
 }
 
-export default function HistorySection({ agent, canManage }: HistorySectionProps) {
+export default function HistorySection({ agent }: HistorySectionProps) {
   const { t } = useTranslation();
   const [expandedPanel, setExpandedPanel] = useState<'tasks' | 'logs' | null>(null);
   const [logFilter, setLogFilter] = useState('user');
@@ -60,7 +59,7 @@ export default function HistorySection({ agent, canManage }: HistorySectionProps
 
   const activityQuery = useQuery({
     queryKey: ['agent-activity-logs', agent.id],
-    queryFn: () => activityApi.getLogs(agent.id),
+    queryFn: () => activityApi.list(agent.id),
     enabled: Boolean(agent.id) && expandedPanel === 'logs',
   });
 
@@ -182,7 +181,7 @@ export default function HistorySection({ agent, canManage }: HistorySectionProps
         {expandedPanel === 'tasks' && (
           <div className="v3-embedded-panel">
             <Suspense fallback={<p className="v3-meta">{t('common.loading', '加载中…')}</p>}>
-              <AgentBusinessTasksSection agentId={agent.id} agentName={agent.name} canManage={canManage} />
+              <AgentBusinessTasksSection agentId={agent.id} />
             </Suspense>
           </div>
         )}

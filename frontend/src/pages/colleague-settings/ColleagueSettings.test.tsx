@@ -29,7 +29,7 @@ const agentApiMocks = vi.hoisted(() => ({
 }));
 
 const enterpriseApiMocks = vi.hoisted(() => ({
-  getLlmModels: vi.fn(),
+  llmModels: vi.fn(),
 }));
 
 const extensionsApiMocks = vi.hoisted(() => ({
@@ -60,7 +60,7 @@ const chatApiMocks = vi.hoisted(() => ({
 }));
 
 const activityApiMocks = vi.hoisted(() => ({
-  getLogs: vi.fn(),
+  list: vi.fn(),
 }));
 
 const memoryApiMocks = vi.hoisted(() => ({
@@ -164,7 +164,7 @@ beforeEach(() => {
   });
   agentApiMocks.getChannelCapabilities.mockResolvedValue([]);
   agentApiMocks.getApprovals.mockResolvedValue([]);
-  enterpriseApiMocks.getLlmModels.mockResolvedValue([
+  enterpriseApiMocks.llmModels.mockResolvedValue([
     { id: 'm-1', label: 'MiniMax M3', provider: 'minimax', model: 'm3', enabled: true },
   ]);
   extensionsApiMocks.getAgentExtensions.mockResolvedValue({
@@ -186,7 +186,7 @@ beforeEach(() => {
     { id: 'tr-1', name: '每周一 9:00 写销售周报', type: 'cron', is_enabled: true, config: { created_by: 'u-1', expr: '0 9 * * 1' } },
   ]);
   chatApiMocks.listSessions.mockResolvedValue([{ id: 's-1', title: '本周周报' }]);
-  activityApiMocks.getLogs.mockResolvedValue([]);
+  activityApiMocks.list.mockResolvedValue([]);
   memoryApiMocks.listOwn.mockResolvedValue([
     { id: 'mem-1', content: '周报用表格，一页以内' },
   ]);

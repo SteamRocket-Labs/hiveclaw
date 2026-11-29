@@ -131,7 +131,7 @@ export default function ColleagueSettings() {
       ) : (
         <>
           {activeSection === 'abilities' && <AbilitiesSection agent={agent} canManage={canManage} />}
-          {activeSection === 'history' && <HistorySection agent={agent} canManage={canManage} />}
+          {activeSection === 'history' && <HistorySection agent={agent} />}
           {activeSection === 'rules' && (
             <RulesSection
               agent={agent}

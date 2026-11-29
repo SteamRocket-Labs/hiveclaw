@@ -24,7 +24,7 @@ export default function AlwaysAllowSection() {
 
   const grantsQuery = useQuery({
     queryKey: ['my-standing-grants', user?.id],
-    queryFn: () => knowledgeApi.myPersonalListGrants(),
+    queryFn: () => knowledgeApi.myPersonalGrants(),
     enabled: Boolean(user?.id),
   });
 

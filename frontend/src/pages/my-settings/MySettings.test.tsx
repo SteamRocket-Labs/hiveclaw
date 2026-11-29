@@ -45,7 +45,7 @@ const localBridgeApiMocks = vi.hoisted(() => ({
 }));
 
 const knowledgeApiMocks = vi.hoisted(() => ({
-  myPersonalListGrants: vi.fn(),
+  myPersonalGrants: vi.fn(),
   myPersonalDeleteGrant: vi.fn(),
 }));
 
@@ -134,7 +134,7 @@ beforeEach(() => {
     user_prompt: '',
     instructions: [],
   });
-  knowledgeApiMocks.myPersonalListGrants.mockResolvedValue({ grants: [] });
+  knowledgeApiMocks.myPersonalGrants.mockResolvedValue({ grants: [] });
   agentApiMocks.list.mockResolvedValue([
     { id: 'a-1', name: '我的助理', access_level: 'manage' },
     { id: 'a-2', name: '周报助手', access_level: 'manage' },
@@ -305,7 +305,7 @@ describe('MySettings', () => {
   });
 
   it('lists and revokes standing personal grants in Always Allow', async () => {
-    knowledgeApiMocks.myPersonalListGrants.mockResolvedValue({
+    knowledgeApiMocks.myPersonalGrants.mockResolvedValue({
       grants: [
         {
           grant_id: 'g-1',

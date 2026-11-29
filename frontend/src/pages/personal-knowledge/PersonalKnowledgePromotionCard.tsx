@@ -132,7 +132,7 @@ export function PersonalKnowledgePromotionModal({
 }: PersonalKnowledgePromotionModalProps) {
   const { t } = useTranslation();
   const [title, setTitle] = useState(documentTitle);
-  const [area, setArea] = useState<CompanyKnowledgeArea>('team_notes');
+  const [area, setArea] = useState<CompanyKnowledgeArea>('general');
   const [purpose, setPurpose] = useState('');
   const [attested, setAttested] = useState(false);
 
@@ -165,14 +165,14 @@ export function PersonalKnowledgePromotionModal({
 
   const primaryAreas: Array<{ value: CompanyKnowledgeArea; label: string; desc: string }> = [
     {
-      value: 'team_notes',
-      label: t('v3Library.promotion.areas.team_notes', 'Team notes'),
-      desc: t('v3Library.promotion.areas.team_notes_desc', 'Shared processes and notes for your team'),
+      value: 'general',
+      label: t('v3Library.promotion.areas.general', 'General'),
+      desc: t('v3Library.promotion.areas.general_desc', 'General company references and guides (visibility is set by administrators)'),
     },
     {
-      value: 'general',
-      label: t('v3Library.promotion.areas.general', 'Company-wide'),
-      desc: t('v3Library.promotion.areas.general_desc', 'Available to everyone and their colleagues'),
+      value: 'team_notes',
+      label: t('v3Library.promotion.areas.team_notes', 'Team notes'),
+      desc: t('v3Library.promotion.areas.team_notes_desc', 'Processes, notes, and working records organized by a team'),
     },
   ];
 
@@ -217,11 +217,11 @@ export function PersonalKnowledgePromotionModal({
 
         <form className="v3-promo-form" onSubmit={handleSubmit}>
           <div className="v3-promo-field">
-            <span className="v3-promo-label">{t('v3Library.promotion.scopeLabel', 'Audience / category')}</span>
+            <span className="v3-promo-label">{t('v3Library.promotion.scopeLabel', 'Category')}</span>
             <div
               className="v3-promo-opts"
               role="radiogroup"
-              aria-label={t('v3Library.promotion.scopeLabel', 'Audience / category')}
+              aria-label={t('v3Library.promotion.scopeLabel', 'Category')}
             >
               {primaryAreas.map((opt) => (
                 <button
@@ -282,7 +282,7 @@ export function PersonalKnowledgePromotionModal({
           </label>
 
           <p className="v3-promo-meta">
-            {t('v3Library.promotion.reviewerHint', 'A company administrator will review your submission and notify you in chat.')}
+            {t('v3Library.promotion.reviewerHint', 'A company administrator will review your submission. Nothing is shared with others before approval.')}
           </p>
 
           {mutation.isError && (
@@ -336,7 +336,7 @@ export default function PersonalKnowledgePromotionCard({
       {submitted && (
         <small className="personal-kb-company-success" role="status">
           <IconCheck size={13} stroke={1.8} />
-          {t('v3Library.mine.submittedNotice', 'Submitted. You will be notified in chat once an administrator reviews it.')}
+          {t('v3Library.mine.submittedNotice', 'Submitted. Waiting for a company administrator to review. Nothing is shared with others before approval.')}
         </small>
       )}
       {open && (

@@ -6,7 +6,7 @@ import PersonalKnowledgeQueryState from '../../components/PersonalKnowledgeQuery
 import Avatar from '../../components/ui/Avatar';
 import type { Agent } from '../../types';
 import { assistantNameForDisplay } from '../assistant/assistantScope';
-import { formatLibraryDate } from './libraryHelpers';
+import { formatLibraryDate, isAssistantColleague } from './libraryHelpers';
 
 export default function LibraryPendingTab({
   agents,
@@ -14,6 +14,8 @@ export default function LibraryPendingTab({
   isLoading,
   error,
   busyProposalId,
+  proposalErrors,
+  errorLabel,
   filterQuery,
   onDecision,
   onRetry,
@@ -23,6 +25,8 @@ export default function LibraryPendingTab({
   isLoading: boolean;
   error: unknown;
   busyProposalId: string | null;
+  proposalErrors?: Record<string, string>;
+  errorLabel?: (code: string | null) => string;
   filterQuery: string;
   onDecision: (proposalId: string, decision: 'approve' | 'reject') => void;
   onRetry: () => void;
@@ -34,10 +38,7 @@ export default function LibraryPendingTab({
     const map = new Map<string, { name: string; isAssistant: boolean }>();
     agents.forEach((agent, index) => {
       const displayName = assistantNameForDisplay(agent.name, t('assistant.title', 'My Assistant'));
-      const normalized = String(agent.name || '').trim().toLowerCase();
-      const isAssistant =
-        index === 0 || normalized === '我的助理' || normalized === 'my assistant';
-      map.set(agent.id, { name: displayName, isAssistant });
+      map.set(agent.id, { name: displayName, isAssistant: isAssistantColleague(agent, index) });
     });
     return map;
   }, [agents, t]);
@@ -94,9 +95,14 @@ export default function LibraryPendingTab({
               Boolean,
             );
             const isBusy = busyProposalId === proposal.proposal_id;
+            const proposalError = proposalErrors?.[proposal.proposal_id] ?? null;
 
             return (
-              <div key={proposal.proposal_id} className="v3-lib-row is-top">
+              <div
+                key={proposal.proposal_id}
+                className={`v3-lib-row is-top${proposalError ? ' has-row-error' : ''}`}
+                aria-busy={isBusy || undefined}
+              >
                 <Avatar
                   id={proposal.proposed_by_agent_id}
                   name={colleagueName}
@@ -126,6 +132,11 @@ export default function LibraryPendingTab({
                     <pre className="v3-lib-proposal-preview">
                       {proposal.diff_unified || proposal.content}
                     </pre>
+                  )}
+                  {proposalError && (
+                    <div className="v3-lib-row-error" role="alert">
+                      {errorLabel ? errorLabel(proposalError) : proposalError}
+                    </div>
                   )}
                 </div>
                 <div className="v3-lib-row-end">

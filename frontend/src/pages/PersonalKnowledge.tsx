@@ -13,7 +13,6 @@ import {
   IconRefresh,
   IconSearch,
   IconShieldCheck,
-  IconSitemap,
   IconTrash,
   IconUpload,
   IconWorld,
@@ -28,9 +27,7 @@ import {
   type PersonalKnowledgeDocumentSummary,
   type PersonalKnowledgeGrantRequest,
   type PersonalKnowledgeGrantSummary,
-  type PersonalKnowledgeGraphSummary,
   type PersonalKnowledgeJobSummary,
-  type PersonalKnowledgeProposalSummary,
   type PersonalKnowledgeRevision,
 } from '../api/domains/knowledge';
 import PersonalKnowledgeQueryState from '../components/PersonalKnowledgeQueryState';
@@ -211,36 +208,6 @@ function resourceTypeLabel(value: string, t: TFunction): string {
   }
 }
 
-function proposalStatusLabel(value: string, t: TFunction): string {
-  switch (value) {
-    case 'pending':
-      return t('personalKnowledge.proposalStatus.pending', 'Waiting for your review');
-    case 'approved':
-      return t('personalKnowledge.proposalStatus.approved', 'Approved');
-    case 'rejected':
-      return t('personalKnowledge.proposalStatus.rejected', 'Rejected');
-    case 'committed':
-      return t('personalKnowledge.proposalStatus.committed', 'Saved to your library');
-    case 'failed':
-      return t('personalKnowledge.proposalStatus.failed', 'Failed');
-    default:
-      return value;
-  }
-}
-
-function policyOutcomeLabel(value: string, t: TFunction): string {
-  switch (value) {
-    case 'approve':
-      return t('personalKnowledge.policyOutcome.approve', 'Approved');
-    case 'ask':
-      return t('personalKnowledge.policyOutcome.ask', 'Needs your review');
-    case 'reject':
-      return t('personalKnowledge.policyOutcome.reject', 'Rejected');
-    default:
-      return value;
-  }
-}
-
 function actionErrorLabel(code: string | null, t: TFunction): string {
   switch (code) {
     case 'upload_too_large':
@@ -382,6 +349,7 @@ export function InboxPanel({
   pastePending,
   filePending,
   urlPending,
+  embedded = false,
 }: {
   title: string;
   markdown: string;
@@ -406,6 +374,7 @@ export function InboxPanel({
   pastePending: boolean;
   filePending: boolean;
   urlPending: boolean;
+  embedded?: boolean;
 }) {
   const { t } = useTranslation();
   const formatLabels: Record<(typeof importFormats)[number]['labelKey'], string> = {
@@ -415,13 +384,15 @@ export function InboxPanel({
   };
   return (
     <section className="personal-kb-panel personal-kb-intake">
-      <div className="personal-kb-panel-heading">
-        <div>
-          <h2>{t('personalKnowledge.inboxTitle')}</h2>
-          <p>{t('personalKnowledge.inboxDesc')}</p>
+      {!embedded && (
+        <div className="personal-kb-panel-heading">
+          <div>
+            <h2>{t('personalKnowledge.inboxTitle')}</h2>
+            <p>{t('personalKnowledge.inboxDesc')}</p>
+          </div>
+          <IconDatabase size={18} stroke={1.7} />
         </div>
-        <IconDatabase size={18} stroke={1.7} />
-      </div>
+      )}
 
       {intakeError && (
         <div className="personal-kb-action-error" role="alert">
@@ -503,43 +474,6 @@ export function InboxPanel({
           <ImportJobs jobs={jobs} onRetry={onRetryJob} onCancel={onCancelJob} busyJobId={busyJobId} actionError={actionError} />
         )}
       </div>
-    </section>
-  );
-}
-
-export function GraphPanel({ graph }: { graph?: PersonalKnowledgeGraphSummary }) {
-  const { t } = useTranslation();
-  const entities = graph?.entities ?? [];
-  const links = graph?.links ?? [];
-  const assertions = graph?.assertions ?? [];
-  return (
-    <section className="personal-kb-panel">
-      <div className="personal-kb-panel-heading">
-        <div>
-          <h2>{t('personalKnowledge.graph')}</h2>
-          <p>{t('personalKnowledge.graphDesc')}</p>
-        </div>
-        <IconSitemap size={18} stroke={1.7} />
-      </div>
-      <div className="personal-kb-mini-grid">
-        <span>{entities.length} {t('personalKnowledge.graphEntityUnit', 'people & topics')}</span>
-        <span>{links.length} {t('personalKnowledge.graphLinkUnit', 'connections')}</span>
-        <span>{assertions.length} {t('personalKnowledge.graphAssertionUnit', 'statements')}</span>
-      </div>
-      {entities.length === 0 ? (
-        <EmptyBlock>{t('personalKnowledge.graphEmpty')}</EmptyBlock>
-      ) : (
-        <div className="personal-kb-graph-list">
-          {entities.map((entity) => (
-            <div key={entity.entity_id} className="personal-kb-graph-entity">
-              <strong>{entity.canonical_name}</strong>
-              <span>{t('personalKnowledge.entityTypeLabel', 'Type')}: {entity.entity_type} · {t('personalKnowledge.entityConfidenceLabel', 'Confidence')}: {Math.round(entity.confidence * 100)}%</span>
-              {entity.description && <p>{entity.description}</p>}
-              {entity.aliases.length > 0 && <code>{entity.aliases.join(', ')}</code>}
-            </div>
-          ))}
-        </div>
-      )}
     </section>
   );
 }
@@ -724,79 +658,6 @@ export function GrantsPanel({
   );
 }
 
-export function ProposalReviewPanel({
-  proposals,
-  busyProposalId,
-  onDecision,
-}: {
-  proposals: PersonalKnowledgeProposalSummary[];
-  busyProposalId: string | null;
-  onDecision: (proposalId: string, decision: 'approve' | 'reject') => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <section className="personal-kb-panel">
-      <div className="personal-kb-panel-heading">
-        <div>
-          <h2>{t('personalKnowledge.proposals')}</h2>
-          <p>{t('personalKnowledge.proposalsDesc')}</p>
-        </div>
-        <IconShieldCheck size={18} stroke={1.7} />
-      </div>
-      <div className="personal-kb-proposal-list">
-        {proposals.map((proposal) => (
-          <article key={proposal.proposal_id} className="personal-kb-proposal">
-            <div className="personal-kb-proposal-head">
-              <div>
-                <strong>{proposal.title}</strong>
-                <span>{t('personalKnowledge.proposalSaveTo', 'Save to')}: {proposal.target_collection} · {sensitivityLabel(proposal.sensitivity, t)} · {proposalStatusLabel(proposal.status, t)}</span>
-              </div>
-              <span className="ui-chip">{policyOutcomeLabel(proposal.policy_outcome, t)}</span>
-            </div>
-            <p>{proposal.purpose}</p>
-            <div className="personal-kb-preview-title">{t('personalKnowledge.proposalDiff')}</div>
-            <pre className="personal-kb-diff" aria-label={t('personalKnowledge.proposalDiff')}>
-              {proposal.diff_unified || proposal.content}
-            </pre>
-            <div className="personal-kb-proposal-evidence">
-              <small>Agent · {proposal.proposed_by_agent_id}</small>
-              <small>SHA-256 · {proposal.content_hash}</small>
-              {proposal.baseline_revision_id && <small>baseline · {proposal.baseline_revision_id}</small>}
-              {proposal.source_refs.map((ref) => <code key={ref}>{ref}</code>)}
-            </div>
-            {proposal.policy_reason_codes.length > 0 && (
-              <small>{proposal.policy_reason_codes.join(' · ')}</small>
-            )}
-            {proposal.status === 'pending' && (
-              <div className="personal-kb-detail-actions">
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  disabled={busyProposalId === proposal.proposal_id}
-                  onClick={() => onDecision(proposal.proposal_id, 'approve')}
-                >
-                  {t('personalKnowledge.approveProposal')}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  disabled={busyProposalId === proposal.proposal_id}
-                  onClick={() => onDecision(proposal.proposal_id, 'reject')}
-                >
-                  {t('personalKnowledge.rejectProposal')}
-                </button>
-              </div>
-            )}
-          </article>
-        ))}
-        {proposals.length === 0 && (
-          <EmptyBlock>{t('personalKnowledge.noProposals')}</EmptyBlock>
-        )}
-      </div>
-    </section>
-  );
-}
-
 export function RevisionHistory({
   revisions,
   busyVersion,
@@ -934,7 +795,8 @@ export function DocumentDetail({
         {segments.slice(0, 6).map((segment) => (
           <div key={segment.segment_id} className="personal-kb-segment">
             <span>
-              #{segment.position + 1} {segment.heading_path.join(' / ')} · {segment.token_count} tok
+              #{segment.position + 1}
+              {segment.heading_path.length > 0 ? ` ${segment.heading_path.join(' / ')}` : ''}
             </span>
             <p>{segment.content}</p>
           </div>
@@ -964,7 +826,7 @@ export function DocumentDetail({
           onClick={() => onRebuild(document.document_id)}
         >
           <IconRefresh size={14} stroke={1.7} />
-          {t('personalKnowledge.rebuildIndex')}
+          {t('v3Library.detail.reorganize', 'Reorganize')}
         </button>
         <button
           type="button"
@@ -973,8 +835,8 @@ export function DocumentDetail({
           onClick={() => onToggleAgentSearchable(document)}
         >
           {document.agent_searchable
-            ? t('personalKnowledge.blockAgentSearch')
-            : t('personalKnowledge.allowAgentSearch')}
+            ? t('v3Library.detail.blockColleagues', 'Hide from colleagues')
+            : t('v3Library.detail.allowColleagues', 'Allow colleagues to reference')}
         </button>
         {document.status === 'archived' ? (
           <button
@@ -1044,6 +906,9 @@ export default function PersonalKnowledge() {
   const [deletingGrantId, setDeletingGrantId] = useState<string | null>(null);
 
   const [busyProposalId, setBusyProposalId] = useState<string | null>(null);
+  const [proposalErrors, setProposalErrors] = useState<Record<string, string>>({});
+  const [busyDocumentId, setBusyDocumentId] = useState<string | null>(null);
+  const [rowDocumentErrors, setRowDocumentErrors] = useState<Record<string, string>>({});
   const [rollbackPendingVersion, setRollbackPendingVersion] = useState<number | null>(null);
   const [jobActionError, setJobActionError] = useState<string | null>(null);
   const [documentActionError, setDocumentActionError] = useState<string | null>(null);
@@ -1095,7 +960,7 @@ export default function PersonalKnowledge() {
   const intakesQuery = useQuery({
     queryKey: ['company-knowledge-promotion-intakes'],
     queryFn: () => companyKnowledgeApi.listIntakes(),
-    enabled: activeTab === 'mine' || activeTab === 'company',
+    enabled: activeTab === 'mine',
     retry: false,
   });
   const intakes = intakesQuery.data ?? [];
@@ -1103,7 +968,7 @@ export default function PersonalKnowledge() {
   const companyLibraryQuery = useQuery({
     queryKey: ['company-knowledge-library'],
     queryFn: () => companyKnowledgeApi.listLibrary(),
-    enabled: activeTab === 'company' || activeTab === 'mine',
+    enabled: activeTab === 'company',
     retry: false,
   });
 
@@ -1254,25 +1119,56 @@ export default function PersonalKnowledge() {
     },
   });
 
+  const clearRowDocumentError = (documentId: string) => {
+    setRowDocumentErrors((prev) => {
+      if (!(documentId in prev)) return prev;
+      const next = { ...prev };
+      delete next[documentId];
+      return next;
+    });
+  };
+
   const patchMutation = useMutation({
     mutationFn: ({ documentId, body }: { documentId: string; body: { agent_searchable?: boolean; status?: string } }) =>
       knowledgeApi.myPersonalPatchDocument(documentId, body),
-    onMutate: () => setDocumentActionError(null),
-    onSuccess: () => {
+    onMutate: ({ documentId }) => {
       setDocumentActionError(null);
+      setBusyDocumentId(documentId);
+      clearRowDocumentError(documentId);
+    },
+    onSuccess: (_result, { documentId }) => {
+      setDocumentActionError(null);
+      setBusyDocumentId((current) => (current === documentId ? null : current));
+      clearRowDocumentError(documentId);
       invalidatePersonalKb();
     },
-    onError: (error) => setDocumentActionError(actionErrorCode(error)),
+    onError: (error, { documentId }) => {
+      const code = actionErrorCode(error);
+      setDocumentActionError(code);
+      setBusyDocumentId((current) => (current === documentId ? null : current));
+      setRowDocumentErrors((prev) => ({ ...prev, [documentId]: code }));
+    },
   });
 
   const restoreMutation = useMutation({
     mutationFn: (documentId: string) => knowledgeApi.myPersonalRestoreDocument(documentId),
-    onMutate: () => setDocumentActionError(null),
-    onSuccess: () => {
+    onMutate: (documentId) => {
       setDocumentActionError(null);
+      setBusyDocumentId(documentId);
+      clearRowDocumentError(documentId);
+    },
+    onSuccess: (_result, documentId) => {
+      setDocumentActionError(null);
+      setBusyDocumentId((current) => (current === documentId ? null : current));
+      clearRowDocumentError(documentId);
       invalidatePersonalKb();
     },
-    onError: (error) => setDocumentActionError(actionErrorCode(error)),
+    onError: (error, documentId) => {
+      const code = actionErrorCode(error);
+      setDocumentActionError(code);
+      setBusyDocumentId((current) => (current === documentId ? null : current));
+      setRowDocumentErrors((prev) => ({ ...prev, [documentId]: code }));
+    },
   });
 
   const rebuildMutation = useMutation({
@@ -1339,12 +1235,30 @@ export default function PersonalKnowledge() {
         decision,
         reason: decision === 'approve' ? 'Owner approved in Library.' : 'Owner dismissed in Library.',
       }),
-    onSuccess: (proposal) => {
-      setBusyProposalId(null);
+    onMutate: ({ proposalId }) => {
+      setBusyProposalId(proposalId);
+      setProposalErrors((prev) => {
+        if (!(proposalId in prev)) return prev;
+        const next = { ...prev };
+        delete next[proposalId];
+        return next;
+      });
+    },
+    onSuccess: (proposal, { proposalId }) => {
+      setBusyProposalId((current) => (current === proposalId ? null : current));
+      setProposalErrors((prev) => {
+        if (!(proposalId in prev)) return prev;
+        const next = { ...prev };
+        delete next[proposalId];
+        return next;
+      });
       if (proposal?.document_id) markFresh(proposal.document_id);
       invalidatePersonalKb();
     },
-    onError: () => setBusyProposalId(null),
+    onError: (error, { proposalId }) => {
+      setBusyProposalId((current) => (current === proposalId ? null : current));
+      setProposalErrors((prev) => ({ ...prev, [proposalId]: actionErrorCode(error) }));
+    },
   });
 
   const rollbackMutation = useMutation({
@@ -1407,7 +1321,7 @@ export default function PersonalKnowledge() {
   const companyActiveQuery = activeTab === 'company' && activeSearch ? companySearchQuery : companyLibraryQuery;
 
   return (
-    <main className="v3-lib-place" aria-label={t('v3Library.title', 'Library')}>
+    <section className="v3-lib-place" aria-label={t('v3Library.title', 'Library')}>
       <header className="v3-lib-head">
         <Link
           to="/"
@@ -1424,7 +1338,14 @@ export default function PersonalKnowledge() {
             type="button"
             className="btn btn-ghost btn-sm"
             aria-expanded={searchOpen}
-            onClick={() => setSearchOpen((value) => !value)}
+            onClick={() => {
+              if (searchOpen) {
+                clearSearch();
+                setSearchOpen(false);
+              } else {
+                setSearchOpen(true);
+              }
+            }}
           >
             <IconSearch size={15} stroke={1.75} />
             {t('v3Library.search', 'Search')}
@@ -1531,7 +1452,6 @@ export default function PersonalKnowledge() {
               <LibraryMineTab
                 documents={documents}
                 intakes={intakes}
-                companyDocuments={companyLibraryQuery.data?.documents ?? []}
                 recentSubmissions={recentSubmissions}
                 freshDocumentIds={freshDocumentIds}
                 submittedNotice={submittedNotice}
@@ -1540,6 +1460,9 @@ export default function PersonalKnowledge() {
                 searchResults={personalSearchQuery.data?.results ?? []}
                 searchLoading={personalSearchQuery.isLoading}
                 searchError={personalSearchQuery.isError ? personalSearchQuery.error : null}
+                busyDocumentId={busyDocumentId}
+                rowErrors={rowDocumentErrors}
+                errorLabel={(code) => actionErrorLabel(code, t)}
                 onRetrySearch={() => void personalSearchQuery.refetch()}
                 onOpenDocument={(id) => setOpenedDocumentId(id)}
                 onPromoteDocument={(doc) => setPromotingDoc(doc)}
@@ -1561,6 +1484,8 @@ export default function PersonalKnowledge() {
               isLoading={proposalsQuery.isLoading}
               error={proposalsQuery.isError ? proposalsQuery.error : null}
               busyProposalId={busyProposalId}
+              proposalErrors={proposalErrors}
+              errorLabel={(code) => actionErrorLabel(code, t)}
               filterQuery={searchInput}
               onDecision={(proposalId, decision) => {
                 setBusyProposalId(proposalId);
@@ -1576,8 +1501,6 @@ export default function PersonalKnowledge() {
               isLoading={companyActiveQuery.isLoading}
               error={companyActiveQuery.isError ? companyActiveQuery.error : null}
               onRetry={() => void companyActiveQuery.refetch()}
-              intakes={intakes}
-              personalDocuments={documents}
             />
           )}
         </div>
@@ -1664,49 +1587,49 @@ export default function PersonalKnowledge() {
       )}
 
       {uploadOpen && (
-        <LibraryUploadModal
-          title={title}
-          markdown={markdown}
-          url={url}
-          selectedFile={selectedFile}
-          jobs={jobs}
-          jobsLoading={jobsQuery.isLoading}
-          jobsError={jobsQuery.isError ? jobsQuery.error : undefined}
-          busyJobId={busyJobId}
-          jobActionError={jobActionError}
-          intakeError={intakeActionError}
-          pastePending={ingestMutation.isPending}
-          filePending={importFileMutation.isPending}
-          urlPending={importUrlMutation.isPending}
-          onTitleChange={setTitle}
-          onMarkdownChange={setMarkdown}
-          onUrlChange={setUrl}
-          onFileChange={setSelectedFile}
-          onPasteSubmit={(event) => {
-            event.preventDefault();
-            if (markdown.trim()) ingestMutation.mutate();
-          }}
-          onFileSubmit={(event) => {
-            event.preventDefault();
-            if (selectedFile) importFileMutation.mutate(selectedFile);
-          }}
-          onUrlSubmit={(event) => {
-            event.preventDefault();
-            if (url.trim()) importUrlMutation.mutate();
-          }}
-          onRetryJob={(jobId) => {
-            setBusyJobId(jobId);
-            retryMutation.mutate(jobId);
-          }}
-          onCancelJob={(jobId) => {
-            setBusyJobId(jobId);
-            cancelJobMutation.mutate(jobId);
-          }}
-          onRetryJobsQuery={() => void jobsQuery.refetch()}
-          onClose={() => setUploadOpen(false)}
-          renderImportJobs={(props) => <ImportJobs {...props} />}
-          errorLabel={(code) => actionErrorLabel(code, t)}
-        />
+        <LibraryUploadModal onClose={() => setUploadOpen(false)}>
+          <InboxPanel
+            embedded
+            title={title}
+            markdown={markdown}
+            url={url}
+            selectedFile={selectedFile}
+            jobs={jobs}
+            jobsLoading={jobsQuery.isLoading}
+            jobsError={jobsQuery.isError ? jobsQuery.error : undefined}
+            busyJobId={busyJobId}
+            actionError={jobActionError}
+            intakeError={intakeActionError}
+            pastePending={ingestMutation.isPending}
+            filePending={importFileMutation.isPending}
+            urlPending={importUrlMutation.isPending}
+            onTitleChange={setTitle}
+            onMarkdownChange={setMarkdown}
+            onUrlChange={setUrl}
+            onFileChange={setSelectedFile}
+            onPasteSubmit={(event) => {
+              event.preventDefault();
+              if (markdown.trim()) ingestMutation.mutate();
+            }}
+            onFileSubmit={(event) => {
+              event.preventDefault();
+              if (selectedFile) importFileMutation.mutate(selectedFile);
+            }}
+            onUrlSubmit={(event) => {
+              event.preventDefault();
+              if (url.trim()) importUrlMutation.mutate();
+            }}
+            onRetryJob={(jobId) => {
+              setBusyJobId(jobId);
+              retryMutation.mutate(jobId);
+            }}
+            onCancelJob={(jobId) => {
+              setBusyJobId(jobId);
+              cancelJobMutation.mutate(jobId);
+            }}
+            onRetryJobsQuery={() => void jobsQuery.refetch()}
+          />
+        </LibraryUploadModal>
       )}
 
       {grantsOpen && (
@@ -1777,6 +1700,6 @@ export default function PersonalKnowledge() {
           </div>
         </div>
       )}
-    </main>
+    </section>
   );
 }

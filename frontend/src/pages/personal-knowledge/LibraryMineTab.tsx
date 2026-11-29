@@ -12,10 +12,7 @@ import {
   IconWorld,
 } from '@tabler/icons-react';
 
-import type {
-  CompanyKnowledgeIntake,
-  CompanyLibraryDocument,
-} from '../../api/domains/companyKnowledge';
+import type { CompanyKnowledgeIntake } from '../../api/domains/companyKnowledge';
 import type {
   PersonalKnowledgeDocumentSummary,
   PersonalKnowledgeJobSummary,
@@ -24,7 +21,6 @@ import type {
 import PersonalKnowledgeQueryState from '../../components/PersonalKnowledgeQueryState';
 import {
   companyAreaLabel,
-  extractCitationCount,
   formatLibraryDate,
   groupPersonalDocuments,
   matchDocumentPromotion,
@@ -66,6 +62,7 @@ function statusCue(status: string, t: ReturnType<typeof useTranslation>['t']): s
 function RowMenu({
   doc,
   canPromote,
+  busy,
   onOpen,
   onPromote,
   onRemove,
@@ -73,6 +70,7 @@ function RowMenu({
 }: {
   doc: PersonalKnowledgeDocumentSummary;
   canPromote: boolean;
+  busy: boolean;
   onOpen: () => void;
   onPromote: () => void;
   onRemove: () => void;
@@ -143,7 +141,9 @@ function RowMenu({
               type="button"
               role="menuitem"
               className="v3-lib-menu-item"
+              disabled={busy}
               onClick={() => {
+                if (busy) return;
                 setOpen(false);
                 onRestore();
               }}
@@ -155,7 +155,9 @@ function RowMenu({
               type="button"
               role="menuitem"
               className="v3-lib-menu-item is-danger"
+              disabled={busy}
               onClick={() => {
+                if (busy) return;
                 setOpen(false);
                 onRemove();
               }}
@@ -172,7 +174,6 @@ function RowMenu({
 export default function LibraryMineTab({
   documents,
   intakes,
-  companyDocuments,
   recentSubmissions,
   freshDocumentIds,
   submittedNotice,
@@ -181,6 +182,9 @@ export default function LibraryMineTab({
   searchResults,
   searchLoading,
   searchError,
+  busyDocumentId,
+  rowErrors,
+  errorLabel,
   onRetrySearch,
   onOpenDocument,
   onPromoteDocument,
@@ -192,7 +196,6 @@ export default function LibraryMineTab({
 }: {
   documents: PersonalKnowledgeDocumentSummary[];
   intakes: CompanyKnowledgeIntake[];
-  companyDocuments: CompanyLibraryDocument[];
   recentSubmissions: Record<string, { title: string; area: string }>;
   freshDocumentIds: Set<string>;
   submittedNotice: boolean;
@@ -201,6 +204,9 @@ export default function LibraryMineTab({
   searchResults: PersonalKnowledgeSearchResult[];
   searchLoading: boolean;
   searchError: unknown;
+  busyDocumentId?: string | null;
+  rowErrors?: Record<string, string>;
+  errorLabel?: (code: string | null) => string;
   onRetrySearch: () => void;
   onOpenDocument: (documentId: string) => void;
   onPromoteDocument: (doc: PersonalKnowledgeDocumentSummary) => void;
@@ -221,10 +227,9 @@ export default function LibraryMineTab({
   );
 
   const renderDocRow = (doc: PersonalKnowledgeDocumentSummary) => {
-    const promo = matchDocumentPromotion(doc, intakes, companyDocuments, recentSubmissions);
+    const promo = matchDocumentPromotion(doc, intakes, recentSubmissions);
     const isFresh = freshDocumentIds.has(doc.document_id) && !promo;
     const canPromote = doc.status === 'ready' && promo?.state !== 'in_review';
-    const citedCount = promo?.state === 'published' ? extractCitationCount(doc.metadata) : null;
     const extraStatus = statusCue(doc.status, t);
     const subParts = [
       sourceText(doc.source_kind, t),
@@ -234,11 +239,14 @@ export default function LibraryMineTab({
       extraStatus,
     ].filter(Boolean);
     const dateLabel = formatLibraryDate(doc.updated_at || doc.created_at);
+    const isBusy = busyDocumentId === doc.document_id;
+    const rowError = rowErrors?.[doc.document_id] ?? null;
 
     return (
       <div
         key={doc.document_id}
-        className={`v3-lib-row${doc.status === 'archived' ? ' is-muted' : ''}`}
+        className={`v3-lib-row${doc.status === 'archived' ? ' is-muted' : ''}${rowError ? ' has-row-error' : ''}`}
+        aria-busy={isBusy || undefined}
       >
         <span className="v3-lib-row-ic" aria-hidden="true">
           {docIcon(doc.source_kind)}
@@ -254,24 +262,42 @@ export default function LibraryMineTab({
         </button>
         <div className="v3-lib-row-end">
           {promo?.state === 'published' && (
-            <>
-              <span className="v3-lib-pill ok">
-                {t('v3Library.mine.published', 'Published · {{area}}', {
-                  area: companyAreaLabel(promo.area, t),
-                })}
-              </span>
-              {citedCount !== null && (
-                <span className="v3-lib-meta">
-                  {t('v3Library.mine.citedCount', 'Cited {{count}} times', { count: citedCount })}
-                </span>
-              )}
-            </>
+            <span className="v3-lib-pill ok">
+              {t('v3Library.mine.published', 'Published · {{area}}', {
+                area: companyAreaLabel(promo.area, t),
+              })}
+            </span>
           )}
           {promo?.state === 'in_review' && (
             <span className="v3-lib-pill line">
               {t('v3Library.mine.inReview', 'In review · {{area}}', {
                 area: companyAreaLabel(promo.area, t),
               })}
+            </span>
+          )}
+          {promo?.state === 'changes_requested' && (
+            <span className="v3-lib-pill warn">
+              {t('v3Library.mine.promotionStatus.changes_requested', 'Changes requested')}
+            </span>
+          )}
+          {promo?.state === 'rejected' && (
+            <span className="v3-lib-pill bad">
+              {t('v3Library.mine.promotionStatus.rejected', 'Not approved')}
+            </span>
+          )}
+          {promo?.state === 'publish_failed' && (
+            <span className="v3-lib-pill bad">
+              {t('v3Library.mine.promotionStatus.publish_failed', 'Publish failed; admin will retry')}
+            </span>
+          )}
+          {promo?.state === 'withdrawn' && (
+            <span className="v3-lib-pill line">
+              {t('v3Library.mine.promotionStatus.withdrawn', 'Withdrawn')}
+            </span>
+          )}
+          {promo?.state === 'retired' && (
+            <span className="v3-lib-pill line">
+              {t('v3Library.mine.promotionStatus.retired', 'Retired')}
             </span>
           )}
           {promo?.state === 'retry_required' && promo.intakeKey && (
@@ -302,12 +328,18 @@ export default function LibraryMineTab({
           <RowMenu
             doc={doc}
             canPromote={canPromote}
+            busy={isBusy}
             onOpen={() => onOpenDocument(doc.document_id)}
             onPromote={() => onPromoteDocument(doc)}
             onRemove={() => onArchiveDocument(doc.document_id)}
             onRestore={() => onRestoreDocument(doc.document_id)}
           />
         </div>
+        {rowError && (
+          <div className="v3-lib-row-error" role="alert">
+            {errorLabel ? errorLabel(rowError) : rowError}
+          </div>
+        )}
       </div>
     );
   };
@@ -317,7 +349,7 @@ export default function LibraryMineTab({
       <div className="v3-lib-pg-title">
         <h2>{t('v3Library.mine.title', 'My files')}</h2>
         <p>
-          {t('v3Library.mine.intro', 'Files you uploaded and notes saved with colleagues. Only you and the colleagues helping you can see them. Company-owned; handed over if you leave.',
+          {t('v3Library.mine.intro', 'Files you uploaded and notes saved with colleagues. Only you and the colleagues helping you can see them.',
           )}
         </p>
       </div>
@@ -326,7 +358,7 @@ export default function LibraryMineTab({
         <div className="v3-lib-receipt" role="status">
           <IconCheck size={15} stroke={1.8} aria-hidden="true" />
           <span>
-            {t('v3Library.mine.submittedNotice', 'Submitted. You will be notified in chat once an administrator reviews it.')}
+            {t('v3Library.mine.submittedNotice', 'Submitted. Waiting for a company administrator to review. Nothing is shared with others before approval.')}
           </span>
         </div>
       )}
@@ -359,7 +391,9 @@ export default function LibraryMineTab({
             {searchResults.length === 0 ? (
               <div className="v3-lib-list">
                 <div className="v3-lib-empty-row">
-                  {t('personalKnowledge.searchEmpty', { query: activeSearch })}
+                  {t('v3Library.mine.searchEmpty', 'No results for "{{query}}". Try different words, or click Upload above to add more files.', {
+                    query: activeSearch,
+                  })}
                 </div>
               </div>
             ) : (
@@ -380,7 +414,6 @@ export default function LibraryMineTab({
                         <span className="v3-lib-meta">{hit.heading_path.join(' / ')}</span>
                       )}
                       <span className="v3-lib-row-sub">{hit.snippet}</span>
-                      <code className="v3-lib-sr-ref">{hit.source_ref}</code>
                     </span>
                   </button>
                 ))}

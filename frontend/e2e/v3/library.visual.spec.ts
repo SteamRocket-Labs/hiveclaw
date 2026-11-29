@@ -89,7 +89,8 @@ const states: StateSpec[] = [
       await page.getByPlaceholder(/写一句给审核人的理由/).fill('新人报销老出错，按这份做能少走弯路');
       await page.getByRole('checkbox').check();
       await page.getByRole('button', { name: '提交审核' }).click();
-      await expect(page.getByText(/审核中 · 团队整理/)).toBeVisible();
+      // v3 fix: default promotion namespace restored to general (通用).
+      await expect(page.getByText(/审核中 · 通用/)).toBeVisible();
     },
   },
   {
@@ -99,8 +100,9 @@ const states: StateSpec[] = [
     setup: async (page) => {
       await expect(page.getByText('报销流程（市场部）')).toBeVisible();
       await page.getByText('报销流程（市场部）').click();
-      await expect(page.getByText(/公司知识 · 报销流程（市场部） 第 1 版/)).toBeVisible();
-      await expect(page.getByText('被引用 3 次').first()).toBeVisible();
+      // v3 fix: fake citation badge and citation_count removed (backend has no citation data).
+      await expect(page.getByText(/在飞书「报销」里提单/)).toBeVisible();
+      await expect(page.getByText(/被引用/)).toHaveCount(0);
     },
   },
 ];

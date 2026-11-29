@@ -97,15 +97,37 @@ beforeEach(async () => {
     { id: 'agent-1', name: '我的助理', role_description: '你的总助理', status: 'idle' } as never,
     { id: 'agent-2', name: '周报助手', role_description: '整理周报', status: 'idle' } as never,
   ]);
-  mockFiles.list.mockImplementation(async (agentId: string) => {
-    if (agentId === 'agent-1') {
+  // v3 fix: mock real backend files.py layout (root has workspace/, deliverables live under workspace/).
+  mockFiles.list.mockImplementation(async (agentId: string, path?: string) => {
+    if (!path) {
       return [
-        { name: '销售分析报告.md', path: 'reports/销售分析报告.md', type: 'file', is_dir: false, size: 3200, modified_at: '2026-11-29T09:19:00Z' },
+        { name: 'workspace', path: 'workspace', type: 'directory' as const, is_dir: true, size: 0, modified_at: '2026-11-29T09:00:00Z' },
+        ...(agentId === 'agent-1'
+          ? [{ name: 'soul.md', path: 'soul.md', type: 'file' as const, is_dir: false, size: 600, modified_at: '2026-11-29T08:00:00Z' }]
+          : []),
       ];
     }
-    return [
-      { name: '本周销售周报.md', path: 'weekly/本周销售周报.md', type: 'file', is_dir: false, size: 5400, modified_at: '2026-11-29T09:33:00Z' },
-    ];
+    if (agentId === 'agent-1' && path === 'workspace') {
+      return [
+        { name: 'reports', path: 'workspace/reports', type: 'directory', is_dir: true, size: 0, modified_at: '2026-11-29T09:19:00Z' },
+      ];
+    }
+    if (agentId === 'agent-1' && path === 'workspace/reports') {
+      return [
+        { name: '销售分析报告.md', path: 'workspace/reports/销售分析报告.md', type: 'file', is_dir: false, size: 3200, modified_at: '2026-11-29T09:19:00Z' },
+      ];
+    }
+    if (agentId === 'agent-2' && path === 'workspace') {
+      return [
+        { name: 'weekly', path: 'workspace/weekly', type: 'directory', is_dir: true, size: 0, modified_at: '2026-11-29T09:33:00Z' },
+      ];
+    }
+    if (agentId === 'agent-2' && path === 'workspace/weekly') {
+      return [
+        { name: '本周销售周报.md', path: 'workspace/weekly/本周销售周报.md', type: 'file', is_dir: false, size: 5400, modified_at: '2026-11-29T09:33:00Z' },
+      ];
+    }
+    return [];
   });
   mockFiles.read.mockResolvedValue({
     path: 'reports/销售分析报告.md',
@@ -138,7 +160,8 @@ beforeEach(async () => {
         segment_count: 4,
         created_at: '2026-11-29T10:04:00Z',
         updated_at: '2026-11-29T10:04:00Z',
-        metadata: { citation_count: 3 },
+        // v3 fix: no backend writes citation_count metadata.
+        metadata: {},
       },
       {
         document_id: 'doc-chat-1',
@@ -188,7 +211,8 @@ beforeEach(async () => {
     segment_count: 1,
     created_at: '2026-11-29T10:04:00Z',
     updated_at: '2026-11-29T10:04:00Z',
-    metadata: { citation_count: 3 },
+    // v3 fix: no backend writes citation_count metadata.
+    metadata: {},
     segments: [{ segment_id: 'seg-1', position: 0, heading_path: ['步骤'], content: '发票抬头写公司全称。', token_count: 10 }],
   });
   mockKnowledge.myPersonalDocumentRevisions.mockResolvedValue({ revisions: [] });
@@ -398,13 +422,17 @@ describe('v3 资料 (Library) four-tab page', () => {
     await screen.findByText(/审核中/);
   });
 
-  it('shows pending honey badge and allows accepting or dismissing proposals in 等你确认 (library-s3)', async () => {
+  it('shows pending honey badge and allows viewing content, accepting, or dismissing proposals in 等你确认 (library-s3)', async () => {
     renderLibrary('/knowledge?tab=pending');
 
     await screen.findByText('想存：周会纪要（11-28）');
     // Honey badge count = 1 on 等你确认 nav link
     const navLink = screen.getByRole('link', { name: /等你确认/ });
     expect(navLink.textContent).toContain('1');
+
+    // Expand content preview
+    fireEvent.click(screen.getByRole('button', { name: '查看内容' }));
+    expect(screen.getByText(/\+本周市场活动复盘要点。/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: '存' }));
     await waitFor(() => {
@@ -415,40 +443,43 @@ describe('v3 资料 (Library) four-tab page', () => {
     });
   });
 
-  it('renders read-only 公司知识 grouped by area with version, source, citation when backed by data, and zero internal ids (library-s4 / memory-s6)', async () => {
-    mockCompany.listIntakes.mockResolvedValue([
-      {
-        intakeKey: 'intake-pub',
-        reviewKey: 'rev-pub',
-        kind: 'personal',
-        title: '报销流程（市场部）',
-        sourceLabel: '报销流程（市场部）',
-        area: 'team_notes',
-        sensitivity: 'company',
-        status: 'ready_for_review',
-        recovery: 'none',
-        attemptCount: 1,
-        reviewStatus: 'published',
-        createdAt: '2026-11-29T10:06:00Z',
-        updatedAt: '2026-11-29T14:20:00Z',
-      },
-    ]);
+  it('supports dismissing (不存) a proposal in 等你确认 (library-s3)', async () => {
+    mockKnowledge.myPersonalDecideProposal.mockResolvedValue({
+      proposal_id: 'prop-1',
+      status: 'rejected',
+      document_id: null,
+    } as never);
 
+    renderLibrary('/knowledge?tab=pending');
+    await screen.findByText('想存：周会纪要（11-28）');
+
+    fireEvent.click(screen.getByRole('button', { name: '不存' }));
+    await waitFor(() => {
+      expect(mockKnowledge.myPersonalDecideProposal).toHaveBeenCalledWith(
+        'prop-1',
+        expect.objectContaining({ decision: 'reject' }),
+      );
+    });
+  });
+
+  it('renders read-only 公司知识 grouped by area with version, source, and zero internal ids (library-s4 / memory-s6)', async () => {
     renderLibrary('/knowledge?tab=company');
 
     await screen.findByText('报销制度 2026');
     expect(screen.getByText('报销流程（市场部）')).toBeTruthy();
     expect(screen.getByText(/第 3 版/)).toBeTruthy();
-    expect(screen.getByText(/第 1 版 · 你提交的/)).toBeTruthy();
-    // Cited line shown where existing metadata supports it (doc-saved-1 has metadata.citation_count = 3)
-    expect(screen.getByText('被引用 3 次')).toBeTruthy();
+    // v3 fix: remove title-guessed "你提交的" and fabricated citation counts / fake citation line (no backend data).
+    expect(screen.getByText(/第 1 版 · 团队整理发布/)).toBeTruthy();
+    expect(screen.queryByText(/你提交的/)).toBeNull();
+    expect(screen.queryByText(/被引用/)).toBeNull();
 
     // Privacy check: internal publication/document IDs never leak into the DOM
     expect(document.body.innerHTML).not.toContain('pub-secret-1');
     expect(document.body.innerHTML).not.toContain('cdoc-secret-1');
 
-    // Clicking opens read-only reader with citation pill
+    // Clicking opens read-only reader with real published content (no fake citation line)
     fireEvent.click(screen.getByText('报销流程（市场部）'));
-    await screen.findByText(/公司知识 · 报销流程（市场部） 第 1 版/);
+    await screen.findByText(/在飞书报销提单/);
+    expect(screen.queryByText(/公司知识 · 报销流程（市场部） 第 1 版/)).toBeNull();
   });
 });

@@ -6674,11 +6674,12 @@
       "empty": "No files from colleagues yet. Ask a colleague to write a report or summary and it will appear here.",
       "emptyFiltered": "This colleague has not produced any files yet.",
       "loadingPreview": "Opening file…",
-      "previewUnavailable": "Preview is not available for this file. You can download it instead."
+      "previewUnavailable": "Preview is not available for this file. You can download it instead.",
+      "binaryPreviewUnavailable": "This file cannot be previewed directly. You can download it."
     },
     "mine": {
       "title": "My files",
-      "intro": "Files you uploaded and notes saved with colleagues. Only you and the colleagues helping you can see them. Company-owned; handed over if you leave.",
+      "intro": "Files you uploaded and notes saved with colleagues. Only you and the colleagues helping you can see them.",
       "sections": {
         "saved": "Saved notes",
         "chat": "Shared in chat",
@@ -6691,8 +6692,14 @@
       "submitToCompany": "Submit to company knowledge",
       "inReview": "In review · {{area}}",
       "published": "Published · {{area}}",
-      "citedCount": "Cited {{count}} times",
-      "submittedNotice": "Submitted. You will be notified in chat once an administrator reviews it.",
+      "promotionStatus": {
+        "changes_requested": "Changes requested",
+        "rejected": "Not approved",
+        "publish_failed": "Publish failed; admin will retry",
+        "withdrawn": "Withdrawn",
+        "retired": "Retired"
+      },
+      "submittedNotice": "Submitted. Waiting for a company administrator to review. Nothing is shared with others before approval.",
       "retrySubmission": "Retry submission",
       "open": "Open",
       "remove": "Remove",
@@ -6701,21 +6708,11 @@
       "grantsTitle": "Access for scheduled tasks & colleagues",
       "grantsDesc": "Grant explicit access when a colleague needs to read your files while you are away.",
       "empty": "No files yet. Click Upload above or share a file with a colleague in chat.",
+      "searchEmpty": "No results for \"{{query}}\". Try different words, or click Upload above to add more files.",
       "importJobsActive": "{{count}} import job(s) in progress or needing attention",
       "viewImportJobs": "View import jobs",
       "uploadModalTitle": "Upload to My files",
-      "uploadModalIntro": "Only you and colleagues helping you can read these files. Files belong to the company and hand over if you leave.",
-      "uploadTabFile": "Upload file",
-      "uploadTabUrl": "Web URL",
-      "uploadTabNote": "Write a note",
-      "dropTitle": "Drop a file here, or choose one",
-      "dropHint": "Supports PDF, Word (DOCX), Markdown, and plain text",
-      "chooseFile": "Choose file",
-      "submitUpload": "Upload",
-      "noteTitlePlaceholder": "Give this note a title",
-      "noteBodyPlaceholder": "Paste or write content…",
-      "saveNote": "Save to My files",
-      "partCount": "{{count}} parts",
+      "uploadModalIntro": "Only you and colleagues helping you can read these files.",
       "sources": {
         "agent": "Saved with a colleague",
         "paste": "Your note",
@@ -6728,27 +6725,23 @@
     "promotion": {
       "title": "Submit to company knowledge",
       "intro": "\"{{title}}\" will be published after review. A copy is published while your original stays in My files.",
-      "docTitleLabel": "Title",
-      "scopeLabel": "Audience / category",
+      "scopeLabel": "Category",
       "reasonLabel": "Why add this to company knowledge?",
       "reasonPlaceholder": "Explain briefly why this helps the team",
       "attestLabel": "I confirm this item may enter company review (nothing is published before approval)",
-      "reviewerHint": "A company administrator will review your submission and notify you in chat.",
+      "reviewerHint": "A company administrator will review your submission. Nothing is shared with others before approval.",
       "cancel": "Cancel",
       "submit": "Submit for review",
       "submitting": "Submitting…",
       "error": "Could not submit for review. Your original file was not changed.",
       "areas": {
+        "general": "General",
+        "general_desc": "General company references and guides (visibility is set by administrators)",
         "team_notes": "Team notes",
-        "team_notes_desc": "Shared processes and notes for your team",
-        "general": "Company-wide",
-        "general_desc": "Available to everyone and their colleagues",
+        "team_notes_desc": "Processes, notes, and working records organized by a team",
         "policies": "Policies",
-        "policies_desc": "Company policies and compliance rules",
         "playbooks": "Playbooks",
-        "playbooks_desc": "Standard procedures and guides",
-        "operations": "Operations",
-        "operations_desc": "Operational workflows and references"
+        "operations": "Operations"
       }
     },
     "pending": {
@@ -6767,24 +6760,23 @@
       "title": "Company knowledge",
       "intro": "Reviewed and published company knowledge. Colleagues cite it automatically within its published scope.",
       "version": "Version {{version}}",
-      "submittedByYou": "Submitted by you",
       "publishedScope": "Published under {{area}}",
-      "citedCount": "Cited {{count}} times",
-      "citedBadge": "Company knowledge · {{title}} v{{version}}",
       "footnote": "Want to share one of your files? Open My files and choose \"Submit to company knowledge\".",
       "searchPlaceholder": "Search company policies, playbooks, and guides…",
       "openControlPlane": "Manage company knowledge",
       "backToLibrary": "Back to Library",
       "areas": {
-        "general": "Company-wide",
+        "general": "General",
         "policies": "Policies",
         "team_notes": "Team notes",
         "playbooks": "Playbooks",
         "operations": "Operations"
-      },
-      "areaIntro": {
-        "team_notes": "Available to team members and their colleagues."
       }
+    },
+    "detail": {
+      "reorganize": "Reorganize",
+      "blockColleagues": "Hide from colleagues",
+      "allowColleagues": "Allow colleagues to reference"
     },
     "hub": {
       "openLibraryResults": "Open Library › Results",

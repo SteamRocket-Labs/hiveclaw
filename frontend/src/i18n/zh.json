@@ -6674,11 +6674,12 @@
       "empty": "同事还没有替你产出文件。在对话里让同事写报告或整理资料，结果会出现在这里。",
       "emptyFiltered": "这位同事目前还没有产出文件。",
       "loadingPreview": "正在打开文件…",
-      "previewUnavailable": "暂时无法预览这份文件，你可以直接下载查看。"
+      "previewUnavailable": "暂时无法预览这份文件，你可以直接下载查看。",
+      "binaryPreviewUnavailable": "这个文件不能直接预览，可以下载"
     },
     "mine": {
       "title": "我的资料",
-      "intro": "你上传的文件、同事替你存的整理。别人看不到，只有你和替你干活的同事能查。资料归公司，你离开公司时会交给接手的人。",
+      "intro": "你上传的文件、同事替你存的整理。别人看不到，只有你和替你干活的同事能查。",
       "sections": {
         "saved": "存下来的整理",
         "chat": "对话里收到的",
@@ -6691,8 +6692,14 @@
       "submitToCompany": "提交到公司知识库",
       "inReview": "审核中 · {{area}}",
       "published": "已发布 · {{area}}",
-      "citedCount": "被引用 {{count}} 次",
-      "submittedNotice": "已提交。管理员审核通过后会在对话里告诉你。",
+      "promotionStatus": {
+        "changes_requested": "要你修改",
+        "rejected": "没通过",
+        "publish_failed": "发布没成功，管理员会重试",
+        "withdrawn": "已撤回",
+        "retired": "已下线"
+      },
+      "submittedNotice": "已提交，等公司管理员审核。审核前不会公开给其他人。",
       "retrySubmission": "重试提交",
       "open": "打开",
       "remove": "移除",
@@ -6701,21 +6708,11 @@
       "grantsTitle": "定时任务与同事访问授权",
       "grantsDesc": "你不在时（例如定时任务）同事要查你的资料，需要你在这里授权。",
       "empty": "这里还没有资料。点击右上角「上传」，或在对话里把文件发给同事。",
+      "searchEmpty": "没有与“{{query}}”匹配的结果。换个关键词，或点击右上角「上传」添加更多资料。",
       "importJobsActive": "有 {{count}} 项导入任务处理中或需要留意",
       "viewImportJobs": "查看导入记录",
       "uploadModalTitle": "上传到我的资料",
-      "uploadModalIntro": "上传后的资料只有你和替你干活的同事能查。资料归公司，离职时会交给接手人。",
-      "uploadTabFile": "上传文件",
-      "uploadTabUrl": "网页链接",
-      "uploadTabNote": "写一条整理",
-      "dropTitle": "把文件拖到这里，或点击选择",
-      "dropHint": "支持 PDF、Word (DOCX)、Markdown 和纯文本",
-      "chooseFile": "选文件",
-      "submitUpload": "开始上传",
-      "noteTitlePlaceholder": "给这份整理起个名字",
-      "noteBodyPlaceholder": "粘贴或写下内容…",
-      "saveNote": "存进我的资料",
-      "partCount": "{{count}} 段",
+      "uploadModalIntro": "上传后的资料只有你和替你干活的同事能查。",
       "sources": {
         "agent": "整理自同事",
         "paste": "你写的笔记",
@@ -6728,27 +6725,23 @@
     "promotion": {
       "title": "提交到公司知识库",
       "intro": "《{{title}}》审核通过后发布。发布的是一份副本，你资料里的原件不变。",
-      "docTitleLabel": "发布标题",
-      "scopeLabel": "给谁看 / 放进哪个分类",
+      "scopeLabel": "放进哪个分类",
       "reasonLabel": "为什么要放进公司知识库",
       "reasonPlaceholder": "写一句给审核人的理由，例如：新人报销老出错，按这份做能少走弯路",
       "attestLabel": "我确认这份资料可以提交公司审核（审核通过前不会公开给其他人）",
-      "reviewerHint": "提交后由公司管理员审核，结果会在对话里告诉你。",
+      "reviewerHint": "提交后等公司管理员审核。审核前不会公开给其他人。",
       "cancel": "取消",
       "submit": "提交审核",
       "submitting": "正在提交…",
       "error": "提交失败，你资料里的原件没有变动，请稍后重试。",
       "areas": {
+        "general": "通用",
+        "general_desc": "公司通用资料与常见参考（可见范围由公司管理员设置）",
         "team_notes": "团队整理",
-        "team_notes_desc": "部门或团队常用的流程与整理，方便同组同事引用",
-        "general": "全公司",
-        "general_desc": "全公司成员和他们的同事都能引用",
+        "team_notes_desc": "部门或团队整理的流程、经验与工作记录",
         "policies": "制度规范",
-        "policies_desc": "公司制度、报销与合规规范",
         "playbooks": "操作手册",
-        "playbooks_desc": "标准做法与业务指南",
-        "operations": "日常运营",
-        "operations_desc": "运营流程与协作资料"
+        "operations": "日常运营"
       }
     },
     "pending": {
@@ -6767,24 +6760,23 @@
       "title": "公司知识",
       "intro": "公司审核后发布的知识。同事在发布范围内会自动引用，回答里标出处，不用你管。",
       "version": "第 {{version}} 版",
-      "submittedByYou": "你提交的",
       "publishedScope": "{{area}}发布",
-      "citedCount": "被引用 {{count}} 次",
-      "citedBadge": "公司知识 · {{title}} 第 {{version}} 版",
       "footnote": "想把自己的资料放进来？在「我的资料」里点「提交到公司知识库」，管理员审核后发布。",
       "searchPlaceholder": "搜公司制度、手册和流程…",
       "openControlPlane": "管理公司知识",
       "backToLibrary": "回到资料",
       "areas": {
-        "general": "全公司",
+        "general": "通用",
         "policies": "制度规范",
         "team_notes": "团队整理",
         "playbooks": "操作手册",
         "operations": "日常运营"
-      },
-      "areaIntro": {
-        "team_notes": "供团队成员和他们的同事引用。"
       }
+    },
+    "detail": {
+      "reorganize": "重新整理",
+      "blockColleagues": "不让同事参考",
+      "allowColleagues": "允许同事参考"
     },
     "hub": {
       "openLibraryResults": "打开「资料 › 成果」",

@@ -1,11 +1,51 @@
 import type { TFunction } from 'i18next';
-import type {
-  CompanyKnowledgeIntake,
-  CompanyLibraryDocument,
-} from '../../api/domains/companyKnowledge';
+import type { CompanyKnowledgeIntake } from '../../api/domains/companyKnowledge';
 import type { PersonalKnowledgeDocumentSummary } from '../../api/domains/knowledge';
+import type { Agent } from '../../types';
 
 export type LibraryTab = 'results' | 'mine' | 'pending' | 'company';
+
+export function isAssistantColleague(agent: Pick<Agent, 'name'>, index: number): boolean {
+  const normalized = String(agent.name || '').trim().toLowerCase();
+  return (
+    index === 0
+    || normalized === '我的助理'
+    || normalized === 'my assistant'
+    || normalized === 'default assistant'
+  );
+}
+
+const TEXT_FILE_EXTENSIONS = new Set([
+  '.md', '.markdown', '.txt', '.csv', '.tsv', '.json', '.jsonl', '.yaml', '.yml',
+  '.xml', '.html', '.htm', '.css', '.scss', '.less', '.js', '.jsx', '.mjs', '.cjs',
+  '.ts', '.tsx', '.py', '.rb', '.go', '.rs', '.java', '.kt', '.c', '.h', '.cpp', '.hpp',
+  '.sh', '.bash', '.zsh', '.sql', '.log', '.ini', '.toml', '.env', '.cfg', '.conf',
+  '.rst', '.tex', '.svg',
+]);
+
+export function isTextDeliverableName(name: string): boolean {
+  const trimmed = String(name || '').trim().toLowerCase();
+  const lastDot = trimmed.lastIndexOf('.');
+  if (lastDot <= 0) return false;
+  return TEXT_FILE_EXTENSIONS.has(trimmed.slice(lastDot));
+}
+
+export function isBinaryPlaceholderContent(content: string | null | undefined): boolean {
+  if (typeof content !== 'string') return false;
+  return /^\[二进制文件:\s/.test(content.trim());
+}
+
+export function parseLibraryTimestamp(value: string | null | undefined): number {
+  if (!value) return 0;
+  const trimmed = value.trim();
+  if (!trimmed) return 0;
+  if (/^\d+(?:\.\d+)?$/.test(trimmed)) {
+    const seconds = Number(trimmed);
+    return Number.isFinite(seconds) ? seconds * 1000 : 0;
+  }
+  const parsed = Date.parse(trimmed);
+  return Number.isNaN(parsed) ? 0 : parsed;
+}
 
 export function parseLibraryTab(raw: string | null | undefined): LibraryTab {
   if (raw === 'mine' || raw === 'pending' || raw === 'company' || raw === 'results') {
@@ -15,8 +55,9 @@ export function parseLibraryTab(raw: string | null | undefined): LibraryTab {
 }
 
 export function formatLibraryDate(value: string | null | undefined): string {
-  if (!value) return '';
-  const date = new Date(value);
+  const ts = parseLibraryTimestamp(value);
+  if (!ts) return '';
+  const date = new Date(ts);
   if (Number.isNaN(date.getTime())) return '';
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
@@ -43,7 +84,7 @@ export function formatLibraryFileSize(size: number | null | undefined): string {
 export function companyAreaLabel(area: string, t: TFunction): string {
   switch (area) {
     case 'general':
-      return t('v3Library.company.areas.general', 'Company-wide');
+      return t('v3Library.company.areas.general', 'General');
     case 'policies':
       return t('v3Library.company.areas.policies', 'Policies');
     case 'team_notes':
@@ -57,31 +98,73 @@ export function companyAreaLabel(area: string, t: TFunction): string {
   }
 }
 
-export function extractCitationCount(metadata: Record<string, unknown> | undefined | null): number | null {
-  if (!metadata || typeof metadata !== 'object') return null;
-  for (const key of ['citation_count', 'usage_count', 'reference_count']) {
-    const raw = metadata[key];
-    const num = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw) : NaN;
-    if (Number.isFinite(num) && num > 0) return Math.floor(num);
-  }
-  return null;
-}
+export type DocumentPromotionStatus =
+  | 'in_review'
+  | 'changes_requested'
+  | 'published'
+  | 'rejected'
+  | 'publish_failed'
+  | 'withdrawn'
+  | 'retired'
+  | 'retry_required';
 
 export interface DocumentPromotionState {
-  state: 'published' | 'in_review' | 'retry_required';
+  state: DocumentPromotionStatus;
   area: string;
   intakeKey?: string;
+}
+
+export function mapIntakePromotionStatus(
+  intake: Pick<CompanyKnowledgeIntake, 'status' | 'recovery' | 'reviewStatus'>,
+): DocumentPromotionStatus | null {
+  switch (intake.reviewStatus) {
+    case 'draft':
+    case 'submitted':
+    case 'in_review':
+    case 'approved':
+    case 'publishing':
+      return 'in_review';
+    case 'changes_requested':
+      return 'changes_requested';
+    case 'published':
+    case 'restored':
+      return 'published';
+    case 'rejected':
+      return 'rejected';
+    case 'publish_failed':
+      return 'publish_failed';
+    case 'withdrawn':
+      return 'withdrawn';
+    case 'retired':
+    case 'superseded':
+      return 'retired';
+    default:
+      break;
+  }
+
+  if (intake.status === 'retry_required' && intake.recovery === 'manual') {
+    return 'retry_required';
+  }
+  if (
+    intake.status === 'held'
+    || intake.status === 'queued'
+    || intake.status === 'processing'
+    || intake.status === 'retry_scheduled'
+    || intake.status === 'ready_for_review'
+  ) {
+    return 'in_review';
+  }
+  return null;
 }
 
 export function matchDocumentPromotion(
   doc: PersonalKnowledgeDocumentSummary,
   intakes: CompanyKnowledgeIntake[],
-  companyDocs: CompanyLibraryDocument[],
   recentSubmissions: Record<string, { title: string; area: string }>,
 ): DocumentPromotionState | null {
   const normalizedTitle = doc.title.trim().toLowerCase();
 
-  // 1. Check live personal intakes first (most specific to this member's submissions)
+  // 1. Check live personal intakes first (intakes carry no document_id, so title/sourceLabel match is used)
   const matchingIntake = intakes.find(
     (intake) =>
       intake.kind === 'personal'
@@ -89,14 +172,9 @@ export function matchDocumentPromotion(
         || intake.sourceLabel.trim().toLowerCase() === normalizedTitle),
   );
   if (matchingIntake) {
-    if (matchingIntake.reviewStatus === 'published') {
-      return { state: 'published', area: matchingIntake.area, intakeKey: matchingIntake.intakeKey };
-    }
-    if (matchingIntake.status === 'retry_required' && matchingIntake.recovery === 'manual') {
-      return { state: 'retry_required', area: matchingIntake.area, intakeKey: matchingIntake.intakeKey };
-    }
-    if (matchingIntake.reviewStatus !== 'rejected') {
-      return { state: 'in_review', area: matchingIntake.area, intakeKey: matchingIntake.intakeKey };
+    const mapped = mapIntakePromotionStatus(matchingIntake);
+    if (mapped) {
+      return { state: mapped, area: matchingIntake.area, intakeKey: matchingIntake.intakeKey };
     }
   }
 
@@ -104,12 +182,6 @@ export function matchDocumentPromotion(
   const recent = recentSubmissions[doc.document_id];
   if (recent) {
     return { state: 'in_review', area: recent.area };
-  }
-
-  // 3. Check if an identical title is published in company library
-  const publishedMatch = companyDocs.find((item) => item.title.trim().toLowerCase() === normalizedTitle);
-  if (publishedMatch) {
-    return { state: 'published', area: publishedMatch.area };
   }
 
   return null;

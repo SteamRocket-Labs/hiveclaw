@@ -15,55 +15,93 @@ export async function mockLibraryApi(
 ): Promise<void> {
   const [me, weekly, check, research] = COLLEAGUES;
 
-  const filesByAgent: Record<string, Array<Record<string, unknown>>> = {
-    [weekly.id]: [
-      {
-        name: '本周销售周报（11-16–11-22）.md',
-        path: 'weekly/本周销售周报（11-16–11-22）.md',
-        type: 'file',
-        is_dir: false,
-        size: 6200,
-        modified_at: '2026-11-29T09:33:00Z',
-      },
-    ],
-    [me.id]: [
-      {
-        name: '销售分析报告.md',
-        path: 'reports/销售分析报告.md',
-        type: 'file',
-        is_dir: false,
-        size: 4100,
-        modified_at: '2026-11-29T09:19:00Z',
-      },
-      {
-        name: '报销流程（市场部）',
-        path: 'notes/报销流程（市场部）.md',
-        type: 'file',
-        is_dir: false,
-        size: 3072,
-        modified_at: '2026-11-29T10:04:00Z',
-      },
-    ],
-    [check.id]: [
-      {
-        name: '合同付款条款汇总表',
-        path: 'contracts/合同付款条款汇总表.md',
-        type: 'file',
-        is_dir: false,
-        size: 12400,
-        modified_at: '2026-11-26T15:10:00Z',
-      },
-    ],
-    [research.id]: [
-      {
-        name: '竞品 A 降价分析.md',
-        path: 'research/竞品 A 降价分析.md',
-        type: 'file',
-        is_dir: false,
-        size: 5120,
-        modified_at: '2026-11-25T11:20:00Z',
-      },
-    ],
+  // Real backend/app/api/files.py layout: agent root holds workspace/ (and soul.md for owned agents);
+  // colleague deliverables live inside workspace/ and its subdirectories.
+  const filesByAgentAndPath: Record<string, Record<string, Array<Record<string, unknown>>>> = {
+    [weekly.id]: {
+      '': [
+        { name: 'workspace', path: 'workspace', type: 'directory', is_dir: true, size: 0, modified_at: '2026-11-29T09:33:00Z' },
+      ],
+      workspace: [
+        { name: 'weekly', path: 'workspace/weekly', type: 'directory', is_dir: true, size: 0, modified_at: '2026-11-29T09:33:00Z' },
+      ],
+      'workspace/weekly': [
+        {
+          name: '本周销售周报（11-16–11-22）.md',
+          path: 'workspace/weekly/本周销售周报（11-16–11-22）.md',
+          type: 'file',
+          is_dir: false,
+          size: 6200,
+          modified_at: '2026-11-29T09:33:00Z',
+        },
+      ],
+    },
+    [me.id]: {
+      '': [
+        { name: 'workspace', path: 'workspace', type: 'directory', is_dir: true, size: 0, modified_at: '2026-11-29T10:04:00Z' },
+        { name: 'soul.md', path: 'soul.md', type: 'file', is_dir: false, size: 920, modified_at: '2026-11-20T08:00:00Z' },
+      ],
+      workspace: [
+        { name: 'reports', path: 'workspace/reports', type: 'directory', is_dir: true, size: 0, modified_at: '2026-11-29T09:19:00Z' },
+        { name: 'notes', path: 'workspace/notes', type: 'directory', is_dir: true, size: 0, modified_at: '2026-11-29T10:04:00Z' },
+      ],
+      'workspace/reports': [
+        {
+          name: '销售分析报告.md',
+          path: 'workspace/reports/销售分析报告.md',
+          type: 'file',
+          is_dir: false,
+          size: 4100,
+          modified_at: '2026-11-29T09:19:00Z',
+        },
+      ],
+      'workspace/notes': [
+        {
+          name: '报销流程（市场部）',
+          path: 'workspace/notes/报销流程（市场部）.md',
+          type: 'file',
+          is_dir: false,
+          size: 3072,
+          modified_at: '2026-11-29T10:04:00Z',
+        },
+      ],
+    },
+    [check.id]: {
+      '': [
+        { name: 'workspace', path: 'workspace', type: 'directory', is_dir: true, size: 0, modified_at: '2026-11-26T15:10:00Z' },
+      ],
+      workspace: [
+        { name: 'contracts', path: 'workspace/contracts', type: 'directory', is_dir: true, size: 0, modified_at: '2026-11-26T15:10:00Z' },
+      ],
+      'workspace/contracts': [
+        {
+          name: '合同付款条款汇总表',
+          path: 'workspace/contracts/合同付款条款汇总表.md',
+          type: 'file',
+          is_dir: false,
+          size: 12400,
+          modified_at: '2026-11-26T15:10:00Z',
+        },
+      ],
+    },
+    [research.id]: {
+      '': [
+        { name: 'workspace', path: 'workspace', type: 'directory', is_dir: true, size: 0, modified_at: '2026-11-25T11:20:00Z' },
+      ],
+      workspace: [
+        { name: 'research', path: 'workspace/research', type: 'directory', is_dir: true, size: 0, modified_at: '2026-11-25T11:20:00Z' },
+      ],
+      'workspace/research': [
+        {
+          name: '竞品 A 降价分析.md',
+          path: 'workspace/research/竞品 A 降价分析.md',
+          type: 'file',
+          is_dir: false,
+          size: 5120,
+          modified_at: '2026-11-25T11:20:00Z',
+        },
+      ],
+    },
   };
 
   const personalDocuments = [
@@ -71,7 +109,7 @@ export async function mockLibraryApi(
       document_id: 'doc-reimb',
       title: '报销流程（市场部）',
       source_kind: 'agent',
-      source_uri: `workspace://${me.id}/notes/报销流程（市场部）.md`,
+      source_uri: `workspace://${me.id}/workspace/notes/报销流程（市场部）.md`,
       source_sha256: 'a'.repeat(64),
       source_ref: `kb://person/${USER_ID}/documents/doc-reimb`,
       canonical_md_path: `persons/${USER_ID}/kb/doc-reimb.md`,
@@ -81,13 +119,13 @@ export async function mockLibraryApi(
       segment_count: 4,
       created_at: '2026-11-29T10:04:00Z',
       updated_at: '2026-11-29T10:04:00Z',
-      metadata: scenario === 'publishedCited' || scenario === 'default' ? { citation_count: 3 } : {},
+      metadata: {},
     },
     {
       document_id: 'doc-contracts',
       title: '合同付款条款汇总表',
       source_kind: 'agent',
-      source_uri: `workspace://${check.id}/contracts/合同付款条款汇总表.md`,
+      source_uri: `workspace://${check.id}/workspace/contracts/合同付款条款汇总表.md`,
       source_sha256: 'b'.repeat(64),
       source_ref: `kb://person/${USER_ID}/documents/doc-contracts`,
       canonical_md_path: `persons/${USER_ID}/kb/doc-contracts.md`,
@@ -198,6 +236,7 @@ export async function mockLibraryApi(
   ];
 
   let submittedNow = scenario === 'inReview';
+  let submittedNamespace = 'company/general';
 
   const baseCompanyDocs = [
     {
@@ -257,7 +296,7 @@ export async function mockLibraryApi(
           kind: 'personal_promotion',
           title: '报销流程（市场部）',
           source_label: '报销流程（市场部）',
-          namespace: 'company/team-notes',
+          namespace: submittedNamespace,
           sensitivity: 'PL1_public',
           status: 'ready_for_review',
           recovery: 'none',
@@ -297,7 +336,15 @@ export async function mockLibraryApi(
     // Agent workspace files (成果 tab)
     const filesMatch = path.match(/^\/api\/agents\/([^/]+)\/files\/?$/);
     if (method === 'GET' && filesMatch) {
-      return route.fulfill({ json: filesByAgent[filesMatch[1]] ?? [] });
+      const requestedPath = (url.searchParams.get('path') ?? '').replace(/^\/+|\/+$/g, '');
+      return route.fulfill({ json: filesByAgentAndPath[filesMatch[1]]?.[requestedPath] ?? [] });
+    }
+    if (method === 'GET' && /^\/api\/agents\/[^/]+\/files\/download$/.test(path)) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/octet-stream',
+        body: Buffer.from('mock binary payload'),
+      });
     }
     if (method === 'GET' && /^\/api\/agents\/[^/]+\/files\/content$/.test(path)) {
       return route.fulfill({
@@ -394,6 +441,8 @@ export async function mockLibraryApi(
       return route.fulfill({ json: { intakes: currentIntakes() } });
     }
     if (method === 'POST' && path === '/api/knowledge/company/promotion-intakes/personal') {
+      const body = request.postDataJSON() as { proposed_namespace?: string } | null;
+      if (body?.proposed_namespace) submittedNamespace = body.proposed_namespace;
       submittedNow = true;
       return route.fulfill({ status: 202, json: { intake_id: 'intake-reimb-1', status: 'queued', recovery: 'automatic' } });
     }

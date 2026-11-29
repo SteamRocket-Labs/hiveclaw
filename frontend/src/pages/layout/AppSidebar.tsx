@@ -9,6 +9,8 @@ import {
   IconChevronDown,
   IconHexagonFilled,
   IconLogout,
+  IconMoon,
+  IconSun,
   IconUser,
   IconUsers,
   IconWorld,
@@ -119,6 +121,7 @@ const STATE_RANK = { waiting: 0, failed: 1, running: 2 } as const;
 
 export default function AppSidebar({
   user,
+  theme,
   isSidebarCollapsed,
   onToggleSidebar,
   overlay = false,
@@ -128,6 +131,7 @@ export default function AppSidebar({
   currentTenant,
   onSwitchTenant,
   isChinese,
+  onToggleTheme,
   onOpenNotifications,
   unreadCount,
   accountMenuRef,
@@ -260,6 +264,11 @@ export default function AppSidebar({
               <button className="account-dropdown-item" onClick={onToggleLang}>
                 <IconWorld size={15} stroke={1.75} />
                 <span>{isChinese ? 'English' : '中文'}</span>
+              </button>
+              {/* Stays here until 我的设置 › 显示 (settings slice) offers the theme choice. */}
+              <button className="account-dropdown-item" onClick={onToggleTheme}>
+                {theme === 'dark' ? <IconSun size={15} stroke={1.75} /> : <IconMoon size={15} stroke={1.75} />}
+                <span>{t('nav.theme', 'Theme')}</span>
               </button>
               <div className="account-dropdown-separator" />
               <button className="account-dropdown-item account-dropdown-danger" onClick={onLogout}>

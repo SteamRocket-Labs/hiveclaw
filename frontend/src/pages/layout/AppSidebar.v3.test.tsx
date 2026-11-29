@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createInstance } from 'i18next';
 import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter } from 'react-router-dom';
@@ -76,4 +76,15 @@ it('offers a close button only while the list is a panel over the page', async (
   const overlay = await mount([], { overlay: true });
   expect(overlay.container.querySelector('.v3-roster')?.className).toContain('is-overlay');
   expect(screen.getByRole('button', { name: '关闭' })).toBeTruthy();
+});
+
+it('keeps the theme switch, language and logout in the brand menu until 我的设置 offers them', async () => {
+  const onToggleTheme = vi.fn();
+  const onLogout = vi.fn();
+  await mount([], { showAccountMenu: true, onToggleTheme, onLogout });
+  fireEvent.click(screen.getByRole('button', { name: '主题' }));
+  expect(onToggleTheme).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button', { name: '退出登录' }));
+  expect(onLogout).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('button', { name: 'English' })).toBeTruthy();
 });

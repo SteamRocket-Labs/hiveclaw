@@ -186,6 +186,24 @@ for (const viewport of viewports) {
   });
 }
 
+// The HiveClaw brand row opens the account menu (account settings, notifications, language, theme, logout).
+// Theme stays here until 我的设置 › 显示 offers it; the old sidebar Settings row it used to live under is gone.
+test('frame-account-menu desktop', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  const mock = await mockMemberApp(page, { theme: 'light' });
+  await page.goto(mock.paths.conversation);
+  await expect(page.getByText('周报已经写好了').first()).toBeVisible();
+  await page.getByRole('button', { name: /HiveClaw/ }).click();
+  const menu = page.locator('.v3-roster-menu');
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole('button', { name: '退出登录' })).toBeVisible();
+  await shoot(page, 'frame-account-menu', 'desktop');
+  await menu.getByRole('button', { name: '主题' }).click();
+  await expect.poll(() => page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe('dark');
+  expect(mock.unmocked).toEqual([]);
+});
+
 // One dark state: the in-flight list at desktop.
 test('inflight-s1 dark', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });

@@ -14,6 +14,7 @@ import { hydrateSessionTranscriptEvents } from './sessionEventConsumer';
 import type { ChatTranscriptEventPayload } from './chatRuntime';
 import { buildThreadTimeline } from '../session-workbench/timelineModel';
 import { SessionWorkbenchHeader } from '../session-workbench/SessionWorkbenchChrome';
+import { openRun, stepRows, stepSentences } from './runDisclosureTestHelpers';
 
 const locale = vi.hoisted(() => ({ language: 'zh' }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({
@@ -79,27 +80,34 @@ it.each([
   ['update_memory', '更新记忆'], ['retire_memory', '忘记记忆'],
   // R11g row 10: a nameless tool step reads 处理请求.
   ['unknown_tool', '处理请求'],
-])('names a completed %s group through the shared mapping', (toolName, label) => {
+])('names a completed %s step through the shared mapping', (toolName, label) => {
   const timeline = buildRunTimelineFromMessages([
     { id: 'tool', role: 'tool_call', content: '', toolName, toolStatus: 'done' },
     { id: 'answer', role: 'assistant', content: '已完成。' },
   ]);
   const { container } = render(<RunDisclosureBlock timeline={timeline} />);
-  fireEvent.click(container.querySelector('.run-disclosure-header')!);
-  const group = screen.getByTestId('run-disclosure-tool-group-toggle');
-  expect(group.textContent).toContain(toolName === 'unknown_tool' ? '其他操作' : label);
-  expect(group.textContent).not.toContain('…');
-  fireEvent.click(group);
+  // v3: the run's line opens one plain-sentence row per step; there is no tool group or group label.
+  openRun(container);
+  expect(stepRows(container)).toHaveLength(1);
+  const [sentence] = stepSentences(container);
+  expect(sentence).toMatch(/[一-鿿]/);
+  expect(sentence).not.toContain('…');
   // R11g row 10: a nameless tool step reads 处理请求.
-  expect(container.querySelector('.run-tool-history-title')?.textContent).toBe(label);
+  expect(sentence).toContain(toolName === 'unknown_tool' ? '处理请求' : label.replace('记忆', ''));
 });
 
 it.each(['done', 'running'] as const)('describes a %s thinking step with its own lifecycle', status => {
   const { container } = render(<RunDisclosureBlock timeline={{ id: 'thinking-run', status, steps: [
     { id: 'thought', kind: 'reasoning', title: 'Thinking', status, visibility: 'visible', details: '核对资料。' },
   ] }} />);
-  if (status === 'done') fireEvent.click(container.querySelector('.run-disclosure-header')!);
-  expect(container.querySelector('.run-step-title')?.textContent).toBe(status === 'done' ? '已思考' : '思考中');
+  // v3: private reasoning is not a step row. While it runs the live line says 思考中 ("核对资料。" is
+  // the colleague's own wording and shows); once done there is nothing to open.
+  if (status === 'done') {
+    expect(container.querySelector('[data-testid="run-disclosure-block"]')).toBeNull();
+  } else {
+    expect(container.querySelector('[data-testid="run-live-line"]')?.textContent).toContain('核对资料。');
+  }
+  expect(container.textContent).not.toContain('已思考');
 });
 
 it.each(['zh', 'en'])('shows a completed command status without stdout or clipping (%s)', language => {
@@ -111,9 +119,10 @@ it.each(['zh', 'en'])('shows a completed command status without stdout or clippi
     { id: 'cmd', kind: 'command', title: 'Run command', status: 'done', visibility: 'visible',
       details },
   ] }} />);
-  fireEvent.click(container.querySelector('.run-step-toggle')!);
+  // v3: the run's line opens its flat rows; there is no per-step or tool-group toggle.
+  openRun(container);
   // R11g: structured exit_code: 0 confirms completion without showing command stdout.
-  expect(container.querySelector('.run-step-body p')?.textContent).toBe(language === 'zh' ? '运行命令。成功' : 'Run command. Succeeded');
+  expect(container.querySelector('.v3-step-text')?.textContent).toBe(language === 'zh' ? '运行命令。成功' : 'Run command. Succeeded');
   // R11g: member step details never show command stdout.
   expect(container.textContent).not.toMatch(/Output: member stdout|line-1|📤 Output:|56 lines|省略 56 行/);
   // R11g: hiding command stdout must preserve the original result bytes.
@@ -131,9 +140,10 @@ it('hides wrapped multiline commands and structured stdout behind neutral status
       details: { command, output: stdout } },
   ] };
   const { container } = render(<RunDisclosureBlock timeline={timeline} />);
-  for (const button of container.querySelectorAll('.run-step-toggle')) fireEvent.click(button);
+  // v3: the run's line opens all rows; there is no per-step toggle.
+  openRun(container);
   // R11g: done steps without structured exit codes keep their outcomes unconfirmed.
-  expect(Array.from(container.querySelectorAll('.run-step-body p'), node => node.textContent)).toEqual([
+  expect(Array.from(container.querySelectorAll('.v3-step-text'), node => node.textContent)).toEqual([
     '运行命令。结果尚未确认。', '运行命令。结果尚未确认。',
   ]);
   // R11g: member step details never show command stdout.
@@ -165,9 +175,10 @@ it('shows a neutral Session V2 command status without stdout when admission expo
   const timeline = buildRunTimelineFromMessages([...messages, { role: 'assistant', content: '检查结束。' }]);
   const { container } = render(<RunDisclosureBlock timeline={timeline} />);
   fireEvent.click(container.querySelector('.run-disclosure-header')!);
-  fireEvent.click(container.querySelector('.run-step-toggle')!);
+  // v3: the run's line opens its flat rows; there is no per-step or tool-group toggle.
+  openRun(container);
   // R11g: outcome: success without a structured exit code leaves command success unconfirmed.
-  expect(container.querySelector('.run-step-body p')?.textContent).toBe('运行命令。结果尚未确认。');
+  expect(container.querySelector('.v3-step-text')?.textContent).toBe('运行命令。结果尚未确认。');
   // R11g: member step details never show command stdout.
   expect(container.textContent).not.toMatch(/Original stdout|📤 Output:|💻 Command:|printf report/);
   expect(events[2].payload?.content).toBe(result);

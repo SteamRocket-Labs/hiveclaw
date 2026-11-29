@@ -8,6 +8,7 @@ import { buildRunTimelineFromMessages } from './chatDisclosureReducer';
 import type { ChatTranscriptEventPayload } from './chatRuntime';
 import { consumeSessionEnvelope, projectSessionEventStoreToMessages } from './sessionEventConsumer';
 import RunDisclosureBlock from './RunDisclosureBlock';
+import { openRun } from './runDisclosureTestHelpers';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({
   t: (key: string, fallback?: string, values?: Record<string, unknown>) => translateFromCatalog(zh, key, fallback, values),
@@ -20,7 +21,8 @@ it.each(['denied', 'exception', 'cancelled'])('keeps failed command calls failed
     { id: reason, kind: 'command', title: 'Run command', status: 'failed', visibility: 'visible',
       details: { toolName: 'run_command', rawResult: `PRIVATE_${reason}` } },
   ] }} />);
-  fireEvent.click(container.querySelector('.run-step-toggle')!);
+  // v3: the run's line opens its flat rows; there is no per-step or tool-group toggle.
+  openRun(container);
   expect(container.querySelector('p')?.textContent).toBe('运行命令。失败');
   expect(container.textContent).not.toContain('PRIVATE_');
 });
@@ -35,7 +37,8 @@ it.each([
     { id: 'command', kind: 'command', title: 'Run command', status: 'failed', visibility: 'visible',
       details: { toolName: 'run_command', rawResult: '<tool_error>PRIVATE_LOG</tool_error>', executionResult } },
   ] }} />);
-  fireEvent.click(container.querySelector('.run-step-toggle')!);
+  // v3: the run's line opens its flat rows; there is no per-step or tool-group toggle.
+  openRun(container);
   // Stdout containing <tool_error> can mark an exit-0 call failed; recorded facts decide the outcome.
   expect(container.querySelector('p')?.textContent).toBe(`运行命令。${status}`);
   expect(container.textContent).not.toContain('PRIVATE_LOG');

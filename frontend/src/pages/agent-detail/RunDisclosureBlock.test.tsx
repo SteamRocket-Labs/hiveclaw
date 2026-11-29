@@ -1,11 +1,20 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import RunDisclosureBlock from './RunDisclosureBlock';
 import type { RunStepSnapshot, RunTimelineSnapshot } from './chatDisclosureReducer';
 import { buildRunTimelineFromMessages } from './chatDisclosureReducer';
 import { normalizeStoredChatMessage } from './chatRuntime';
+
+// v3: a running run shows one live line; its rows (the old "expanded live stream") open with the
+// detailed-process preference, which these server-rendered cases switch on explicitly.
+const detailPreference = vi.hoisted(() => ({ on: false }));
+vi.mock('../../utils/processDetailPreference', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../utils/processDetailPreference')>()),
+  useShowProcessDetail: () => detailPreference.on,
+}));
+afterEach(() => { detailPreference.on = false; });
 
 it.each(['goal_start', 'goal_update'])('marks the member objective in the server %s step summary', command => {
   const content = 'Goal: Use [REDACTED_SECRET] safely';
@@ -13,6 +22,7 @@ it.each(['goal_start', 'goal_update'])('marks the member objective in the server
     metadata: { command, goal_id: 'goal-1', pasted_credential_notice: true } });
   const timeline = buildRunTimelineFromMessages([message,
     { role: 'event', eventType: 'runtime_action_progress', eventStatus: 'running', content: 'Working' }], { activeRun: true });
+  detailPreference.on = true; // v3: the goal row is listed when the process rows are open
   const markup = renderToStaticMarkup(<RunDisclosureBlock timeline={timeline} />);
   expect(markup).toContain('Hidden key');
   expect(markup).not.toContain('pasted-credential-notice');
@@ -26,6 +36,7 @@ it('marks an unflagged goal step summary by its placeholder text', () => {
     metadata: { command: 'goal_start', goal_id: 'goal-1' } });
   const timeline = buildRunTimelineFromMessages([message,
     { role: 'event', eventType: 'runtime_action_progress', eventStatus: 'running', content: 'Working' }], { activeRun: true });
+  detailPreference.on = true; // v3: the goal row is listed when the process rows are open
   const markup = renderToStaticMarkup(<RunDisclosureBlock timeline={timeline} />);
   expect(markup).toContain('Hidden key');
   expect(markup).not.toContain('[REDACTED_SECRET]');
@@ -181,7 +192,8 @@ describe('RunDisclosureBlock', () => {
 
     const markup = renderToStaticMarkup(<RunDisclosureBlock timeline={timeline} />);
 
-    expect(markup).toContain('Failed');
+    // v3: an unfinished run reads "Not finished" (the design's 没做完), not "Failed".
+    expect(markup).toContain('Not finished');
     expect(markup).toContain('send a new message to continue');
     // 1_200_000ms = 20m — the frozen authoritative duration renders once.
     expect(markup).toContain('20m');
@@ -214,7 +226,8 @@ describe('RunDisclosureBlock', () => {
     }
 
     expect(markup).toContain('data-status="interrupted"');
-    expect(markup).toContain('Failed');
+    // v3: an unfinished run reads "Not finished" (the design's 没做完), not "Failed".
+    expect(markup).toContain('Not finished');
     expect(markup).toContain('send a new message to continue');
     expect(markup).not.toContain('Running');
     expect(markup).not.toContain('0 steps');
@@ -258,6 +271,7 @@ describe('RunDisclosureBlock', () => {
   });
 
   it('renders canonical assistant prose verbatim instead of labeling it as Thinking', () => {
+    detailPreference.on = true; // v3: the prose row is listed when the process rows are open
     const markup = renderToStaticMarkup(<RunDisclosureBlock timeline={{
       id: 'run-prose',
       status: 'running',
@@ -387,11 +401,12 @@ describe('RunDisclosureBlock', () => {
       />,
     );
 
-    expect(markup).toContain('session-tui-shimmer');
-    expect(markup).toContain('Running');
-    expect(markup).toContain('aria-expanded="true"');
-    expect(markup).toContain('Using Read file · path: frontend/src/pages/agent-detail/AgentChatSection.tsx');
-    expect(markup).toContain('Tool call history');
+    // v3: a running run is one shimmering live line that says what the colleague is doing; its
+    // rows open on a tap (there is no "Running" title, expanded stream or tool-history group).
+    expect(markup).toContain('ui-shimmer');
+    expect(markup).toContain('aria-expanded="false"');
+    expect(markup).toContain('Working on: Read file path: frontend/src/pages/agent-detail/AgentChatSection.tsx');
+    expect(markup).not.toContain('Tool call history');
     expect(markup).not.toContain('RAW FILE CONTENT');
     expect(markup).toMatch(/1[0-9]s/); // live elapsed derived from startedAt
   });
@@ -424,6 +439,7 @@ describe('RunDisclosureBlock', () => {
 
     // R11g: expanded member details are summaries; original evidence stays
     // on the timeline for the model and internal diagnostics.
+    detailPreference.on = true; // v3: the rows are open while running only with the detailed-process preference
     const markup = renderToStaticMarkup(
       <RunDisclosureBlock
         timeline={{
@@ -442,6 +458,7 @@ describe('RunDisclosureBlock', () => {
   });
 
   it('renders a live turn as one expanded chronological stream of prose, tool rows, and compaction boundaries', () => {
+    detailPreference.on = true; // v3: the chronological rows are open while running with the detailed-process preference
     const markup = renderToStaticMarkup(<RunDisclosureBlock timeline={liveTimeline()} />);
 
     expect(markup).toContain('data-testid="run-disclosure-block"');
@@ -449,10 +466,11 @@ describe('RunDisclosureBlock', () => {
     expect(markup.match(/data-testid="run-disclosure-commentary"/g)).toHaveLength(2);
     expect(markup).toContain('I found the <strong>projection bug</strong>');
     expect(markup).not.toContain('Progress update');
-    expect(markup.match(/data-testid="run-disclosure-tool-group"/g)).toHaveLength(1);
-    expect(markup).toContain('data-testid="run-disclosure-tool-group-toggle"');
+    // v3: tool rows are flat (no tool group), and the platform's own "Loading tools" step is never listed.
+    expect(markup).not.toContain('run-disclosure-tool-group');
+    expect(markup).not.toContain('Loading tools');
     expect(markup).toContain('data-status="running"');
-    expect(markup).toContain('Using Read file · chatDisclosureReducer.ts');
+    expect(markup).toContain('Working on: Read file chatDisclosureReducer.ts');
     expect(markup).toContain('RunDisclosureBlock.tsx');
     expect(markup).toContain('chatDisclosureReducer.ts');
     expect(markup).toContain('data-testid="run-disclosure-compaction"');
@@ -461,9 +479,10 @@ describe('RunDisclosureBlock', () => {
     expect(markup).not.toContain('RAW TOOL RESULT THAT MUST STAY COLLAPSED');
 
     const firstCommentary = markup.indexOf('I found the <strong>projection bug</strong>');
-    const tool = markup.indexOf('Using Read file · chatDisclosureReducer.ts');
+    const tool = markup.indexOf('Working on: Read file chatDisclosureReducer.ts');
     const compaction = markup.indexOf('Context was automatically compacted');
-    const secondCommentary = markup.indexOf('The regression is now isolated.');
+    // v3: the live line repeats the newest words above the rows, so the row is the last occurrence.
+    const secondCommentary = markup.lastIndexOf('The regression is now isolated.');
     expect(firstCommentary).toBeLessThan(tool);
     expect(tool).toBeLessThan(compaction);
     expect(compaction).toBeLessThan(secondCommentary);

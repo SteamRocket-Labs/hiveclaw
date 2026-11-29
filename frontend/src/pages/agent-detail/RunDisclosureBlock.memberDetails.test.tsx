@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import zh from '../../i18n/zh.json';
 import { translateFromCatalog } from '../../test/i18nMock';
 import RunDisclosureBlock from './RunDisclosureBlock';
+import { openRun } from './runDisclosureTestHelpers';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string, fallback?: string, values?: Record<string, unknown>) =>
@@ -19,14 +20,16 @@ it.each(['send_message_to_agent', 'save_memory', 'unknown_tool'])(
     const { container } = render(<RunDisclosureBlock timeline={{ id: 'run', status: 'running', steps: [{
       id: 'step', kind: 'tool', title: 'Tool call', status: 'running', visibility: 'visible', details,
     }] }} />);
-    fireEvent.click(screen.getByTestId('run-disclosure-tool-group-toggle'));
-    const button = container.querySelector('.run-tool-history-toggle') as HTMLButtonElement;
-    fireEvent.click(button);
-    expect(button.getAttribute('aria-expanded')).toBe('true');
+    // v3: the run's line opens its flat rows; there is no tool group.
+    openRun(screen.getByTestId('run-disclosure-block'));
+    // v3: a tool step is one plain row (no per-row toggle); the raw payload has nowhere to open.
+    const row = container.querySelector('[data-testid="run-disclosure-step"]') as HTMLElement;
+    expect(row.querySelector('button')).toBeNull();
     expect(container.querySelector('.run-detail-pre')).toBeNull();
     expect(container.textContent).not.toMatch(/toolName|rawResult|PRIVATE_RAW_RESULT|send_message_to_agent|unknown_tool/);
     expect(container.textContent).toMatch(/处理请求|联系同事|保存记忆/);
-    expect(container.querySelector('.run-tool-history-item')?.querySelector('p')?.textContent).toContain('运行中');
+    // v3: the running state is the row's marker, not a word inside a second sentence.
+    expect(row.querySelector('[role="img"][aria-label="运行中"]')).not.toBeNull();
     expect(details.result).toContain('PRIVATE_RAW_RESULT');
   },
 );
@@ -37,9 +40,9 @@ it('shows a status sentence once when an unsummarized failure is expanded (X3b i
     details: { toolName: 'send_message_to_agent', args: { agent_id: 'private-id' },
       result: '对方数字员工暂不可用', rawResult: { internal_error: 'private-error' } },
   }] }} />);
-  const row = container.querySelector('.run-step-toggle') as HTMLButtonElement;
+  // v3: a failed run opens its rows by itself; there is no per-step toggle.
+  openRun(container);
   expect(container.textContent).not.toContain('对方数字员工暂不可用');
-  fireEvent.click(row);
   // X3b item 2 uses the typed failed state instead of raw failure prose.
   expect(screen.getAllByText('联系同事。操作未能完成，结果尚未确认。')).toHaveLength(1);
   expect(container.textContent).not.toContain('对方数字员工暂不可用');
@@ -52,7 +55,8 @@ it('summarizes command execution while keeping raw output internal', () => {
     id: 'cmd', kind: 'command', title: 'Run command', status: 'done', visibility: 'visible',
     details: { command: 'wc -l report.md', output: '106', exit_code: 0 },
   }] }} />);
-  fireEvent.click(screen.getByRole('button', { name: /运行命令/ }));
+  // v3: the run's line opens one plain row per step; there is no per-step toggle.
+  openRun(container);
   expect(container.textContent).toContain('运行命令。成功');
   expect(container.textContent).not.toContain('已返回结果');
   expect(container.textContent).not.toMatch(/106|wc -l|exit/);
@@ -64,8 +68,9 @@ it('does not turn a generic tool payload into command output', () => {
     id: 'tool', kind: 'tool', title: 'Working', status: 'running', visibility: 'visible',
     details: { toolName: 'unknown_tool', output: 'PRIVATE_OUTPUT', command: 'PRIVATE_COMMAND' },
   }] }} />);
-  fireEvent.click(screen.getByTestId('run-disclosure-tool-group-toggle'));
+  // v3: the run's line opens its flat rows; there is no tool group.
+  openRun(screen.getByTestId('run-disclosure-block'));
   expect(container.querySelector('.session-tui-exec-output')).toBeNull();
-  fireEvent.click(container.querySelector('.run-tool-history-toggle') as HTMLButtonElement);
+  // v3: no per-row toggle; a tool step is one sentence in the open run.
   expect(container.textContent).not.toMatch(/PRIVATE_OUTPUT|PRIVATE_COMMAND|unknown_tool/);
 });

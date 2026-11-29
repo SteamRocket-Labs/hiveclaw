@@ -9,6 +9,7 @@ import { ArtifactCards } from './ArtifactSurface';
 import RunDisclosureBlock from './RunDisclosureBlock';
 import { buildRunTimelineFromMessages, type RunTimelineSnapshot } from './chatDisclosureReducer';
 import { getRuntimeEventMessage } from './chatRuntime';
+import { openRun } from './runDisclosureTestHelpers';
 
 const translate = (key: string, fallback?: string, values?: Record<string, unknown>) =>
   translateFromCatalog(zh, key, fallback, values);
@@ -49,22 +50,22 @@ it('R15f.1 keeps the full filename and metadata with tappable file actions at 39
   expect(menu.getAttribute('aria-expanded')).toBe('true');
 });
 
-it('R15f.2 wraps between complete duration, aggregate and step-count items at 390px', () => {
+it('R15f.2 wraps between complete duration and aggregate items at 390px', () => {
   const timeline: RunTimelineSnapshot = { id: 'stopped', status: 'cancelled', durationMs: 87_000,
     summary: { files: 1, searches: 6, commands: 0 }, steps: Array.from({ length: 18 }, (_, index) => ({
       id: `step-${index}`, kind: 'search', title: 'Search web', status: 'done', visibility: 'collapsed',
     })) };
   const { container } = render(<RunDisclosureBlock timeline={timeline} />);
   expect(container.querySelector('.run-disclosure-duration')?.textContent).toBe('1 分 27 秒');
-  expect(container.querySelector('.run-disclosure-count')?.textContent).toBe('18 个步骤');
-  expect([...container.querySelectorAll('.run-disclosure-stat')].map(node => node.textContent?.replace(/^ · /, '')))
-    .toEqual(['读取 1 个文件', '搜索网页 6 次']);
-  expect(rule('.run-disclosure-header')).toMatch(/flex-wrap:\s*wrap/);
-  for (const selector of ['.run-disclosure-duration', '.run-disclosure-stat', '.run-disclosure-count']) {
-    expect(phoneRules).toMatch(new RegExp(`${selector.replaceAll('.', '\\.')}[^}]*white-space:\\s*nowrap`));
-    expect(phoneRules).toMatch(new RegExp(`${selector.replaceAll('.', '\\.')}[^}]*flex-shrink:\\s*0`));
-  }
-  expect(rule('.run-disclosure-summary.is-aggregate')).toMatch(/display:\s*contents/);
+  // v3: the step count is not on the line any more (the steps are listed by opening it), and the
+  // aggregate reads in colleague words; each item stays whole and the line wraps between items.
+  expect(container.querySelector('.run-disclosure-count')).toBeNull();
+  expect([...container.querySelectorAll('.v3-act-parts .v3-nw')].map(node => node.textContent))
+    .toEqual(['看了 1 份文件', '搜了 6 次网页']);
+  const workbench = readFileSync('src/pages/session-workbench/ThreadItemWorkbench.css', 'utf8');
+  expect(workbench).toMatch(/\.v3-nw\s*\{[^}]*white-space:\s*nowrap/);
+  expect(workbench).toMatch(/\.v3-act-tail\s*\{[^}]*white-space:\s*nowrap/);
+  expect(workbench).toMatch(/\.v3-act-line\s*\{[^}]*display:\s*inline-block[^}]*max-width:\s*100%/);
 });
 
 const budget = '[Runtime Limit] This turn stopped because the configured token budget was exhausted (1001932/1000000 tokens used).';
@@ -86,7 +87,8 @@ it('R15f.4 states the same delegated failure once and retains the employee name'
   const { container } = render(<RunDisclosureBlock timeline={buildRunTimelineFromMessages(messages)} />);
   expect(container.textContent?.split(reason)).toHaveLength(2);
   expect(container.textContent).toContain('周报助手');
-  fireEvent.click(container.querySelector('.run-step-toggle')!);
+  // v3: a failed run opens its steps by itself; the sentence is still stated once.
+  openRun(container);
   expect(container.textContent?.split(reason)).toHaveLength(2);
   expect(JSON.stringify(messages)).toBe(before);
 });
@@ -118,7 +120,9 @@ it.each([
 ])('leaves other stored failure text intact: %s', reason => {
   const message = getRuntimeEventMessage({ type: 'child_session', status: 'failed', message: reason })!;
   const { container } = render(<RunDisclosureBlock timeline={buildRunTimelineFromMessages([message])} />);
-  fireEvent.click(container.querySelector('.run-step-toggle')!);
+  // v3: a failed run opens its rows by itself; the row opens its stored text.
+  openRun(container);
+  fireEvent.click(container.querySelector('.v3-step-toggle')!);
   expect(container.querySelector('.md-content')?.textContent).toContain(reason);
   expect(message.content).toBe(reason);
 });
@@ -151,7 +155,8 @@ it('R15f.6 labels kept results without claiming completion or displaying a growi
 it('R15f.6 renders the kept result preview without raw markdown even past the preview clipping point', () => {
   const { container } = render(<RunDisclosureBlock timeline={keptResults()} />);
   fireEvent.click(container.querySelector('.run-disclosure-header')!);
-  const preview = container.querySelectorAll('.run-step-summary')[1];
+  // v3: the preview is the row's own text (clipped to three lines by CSS), not a separate summary span.
+  const preview = container.querySelectorAll('[data-testid="run-disclosure-step"]')[1];
   expect(preview?.textContent).toContain('要点一｜完成报告');
   expect(preview?.textContent).not.toMatch(/\*\*|`|\[报告\]|https:\/\//);
 });

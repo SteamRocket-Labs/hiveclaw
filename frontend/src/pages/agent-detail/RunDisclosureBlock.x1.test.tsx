@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import zh from '../../i18n/zh.json';
 import { translateFromCatalog } from '../../test/i18nMock';
 import RunDisclosureBlock from './RunDisclosureBlock';
+import { openRun } from './runDisclosureTestHelpers';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string, fallback?: string, values?: Record<string, unknown>) =>
@@ -41,7 +42,7 @@ it('a long raw provider dump is replaced by a sentence (X3b item 2)', () => {
     summary: '', details: dump,
   }] }} />);
   fireEvent.click(toolGroupToggle(container));
-  fireEvent.click(container.querySelector('.run-tool-history-toggle') as HTMLButtonElement);
+  // v3: no per-row toggle; a tool step is one sentence in the open run.
   expect(container.querySelector('.run-detail-summary')).toBeNull();
   // X3b item 2 supersedes raw-output display even when no summary is available.
   expect(container.querySelector('p')?.textContent).toBe('读取网页。已返回结果');
@@ -55,7 +56,7 @@ it('a short plain tool result is replaced by a sentence (X3b item 2)', () => {
     summary: '', details: '第一行结果\n第二行结果',
   }] }} />);
   fireEvent.click(toolGroupToggle(container));
-  fireEvent.click(container.querySelector('.run-tool-history-toggle') as HTMLButtonElement);
+  // v3: no per-row toggle; a tool step is one sentence in the open run.
   // X3b item 2 applies to short raw results too.
   expect(container.querySelector('p')?.textContent).toBe('读取网页。已返回结果');
   expect(container.textContent).not.toContain('第一行结果');

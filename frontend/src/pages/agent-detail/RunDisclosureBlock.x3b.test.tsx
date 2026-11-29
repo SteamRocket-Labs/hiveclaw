@@ -14,6 +14,7 @@ import { hydrateSessionTranscriptEvents } from './sessionEventConsumer';
 import { applyTranscriptToSessionRuntime, type SessionTranscriptApplierDeps } from './sessionTranscriptApplier';
 import type { ChatTranscriptEventPayload } from './chatRuntime';
 import { buildThreadTimeline } from '../session-workbench/timelineModel';
+import { openRun } from './runDisclosureTestHelpers';
 
 const locale = vi.hoisted(() => ({ language: 'zh' as 'zh' | 'en' }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({
@@ -201,7 +202,8 @@ it('x3br2 keeps all 75 collapsed KB queries distinguishable', () => {
     toolName: 'search_personal_kb', toolStatus: 'done', toolArgs: { query: `2026 SaaS research ${index}` },
     toolMemberSummary: { kind: 'personal_kb_search', state: 'done', found: false } }));
   const { container } = render(<RunDisclosureBlock timeline={{ ...buildRunTimelineFromMessages(messages as never), status: 'running' }} />);
-  fireEvent.click(container.querySelector('.run-tool-group-toggle')!);
+  // v3: the run's line opens its flat rows; there is no per-step or tool-group toggle.
+  openRun(container);
   const buttons = [...container.querySelectorAll('.run-tool-history-toggle')];
   expect(buttons).toHaveLength(75);
   expect(new Set(buttons.map(button => button.textContent)).size).toBe(75);

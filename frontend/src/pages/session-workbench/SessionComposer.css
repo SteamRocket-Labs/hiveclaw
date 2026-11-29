@@ -5,8 +5,18 @@
   box-sizing: border-box;
 }
 
+/* design.html .dock 427–430: the composer and the in-flight bar sit in the conversation column (44rem, centered). */
 .session-composer-module {
   min-width: 0;
+  display: grid;
+  gap: 10px;
+  padding: 4px clamp(16px, 3.4vw, 44px) 16px;
+}
+
+.session-composer-module > * {
+  width: 100%;
+  max-width: 44rem;
+  margin-inline: auto;
 }
 
 .session-composer-shell {
@@ -374,6 +384,11 @@
   }
 
   .session-composer-model { max-width: 110px; }
+
+  /* Thumb-sized targets on phones. */
+  .session-composer-icon-button { min-width: 40px; height: 40px; }
+  .session-composer-controls .session-composer-stop,
+  .session-composer-controls .session-composer-send { width: 38px; height: 38px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

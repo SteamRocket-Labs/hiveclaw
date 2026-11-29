@@ -7,6 +7,10 @@
   width: 100%;
   max-width: 44rem;
   margin-inline: auto;
+  /* The history frame (index.css .session-tui-history-frame) keeps a 30px + 10px gutter on the left for the
+     session rail; centre on the whole column so the greeting lines up with the composer below it. */
+  position: relative;
+  left: -20px;
   text-align: left;
   color: var(--ink);
 }

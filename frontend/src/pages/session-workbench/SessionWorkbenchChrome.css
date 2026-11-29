@@ -13,6 +13,9 @@
   .app-layout.v3-shell .main-content .swb-header { padding-left: 8px; padding-right: 8px; }
 }
 
+/* index.css wraps the row and stretches the title at phone width; the v3 row stays on one line. */
+.swb-header .swb-header-title-row { flex-wrap: nowrap; }
+.swb-header .swb-header-title { flex: 0 1 auto; }
 .swb-header-title-row {
   display: flex;
   align-items: center;

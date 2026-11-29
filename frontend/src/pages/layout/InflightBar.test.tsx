@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import React from 'react';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
@@ -75,4 +77,26 @@ it('opens the colleague conversation when a row is clicked and closes on Escape'
   expect(screen.getByRole('dialog')).toBeTruthy();
   fireEvent.keyDown(document, { key: 'Escape' });
   expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+// v3 fix: S5. The list is a dialog: focus goes in when it opens, Escape closes it and focus goes back to the bar.
+it('moves focus into the list when it opens, and Escape returns focus to the bar', () => {
+  renderBar({ running: 2, waiting: 1, items });
+  const bar = screen.getByRole('button', { name: /Working 2/ });
+  bar.focus();
+  fireEvent.click(bar);
+  const dialog = screen.getByRole('dialog', { name: 'In progress' });
+  expect(dialog.contains(document.activeElement)).toBe(true);
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(document.activeElement).toBe(bar);
+});
+
+// v3 fix: S5. A long list scrolls inside the popover instead of running off the top of the window.
+// jsdom does not lay out, so this reads the rule; the shell e2e checks it in a real browser with many colleagues.
+it('caps the list height and scrolls it on its own', () => {
+  const css = readFileSync(join(process.cwd(), 'src/pages/layout/InflightBar.css'), 'utf8');
+  const block = /\.v3-inflight-pop\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+  expect(block).toMatch(/max-height:/);
+  expect(block).toMatch(/overflow-y:\s*auto/);
 });

@@ -65,12 +65,45 @@ describe('v3 canvas opens by itself', () => {
     expect(open).not.toHaveBeenCalled();
   });
 
+  it('never opens by itself for a file that has no preview, which would start a download', () => {
+    stubViewport(true);
+    const open = vi.fn();
+    const archive = { id: 'z1', name: 'export.zip', path: 'workspace/export.zip', previewKind: 'binary', source: 'artifact_delivery' } as ChatArtifactPart;
+    renderHook(() => useAutoOpenResult({ enabled: true, sessionId: 's1', messages: [answer([archive])], openArtifact: open }));
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('stays quiet while it is disabled (operator view, draft session)', () => {
+    stubViewport(true);
+    const open = vi.fn();
+    renderHook(() => useAutoOpenResult({ enabled: false, sessionId: 's1', messages: [answer([report])], openArtifact: open }));
+    expect(open).not.toHaveBeenCalled();
+  });
+
   it('stays closed for a result the member closed before', () => {
     stubViewport(true);
     rememberCanvasClosed('s1', report);
     const open = vi.fn();
     renderHook(() => useAutoOpenResult({ enabled: true, sessionId: 's1', messages: [answer([report])], openArtifact: open }));
     expect(open).not.toHaveBeenCalled();
+  });
+});
+
+describe('v3 canvas close', () => {
+  it('reports the member pressing close through onDismiss, not onClose', () => {
+    const onClose = vi.fn();
+    const onDismiss = vi.fn();
+    render(<ArtifactPreviewPanel preview={{ artifact: report, content: 'BODY' }} agentId="bot" onClose={onClose} onDismiss={onDismiss} t={translate as never} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('falls back to onClose when the caller does not tell the two apart', () => {
+    const onClose = vi.fn();
+    render(<ArtifactPreviewPanel preview={{ artifact: report, content: 'BODY' }} agentId="bot" onClose={onClose} t={translate as never} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -1098,7 +1098,7 @@ function AgentChatSection({
     resourceOperatorOptions,
   });
   // v3-cards: the canvas opens by itself on desktop when a result appears.
-  useAutoOpenResult({ enabled: operatorReadEnabled && !isDraftSession, sessionId: activeSessionId, messages: visibleTimeline, openArtifact, authorityKey: childAuthorityIdentity });
+  useAutoOpenResult({ enabled: operatorReadEnabled && !operatorView && !isDraftSession, sessionId: activeSessionId, messages: visibleTimeline, openArtifact, authorityKey: childAuthorityIdentity });
   const previousChildAuthorityIdentityRef = React.useRef(childAuthorityIdentity);
   const checkpointAutoFocusBlockedIdentityRef = React.useRef<string | null>(null);
   React.useEffect(() => {
@@ -1323,7 +1323,7 @@ function AgentChatSection({
       const recoveryActions = canMutateSession && retryAnchor && onBranchMessage ? (
         <button
           type="button"
-          className="btn btn-primary"
+          className={isFailureCard(item) ? 'btn btn-primary' : 'btn btn-secondary'}
           data-testid="thread-item-retry-turn"
           onClick={() => void onBranchMessage(retryAnchor, 'edit', retryAnchor.content)}
         >
@@ -2330,7 +2330,8 @@ function AgentChatSection({
           agentId={effectiveAgentId || undefined}
           workspaceAuthority={resourceOperatorOptions}
           onWorkspaceAuthorityDenied={onOperatorAuthorityDenied}
-          onClose={() => { rememberCanvasClosed(activeSessionId, artifactPreview.artifact); closeArtifactPreview(); }}
+          onClose={closeArtifactPreview}
+          onDismiss={() => { rememberCanvasClosed(activeSessionId, artifactPreview.artifact); closeArtifactPreview(); }}
           onRetry={() => void openArtifact(artifactPreview.artifact)}
           onDownload={() => void downloadArtifactFile(artifactPreview.artifact)}
           continuation={canUseComposer && !operatorView && !isDraftSession && activeSessionId && onSendMessage

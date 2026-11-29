@@ -89,6 +89,7 @@ export function ArtifactPreviewPanel({
   workspaceAuthority,
   onWorkspaceAuthorityDenied,
   onClose,
+  onDismiss,
   onRetry,
   onDownload,
   continuation,
@@ -101,6 +102,8 @@ export function ArtifactPreviewPanel({
   workspaceAuthority?: ResourceAuthorityOptions;
   onWorkspaceAuthorityDenied?: (error: unknown) => void;
   onClose: () => void;
+  /** The member pressed close. onClose alone also fires when a newer revision replaces the preview, which is not their choice. */
+  onDismiss?: () => void;
   onRetry?: () => void;
   onDownload?: () => void;
   continuation?: ArtifactContinuationContext;
@@ -257,7 +260,7 @@ export function ArtifactPreviewPanel({
           <button
             type="button"
             className="v3c-icon-btn"
-            onClick={onClose}
+            onClick={onDismiss ?? onClose}
             aria-label={t('common.close', 'Close')}
             title={t('common.close', 'Close')}
           >

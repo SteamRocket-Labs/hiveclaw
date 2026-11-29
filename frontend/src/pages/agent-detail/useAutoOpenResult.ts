@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 
 import type { AgentChatMessage, ChatArtifactPart } from './chatRuntime';
-import { isUserFacingDeliveryArtifact } from './artifactPresentation';
+import { getArtifactOpenMode, isUserFacingDeliveryArtifact } from './artifactPresentation';
 
 /** Desktop only: on a phone the canvas never opens by itself, tapping the result card opens it (design RESULT §7). */
 const DESKTOP_QUERY = '(min-width: 761px)';
@@ -63,6 +63,8 @@ export function useAutoOpenResult({ enabled, sessionId, messages, openArtifact, 
     if (!latest || !key || !sessionId || handled.current === key) return undefined;
     if (typeof window.matchMedia !== 'function' || !window.matchMedia(DESKTOP_QUERY).matches) return undefined;
     handled.current = key;
+    // openArtifact downloads a file that has no preview (a zip, a binary): never let opening a conversation do that.
+    if (getArtifactOpenMode(latest) !== 'inspector_preview') return undefined;
     if (readClosed(sessionId).includes(artifactKey(latest))) return undefined;
     void open.current(latest);
     // Forget the result when this effect is torn down: a StrictMode remount (or coming back to the

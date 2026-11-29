@@ -73,31 +73,31 @@ export default function HistorySection({ agent }: HistorySectionProps) {
   const usagePct = monthCap > 0 ? Math.min(100, Math.round((monthUsed / monthCap) * 100)) : 0;
 
   const taskStatusMeta = (status: string): { label: string; cls: string } => {
-    if (status === 'done') return { label: t('v3Settings.colleague.history.statusDone', '完成'), cls: 'ok' };
-    if (status === 'doing') return { label: t('v3Settings.colleague.history.statusRunning', '进行中'), cls: 'line' };
-    if (status === 'failed') return { label: t('v3Settings.colleague.history.statusFailed', '没做完'), cls: 'bad' };
+    if (status === 'done') return { label: t('v3Settings.colleague.history.statusDone', 'Done'), cls: 'ok' };
+    if (status === 'doing') return { label: t('v3Settings.colleague.history.statusRunning', 'Running'), cls: 'line' };
+    if (status === 'failed') return { label: t('v3Settings.colleague.history.statusFailed', 'Failed'), cls: 'bad' };
     if (status === 'blocked' || status === 'needs_reconciliation') {
-      return { label: t('v3Settings.colleague.history.statusBlocked', '待处理'), cls: 'honey' };
+      return { label: t('v3Settings.colleague.history.statusBlocked', 'Blocked'), cls: 'honey' };
     }
-    if (status === 'cancelled') return { label: t('v3Settings.colleague.history.statusCancelled', '已取消'), cls: 'line' };
-    return { label: t('v3Settings.colleague.history.statusPending', '待开始'), cls: 'line' };
+    if (status === 'cancelled') return { label: t('v3Settings.colleague.history.statusCancelled', 'Cancelled'), cls: 'line' };
+    return { label: t('v3Settings.colleague.history.statusPending', 'Queued'), cls: 'line' };
   };
 
   return (
     <>
       <div className="v3-pg-title">
-        <h2>{t('v3Settings.colleague.history.title', '它做过什么')}</h2>
-        <p>{t('v3Settings.colleague.history.intro', '交出去的事、定时任务和用量。想看每一步怎么做的，打开工作记录。')}</p>
+        <h2>{t('v3Settings.colleague.history.title', 'What it has done')}</h2>
+        <p>{t('v3Settings.colleague.history.intro', 'Delegated work, scheduled tasks, and usage. Open work log to inspect each step.')}</p>
       </div>
 
       {/* Stats */}
       <div className="v3-stats">
         <div className="v3-stat">
-          <span className="v3-meta">{t('v3Settings.colleague.history.statTasks', '交出去的事')}</span>
+          <span className="v3-meta">{t('v3Settings.colleague.history.statTasks', 'Work handed out')}</span>
           <b>{tasks.length}</b>
         </div>
         <div className="v3-stat">
-          <span className="v3-meta">{t('v3Settings.colleague.history.statUsage', '本月用量')}</span>
+          <span className="v3-meta">{t('v3Settings.colleague.history.statUsage', 'Monthly usage')}</span>
           <b>{formatTokens(monthUsed)}</b>
           {monthCap > 0 ? (
             <>
@@ -106,7 +106,7 @@ export default function HistorySection({ agent }: HistorySectionProps) {
               </div>
               <span className="v3-meta">
                 {t('v3Settings.colleague.history.statUsageCap', {
-                  defaultValue: '上限 {{cap}}（管理员设）',
+                  defaultValue: 'Cap {{cap}} (admin set)',
                   cap: formatTokens(monthCap),
                 })}
               </span>
@@ -114,14 +114,14 @@ export default function HistorySection({ agent }: HistorySectionProps) {
           ) : (
             <span className="v3-meta">
               {t('v3Settings.colleague.history.statUsageToday', {
-                defaultValue: '今日 {{today}}',
+                defaultValue: 'Today {{today}}',
                 today: formatTokens(agent.tokens_used_today || 0),
               })}
             </span>
           )}
         </div>
         <div className="v3-stat">
-          <span className="v3-meta">{t('v3Settings.colleague.history.statSchedules', '定时任务')}</span>
+          <span className="v3-meta">{t('v3Settings.colleague.history.statSchedules', 'Scheduled tasks')}</span>
           <b>{triggers.length}</b>
         </div>
       </div>
@@ -129,7 +129,7 @@ export default function HistorySection({ agent }: HistorySectionProps) {
       {/* 定时任务 */}
       <section className="v3-sec">
         <div className="v3-sec-head">
-          <h3>{t('v3Settings.colleague.history.schedules', '定时任务')}</h3>
+          <h3>{t('v3Settings.colleague.history.schedules', 'Scheduled tasks')}</h3>
         </div>
         <ScheduledWork agentId={agent.id} embedded />
       </section>
@@ -137,7 +137,7 @@ export default function HistorySection({ agent }: HistorySectionProps) {
       {/* 最近交出去的事 */}
       <section className="v3-sec">
         <div className="v3-sec-head">
-          <h3>{t('v3Settings.colleague.history.recentTasks', '最近交出去的事')}</h3>
+          <h3>{t('v3Settings.colleague.history.recentTasks', 'Recent work')}</h3>
           <span className="v3-sec-actions">
             <button
               type="button"
@@ -145,16 +145,16 @@ export default function HistorySection({ agent }: HistorySectionProps) {
               onClick={() => setExpandedPanel((cur) => (cur === 'tasks' ? null : 'tasks'))}
             >
               {expandedPanel === 'tasks'
-                ? t('v3Settings.colleague.history.closePanel', '收起')
-                : t('v3Settings.colleague.history.allTasks', '全部')}
+                ? t('v3Settings.colleague.history.closePanel', 'Close')
+                : t('v3Settings.colleague.history.allTasks', 'All')}
             </button>
           </span>
         </div>
         <div className="v3-list">
           {tasksQuery.isLoading ? (
-            <p className="v3-li-empty">{t('common.loading', '加载中…')}</p>
+            <p className="v3-li-empty">{t('common.loading', 'Loading...')}</p>
           ) : tasks.length === 0 ? (
-            <p className="v3-li-empty">{t('v3Settings.colleague.history.noTasks', '还没有交出去的事。')}</p>
+            <p className="v3-li-empty">{t('v3Settings.colleague.history.noTasks', 'No work handed out yet.')}</p>
           ) : (
             tasks.slice(0, 6).map((task) => {
               const badge = taskStatusMeta(task.status);
@@ -180,7 +180,7 @@ export default function HistorySection({ agent }: HistorySectionProps) {
         </div>
         {expandedPanel === 'tasks' && (
           <div className="v3-embedded-panel">
-            <Suspense fallback={<p className="v3-meta">{t('common.loading', '加载中…')}</p>}>
+            <Suspense fallback={<p className="v3-meta">{t('common.loading', 'Loading...')}</p>}>
               <AgentBusinessTasksSection agentId={agent.id} />
             </Suspense>
           </div>
@@ -190,7 +190,7 @@ export default function HistorySection({ agent }: HistorySectionProps) {
       {/* 对话和记录 */}
       <section className="v3-sec">
         <div className="v3-sec-head">
-          <h3>{t('v3Settings.colleague.history.conversationsAndLogs', '对话和记录')}</h3>
+          <h3>{t('v3Settings.colleague.history.conversationsAndLogs', 'Conversations & logs')}</h3>
         </div>
         <div className="v3-list">
           <div className="v3-li">
@@ -198,17 +198,17 @@ export default function HistorySection({ agent }: HistorySectionProps) {
               <SettingsIcon name="history" />
             </span>
             <span className="v3-li-main">
-              <b>{t('v3Settings.colleague.history.conversations', '和它的对话')}</b>
+              <b>{t('v3Settings.colleague.history.conversations', 'Conversations with it')}</b>
               <span>
                 {t('v3Settings.colleague.history.conversationsSub', {
-                  defaultValue: '{{count}} 段 · 只有你看得到',
+                  defaultValue: '{{count}} threads · Only you can see',
                   count: sessions.length,
                 })}
               </span>
             </span>
             <span className="v3-li-end">
               <Link className="btn btn-sm btn-secondary" to={`/agents/${agent.id}`}>
-                {t('v3Settings.colleague.history.view', '查看')}
+                {t('v3Settings.colleague.history.view', 'View')}
               </Link>
             </span>
           </div>
@@ -218,8 +218,8 @@ export default function HistorySection({ agent }: HistorySectionProps) {
               <SettingsIcon name="list" />
             </span>
             <span className="v3-li-main">
-              <b>{t('v3Settings.colleague.history.workLog', '工作记录')}</b>
-              <span>{t('v3Settings.colleague.history.workLogDesc', '每一步用了什么工具、花了多久。给工程师和管理员看。')}</span>
+              <b>{t('v3Settings.colleague.history.workLog', 'Work log')}</b>
+              <span>{t('v3Settings.colleague.history.workLogDesc', 'Tools and durations for each step. For engineers and admins.')}</span>
             </span>
             <span className="v3-li-end">
               <button
@@ -228,8 +228,8 @@ export default function HistorySection({ agent }: HistorySectionProps) {
                 onClick={() => setExpandedPanel((cur) => (cur === 'logs' ? null : 'logs'))}
               >
                 {expandedPanel === 'logs'
-                  ? t('v3Settings.colleague.history.closePanel', '收起')
-                  : t('v3Settings.colleague.history.open', '打开')}
+                  ? t('v3Settings.colleague.history.closePanel', 'Close')
+                  : t('v3Settings.colleague.history.open', 'Open')}
               </button>
             </span>
           </div>
@@ -238,9 +238,9 @@ export default function HistorySection({ agent }: HistorySectionProps) {
         {expandedPanel === 'logs' && (
           <div className="v3-embedded-panel">
             {activityQuery.isLoading ? (
-              <p className="v3-meta">{t('common.loading', '加载中…')}</p>
+              <p className="v3-meta">{t('common.loading', 'Loading...')}</p>
             ) : (
-              <Suspense fallback={<p className="v3-meta">{t('common.loading', '加载中…')}</p>}>
+              <Suspense fallback={<p className="v3-meta">{t('common.loading', 'Loading...')}</p>}>
                 <AgentActivityLogSection
                   activityLogs={activityLogs}
                   logFilter={logFilter}

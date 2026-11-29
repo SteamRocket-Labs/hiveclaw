@@ -60,14 +60,14 @@ export default function ColleagueSettings() {
   const subtitle = useMemo(() => {
     if (!agent) return undefined;
     const owner = isOwner
-      ? t('v3Settings.colleague.ownerYou', '你')
-      : t('v3Settings.colleague.ownerOther', '负责人');
+      ? t('v3Settings.colleague.ownerYou', 'You')
+      : t('v3Settings.colleague.ownerOther', 'Owner');
     const visibility =
       permissions?.scope_type === 'company'
-        ? t('v3Settings.colleague.visibilityCompany', '全公司都能用')
-        : t('v3Settings.colleague.visibilityOnlyYou', '只有你能用');
+        ? t('v3Settings.colleague.visibilityCompany', 'Whole company')
+        : t('v3Settings.colleague.visibilityOnlyYou', 'Only you');
     return t('v3Settings.colleague.ownerSummary', {
-      defaultValue: '负责人：{{owner}} · {{visibility}}',
+      defaultValue: 'Owner: {{owner}} · {{visibility}}',
       owner,
       visibility,
     });
@@ -80,7 +80,7 @@ export default function ColleagueSettings() {
         key: 'abilities',
         to: `/agents/${id}/settings/abilities`,
         icon: 'zap',
-        label: t('v3Settings.colleague.nav.abilities', '它能用什么'),
+        label: t('v3Settings.colleague.nav.abilities', 'What it can use'),
         active: activeSection === 'abilities',
       },
       {
@@ -88,7 +88,7 @@ export default function ColleagueSettings() {
         key: 'history',
         to: `/agents/${id}/settings/history`,
         icon: 'history',
-        label: t('v3Settings.colleague.nav.history', '它做过什么'),
+        label: t('v3Settings.colleague.nav.history', 'What it has done'),
         active: activeSection === 'history',
       },
       {
@@ -96,7 +96,7 @@ export default function ColleagueSettings() {
         key: 'rules',
         to: `/agents/${id}/settings/rules`,
         icon: 'shield',
-        label: t('v3Settings.colleague.nav.rules', '规则'),
+        label: t('v3Settings.colleague.nav.rules', 'Rules'),
         active: activeSection === 'rules',
       },
     ],
@@ -104,29 +104,29 @@ export default function ColleagueSettings() {
   );
 
   const pageTitle = agent
-    ? t('v3Settings.colleague.titleSuffix', { defaultValue: '{{name}} · 设置', name: agent.name })
-    : t('v3Settings.title', '设置');
+    ? t('v3Settings.colleague.titleSuffix', { defaultValue: '{{name}} · Settings', name: agent.name })
+    : t('v3Settings.title', 'Settings');
 
   return (
     <SettingsPlaceShell
       ariaLabel={pageTitle}
       backTo={id ? `/agents/${id}` : '/'}
-      backLabel={t('v3Settings.backToConversation', '回到对话')}
+      backLabel={t('v3Settings.backToConversation', 'Back to conversation')}
       lead={agent ? <Avatar id={agent.id} name={agent.name} tone={isAssistant ? 'ink' : undefined} /> : undefined}
       title={pageTitle}
       subtitle={subtitle}
-      navLabel={t('v3Settings.colleague.navLabel', '同事设置分区')}
+      navLabel={t('v3Settings.colleague.navLabel', 'Colleague settings sections')}
       navItems={navItems}
     >
       {agentQuery.isLoading ? (
-        <p className="v3-meta">{t('common.loading', '加载中…')}</p>
+        <p className="v3-meta">{t('common.loading', 'Loading...')}</p>
       ) : agentQuery.isError ? (
         <div className="v3-banner error" role="alert">
-          {t('v3Settings.colleague.loadFailed', '暂时无法加载这位同事的设置。')}
+          {t('v3Settings.colleague.loadFailed', 'Could not load settings for this colleague.')}
         </div>
       ) : !agent ? (
         <div className="v3-list">
-          <p className="v3-li-empty">{t('v3Settings.colleague.notFound', '找不到这位同事。')}</p>
+          <p className="v3-li-empty">{t('v3Settings.colleague.notFound', 'Colleague not found.')}</p>
         </div>
       ) : (
         <>

@@ -36,8 +36,10 @@ export default function ScheduledWork({ agentId, embedded = false }: ScheduledWo
             .map((task) => ({ ...task, agent })),
         ),
       );
+      const items = lists.flatMap((result) => (result.status === 'fulfilled' ? result.value : []));
+      items.sort((a, b) => Number(Boolean(b.is_enabled)) - Number(Boolean(a.is_enabled)));
       return {
-        items: lists.flatMap((result) => (result.status === 'fulfilled' ? result.value : [])),
+        items,
         unavailable: readable.filter((_, index) => lists[index].status === 'rejected'),
       };
     },
@@ -119,7 +121,7 @@ export default function ScheduledWork({ agentId, embedded = false }: ScheduledWo
                       disabled={!!updatingId}
                       onClick={() => void toggleTask(task.agent.id, task.id, true)}
                     >
-                      {t('v3Settings.scheduled.resume', '继续')}
+                      {t('v3Settings.scheduled.resume', 'Resume')}
                     </button>
                   )}
                 </span>

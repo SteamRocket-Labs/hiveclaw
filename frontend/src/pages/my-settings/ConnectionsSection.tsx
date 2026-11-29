@@ -101,12 +101,12 @@ export default function ConnectionsSection() {
   const renderRow = (row: VaultRow) => {
     const botsText = row.bots.length
       ? t('v3Settings.connections.usedBy', {
-          defaultValue: '{{bots}}在用',
+          defaultValue: 'Used by {{bots}}',
           bots: row.bots.map((bot) => bot.name).join(separator),
         })
       : row.scope === 'company'
-        ? t('v3Settings.connections.allColleagues', '你的每位同事都能用')
-        : t('v3Settings.connections.unassigned', '尚未指定同事');
+        ? t('v3Settings.connections.allColleagues', 'Available to your colleagues')
+        : t('v3Settings.connections.unassigned', 'No colleague assigned yet');
 
     return (
       <div className="v3-li" key={`${row.kind}:${row.id}:${row.field || ''}`}>
@@ -124,23 +124,23 @@ export default function ConnectionsSection() {
           <span>{botsText}</span>
           <span className="v3-meta">
             {row.configured
-              ? t('v3Settings.connections.configured', '已连接')
-              : t('v3Settings.connections.notConfigured', '待配置')}
+              ? t('v3Settings.connections.configured', 'Connected')
+              : t('v3Settings.connections.notConfigured', 'Needs setup')}
           </span>
         </span>
         <span className="v3-li-end">
           {row.read_only ? (
             <span className="v3-lock">
               <SettingsIcon name="lock" />
-              <span>{t('v3Settings.connections.companyLock', '公司')}</span>
+              <span>{t('v3Settings.connections.companyLock', 'Company')}</span>
             </span>
           ) : (
             <>
               <button type="button" className="btn btn-sm btn-ghost" onClick={() => open(row, true)}>
-                {t('v3Settings.connections.disconnect', '断开')}
+                {t('v3Settings.connections.disconnect', 'Disconnect')}
               </button>
               <button type="button" className="btn btn-sm btn-secondary" onClick={() => open(row, false)}>
-                {t('v3Settings.connections.replace', '替换')}
+                {t('v3Settings.connections.replace', 'Replace')}
               </button>
             </>
           )}
@@ -152,12 +152,9 @@ export default function ConnectionsSection() {
   return (
     <>
       <div className="v3-pg-title">
-        <h2>{t('v3Settings.connections.title', '连接')}</h2>
+        <h2>{t('v3Settings.connections.title', 'Connections')}</h2>
         <p>
-          {t(
-            'v3Settings.connections.intro',
-            '同事替你做事时能用的外部账号。公司接好的默认都能用；用你自己账号的，只在你让它做事时才用。',
-          )}
+          {t('v3Settings.connections.intro', 'External accounts your colleagues can use. Company connections work by default; your own accounts are used only when you ask.')}
         </p>
       </div>
 
@@ -176,7 +173,7 @@ export default function ConnectionsSection() {
       {!rows.isPending && allRows.length === 0 ? (
         <div className="v3-list">
           <p className="v3-li-empty">
-            {t('v3Settings.connections.empty', '暂无已连接的外部账号。同事用到外部系统时，会在对话里请你连接。')}
+            {t('v3Settings.connections.empty', 'No connected accounts yet. When a colleague needs an external tool, it will ask in the conversation.')}
           </p>
         </div>
       ) : (
@@ -184,7 +181,7 @@ export default function ConnectionsSection() {
           {personalRows.length > 0 && (
             <section className="v3-sec">
               <div className="v3-sec-head">
-                <h3>{t('v3Settings.connections.personalSection', '用你自己账号的')}</h3>
+                <h3>{t('v3Settings.connections.personalSection', 'Your own accounts')}</h3>
               </div>
               <div className="v3-list">{personalRows.map(renderRow)}</div>
             </section>
@@ -193,12 +190,9 @@ export default function ConnectionsSection() {
           {companyRows.length > 0 && (
             <section className="v3-sec">
               <div className="v3-sec-head">
-                <h3>{t('v3Settings.connections.companySection', '公司接好的')}</h3>
+                <h3>{t('v3Settings.connections.companySection', 'Connected by your company')}</h3>
                 <p>
-                  {t(
-                    'v3Settings.connections.companySectionDesc',
-                    '管理员接的公司账号，不用你管。要关掉某一个，跟管理员说。',
-                  )}
+                  {t('v3Settings.connections.companySectionDesc', 'Managed by company admins. Ask an admin if one needs to be turned off.')}
                 </p>
               </div>
               <div className="v3-list">{companyRows.map(renderRow)}</div>
@@ -208,7 +202,7 @@ export default function ConnectionsSection() {
           {botRows.length > 0 && (
             <section className="v3-sec">
               <div className="v3-sec-head">
-                <h3>{t('v3Settings.connections.botSection', '单个同事专用')}</h3>
+                <h3>{t('v3Settings.connections.botSection', 'Single colleague')}</h3>
               </div>
               <div className="v3-list">{botRows.map(renderRow)}</div>
             </section>

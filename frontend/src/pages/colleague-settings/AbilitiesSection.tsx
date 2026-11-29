@@ -75,7 +75,7 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
 
   const llmModels = modelsQuery.data ?? [];
   const currentModel = llmModels.find((m: any) => m.id === agent.primary_model_id);
-  const modelLabel = currentModel?.label || currentModel?.model || t('v3Settings.colleague.abilities.modelUnset', '使用公司默认模型');
+  const modelLabel = currentModel?.label || currentModel?.model || t('v3Settings.colleague.abilities.modelUnset', 'Company default model');
   const skills = extensionsQuery.data?.skills ?? [];
   const mcpServers = extensionsQuery.data?.mcp_servers ?? [];
   const subagents = subagentsQuery.data?.subagents ?? [];
@@ -110,11 +110,11 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
         queryClient.invalidateQueries({ queryKey: ['agents'] }),
       ]);
       setShowIdentityModal(false);
-      setIdentityFeedback({ kind: 'ok', text: t('v3Settings.colleague.abilities.identitySaved', '已保存身份信息。') });
+      setIdentityFeedback({ kind: 'ok', text: t('v3Settings.colleague.abilities.identitySaved', 'Identity saved.') });
     } catch (err: any) {
       setIdentityFeedback({
         kind: 'error',
-        text: err?.message || t('v3Settings.colleague.abilities.identitySaveFailed', '保存失败，请重试。'),
+        text: err?.message || t('v3Settings.colleague.abilities.identitySaveFailed', 'Could not save identity. Please try again.'),
       });
     } finally {
       setSavingIdentity(false);
@@ -151,12 +151,12 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
   const skillSourceLabel = (source?: string | null) => {
     const normalized = String(source || '').toLowerCase();
     if (normalized === 'internal' || normalized === 'system' || normalized === 'platform') {
-      return t('agent.skills.sourceInternal', '公司技能');
+      return t('v3Settings.colleague.abilities.skillSourceCompany', 'Company skill');
     }
     if (normalized === 'workspace') {
-      return t('agent.skills.sourceAgent', '工作区技能');
+      return t('v3Settings.colleague.abilities.skillSourceWorkspace', 'Workspace skill');
     }
-    return source || t('agent.skills.sourceInternal', '公司技能');
+    return source || t('v3Settings.colleague.abilities.skillSourceCompany', 'Company skill');
   };
 
   const togglePanel = (panel: 'skills' | 'connections' | 'subagents' | 'workspace') => {
@@ -168,8 +168,8 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
   return (
     <>
       <div className="v3-pg-title">
-        <h2>{t('v3Settings.colleague.abilities.title', '它能用什么')}</h2>
-        <p>{t('v3Settings.colleague.abilities.intro', '它的身份、模型、技能、连接，以及遇到不归它管的事交给谁。')}</p>
+        <h2>{t('v3Settings.colleague.abilities.title', 'What it can use')}</h2>
+        <p>{t('v3Settings.colleague.abilities.intro', 'Its identity, model, skills, connections, and who it can hand work to.')}</p>
       </div>
 
       {identityFeedback && (
@@ -184,27 +184,27 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
       {/* 身份 */}
       <section className="v3-sec">
         <div className="v3-sec-head">
-          <h3>{t('v3Settings.colleague.abilities.identity', '身份')}</h3>
+          <h3>{t('v3Settings.colleague.abilities.identity', 'Identity')}</h3>
           {canManage && (
             <span className="v3-sec-actions">
               <button type="button" className="btn btn-sm btn-secondary" onClick={openIdentityModal}>
-                {t('v3Settings.colleague.abilities.edit', '改')}
+                {t('v3Settings.colleague.abilities.edit', 'Edit')}
               </button>
             </span>
           )}
         </div>
         <dl className="v3-list">
           <div className="v3-kv">
-            <dt>{t('v3Settings.colleague.abilities.name', '名字')}</dt>
+            <dt>{t('v3Settings.colleague.abilities.name', 'Name')}</dt>
             <dd>{agent.name}</dd>
           </div>
           <div className="v3-kv">
-            <dt>{t('v3Settings.colleague.abilities.role', '职责')}</dt>
+            <dt>{t('v3Settings.colleague.abilities.role', 'Role')}</dt>
             <dd>{agent.role_description || '—'}</dd>
           </div>
           <div className="v3-kv">
-            <dt>{t('v3Settings.colleague.abilities.welcome', '开场白')}</dt>
-            <dd>{welcomeMessage || t('v3Settings.colleague.abilities.noWelcome', '未设置')}</dd>
+            <dt>{t('v3Settings.colleague.abilities.welcome', 'Greeting')}</dt>
+            <dd>{welcomeMessage || t('v3Settings.colleague.abilities.noWelcome', 'Not set')}</dd>
           </div>
         </dl>
       </section>
@@ -212,7 +212,7 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
       {/* 模型 */}
       <section className="v3-sec">
         <div className="v3-sec-head">
-          <h3>{t('v3Settings.colleague.abilities.model', '模型')}</h3>
+          <h3>{t('v3Settings.colleague.abilities.model', 'Model')}</h3>
         </div>
         <div className="v3-list">
           <div className="v3-li">
@@ -221,7 +221,7 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
             </span>
             <span className="v3-li-main">
               <b>{modelLabel}</b>
-              <span>{t('v3Settings.colleague.abilities.modelDesc', '公司管理员给它选的。想换，跟管理员说一声。')}</span>
+              <span>{t('v3Settings.colleague.abilities.modelDesc', 'Selected by your company admin. Ask an admin if you need a change.')}</span>
             </span>
             <span className="v3-li-end">
               {isAdmin && canManage ? (
@@ -233,12 +233,12 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
                     setShowModelModal(true);
                   }}
                 >
-                  {t('v3Settings.colleague.abilities.changeModel', '更换模型')}
+                  {t('v3Settings.colleague.abilities.changeModel', 'Change model')}
                 </button>
               ) : (
                 <span className="v3-lock">
                   <SettingsIcon name="lock" />
-                  <span>{t('v3Settings.colleague.abilities.adminSet', '管理员设')}</span>
+                  <span>{t('v3Settings.colleague.abilities.adminSet', 'Admin set')}</span>
                 </span>
               )}
             </span>
@@ -249,26 +249,26 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
       {/* 技能 */}
       <section className="v3-sec">
         <div className="v3-sec-head">
-          <h3>{t('v3Settings.colleague.abilities.skills', '技能')}</h3>
+          <h3>{t('v3Settings.colleague.abilities.skills', 'Skills')}</h3>
           {canManage && (
             <span className="v3-sec-actions">
               <button type="button" className="btn btn-sm btn-ghost" onClick={() => togglePanel('skills')}>
                 <SettingsIcon name="plus" />
                 <span>
                   {expandedPanel === 'skills'
-                    ? t('v3Settings.colleague.abilities.closePanel', '收起')
-                    : t('v3Settings.colleague.abilities.addSkill', '添加技能')}
+                    ? t('v3Settings.colleague.abilities.closePanel', 'Close')
+                    : t('v3Settings.colleague.abilities.addSkill', 'Add skill')}
                 </span>
               </button>
             </span>
           )}
-          <p>{t('v3Settings.colleague.abilities.skillsDesc', '它会的做法。在对话里打 / 也能直接叫出来。')}</p>
+          <p>{t('v3Settings.colleague.abilities.skillsDesc', 'Procedures it knows. Type / in chat to invoke them directly.')}</p>
         </div>
         <div className="v3-list">
           {extensionsQuery.isLoading ? (
-            <p className="v3-li-empty">{t('common.loading', '加载中…')}</p>
+            <p className="v3-li-empty">{t('common.loading', 'Loading...')}</p>
           ) : skills.length === 0 ? (
-            <p className="v3-li-empty">{t('v3Settings.colleague.abilities.noSkills', '还没有额外安装的技能。')}</p>
+            <p className="v3-li-empty">{t('v3Settings.colleague.abilities.noSkills', 'No additional skills installed yet.')}</p>
           ) : (
             skills.map((skill) => (
               <div className="v3-li" key={skill.id || skill.name}>
@@ -285,7 +285,7 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
         </div>
         {expandedPanel === 'skills' && canManage && (
           <div className="v3-embedded-panel">
-            <Suspense fallback={<p className="v3-meta">{t('common.loading', '加载中…')}</p>}>
+            <Suspense fallback={<p className="v3-meta">{t('common.loading', 'Loading...')}</p>}>
               <AgentSkillsSection agentId={agent.id} />
             </Suspense>
           </div>
@@ -295,23 +295,23 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
       {/* 连接 */}
       <section className="v3-sec">
         <div className="v3-sec-head">
-          <h3>{t('v3Settings.colleague.abilities.connections', '连接')}</h3>
+          <h3>{t('v3Settings.colleague.abilities.connections', 'Connections')}</h3>
           {canManage && (
             <span className="v3-sec-actions">
               <button type="button" className="btn btn-sm btn-ghost" onClick={() => togglePanel('connections')}>
                 {expandedPanel === 'connections'
-                  ? t('v3Settings.colleague.abilities.closePanel', '收起')
-                  : t('v3Settings.colleague.abilities.manageConnections', '管理连接与渠道')}
+                  ? t('v3Settings.colleague.abilities.closePanel', 'Close')
+                  : t('v3Settings.colleague.abilities.manageConnections', 'Manage connections & channels')}
               </button>
             </span>
           )}
-          <p>{t('v3Settings.colleague.abilities.connectionsDesc', '公司接好的默认都能用；用你账号的，只在你让它做事时用。')}</p>
+          <p>{t('v3Settings.colleague.abilities.connectionsDesc', 'Company connections work by default; your own accounts are used only when you ask.')}</p>
         </div>
         <div className="v3-list">
           {extensionsQuery.isLoading ? (
-            <p className="v3-li-empty">{t('common.loading', '加载中…')}</p>
+            <p className="v3-li-empty">{t('common.loading', 'Loading...')}</p>
           ) : mcpServers.length === 0 ? (
-            <p className="v3-li-empty">{t('v3Settings.colleague.abilities.noConnections', '还没有配置外部连接。')}</p>
+            <p className="v3-li-empty">{t('v3Settings.colleague.abilities.noConnections', 'No external connections configured.')}</p>
           ) : (
             mcpServers.map((server) => (
               <div className={`v3-li${server.enabled ? '' : ' muted-row'}`} key={server.id}>
@@ -322,7 +322,7 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
                   <b>{server.name}</b>
                   <span>
                     {t('v3Settings.colleague.abilities.toolsCount', {
-                      defaultValue: '{{count}} 项能力',
+                      defaultValue: '{{count}} tools',
                       count: server.tool_count ?? 0,
                     })}
                   </span>
@@ -338,7 +338,7 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
                   ) : (
                     <span className="v3-lock">
                       <SettingsIcon name="lock" />
-                      <span>{server.enabled ? t('v3Settings.connections.configured', '已连接') : t('v3Settings.scheduled.paused', '已暂停')}</span>
+                      <span>{server.enabled ? t('v3Settings.connections.configured', 'Connected') : t('v3Settings.scheduled.paused', 'Paused')}</span>
                     </span>
                   )}
                 </span>
@@ -348,7 +348,7 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
         </div>
         {expandedPanel === 'connections' && canManage && (
           <div className="v3-embedded-panel">
-            <Suspense fallback={<p className="v3-meta">{t('common.loading', '加载中…')}</p>}>
+            <Suspense fallback={<p className="v3-meta">{t('common.loading', 'Loading...')}</p>}>
               <ToolsManager agentId={agent.id} canManage={canManage} />
               <ChannelConfig mode="edit" agentId={agent.id} />
             </Suspense>
@@ -359,23 +359,23 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
       {/* 能交给谁 */}
       <section className="v3-sec">
         <div className="v3-sec-head">
-          <h3>{t('v3Settings.colleague.abilities.handoff', '能交给谁')}</h3>
+          <h3>{t('v3Settings.colleague.abilities.handoff', 'Who it can hand work to')}</h3>
           {canManage && (
             <span className="v3-sec-actions">
               <button type="button" className="btn btn-sm btn-ghost" onClick={() => togglePanel('subagents')}>
                 {expandedPanel === 'subagents'
-                  ? t('v3Settings.colleague.abilities.closePanel', '收起')
-                  : t('v3Settings.colleague.abilities.manageSubagents', '管理子代理')}
+                  ? t('v3Settings.colleague.abilities.closePanel', 'Close')
+                  : t('v3Settings.colleague.abilities.manageSubagents', 'Manage sub-agents')}
               </button>
             </span>
           )}
-          <p>{t('v3Settings.colleague.abilities.handoffDesc', '遇到不归它管的事，它会交给这些同事；结果回到你们的对话里。')}</p>
+          <p>{t('v3Settings.colleague.abilities.handoffDesc', 'When work belongs elsewhere, it delegates here and returns results to your chat.')}</p>
         </div>
         <div className="v3-list">
           {subagentsQuery.isLoading ? (
-            <p className="v3-li-empty">{t('common.loading', '加载中…')}</p>
+            <p className="v3-li-empty">{t('common.loading', 'Loading...')}</p>
           ) : subagents.length === 0 ? (
-            <p className="v3-li-empty">{t('v3Settings.colleague.abilities.noHandoff', '还没有配置可交接的子代理。')}</p>
+            <p className="v3-li-empty">{t('v3Settings.colleague.abilities.noHandoff', 'No sub-agents configured.')}</p>
           ) : (
             subagents.map((row) => (
               <div className="v3-li" key={`${row.scope}:${row.name}`}>
@@ -390,7 +390,7 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
         </div>
         {expandedPanel === 'subagents' && canManage && (
           <div className="v3-embedded-panel">
-            <Suspense fallback={<p className="v3-meta">{t('common.loading', '加载中…')}</p>}>
+            <Suspense fallback={<p className="v3-meta">{t('common.loading', 'Loading...')}</p>}>
               <AgentSubagentsSection agentId={agent.id} canManage={canManage} />
             </Suspense>
           </div>
@@ -400,7 +400,7 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
       {/* 工作区 */}
       <section className="v3-sec">
         <div className="v3-sec-head">
-          <h3>{t('v3Settings.colleague.abilities.workspace', '工作区')}</h3>
+          <h3>{t('v3Settings.colleague.abilities.workspace', 'Workspace')}</h3>
         </div>
         <div className="v3-list">
           <div className="v3-li">
@@ -408,28 +408,28 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
               <SettingsIcon name="folder" />
             </span>
             <span className="v3-li-main">
-              <b>{t('v3Settings.colleague.abilities.workspaceFiles', '它的文件')}</b>
+              <b>{t('v3Settings.colleague.abilities.workspaceFiles', 'Its files')}</b>
               <span>
                 {workspaceItems.length > 0
                   ? t('v3Settings.colleague.abilities.workspaceCount', {
-                      defaultValue: '{{count}} 个文件或目录',
+                      defaultValue: '{{count}} files or folders',
                       count: workspaceItems.length,
                     })
-                  : t('v3Settings.colleague.abilities.workspaceFallback', '查看与管理这位同事的工作区文件')}
+                  : t('v3Settings.colleague.abilities.workspaceFallback', 'Browse and manage this colleague\'s workspace files')}
               </span>
             </span>
             <span className="v3-li-end">
               <button type="button" className="btn btn-sm btn-secondary" onClick={() => togglePanel('workspace')}>
                 {expandedPanel === 'workspace'
-                  ? t('v3Settings.colleague.abilities.closePanel', '收起')
-                  : t('v3Settings.colleague.abilities.open', '打开')}
+                  ? t('v3Settings.colleague.abilities.closePanel', 'Close')
+                  : t('v3Settings.colleague.abilities.open', 'Open')}
               </button>
             </span>
           </div>
         </div>
         {expandedPanel === 'workspace' && (
           <div className="v3-embedded-panel">
-            <Suspense fallback={<p className="v3-meta">{t('common.loading', '加载中…')}</p>}>
+            <Suspense fallback={<p className="v3-meta">{t('common.loading', 'Loading...')}</p>}>
               <AgentWorkspaceSection agentId={agent.id} />
             </Suspense>
           </div>
@@ -440,8 +440,8 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
       <Modal
         open={showIdentityModal}
         onClose={() => !savingIdentity && setShowIdentityModal(false)}
-        title={t('v3Settings.colleague.abilities.editIdentityTitle', '修改身份')}
-        ariaLabel={t('v3Settings.colleague.abilities.editIdentityTitle', '修改身份')}
+        title={t('v3Settings.colleague.abilities.editIdentityTitle', 'Edit identity')}
+        ariaLabel={t('v3Settings.colleague.abilities.editIdentityTitle', 'Edit identity')}
       >
         <form
           className="v3-modal-stack"
@@ -451,7 +451,7 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
           }}
         >
           <label className="v3-field">
-            <span>{t('v3Settings.colleague.abilities.name', '名字')}</span>
+            <span>{t('v3Settings.colleague.abilities.name', 'Name')}</span>
             <input
               className="v3-field-input"
               value={nameDraft}
@@ -460,7 +460,7 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
             />
           </label>
           <label className="v3-field">
-            <span>{t('v3Settings.colleague.abilities.role', '职责')}</span>
+            <span>{t('v3Settings.colleague.abilities.role', 'Role')}</span>
             <textarea
               className="v3-field-input"
               rows={3}
@@ -470,7 +470,7 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
             />
           </label>
           <label className="v3-field">
-            <span>{t('v3Settings.colleague.abilities.welcome', '开场白')}</span>
+            <span>{t('v3Settings.colleague.abilities.welcome', 'Greeting')}</span>
             <textarea
               className="v3-field-input"
               rows={2}
@@ -486,12 +486,12 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
               disabled={savingIdentity}
               onClick={() => setShowIdentityModal(false)}
             >
-              {t('common.cancel', '取消')}
+              {t('common.cancel', 'Cancel')}
             </button>
             <button type="submit" className="btn btn-primary" disabled={savingIdentity}>
               {savingIdentity
-                ? t('v3Settings.colleague.abilities.saving', '保存中…')
-                : t('v3Settings.colleague.abilities.save', '保存')}
+                ? t('v3Settings.colleague.abilities.saving', 'Saving…')
+                : t('v3Settings.colleague.abilities.save', 'Save')}
             </button>
           </div>
         </form>
@@ -501,8 +501,8 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
       <Modal
         open={showModelModal}
         onClose={() => !savingModel && setShowModelModal(false)}
-        title={t('v3Settings.colleague.abilities.changeModel', '更换模型')}
-        ariaLabel={t('v3Settings.colleague.abilities.changeModel', '更换模型')}
+        title={t('v3Settings.colleague.abilities.changeModel', 'Change model')}
+        ariaLabel={t('v3Settings.colleague.abilities.changeModel', 'Change model')}
       >
         <form
           className="v3-modal-stack"
@@ -512,14 +512,14 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
           }}
         >
           <label className="v3-field">
-            <span>{t('v3Settings.colleague.abilities.model', '模型')}</span>
+            <span>{t('v3Settings.colleague.abilities.model', 'Model')}</span>
             <select
               className="v3-field-input"
               value={modelDraft}
               disabled={savingModel}
               onChange={(event) => setModelDraft(event.target.value)}
             >
-              <option value="">{t('v3Settings.colleague.abilities.modelUnset', '使用公司默认模型')}</option>
+              <option value="">{t('v3Settings.colleague.abilities.modelUnset', 'Company default model')}</option>
               {llmModels
                 .filter((m: any) => m.enabled || m.id === modelDraft)
                 .map((m: any) => (
@@ -536,12 +536,12 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
               disabled={savingModel}
               onClick={() => setShowModelModal(false)}
             >
-              {t('common.cancel', '取消')}
+              {t('common.cancel', 'Cancel')}
             </button>
             <button type="submit" className="btn btn-primary" disabled={savingModel}>
               {savingModel
-                ? t('v3Settings.colleague.abilities.saving', '保存中…')
-                : t('v3Settings.colleague.abilities.save', '保存')}
+                ? t('v3Settings.colleague.abilities.saving', 'Saving…')
+                : t('v3Settings.colleague.abilities.save', 'Save')}
             </button>
           </div>
         </form>

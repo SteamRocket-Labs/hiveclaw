@@ -7,12 +7,9 @@ export default function ScheduledSection() {
   return (
     <>
       <div className="v3-pg-title">
-        <h2>{t('v3Settings.scheduled.title', '定时任务')}</h2>
+        <h2>{t('v3Settings.scheduled.title', 'Scheduled tasks')}</h2>
         <p>
-          {t(
-            'v3Settings.scheduled.intro',
-            '所有同事替你定时做的事。在对话里说一句“每周一 9 点…”就能建；这里管暂停、继续和改。',
-          )}
+          {t('v3Settings.scheduled.intro', 'Recurring work colleagues run on your behalf. Ask in chat to create one; pause or resume here.')}
         </p>
       </div>
 

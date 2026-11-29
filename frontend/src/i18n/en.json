@@ -6829,6 +6829,8 @@
         "addSkill": "Add skill",
         "closePanel": "Close",
         "noSkills": "No additional skills installed yet.",
+        "skillSourceCompany": "Company skill",
+        "skillSourceWorkspace": "Workspace skill",
         "connections": "Connections",
         "connectionsDesc": "Company connections work by default; your own accounts are used only when you ask.",
         "manageConnections": "Manage connections & channels",

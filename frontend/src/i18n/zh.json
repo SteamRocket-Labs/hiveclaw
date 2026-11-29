@@ -6829,6 +6829,8 @@
         "addSkill": "添加技能",
         "closePanel": "收起",
         "noSkills": "还没有额外安装的技能。",
+        "skillSourceCompany": "公司技能",
+        "skillSourceWorkspace": "工作区技能",
         "connections": "连接",
         "connectionsDesc": "公司接好的默认都能用；用你账号的，只在你让它做事时用。",
         "manageConnections": "管理连接与渠道",

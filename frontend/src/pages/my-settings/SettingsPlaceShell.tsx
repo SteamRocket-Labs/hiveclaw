@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { SettingsIcon, type SettingsIconName } from './settingsIcons';
 import './settingsPlace.css';
@@ -33,6 +33,19 @@ export default function SettingsPlaceShell({
   navItems,
   children,
 }: SettingsPlaceShellProps) {
+  const navRef = useRef<HTMLElement>(null);
+  const activeKey = navItems.find((item) => item.kind === 'link' && item.active)?.key;
+
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav || nav.scrollWidth <= nav.clientWidth) return;
+    const current = nav.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!current) return;
+    const target =
+      current.offsetLeft - (nav.clientWidth - current.offsetWidth) / 2;
+    nav.scrollLeft = Math.max(0, target);
+  }, [activeKey]);
+
   return (
     <main className="v3-place" aria-label={ariaLabel}>
       <header className="v3-pl-head">
@@ -48,7 +61,7 @@ export default function SettingsPlaceShell({
       </header>
 
       <div className="v3-pl-body">
-        <nav className="v3-pl-nav" aria-label={navLabel}>
+        <nav ref={navRef} className="v3-pl-nav" aria-label={navLabel}>
           {navItems.map((item) => {
             if (item.kind === 'gap') {
               return <span key={item.key} className="v3-nav-gap" aria-hidden="true" />;

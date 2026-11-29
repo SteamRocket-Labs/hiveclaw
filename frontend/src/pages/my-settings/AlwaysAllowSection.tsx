@@ -49,10 +49,10 @@ export default function AlwaysAllowSection() {
   );
 
   const grantTitle = (grant: PersonalKnowledgeGrantSummary): string => {
-    if (grant.permission === 'read') return t('v3Settings.alwaysAllow.permRead', '读你的资料');
-    if (grant.permission === 'search') return t('v3Settings.alwaysAllow.permSearch', '搜索你的资料');
-    if (grant.permission === 'manage') return t('v3Settings.alwaysAllow.permManage', '管理你的资料');
-    return t('v3Settings.alwaysAllow.permGeneric', '使用你的资料权限');
+    if (grant.permission === 'read') return t('v3Settings.alwaysAllow.permRead', 'Read your materials');
+    if (grant.permission === 'search') return t('v3Settings.alwaysAllow.permSearch', 'Search your materials');
+    if (grant.permission === 'manage') return t('v3Settings.alwaysAllow.permManage', 'Manage your materials');
+    return t('v3Settings.alwaysAllow.permGeneric', 'Access your materials');
   };
 
   const handleRevoke = async (grantId: string) => {
@@ -60,10 +60,10 @@ export default function AlwaysAllowSection() {
     setFeedback(null);
     try {
       await knowledgeApi.myPersonalDeleteGrant(grantId);
-      setFeedback({ kind: 'ok', text: t('v3Settings.alwaysAllow.revoked', '已撤销授权，下次用到时会先问你。') });
+      setFeedback({ kind: 'ok', text: t('v3Settings.alwaysAllow.revoked', 'Permission revoked. You will be asked again next time.') });
       await queryClient.invalidateQueries({ queryKey: ['my-standing-grants', user?.id] });
     } catch {
-      setFeedback({ kind: 'error', text: t('v3Settings.alwaysAllow.revokeFailed', '撤销失败，请稍后重试。') });
+      setFeedback({ kind: 'error', text: t('v3Settings.alwaysAllow.revokeFailed', 'Could not revoke permission. Please try again.') });
     } finally {
       setRevokingId(null);
     }
@@ -72,12 +72,9 @@ export default function AlwaysAllowSection() {
   return (
     <>
       <div className="v3-pg-title">
-        <h2>{t('v3Settings.alwaysAllow.title', '以后都允许')}</h2>
+        <h2>{t('v3Settings.alwaysAllow.title', 'Always allow')}</h2>
         <p>
-          {t(
-            'v3Settings.alwaysAllow.intro',
-            '你在确认卡上点过“以后不用问我”的，都在这里。撤销后，下次还会先问你。公司规定不受这里影响。',
-          )}
+          {t('v3Settings.alwaysAllow.intro', 'Standing permissions you approved are listed here. Revoke any item to be asked again next time. Company rules still apply.')}
         </p>
       </div>
 
@@ -89,19 +86,16 @@ export default function AlwaysAllowSection() {
 
       {grantsQuery.isError && (
         <div className="v3-banner error" role="alert">
-          {t('v3Settings.alwaysAllow.loadFailed', '暂时无法加载授权列表，请稍后重试。')}
+          {t('v3Settings.alwaysAllow.loadFailed', 'Could not load standing permissions. Please try again.')}
         </div>
       )}
 
       {grantsQuery.isLoading ? (
-        <p className="v3-meta">{t('common.loading', '加载中…')}</p>
+        <p className="v3-meta">{t('common.loading', 'Loading...')}</p>
       ) : activeGrants.length === 0 ? (
         <div className="v3-list">
           <p className="v3-li-empty">
-            {t(
-              'v3Settings.alwaysAllow.empty',
-              '还没有“以后都允许”的长期授权。你在确认卡上选择长期允许，或授权同事查阅资料后，会出现在这里。',
-            )}
+            {t('v3Settings.alwaysAllow.empty', 'No standing permissions yet. Grants you approve for future use will appear here.')}
           </p>
         </div>
       ) : (
@@ -109,11 +103,11 @@ export default function AlwaysAllowSection() {
           {activeGrants.map((grant) => {
             const targetName =
               grant.grantee_type === 'agent'
-                ? agentNameById.get(grant.grantee_id) || t('v3Settings.alwaysAllow.colleagueFallback', '同事')
+                ? agentNameById.get(grant.grantee_id) || t('v3Settings.alwaysAllow.colleagueFallback', 'Colleague')
                 : grant.grantee_id;
             const dateText = formatGrantDate(grant.created_at);
             const sub = dateText
-              ? `${targetName} · ${t('v3Settings.alwaysAllow.since', { defaultValue: '{{date}} 起', date: dateText })}`
+              ? `${targetName} · ${t('v3Settings.alwaysAllow.since', { defaultValue: 'Since {{date}}', date: dateText })}`
               : targetName;
             return (
               <div className="v3-li" key={grant.grant_id}>
@@ -132,8 +126,8 @@ export default function AlwaysAllowSection() {
                     onClick={() => void handleRevoke(grant.grant_id)}
                   >
                     {revokingId === grant.grant_id
-                      ? t('v3Settings.alwaysAllow.revoking', '撤销中…')
-                      : t('v3Settings.alwaysAllow.revoke', '撤销')}
+                      ? t('v3Settings.alwaysAllow.revoking', 'Revoking…')
+                      : t('v3Settings.alwaysAllow.revoke', 'Revoke')}
                   </button>
                 </span>
               </div>
@@ -143,10 +137,7 @@ export default function AlwaysAllowSection() {
       )}
 
       <p className="v3-meta">
-        {t(
-          'v3Settings.alwaysAllow.footerHint',
-          '只管某一段对话的放手程度，在输入框的“+”里调，对话结束就失效，不会出现在这里。',
-        )}
+        {t('v3Settings.alwaysAllow.footerHint', 'Single-conversation permission levels live in the composer \'+\' menu and expire when the conversation ends.')}
       </p>
     </>
   );

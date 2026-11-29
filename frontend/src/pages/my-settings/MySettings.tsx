@@ -52,19 +52,19 @@ export default function MySettings() {
 
   const navItems = useMemo<PlaceNavEntry[]>(() => {
     const base: PlaceNavEntry[] = [
-      { kind: 'link', key: 'account', to: '/settings/account', icon: 'user', label: t('v3Settings.nav.account', '账户'), active: activeSection === 'account' },
-      { kind: 'link', key: 'display', to: '/settings/display', icon: 'eye', label: t('v3Settings.nav.display', '显示'), active: activeSection === 'display' },
-      { kind: 'link', key: 'connections', to: '/settings/connections', icon: 'plug', label: t('v3Settings.nav.connections', '连接'), active: activeSection === 'connections' },
-      { kind: 'link', key: 'vault', to: '/settings/vault', icon: 'key', label: t('v3Settings.nav.vault', '保险箱'), active: activeSection === 'vault' },
-      { kind: 'link', key: 'local', to: '/settings/local', icon: 'laptop', label: t('v3Settings.nav.local', '本机连接'), active: activeSection === 'local' },
-      { kind: 'link', key: 'always-allow', to: '/settings/always-allow', icon: 'shield', label: t('v3Settings.nav.alwaysAllow', '以后都允许'), active: activeSection === 'always-allow' },
-      { kind: 'link', key: 'scheduled', to: '/settings/scheduled', icon: 'cal', label: t('v3Settings.nav.scheduled', '定时任务'), active: activeSection === 'scheduled' },
+      { kind: 'link', key: 'account', to: '/settings/account', icon: 'user', label: t('v3Settings.nav.account', 'Account'), active: activeSection === 'account' },
+      { kind: 'link', key: 'display', to: '/settings/display', icon: 'eye', label: t('v3Settings.nav.display', 'Display'), active: activeSection === 'display' },
+      { kind: 'link', key: 'connections', to: '/settings/connections', icon: 'plug', label: t('v3Settings.nav.connections', 'Connections'), active: activeSection === 'connections' },
+      { kind: 'link', key: 'vault', to: '/settings/vault', icon: 'key', label: t('v3Settings.nav.vault', 'Vault'), active: activeSection === 'vault' },
+      { kind: 'link', key: 'local', to: '/settings/local', icon: 'laptop', label: t('v3Settings.nav.local', 'Local connection'), active: activeSection === 'local' },
+      { kind: 'link', key: 'always-allow', to: '/settings/always-allow', icon: 'shield', label: t('v3Settings.nav.alwaysAllow', 'Always allow'), active: activeSection === 'always-allow' },
+      { kind: 'link', key: 'scheduled', to: '/settings/scheduled', icon: 'cal', label: t('v3Settings.nav.scheduled', 'Scheduled tasks'), active: activeSection === 'scheduled' },
     ];
     if (isAdmin) {
       base.push(
         { kind: 'gap', key: 'admin-gap' },
-        { kind: 'label', key: 'admin-label', text: t('v3Settings.adminOnlyLabel', '管理员才看得到') },
-        { kind: 'link', key: 'admin-console', to: '/enterprise/users', icon: 'building', label: t('v3Settings.companyConsole', '公司后台'), active: false },
+        { kind: 'label', key: 'admin-label', text: t('v3Settings.adminOnlyLabel', 'Admins only') },
+        { kind: 'link', key: 'admin-console', to: '/enterprise/users', icon: 'building', label: t('v3Settings.companyConsole', 'Company console'), active: false },
       );
     }
     return base;
@@ -72,12 +72,12 @@ export default function MySettings() {
 
   return (
     <SettingsPlaceShell
-      ariaLabel={t('v3Settings.title', '设置')}
+      ariaLabel={t('v3Settings.title', 'Settings')}
       backTo="/"
-      backLabel={t('v3Settings.backToConversation', '回到对话')}
-      title={t('v3Settings.title', '设置')}
+      backLabel={t('v3Settings.backToConversation', 'Back to conversation')}
+      title={t('v3Settings.title', 'Settings')}
       subtitle={subtitle}
-      navLabel={t('v3Settings.navLabel', '设置分区')}
+      navLabel={t('v3Settings.navLabel', 'Settings sections')}
       navItems={navItems}
     >
       {activeSection === 'account' && <AccountSection />}

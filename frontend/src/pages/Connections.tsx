@@ -152,7 +152,7 @@ function VaultList({ userId, tenant, embedded }: { userId?: string; tenant: stri
               ) : (
                 <span className="v3-lock">
                   <SettingsIcon name="lock" />
-                  <span>{t('v3Settings.connections.companyLock', '公司')}</span>
+                  <span>{t('v3Settings.connections.companyLock', 'Company')}</span>
                 </span>
               )}
             </article>

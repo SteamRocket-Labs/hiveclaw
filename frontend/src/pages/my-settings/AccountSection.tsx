@@ -27,15 +27,15 @@ export default function AccountSection() {
 
   const roleLabel =
     user?.role === 'platform_admin'
-      ? t('v3Settings.account.rolePlatformAdmin', '平台管理员')
+      ? t('v3Settings.account.rolePlatformAdmin', 'Platform admin')
       : user?.role === 'org_admin'
-        ? t('v3Settings.account.roleAdmin', '管理员')
-        : t('v3Settings.account.roleMember', '成员');
+        ? t('v3Settings.account.roleAdmin', 'Admin')
+        : t('v3Settings.account.roleMember', 'Member');
 
   const feishuId = user?.feishu_user_id || user?.feishu_open_id || '';
   const loginMethodLabel = feishuId
-    ? t('v3Settings.account.loginFeishuAndPassword', '飞书扫码 · 账号密码')
-    : t('v3Settings.account.loginPasswordOnly', '账号密码');
+    ? t('v3Settings.account.loginFeishuAndPassword', 'Feishu QR · Password')
+    : t('v3Settings.account.loginPasswordOnly', 'Password');
 
   const openProfileModal = () => {
     setDisplayName(user?.display_name || '');
@@ -66,9 +66,9 @@ export default function AccountSection() {
       const updated = await authApi.updateMe(body);
       setUser(updated);
       setShowProfileModal(false);
-      setFeedback({ kind: 'ok', text: t('v3Settings.account.profileSaved', '资料已保存。') });
+      setFeedback({ kind: 'ok', text: t('v3Settings.account.profileSaved', 'Profile updated.') });
     } catch (err: any) {
-      setFeedback({ kind: 'error', text: err?.message || t('v3Settings.account.saveFailed', '保存失败，请稍后重试。') });
+      setFeedback({ kind: 'error', text: err?.message || t('v3Settings.account.saveFailed', 'Could not save changes. Please try again.') });
     } finally {
       setSaving(false);
     }
@@ -76,15 +76,15 @@ export default function AccountSection() {
 
   const handleChangePassword = async () => {
     if (!oldPassword || !newPassword) {
-      setFeedback({ kind: 'error', text: t('account.fillAllPasswordFields', '请填写所有密码字段') });
+      setFeedback({ kind: 'error', text: t('account.fillAllPasswordFields', 'Please fill in all password fields') });
       return;
     }
     if (newPassword.length < 6) {
-      setFeedback({ kind: 'error', text: t('account.minPasswordLength', '新密码至少 6 位') });
+      setFeedback({ kind: 'error', text: t('account.minPasswordLength', 'Password must be at least 6 characters') });
       return;
     }
     if (newPassword !== confirmPassword) {
-      setFeedback({ kind: 'error', text: t('account.passwordsDoNotMatch', '两次输入的新密码不一致') });
+      setFeedback({ kind: 'error', text: t('account.passwordsDoNotMatch', 'Passwords don\'t match') });
       return;
     }
     setSaving(true);
@@ -95,9 +95,9 @@ export default function AccountSection() {
       setNewPassword('');
       setConfirmPassword('');
       setShowPasswordModal(false);
-      setFeedback({ kind: 'ok', text: t('v3Settings.account.passwordSaved', '密码已修改。') });
+      setFeedback({ kind: 'ok', text: t('v3Settings.account.passwordSaved', 'Password updated.') });
     } catch (err: any) {
-      setFeedback({ kind: 'error', text: err?.message || t('v3Settings.account.saveFailed', '保存失败，请稍后重试。') });
+      setFeedback({ kind: 'error', text: err?.message || t('v3Settings.account.saveFailed', 'Could not save changes. Please try again.') });
     } finally {
       setSaving(false);
     }
@@ -123,7 +123,7 @@ export default function AccountSection() {
             const updated = await authApi.getMe();
             if (!feishuPollRef.current) break;
             setUser(updated);
-            setFeedback({ kind: 'ok', text: t('v3Settings.account.feishuBoundSuccess', '飞书账号绑定成功。') });
+            setFeedback({ kind: 'ok', text: t('v3Settings.account.feishuBoundSuccess', 'Feishu account linked.') });
             break;
           }
           if (res.status === 'expired' || res.status === 'error') {
@@ -133,7 +133,7 @@ export default function AccountSection() {
               text:
                 feishuConflictMessage(res.code, t, 'account')
                 || res.detail
-                || t('v3Settings.account.feishuBindFailed', '飞书账号绑定失败，请重试。'),
+                || t('v3Settings.account.feishuBindFailed', 'Failed to link Feishu account. Please try again.'),
             });
             break;
           }
@@ -146,7 +146,7 @@ export default function AccountSection() {
     } catch (err: any) {
       setFeedback({
         kind: 'error',
-        text: err?.message || t('v3Settings.account.feishuBindFailed', '飞书账号绑定失败，请重试。'),
+        text: err?.message || t('v3Settings.account.feishuBindFailed', 'Failed to link Feishu account. Please try again.'),
       });
     } finally {
       feishuPollRef.current = false;
@@ -157,8 +157,8 @@ export default function AccountSection() {
   return (
     <>
       <div className="v3-pg-title">
-        <h2>{t('v3Settings.account.title', '账户')}</h2>
-        <p>{t('v3Settings.account.intro', '你的登录身份和凭据只属于你：离开公司时一律作废，不转给任何人。')}</p>
+        <h2>{t('v3Settings.account.title', 'Account')}</h2>
+        <p>{t('v3Settings.account.intro', 'Your login identity and credentials belong only to you. They are revoked when you leave and never transferred.')}</p>
       </div>
 
       {feedback && (
@@ -169,40 +169,40 @@ export default function AccountSection() {
 
       <section className="v3-sec">
         <div className="v3-sec-head">
-          <h3>{t('v3Settings.account.you', '你')}</h3>
+          <h3>{t('v3Settings.account.you', 'You')}</h3>
           <span className="v3-sec-actions">
             <button type="button" className="btn btn-sm btn-ghost" onClick={openProfileModal}>
-              {t('v3Settings.account.editProfile', '编辑资料')}
+              {t('v3Settings.account.editProfile', 'Edit profile')}
             </button>
             <button type="button" className="btn btn-sm btn-secondary" onClick={openPasswordModal}>
-              {t('v3Settings.account.changePassword', '改密码')}
+              {t('v3Settings.account.changePassword', 'Change password')}
             </button>
           </span>
         </div>
 
         <dl className="v3-list">
           <div className="v3-kv">
-            <dt>{t('v3Settings.account.name', '名字')}</dt>
+            <dt>{t('v3Settings.account.name', 'Name')}</dt>
             <dd>{user?.display_name || user?.username || '—'}</dd>
           </div>
           {user?.tenant_name && (
             <div className="v3-kv">
-              <dt>{t('v3Settings.account.company', '公司')}</dt>
+              <dt>{t('v3Settings.account.company', 'Company')}</dt>
               <dd>{user.tenant_name}</dd>
             </div>
           )}
           {user?.email && (
             <div className="v3-kv">
-              <dt>{t('v3Settings.account.email', '邮箱')}</dt>
+              <dt>{t('v3Settings.account.email', 'Email')}</dt>
               <dd>{user.email}</dd>
             </div>
           )}
           <div className="v3-kv">
-            <dt>{t('v3Settings.account.role', '角色')}</dt>
+            <dt>{t('v3Settings.account.role', 'Role')}</dt>
             <dd>{roleLabel}</dd>
           </div>
           <div className="v3-kv">
-            <dt>{t('v3Settings.account.loginMethod', '登录方式')}</dt>
+            <dt>{t('v3Settings.account.loginMethod', 'Sign-in method')}</dt>
             <dd>{loginMethodLabel}</dd>
           </div>
         </dl>
@@ -210,22 +210,22 @@ export default function AccountSection() {
 
       <section className="v3-sec">
         <div className="v3-sec-head">
-          <h3>{t('v3Settings.account.otherApps', '在别的应用里找同事')}</h3>
-          <p>{t('v3Settings.account.otherAppsDesc', '绑定后，你在飞书里也能和我的助理说话，结果和这里同步。')}</p>
+          <h3>{t('v3Settings.account.otherApps', 'Reach colleagues in other apps')}</h3>
+          <p>{t('v3Settings.account.otherAppsDesc', 'Once linked, you can chat with My Assistant in Feishu and keep results in sync.')}</p>
         </div>
 
         <div className="v3-list">
           <div className="v3-li">
             <span className="v3-svc" aria-hidden="true">飞</span>
             <span className="v3-li-main">
-              <b>{t('v3Settings.account.feishu', '飞书')}</b>
+              <b>{t('v3Settings.account.feishu', 'Feishu')}</b>
               <span>
                 {feishuId
                   ? t('v3Settings.account.feishuBound', {
-                      defaultValue: '已绑定 · {{id}}',
+                      defaultValue: 'Linked · {{id}}',
                       id: feishuId,
                     })
-                  : t('v3Settings.account.feishuUnbound', '未绑定 · 绑定后可用飞书登录并同步对话')}
+                  : t('v3Settings.account.feishuUnbound', 'Not linked · Link to sign in with Feishu and sync conversations')}
               </span>
             </span>
             <span className="v3-li-end">
@@ -236,10 +236,10 @@ export default function AccountSection() {
                 onClick={() => void handleBindFeishu()}
               >
                 {feishuBinding
-                  ? t('v3Settings.account.feishuBinding', '绑定中…')
+                  ? t('v3Settings.account.feishuBinding', 'Linking…')
                   : feishuId
-                    ? t('v3Settings.account.feishuRebindAction', '重新绑定')
-                    : t('v3Settings.account.feishuBindAction', '绑定')}
+                    ? t('v3Settings.account.feishuRebindAction', 'Relink')
+                    : t('v3Settings.account.feishuBindAction', 'Link')}
               </button>
             </span>
           </div>
@@ -249,8 +249,8 @@ export default function AccountSection() {
       <Modal
         open={showProfileModal}
         onClose={() => !saving && setShowProfileModal(false)}
-        title={t('v3Settings.account.editProfile', '编辑资料')}
-        ariaLabel={t('v3Settings.account.editProfile', '编辑资料')}
+        title={t('v3Settings.account.editProfile', 'Edit profile')}
+        ariaLabel={t('v3Settings.account.editProfile', 'Edit profile')}
       >
         <form
           className="v3-modal-stack"
@@ -260,7 +260,7 @@ export default function AccountSection() {
           }}
         >
           <label className="v3-field">
-            <span>{t('account.displayName', '显示名称')}</span>
+            <span>{t('account.displayName', 'Display Name')}</span>
             <input
               className="v3-field-input"
               value={displayName}
@@ -269,7 +269,7 @@ export default function AccountSection() {
             />
           </label>
           <label className="v3-field">
-            <span>{t('account.username', '用户名')}</span>
+            <span>{t('account.username', 'Username')}</span>
             <input
               className="v3-field-input"
               value={username}
@@ -279,10 +279,10 @@ export default function AccountSection() {
           </label>
           <div className="v3-modal-actions">
             <button type="button" className="btn btn-secondary" disabled={saving} onClick={() => setShowProfileModal(false)}>
-              {t('common.cancel', '取消')}
+              {t('common.cancel', 'Cancel')}
             </button>
             <button type="submit" className="btn btn-primary" disabled={saving}>
-              {saving ? t('common.loading', '加载中…') : t('common.save', '保存')}
+              {saving ? t('common.loading', 'Loading...') : t('common.save', 'Save')}
             </button>
           </div>
         </form>
@@ -291,8 +291,8 @@ export default function AccountSection() {
       <Modal
         open={showPasswordModal}
         onClose={() => !saving && setShowPasswordModal(false)}
-        title={t('v3Settings.account.changePassword', '改密码')}
-        ariaLabel={t('v3Settings.account.changePassword', '改密码')}
+        title={t('v3Settings.account.changePassword', 'Change password')}
+        ariaLabel={t('v3Settings.account.changePassword', 'Change password')}
       >
         <form
           className="v3-modal-stack"
@@ -302,7 +302,7 @@ export default function AccountSection() {
           }}
         >
           <label className="v3-field">
-            <span>{t('account.currentPassword', '当前密码')}</span>
+            <span>{t('account.currentPassword', 'Current Password')}</span>
             <input
               className="v3-field-input"
               type="password"
@@ -313,7 +313,7 @@ export default function AccountSection() {
             />
           </label>
           <label className="v3-field">
-            <span>{t('account.newPassword', '新密码')}</span>
+            <span>{t('account.newPassword', 'New Password')}</span>
             <input
               className="v3-field-input"
               type="password"
@@ -324,7 +324,7 @@ export default function AccountSection() {
             />
           </label>
           <label className="v3-field">
-            <span>{t('account.confirmNewPassword', '确认新密码')}</span>
+            <span>{t('account.confirmNewPassword', 'Confirm New Password')}</span>
             <input
               className="v3-field-input"
               type="password"
@@ -341,10 +341,10 @@ export default function AccountSection() {
           )}
           <div className="v3-modal-actions">
             <button type="button" className="btn btn-secondary" disabled={saving} onClick={() => setShowPasswordModal(false)}>
-              {t('common.cancel', '取消')}
+              {t('common.cancel', 'Cancel')}
             </button>
             <button type="submit" className="btn btn-primary" disabled={saving}>
-              {saving ? t('common.loading', '加载中…') : t('v3Settings.account.changePassword', '改密码')}
+              {saving ? t('common.loading', 'Loading...') : t('v3Settings.account.changePassword', 'Change password')}
             </button>
           </div>
         </form>

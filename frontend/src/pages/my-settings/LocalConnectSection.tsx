@@ -90,7 +90,7 @@ export default function LocalConnectSection() {
   const handleConfirmPair = async () => {
     const normalized = pairCode.trim().toUpperCase();
     if (!normalized) {
-      setPairError(t('v3Settings.local.pairCodeRequired', '请输入终端显示的配对码。'));
+      setPairError(t('v3Settings.local.pairCodeRequired', 'Enter the pairing code shown in your terminal.'));
       return;
     }
     setPairBusy(true);
@@ -102,10 +102,10 @@ export default function LocalConnectSection() {
       setShowPairModal(false);
       setShowConnectForm(false);
       setPairCode('');
-      setFeedback({ kind: 'ok', text: t('v3Settings.local.pairSuccess', '已确认连接。回到终端等待显示在线即可。') });
+      setFeedback({ kind: 'ok', text: t('v3Settings.local.pairSuccess', 'Connection confirmed. Return to your terminal and wait for it to show online.') });
       await queryClient.invalidateQueries({ queryKey: ['local-bridge-connections'] });
     } catch {
-      setPairError(t('v3Settings.local.pairError', '配对码无效或已过期，请核对后重试。'));
+      setPairError(t('v3Settings.local.pairError', 'Invalid or expired pairing code. Check and try again.'));
     } finally {
       setPairBusy(false);
     }
@@ -124,7 +124,7 @@ export default function LocalConnectSection() {
       clearCodeFromUrl();
       setShowPairModal(false);
       setPairCode('');
-      setFeedback({ kind: 'ok', text: t('v3Settings.local.pairRejected', '已拒绝此次连接请求。') });
+      setFeedback({ kind: 'ok', text: t('v3Settings.local.pairRejected', 'Connection request rejected.') });
     } catch {
       setShowPairModal(false);
     } finally {
@@ -141,10 +141,10 @@ export default function LocalConnectSection() {
         expected_user_id: user.id,
         expected_tenant_id: tenant,
       });
-      setFeedback({ kind: 'ok', text: t('v3Settings.local.disconnected', '已断开这台电脑的连接，令牌立即作废。') });
+      setFeedback({ kind: 'ok', text: t('v3Settings.local.disconnected', 'Disconnected. The device token has been revoked.') });
       await queryClient.invalidateQueries({ queryKey: ['local-bridge-connections'] });
     } catch {
-      setFeedback({ kind: 'error', text: t('v3Settings.local.disconnectError', '暂时无法断开这台电脑，请刷新后重试。') });
+      setFeedback({ kind: 'error', text: t('v3Settings.local.disconnectError', 'Could not disconnect this computer. Refresh and try again.') });
     } finally {
       setDisconnectingId(null);
     }
@@ -153,17 +153,11 @@ export default function LocalConnectSection() {
   return (
     <>
       <div className="v3-pg-title">
-        <h2>{t('v3Settings.local.title', '本机连接')}</h2>
+        <h2>{t('v3Settings.local.title', 'Local connection')}</h2>
         <p>
           {hasDevices
-            ? t(
-                'v3Settings.local.introDevices',
-                '同事交过来的活用的是你的身份。你的电脑不在线时，同事会先问你：等它上线，还是改在云上做。',
-              )
-            : t(
-                'v3Settings.local.introConnect',
-                '让同事把活交给你电脑上的 Claude Code、Codex：跑代码、读本地文件、用只在你电脑上才有的东西。你的电脑只往外连，不开放任何端口。',
-              )}
+            ? t('v3Settings.local.introDevices', 'Work delegated to your computer runs under your identity. When offline, colleagues ask whether to wait or run in the cloud.')
+            : t('v3Settings.local.introConnect', 'Let colleagues hand work to Claude Code or Codex on your computer to run code or read local files. Your computer only connects outbound and opens no ports.')}
         </p>
       </div>
 
@@ -174,15 +168,15 @@ export default function LocalConnectSection() {
       )}
 
       {connectionsQuery.isLoading ? (
-        <p className="v3-meta">{t('common.loading', '加载中…')}</p>
+        <p className="v3-meta">{t('common.loading', 'Loading...')}</p>
       ) : hasDevices ? (
         <section className="v3-sec">
           <div className="v3-sec-head">
-            <h3>{t('v3Settings.local.yourComputers', '你的电脑')}</h3>
+            <h3>{t('v3Settings.local.yourComputers', 'Your computers')}</h3>
             <span className="v3-sec-actions">
               <button type="button" className="btn btn-sm btn-ghost" onClick={() => setShowConnectForm(true)}>
                 <SettingsIcon name="plus" />
-                <span>{t('v3Settings.local.addAnother', '连接新电脑')}</span>
+                <span>{t('v3Settings.local.addAnother', 'Connect computer')}</span>
               </button>
             </span>
           </div>
@@ -195,8 +189,8 @@ export default function LocalConnectSection() {
               const runtime = connection.runtime_kind || connection.client_kind || 'Hive Connect';
               const expiry = formatExpiryDate(connection.expires_at);
               const subParts = [
-                t('v3Settings.local.canUseRuntime', { defaultValue: '能用 {{runtime}}', runtime }),
-                ...(expiry ? [t('v3Settings.local.expiresOn', { defaultValue: '有效期到 {{date}}', date: expiry })] : []),
+                t('v3Settings.local.canUseRuntime', { defaultValue: 'Supports {{runtime}}', runtime }),
+                ...(expiry ? [t('v3Settings.local.expiresOn', { defaultValue: 'Valid until {{date}}', date: expiry })] : []),
               ];
               return (
                 <div className={`v3-li${isOnline ? '' : ' muted-row'}`} key={connection.id}>
@@ -211,12 +205,12 @@ export default function LocalConnectSection() {
                     <span className={`ui-presence${isOnline ? ' on' : ''}`}>
                       <i aria-hidden="true" />
                       {isExpired
-                        ? t('v3Settings.local.expired', '连接已过期')
+                        ? t('v3Settings.local.expired', 'Expired')
                         : isOnline
-                          ? t('v3Settings.local.online', '在线')
+                          ? t('v3Settings.local.online', 'Online')
                           : presence === 'offline'
-                            ? t('v3Settings.local.offline', '离线')
-                            : t('v3Settings.local.unknown', '状态未知')}
+                            ? t('v3Settings.local.offline', 'Offline')
+                            : t('v3Settings.local.unknown', 'Status unknown')}
                     </span>
                     {connection.status === 'active' && (
                       <button
@@ -226,8 +220,8 @@ export default function LocalConnectSection() {
                         onClick={() => void handleDisconnect(connection)}
                       >
                         {disconnectingId === connection.id
-                          ? t('v3Settings.local.disconnecting', '断开中…')
-                          : t('v3Settings.local.disconnect', '断开')}
+                          ? t('v3Settings.local.disconnecting', 'Disconnecting…')
+                          : t('v3Settings.local.disconnect', 'Disconnect')}
                       </button>
                     )}
                   </span>
@@ -238,18 +232,18 @@ export default function LocalConnectSection() {
 
           <div className="v3-row">
             <Link className="btn btn-sm btn-ghost" to="/local-agents">
-              {t('v3Settings.local.directChannelLink', '打开本机直连工作台')}
+              {t('v3Settings.local.directChannelLink', 'Open local channel workbench')}
             </Link>
           </div>
         </section>
       ) : (
         <section className="v3-sec">
           <div className="v3-sec-head">
-            <h3>{t('v3Settings.local.connectSection', '连接一台电脑')}</h3>
+            <h3>{t('v3Settings.local.connectSection', 'Connect a computer')}</h3>
             {visibleConnections.length > 0 && (
               <span className="v3-sec-actions">
                 <button type="button" className="btn btn-sm btn-ghost" onClick={() => setShowConnectForm(false)}>
-                  {t('common.cancel', '取消')}
+                  {t('common.cancel', 'Cancel')}
                 </button>
               </span>
             )}
@@ -259,15 +253,15 @@ export default function LocalConnectSection() {
             <li>
               <span className="v3-step-n">1</span>
               <span>
-                <b>{t('v3Settings.local.step1Title', '在电脑上装 Hive Connect')}</b>
-                {t('v3Settings.local.step1Desc', '安装命令由公司管理员给出；装好后在终端里运行：')}
+                <b>{t('v3Settings.local.step1Title', 'Install Hive Connect on your computer')}</b>
+                {t('v3Settings.local.step1Desc', 'Your admin provides the install command. Once installed, run in your terminal:')}
                 <div className="v3-copy">
                   <span>{loginCommand}</span>
                   <button
                     type="button"
                     className="ui-icon-btn"
-                    aria-label={copied ? t('v3Settings.local.copied', '已复制') : t('v3Settings.local.copy', '复制')}
-                    title={copied ? t('v3Settings.local.copied', '已复制') : t('v3Settings.local.copy', '复制')}
+                    aria-label={copied ? t('v3Settings.local.copied', 'Copied') : t('v3Settings.local.copy', 'Copy')}
+                    title={copied ? t('v3Settings.local.copied', 'Copied') : t('v3Settings.local.copy', 'Copy')}
                     onClick={() => void copyCommand()}
                   >
                     <SettingsIcon name={copied ? 'check' : 'copy'} />
@@ -278,15 +272,15 @@ export default function LocalConnectSection() {
             <li>
               <span className="v3-step-n">2</span>
               <span>
-                <b>{t('v3Settings.local.step2Title', '记下它显示的配对码')}</b>
-                {t('v3Settings.local.step2Desc', '8 位，15 分钟内有效。')}
+                <b>{t('v3Settings.local.step2Title', 'Note the pairing code')}</b>
+                {t('v3Settings.local.step2Desc', '8 characters, valid for 15 minutes.')}
               </span>
             </li>
             <li>
               <span className="v3-step-n">3</span>
               <span>
-                <b>{t('v3Settings.local.step3Title', '回到这里确认')}</b>
-                {t('v3Settings.local.step3Desc', '确认时核对配对码，一致才连。')}
+                <b>{t('v3Settings.local.step3Title', 'Confirm here')}</b>
+                {t('v3Settings.local.step3Desc', 'Verify the pairing code matches before confirming.')}
               </span>
             </li>
           </ol>
@@ -300,14 +294,14 @@ export default function LocalConnectSection() {
                 setShowPairModal(true);
               }}
             >
-              {t('v3Settings.local.alreadyRan', '我已经运行了')}
+              {t('v3Settings.local.alreadyRan', 'I ran it')}
             </button>
             <button
               type="button"
               className="btn btn-ghost"
               onClick={() => setShowFullGuide((open) => !open)}
             >
-              {t('v3Settings.local.fullGuideToggle', '查看完整安装指引')}
+              {t('v3Settings.local.fullGuideToggle', 'View full setup instructions')}
             </button>
           </div>
 
@@ -318,8 +312,8 @@ export default function LocalConnectSection() {
       <Modal
         open={showPairModal}
         onClose={() => !pairBusy && setShowPairModal(false)}
-        title={t('v3Settings.local.pairModalTitle', '确认这台电脑')}
-        ariaLabel={t('v3Settings.local.pairModalTitle', '确认这台电脑')}
+        title={t('v3Settings.local.pairModalTitle', 'Confirm this computer')}
+        ariaLabel={t('v3Settings.local.pairModalTitle', 'Confirm this computer')}
       >
         <form
           className="v3-modal-stack"
@@ -328,7 +322,7 @@ export default function LocalConnectSection() {
             void handleConfirmPair();
           }}
         >
-          <p>{t('v3Settings.local.pairModalDesc', '有一台电脑请求连到你的账号。核对它屏幕上的配对码，一致才确认。')}</p>
+          <p>{t('v3Settings.local.pairModalDesc', 'A computer is requesting access to your account. Check that the pairing code matches what is shown on its screen.')}</p>
 
           {urlCode ? (
             <div className="v3-list">
@@ -337,19 +331,19 @@ export default function LocalConnectSection() {
                   <SettingsIcon name="laptop" />
                 </span>
                 <span className="v3-li-main">
-                  <span className="v3-meta">{t('v3Settings.local.pairCodeLabel', '配对码')}</span>
+                  <span className="v3-meta">{t('v3Settings.local.pairCodeLabel', 'Pairing code')}</span>
                   <span className="v3-pair-code">{pairCode}</span>
                 </span>
               </div>
             </div>
           ) : (
             <label className="v3-field">
-              <span>{t('v3Settings.local.pairCodeLabel', '配对码')}</span>
+              <span>{t('v3Settings.local.pairCodeLabel', 'Pairing code')}</span>
               <input
                 className="v3-field-input code"
                 value={pairCode}
                 disabled={pairBusy}
-                placeholder={t('v3Settings.local.pairCodePlaceholder', '输入终端显示的 8 位配对码，例如 HQ7K-29PX')}
+                placeholder={t('v3Settings.local.pairCodePlaceholder', 'Enter the 8-character code, e.g. HQ7K-29PX')}
                 onChange={(event) => {
                   setPairCode(event.target.value.toUpperCase());
                   setPairError('');
@@ -359,9 +353,9 @@ export default function LocalConnectSection() {
           )}
 
           <ul className="v3-bullets">
-            <li>{t('v3Settings.local.pairBullet1', '同事能把活交给这台电脑上的 Claude Code、Codex')}</li>
-            <li>{t('v3Settings.local.pairBullet2', '交过来的活和传的文件都会出现在对话里')}</li>
-            <li>{t('v3Settings.local.pairBullet3', '连接 30 天有效，在设置里随时断开')}</li>
+            <li>{t('v3Settings.local.pairBullet1', 'Colleagues can hand tasks to Claude Code or Codex on this computer')}</li>
+            <li>{t('v3Settings.local.pairBullet2', 'Delegated tasks and files always appear in your conversation')}</li>
+            <li>{t('v3Settings.local.pairBullet3', 'Valid for 30 days; disconnect any time in Settings')}</li>
           </ul>
 
           {pairError && (
@@ -372,12 +366,12 @@ export default function LocalConnectSection() {
 
           <div className="v3-modal-actions">
             <button type="button" className="btn btn-secondary" disabled={pairBusy} onClick={() => void handleRejectPair()}>
-              {t('v3Settings.local.notMe', '不是我')}
+              {t('v3Settings.local.notMe', 'Not me')}
             </button>
             <button type="submit" className="btn btn-primary" disabled={pairBusy}>
               {pairBusy
-                ? t('v3Settings.local.confirming', '确认中…')
-                : t('v3Settings.local.confirmConnect', '确认连接')}
+                ? t('v3Settings.local.confirming', 'Confirming…')
+                : t('v3Settings.local.confirmConnect', 'Confirm connection')}
             </button>
           </div>
         </form>

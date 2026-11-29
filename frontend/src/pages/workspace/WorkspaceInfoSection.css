@@ -1,123 +1,55 @@
 /* ═══════════════════════════════════════════════════════
-   WorkspaceInfoSection — 静态样式迁出（P4 长尾页面）
-   规范: docs/frontend-design-refinement-2026-07-03.md §3
-   前缀 .ws-info-*；卡片复用 .card；删除按钮复用 .btn
+   WorkspaceInfoSection — v3 styles ("墨与蜜")
    ═══════════════════════════════════════════════════════ */
 
 .ws-info-heading {
-  margin-bottom: var(--space-2);
+  margin: 0 0 8px;
+  font-size: var(--fs-name);
+  font-weight: 600;
+  color: var(--ink);
 }
 
 .ws-info-desc {
-  font-size: var(--text-row);
-  color: var(--text-tertiary);
-  margin-bottom: var(--space-3);
+  margin: 0 0 12px;
+  font-size: var(--fs-ui);
+  line-height: 1.65;
+  color: var(--muted);
 }
 
 .ws-info-card {
-  margin-bottom: var(--space-6);
-}
-
-.ws-info-original-identity {
-  overflow-wrap: anywhere;
-}
-
-.ws-info-original-controls {
-  flex-wrap: wrap;
+  display: grid;
+  gap: 10px;
 }
 
 .ws-info-textarea {
-  min-height: 200px;
+  min-height: 120px;
+  width: 100%;
   resize: vertical;
-  font-family: var(--font-mono);
-  font-size: var(--text-body);
-  line-height: var(--leading-body);
-  white-space: pre-wrap;
 }
 
 .ws-info-actions {
-  margin-top: var(--space-3);
   display: flex;
-  gap: var(--space-2);
+  flex-wrap: wrap;
   align-items: center;
+  gap: 10px;
 }
 
 .ws-info-saved {
-  color: var(--success);
-  font-size: var(--text-row);
+  font-size: var(--fs-meta);
+  color: var(--ok);
+  font-weight: 500;
 }
-
-.ws-info-hint {
-  font-size: var(--text-meta);
-  color: var(--text-tertiary);
-  margin-left: auto;
-}
-
-.ws-info-legacy-export {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  border-color: var(--border-warning, var(--border));
-}
-
-.ws-info-legacy-title {
-  margin: 0 0 var(--space-1);
-  font-size: var(--text-body);
-}
-
-.ws-info-legacy-meta {
-  color: var(--text-secondary);
-  font-size: var(--text-meta);
-}
-
-.ws-info-legacy-export.is-loading {
-  border-color: var(--border-subtle);
-}
-
-.ws-info-legacy-export.is-forbidden,
-.ws-info-legacy-export.is-unavailable {
-  border-color: var(--status-error);
-  background: var(--error-subtle);
-}
-
-.ws-info-legacy-export.is-empty {
-  border-color: var(--border-subtle);
-  background: var(--bg-secondary);
-}
-
-@media (max-width: 720px) {
-  .ws-info-legacy-export {
-    align-items: stretch;
-    flex-direction: column;
-  }
-}
-
-/* ── Danger zone —— error 描边容器 + 描边按钮 ──────── */
 
 .ws-info-danger {
-  margin-top: var(--space-8);
-  padding: var(--space-4);
-  border: 1px solid var(--status-error);
-  border-radius: var(--radius-lg);
+  padding: 16px;
+  border-radius: var(--r-card);
+  background: linear-gradient(180deg, var(--bad-tint), var(--surface) 80%);
+  box-shadow: 0 0 0 1px var(--bad-line), var(--shadow-xs);
 }
 
 .ws-info-danger-title {
-  margin-bottom: var(--space-1);
-  color: var(--status-error);
-}
-
-.btn.ws-info-delete-btn {
-  background: transparent;
-  color: var(--status-error);
-  border-color: var(--status-error);
-}
-
-.btn.ws-info-delete-btn:hover:not(:disabled) {
-  background: var(--error-subtle);
-}
-
-.btn.ws-info-delete-btn:active:not(:disabled) {
-  background: var(--error-subtle);
-  border-color: var(--error);
+  margin: 0 0 6px;
+  font-size: var(--fs-name);
+  font-weight: 600;
+  color: var(--bad);
 }

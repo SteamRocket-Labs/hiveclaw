@@ -42,33 +42,30 @@ export default function WorkspaceInfoSection({
   const { t } = useTranslation();
 
   return (
-    <div>
-      <h3 className="ws-info-heading">{t('enterprise.companyName.title', 'Company Name')}</h3>
-      <div key={`name-${selectedTenantId}`}>{companyNameEditor}</div>
-
-      <div key={`tz-${selectedTenantId}`}>{companyTimezoneEditor}</div>
-
-      <div className="card ws-info-card">
-        <h3 className="ws-info-heading">{t('enterprise.tools.companyMcpConnections', 'Application connections')}</h3>
-        <Link className="btn btn-secondary" to="/enterprise/extensions?view=mcp">
-          {t('enterprise.tools.openMcpConnections', 'Connect applications and review tools')}
-        </Link>
+    <div className="v3a-sec v3a-col-narrow" style={{ gap: 22 }}>
+      <div className="v3a-pg-title">
+        <h2>{t('v3Admin.info.title', 'Company Info')}</h2>
+        <p>{t('v3Admin.info.subtitle', 'Company name, timezone, file retention, and closing the company.')}</p>
       </div>
+
+      <section className="v3a-sec">
+        <div className="v3a-sec-head">
+          <h3>{t('v3Admin.info.sectionBasic', 'Basic information')}</h3>
+        </div>
+        <div key={`name-${selectedTenantId}`}>{companyNameEditor}</div>
+        <div key={`tz-${selectedTenantId}`}>{companyTimezoneEditor}</div>
+      </section>
 
       {canManageCompanyContent ? (
         <>
-          <div className="card ws-info-card">
-            <h3 className="ws-info-heading">{t('enterprise.companyKnowledge.title', 'Company knowledge')}</h3>
-            <Link className="btn btn-secondary" to="/enterprise/knowledge">
-              {t('enterprise.companyKnowledge.open', 'Upload and import')}
-            </Link>
-          </div>
           {canEditCompanyIntro && (
-            <>
-              <h3 className="ws-info-heading">{t('enterprise.companyIntro.title', 'Company Intro')}</h3>
-              <p className="ws-info-desc">
-                {t('enterprise.companyIntro.description', 'Describe your company\'s mission, products, and culture. This information is included in every agent conversation as context.')}
-              </p>
+            <section className="v3a-sec">
+              <div className="v3a-sec-head">
+                <h3>{t('enterprise.companyIntro.title', 'Company Intro')}</h3>
+                <p>
+                  {t('enterprise.companyIntro.description', 'Describe your company\'s mission, products, and culture. This information is included in every agent conversation as context.')}
+                </p>
+              </div>
               <div className="card ws-info-card">
                 <textarea
                   className="form-input ws-info-textarea"
@@ -77,21 +74,54 @@ export default function WorkspaceInfoSection({
                   placeholder={`# Company Name\nHiveClaw\n\n# About\nAI agents for teams\nOpen Source · Multi-agent collaboration\n\nHive helps individuals and teams operate digital employees at company scale.`}
                 />
                 <div className="ws-info-actions">
-                  <button className="btn btn-primary" onClick={onSaveCompanyIntro} disabled={companyIntroSaving}>
+                  <button type="button" className="btn btn-primary btn-sm" onClick={onSaveCompanyIntro} disabled={companyIntroSaving}>
                     {companyIntroSaving ? t('common.loading') : t('common.save', 'Save')}
                   </button>
-                  {companyIntroSaved ? <span className="ws-info-saved">✅ {t('enterprise.config.saved', 'Saved')}</span> : null}
-                  <span className="ws-info-hint">
-                    💡 {t('enterprise.companyIntro.hint', 'This content appears in every agent\'s system prompt')}
+                  {companyIntroSaved ? <span className="ws-info-saved">{t('enterprise.config.saved', 'Saved')}</span> : null}
+                  <span className="v3a-meta">
+                    {t('enterprise.companyIntro.hint', 'This content appears in every agent\'s system prompt')}
                   </span>
                 </div>
               </div>
-            </>
+            </section>
           )}
 
-          {legacyCompanyFilesCard}
-          <WorkspaceStorageSection key={selectedTenantId} selectedTenantId={selectedTenantId} />
-          {broadcastSection}
+          <section className="v3a-sec">
+            <div className="v3a-sec-head">
+              <h3>{t('v3Admin.info.sectionRetention', 'File retention & archive')}</h3>
+            </div>
+            <WorkspaceStorageSection key={selectedTenantId} selectedTenantId={selectedTenantId} />
+            {legacyCompanyFilesCard}
+          </section>
+
+          <section className="v3a-sec">
+            <div className="v3a-sec-head">
+              <h3>{t('v3Admin.info.sectionExtras', 'Notifications & appearance')}</h3>
+            </div>
+            <div className="v3a-list">
+              <div className="v3a-li">
+                <div className="v3a-li-main">
+                  <b>{t('enterprise.tools.companyMcpConnections', 'Application connections')}</b>
+                </div>
+                <div className="v3a-li-end">
+                  <Link className="btn btn-sm" to="/enterprise/extensions?view=mcp">
+                    {t('enterprise.tools.openMcpConnections', 'Connect applications and review tools')}
+                  </Link>
+                </div>
+              </div>
+              <div className="v3a-li">
+                <div className="v3a-li-main">
+                  <b>{t('enterprise.companyKnowledge.title', 'Company knowledge')}</b>
+                </div>
+                <div className="v3a-li-end">
+                  <Link className="btn btn-sm" to="/enterprise/knowledge">
+                    {t('enterprise.companyKnowledge.open', 'Upload and import')}
+                  </Link>
+                </div>
+              </div>
+            </div>
+            {broadcastSection}
+          </section>
         </>
       ) : (
         <div className="card ws-info-card" role="status">
@@ -106,18 +136,21 @@ export default function WorkspaceInfoSection({
 
       {themeColorPicker}
 
-      <div className="ws-info-danger">
-        <h3 className="ws-info-danger-title">{t('enterprise.dangerZone', 'Danger Zone')}</h3>
-        <p className="ws-info-desc">
-          {t('enterprise.deleteCompanyDesc', 'Permanently delete this company and all its data including agents, models, tools, and skills. This action cannot be undone.')}
-        </p>
-        <button
-          className="btn ws-info-delete-btn"
-          onClick={onDeleteCompany}
-        >
-          {t('enterprise.deleteCompany', 'Delete This Company')}
-        </button>
-      </div>
+      <section className="v3a-sec">
+        <div className="ws-info-danger">
+          <h3 className="ws-info-danger-title">{t('enterprise.dangerZone', 'Danger Zone')}</h3>
+          <p className="ws-info-desc">
+            {t('enterprise.deleteCompanyDesc', 'Permanently delete this company and all its data including agents, models, tools, and skills. This action cannot be undone.')}
+          </p>
+          <button
+            type="button"
+            className="btn btn-danger btn-sm"
+            onClick={onDeleteCompany}
+          >
+            {t('enterprise.deleteCompany', 'Delete This Company')}
+          </button>
+        </div>
+      </section>
     </div>
   );
 }

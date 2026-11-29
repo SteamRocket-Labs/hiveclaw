@@ -42,6 +42,7 @@
   font-size: var(--fs-ui);
 }
 .v3-roster.collapsed { display: none; }
+.v3-roster:focus-visible { outline: none; }
 .has-notification-bar .v3-roster { top: 32px; }
 
 /* Panel over the page: one colleague (desktop) or the list view on phones. */

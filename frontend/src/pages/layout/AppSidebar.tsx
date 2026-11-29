@@ -232,12 +232,40 @@ export default function AppSidebar({
     if (showAccountMenu) onCloseAccountMenuRef.current?.();
   }, [accountMenuLocationKey, showAccountMenu]);
 
+  // An open panel (phones, one colleague, nobody) is a modal dialog: focus moves in when it opens and
+  // Escape closes it. While the account menu is open, Escape belongs to the menu first.
+  const panelOpen = overlay && !isSidebarCollapsed;
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const onClosePanelRef = useRef(onToggleSidebar);
+  useEffect(() => {
+    onClosePanelRef.current = onToggleSidebar;
+  });
+  useEffect(() => {
+    if (panelOpen) panelRef.current?.focus();
+  }, [panelOpen]);
+  useEffect(() => {
+    if (!panelOpen || showAccountMenu) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      onClosePanelRef.current();
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [panelOpen, showAccountMenu]);
+  // Choosing the colleague you are already on does not change the location, so the panel closes on the click itself.
+  const closePanelOnChoose = overlay ? onToggleSidebar : undefined;
+
   const footLink = ({ isActive }: { isActive: boolean }) => `v3-roster-foot-item${isActive ? ' active' : ''}`;
 
   return (
-    <nav
+    <div
+      ref={panelRef}
       className={`v3-roster${isSidebarCollapsed ? ' collapsed' : ''}${overlay ? ' is-overlay' : ''}`}
+      role={panelOpen ? 'dialog' : 'navigation'}
+      aria-modal={panelOpen ? true : undefined}
       aria-label={t('v3Shell.rosterLabel', 'Colleagues')}
+      tabIndex={panelOpen ? -1 : undefined}
     >
       <div className="v3-roster-top">
         <div ref={accountMenuRef} className="v3-roster-brand-wrap">
@@ -391,6 +419,7 @@ export default function AppSidebar({
               title={name}
               aria-label={t('layout.openNamed', 'Open {{name}}', { name })}
               aria-describedby={previewId}
+              onClick={closePanelOnChoose}
               style={{ visibility: isAssistantLoading && orderedAgents.length > 1 ? 'hidden' : undefined }}
             >
               <span className="v3-roster-avatar">
@@ -420,7 +449,7 @@ export default function AppSidebar({
       </div>
 
       <div className="v3-roster-foot">
-        <NavLink to="/knowledge" className={footLink}>
+        <NavLink to="/knowledge" className={footLink} onClick={closePanelOnChoose}>
           <IconBooks size={16} stroke={1.75} aria-hidden="true" />
           <span>{t('v3Shell.library', 'Library')}</span>
         </NavLink>
@@ -430,18 +459,21 @@ export default function AppSidebar({
               type="button"
               className="v3-roster-foot-item"
               title={t('v3Shell.newColleagueTitle', 'Create a new colleague')}
-              onClick={() => navigate('/')}
+              onClick={() => {
+                closePanelOnChoose?.();
+                navigate('/');
+              }}
             >
               <IconUsers size={16} stroke={1.75} aria-hidden="true" />
               <span>{t('v3Shell.newColleague', 'New colleague')}</span>
             </button>
           </div>
         )}
-        <NavLink to="/settings" className={footLink}>
+        <NavLink to="/settings" className={footLink} onClick={closePanelOnChoose}>
           <IconAdjustmentsHorizontal size={16} stroke={1.75} aria-hidden="true" />
           <span>{t('nav.settings', 'Settings')}</span>
         </NavLink>
       </div>
-    </nav>
+    </div>
   );
 }

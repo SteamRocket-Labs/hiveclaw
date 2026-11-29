@@ -26,7 +26,8 @@ export interface ShellContextValue {
    * - null: nothing to open.
    */
   rosterEntry: 'list' | 'menu' | null;
-  openRoster: () => void;
+  /** Opens the list / panel. Pass the control that asked, so focus can go back to it when the panel closes. */
+  openRoster: (opener?: HTMLElement | null) => void;
   inflight: InflightSummary;
 }
 

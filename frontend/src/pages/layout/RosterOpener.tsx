@@ -15,7 +15,7 @@ export default function RosterOpener({ className = '' }: { className?: string })
     <button
       type="button"
       className={`ui-icon-btn ${className} is-${shell.rosterEntry}`.replace(/\s+/g, ' ').trim()}
-      onClick={shell.openRoster}
+      onClick={(event) => shell.openRoster(event.currentTarget)}
       aria-label={shell.rosterEntry === 'list' ? t('v3Shell.backToList', 'Back to colleagues') : t('v3Shell.openMenu', 'Open sidebar')}
     >
       {shell.rosterEntry === 'list'

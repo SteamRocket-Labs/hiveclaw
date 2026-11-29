@@ -135,3 +135,82 @@ it('B2: a docked list (desktop, two or more colleagues) needs no opener', async 
   expect(screen.queryByRole('button', { name: 'Back to colleagues' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Open sidebar' })).toBeNull();
 });
+
+// ── B4: the opened list is a dialog ─────────────────────────────────────────────────────────────
+
+const main = (container: HTMLElement) => container.querySelector('main.main-content') as HTMLElement;
+
+it('B4: the phone list opens as a labelled modal dialog, takes focus, and the page behind cannot be tabbed into', async () => {
+  const { container } = await mount({ width: 390, agents: 3, path: '/knowledge' });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(main(container).hasAttribute('inert')).toBe(false);
+  fireEvent.click(await screen.findByRole('button', { name: 'Back to colleagues' }));
+  const dialog = screen.getByRole('dialog', { name: 'Colleagues' });
+  expect(dialog.getAttribute('aria-modal')).toBe('true');
+  expect(dialog.contains(document.activeElement)).toBe(true);
+  expect(main(container).hasAttribute('inert')).toBe(true);
+});
+
+it('B4: Escape closes the phone list and focus goes back to the control that opened it', async () => {
+  const { container } = await mount({ width: 390, agents: 3, path: '/knowledge' });
+  const opener = await screen.findByRole('button', { name: 'Back to colleagues' });
+  opener.focus();
+  fireEvent.click(opener);
+  expect(isShowing(container)).toBe(true);
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(isShowing(container)).toBe(false);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(document.activeElement).toBe(opener);
+  expect(main(container).hasAttribute('inert')).toBe(false);
+});
+
+it('B4: the solo panel (one colleague, desktop) is a dialog too: Escape closes it and focus returns', async () => {
+  const { container } = await mount({ width: 1440, agents: 1, path: '/settings' });
+  const opener = await screen.findByRole('button', { name: 'Open sidebar' });
+  opener.focus();
+  fireEvent.click(opener);
+  expect(screen.getByRole('dialog', { name: 'Colleagues' }).getAttribute('aria-modal')).toBe('true');
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(isShowing(container)).toBe(false);
+  expect(document.activeElement).toBe(opener);
+});
+
+it('B4: the close button also returns focus to the opener', async () => {
+  const { container } = await mount({ width: 390, agents: 3, path: '/knowledge' });
+  const opener = await screen.findByRole('button', { name: 'Back to colleagues' });
+  opener.focus();
+  fireEvent.click(opener);
+  expect(panel(container).contains(document.activeElement)).toBe(true);
+  fireEvent.click(within(panel(container)).getByRole('button', { name: 'Close' }));
+  expect(isShowing(container)).toBe(false);
+  expect(document.activeElement).toBe(opener);
+});
+
+it('B4: choosing the colleague you are already talking to closes the list', async () => {
+  const { container } = await mount({ width: 390, agents: 3, path: '/agents/alpha#chat' });
+  fireEvent.click(await screen.findByRole('button', { name: 'Back to colleagues' }));
+  expect(isShowing(container)).toBe(true);
+  fireEvent.click(within(panel(container)).getByRole('link', { name: 'Open Alpha' }));
+  expect(screen.getByTestId('where').textContent).toBe('/agents/alpha');
+  expect(isShowing(container)).toBe(false);
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('B4: Escape with the account menu open closes only the menu; the panel stays until the next Escape', async () => {
+  const { container } = await mount({ width: 1440, agents: 0, path: '/scheduled-work' });
+  fireEvent.click(await screen.findByRole('button', { name: 'Open sidebar' }));
+  fireEvent.click(within(panel(container)).getByRole('button', { name: /HiveClaw/ }));
+  expect(screen.getByRole('button', { name: 'Sign Out' })).toBeTruthy();
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(screen.queryByRole('button', { name: 'Sign Out' })).toBeNull();
+  expect(isShowing(container)).toBe(true);
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(isShowing(container)).toBe(false);
+});
+
+it('B4: a docked list stays plain navigation: not a dialog, nothing inert', async () => {
+  const { container } = await mount({ width: 1440, agents: 3, path: '/knowledge' });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.getByRole('navigation', { name: 'Colleagues' })).toBeTruthy();
+  expect(main(container).hasAttribute('inert')).toBe(false);
+});

@@ -66,7 +66,8 @@ it('ends the list with exactly 资料, 新同事 and 设置, and keeps the compa
   expect(container.querySelector('.v3-roster-foot a[href="/knowledge"]')).not.toBeNull();
   expect(container.querySelector('.v3-roster-foot a[href="/settings"]')).not.toBeNull();
   expect(container.querySelector('.v3-roster-foot a[href^="/enterprise"]')).toBeNull();
-  expect(container.querySelector('nav')?.getAttribute('aria-label')).toBe('同事');
+  // v3 fix: the list's root is a div with role=navigation (role=dialog while it is an open panel), so it can be a dialog; the label is unchanged.
+  expect(container.querySelector('[role="navigation"]')?.getAttribute('aria-label')).toBe('同事');
 });
 
 it('offers a close button only while the list is a panel over the page', async () => {

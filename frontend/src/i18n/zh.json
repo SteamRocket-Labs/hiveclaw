@@ -6664,6 +6664,7 @@
       "savedToMine": "已在我的资料",
       "savedToast": "已存进「我的资料」，你的每位同事干活时都能参考。",
       "saveFailed": "存进资料失败，请稍后重试。",
+      "saveImportFailed": "这个文件转不了，没有存进资料。",
       "open": "打开",
       "download": "下载",
       "openColleague": "去和同事继续",

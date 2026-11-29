@@ -661,4 +661,84 @@ describe('v3-fix-lib review findings', () => {
     expect(deliverables.length).toBe(15);
     expect(deliverables.some((item) => item.agentId === 'agent-15')).toBe(true);
   });
+
+  it('v3-fix2 item 2a: HTTP 200 failed import (unsupported_file_type) shows plain failure on that row and no success', async () => {
+    mockFiles.list.mockImplementation(async (agentId: string, path?: string) => {
+      if (agentId === 'agent-1' && path === 'workspace') {
+        return [
+          { name: 'archive.bin', path: 'workspace/archive.bin', type: 'file', is_dir: false, size: 4096, modified_at: '2026-11-29T10:00:00Z' },
+        ];
+      }
+      return [];
+    });
+    mockFiles.read.mockResolvedValue({
+      path: 'workspace/archive.bin',
+      content: '[二进制文件: archive.bin, 4096 bytes]',
+    });
+    mockKnowledge.myPersonalImportFile.mockResolvedValue({
+      document_id: 'doc-failed-1',
+      job_id: 'job-failed-1',
+      source_sha256: 'e'.repeat(64),
+      artifact_hash: 'e'.repeat(64),
+      canonical_md_path: '',
+      segment_count: 0,
+      status: 'failed',
+      warnings: ['unsupported_file_type:.bin'],
+      error_code: 'unsupported_file_type',
+    } as never);
+
+    renderLibrary('/knowledge?tab=results');
+    const rowTitle = await screen.findByText('archive.bin');
+    const row = rowTitle.closest('.v3-lib-row') as HTMLElement;
+
+    fireEvent.click(within(row).getByRole('button', { name: '存进资料' }));
+
+    const rowAlert = await within(row).findByRole('alert');
+    expect(rowAlert.textContent).toContain('这个文件转不了，没有存进资料');
+    expect(screen.queryByText(/已存进「我的资料」/)).toBeNull();
+    expect(within(row).queryByText(/已在我的资料/)).toBeNull();
+    expect(within(row).getByRole('button', { name: '存进资料' })).toBeTruthy();
+  });
+
+  it('v3-fix2 item 2b: successful import still shows success and extensionless text file previews and saves as text', async () => {
+    mockFiles.list.mockImplementation(async (agentId: string, path?: string) => {
+      if (agentId === 'agent-1' && path === 'workspace') {
+        return [
+          { name: 'Makefile', path: 'workspace/Makefile', type: 'file', is_dir: false, size: 120, modified_at: '2026-11-29T10:05:00Z' },
+          { name: '报价单.pdf', path: 'workspace/报价单.pdf', type: 'file', is_dir: false, size: 12000, modified_at: '2026-11-29T10:00:00Z' },
+        ];
+      }
+      return [];
+    });
+    mockFiles.read.mockImplementation(async (_agentId: string, path: string) => {
+      if (path === 'workspace/Makefile') {
+        return { path, content: 'build:\n\techo hello\n' };
+      }
+      return { path, content: '[二进制文件: 报价单.pdf, 12000 bytes]' };
+    });
+
+    renderLibrary('/knowledge?tab=results');
+    const makefileRow = (await screen.findByText('Makefile')).closest('.v3-lib-row') as HTMLElement;
+    const pdfRow = screen.getByText('报价单.pdf').closest('.v3-lib-row') as HTMLElement;
+
+    // Extensionless text file previews via backend response instead of being blocked by an extension list
+    fireEvent.click(within(makefileRow).getByRole('button', { name: '打开' }));
+    await screen.findByText(/echo hello/);
+    expect(screen.queryByText('这个文件不能直接预览，可以下载')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+
+    // Extensionless text file saves via myPersonalIngest and shows success
+    fireEvent.click(within(makefileRow).getByRole('button', { name: '存进资料' }));
+    await screen.findByText(/已存进「我的资料」/);
+    expect(mockKnowledge.myPersonalIngest).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Makefile', markdown: 'build:\n\techo hello\n' }),
+    );
+    expect(within(makefileRow).queryByRole('alert')).toBeNull();
+
+    // Successful binary file import still shows success
+    fireEvent.click(within(pdfRow).getByRole('button', { name: '存进资料' }));
+    await waitFor(() => expect(mockKnowledge.myPersonalImportFile).toHaveBeenCalledTimes(1));
+    await screen.findByText(/已存进「我的资料」/);
+    expect(within(pdfRow).queryByRole('alert')).toBeNull();
+  });
 });

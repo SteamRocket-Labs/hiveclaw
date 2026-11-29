@@ -6664,6 +6664,7 @@
       "savedToMine": "In my files",
       "savedToast": "Saved to My files so any of your colleagues can reference it.",
       "saveFailed": "Could not save this file. Please try again.",
+      "saveImportFailed": "This file cannot be converted and was not saved to library.",
       "open": "Open",
       "download": "Download",
       "openColleague": "Open colleague",

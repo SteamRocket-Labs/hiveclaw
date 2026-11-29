@@ -101,9 +101,9 @@ beforeEach(async () => {
   mockFiles.list.mockImplementation(async (agentId: string, path?: string) => {
     if (!path) {
       return [
-        { name: 'workspace', path: 'workspace', type: 'directory', is_dir: true, size: 0, modified_at: '2026-11-29T09:00:00Z' },
+        { name: 'workspace', path: 'workspace', type: 'directory' as const, is_dir: true, size: 0, modified_at: '2026-11-29T09:00:00Z' },
         ...(agentId === 'agent-1'
-          ? [{ name: 'soul.md', path: 'soul.md', type: 'file', is_dir: false, size: 600, modified_at: '2026-11-29T08:00:00Z' }]
+          ? [{ name: 'soul.md', path: 'soul.md', type: 'file' as const, is_dir: false, size: 600, modified_at: '2026-11-29T08:00:00Z' }]
           : []),
       ];
     }

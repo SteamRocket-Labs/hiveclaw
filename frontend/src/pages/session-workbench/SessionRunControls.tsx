@@ -76,6 +76,28 @@ export function SessionRunControls({
 }: SessionRunControlsProps) {
   const { t } = useTranslation();
   return (
+    <>
+    {/* An upload in progress has a row of its own above the buttons, so the buttons never have to make room for it (390px). */}
+    {uploading && uploadProgress >= 0 && (
+      <div className="session-composer-upload" role="status" aria-live="polite">
+        {uploadProgress <= 100 ? (
+          <>
+            <span className="session-composer-progress" aria-hidden="true">
+              <span style={{ transform: `scaleX(${Math.max(0, Math.min(100, uploadProgress)) / 100})` }} />
+            </span>
+            <span>{uploadProgress}%</span>
+          </>
+        ) : (
+          <>
+            <progress className="session-composer-progress" aria-hidden="true" />
+            <span>{t('agent.chat.composer.processing', 'Processing...')}</span>
+          </>
+        )}
+        <button type="button" onClick={onCancelUpload} aria-label={t('common.cancel', 'Cancel')}>
+          <IconX size={13} aria-hidden="true" />
+        </button>
+      </div>
+    )}
     <div className="session-composer-controls">
       {onAttach && (
         <button
@@ -147,26 +169,6 @@ export function SessionRunControls({
         </div>
       )}
       {intentLabel && <span data-testid="session-composer-intent-badge" className="session-composer-intent">{intentLabel}</span>}
-      {uploading && uploadProgress >= 0 && (
-        <div className="session-composer-upload" role="status" aria-live="polite">
-          {uploadProgress <= 100 ? (
-            <>
-              <span className="session-composer-progress" aria-hidden="true">
-                <span style={{ transform: `scaleX(${Math.max(0, Math.min(100, uploadProgress)) / 100})` }} />
-              </span>
-              <span>{uploadProgress}%</span>
-            </>
-          ) : (
-            <>
-              <progress className="session-composer-progress" aria-hidden="true" />
-              <span>{t('agent.chat.composer.processing', 'Processing...')}</span>
-            </>
-          )}
-          <button type="button" onClick={onCancelUpload} aria-label={t('common.cancel', 'Cancel')}>
-            <IconX size={13} aria-hidden="true" />
-          </button>
-        </div>
-      )}
       <span className="session-composer-spacer" />
       {/* v3: the model is a small label. Switching stays where it is today (company console, for administrators). The context percentage is gone from here. */}
       <span data-testid="session-composer-model-badge" className="session-composer-model" title={modelTitle || t('agent.chat.composer.modelTitle', 'Model information')}>
@@ -200,5 +202,6 @@ export function SessionRunControls({
         </button>
       )}
     </div>
+    </>
   );
 }

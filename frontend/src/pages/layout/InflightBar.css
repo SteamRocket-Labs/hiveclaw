@@ -33,7 +33,7 @@
   z-index: 20;
   display: grid;
   gap: 2px;
-  width: min(28rem, calc(100vw - 24px));
+  width: min(28rem, 100%); /* the composer column, so it never runs under the phone's side rail */
   padding: 6px;
   border-radius: 16px;
   background: var(--surface);

@@ -11,6 +11,7 @@ import { isAdministratorRole } from '../roles';
 import { useAuthStore } from '../stores';
 import { saveAccentColor, getSavedAccentColor, resetAccentColor, PRESET_COLORS } from '../utils/theme';
 import WorkspaceApprovalsSection from './workspace/WorkspaceApprovalsSection';
+import WorkspaceRulesSection from './workspace/WorkspaceRulesSection';
 import WorkspaceAuditSection from './workspace/WorkspaceAuditSection';
 import WorkspaceDigitalEmployeesSection from './workspace/WorkspaceDigitalEmployeesSection';
 import WorkspaceInfoSection from './workspace/WorkspaceInfoSection';
@@ -741,8 +742,8 @@ export default function EnterpriseSettings({ forcedTab, hideTabs = false, chrome
                 {/* ── Org Structure ── */}
                 {activeTab === 'org' && <><TenantFeishuSettings selectedTenantId={selectedTenantId} /><WorkspaceOrgSection selectedTenantId={selectedTenantId} /></>}
 
-                {/* ── Approvals ── */}
-                {activeTab === 'approvals' && <WorkspaceApprovalsSection selectedTenantId={selectedTenantId} />}
+                {/* ── Rules (v3 规则: Approvals + Automatic Checks + Memory) ── */}
+                {activeTab === 'approvals' && <WorkspaceRulesSection selectedTenantId={selectedTenantId} />}
 
                 {/* ── Audit Logs ── */}
                 {activeTab === 'audit' && <WorkspaceAuditSection selectedTenantId={selectedTenantId} />}

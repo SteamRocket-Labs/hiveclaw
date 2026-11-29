@@ -91,7 +91,8 @@ it('G3f review 2: labels a named restore and omits duplicate lifecycle security 
   expect(screen.getByText('Digital employee deactivated')).toBeTruthy();
   expect(screen.getByText('Model test')).toBeTruthy();
   expect(screen.queryByText('Activity recorded')).toBeNull();
-  expect(container.querySelectorAll('article')).toHaveLength(3);
+  // v3: audit log renders as a v3 table (admin-s9) instead of article cards.
+  expect(container.querySelectorAll('tbody tr')).toHaveLength(3);
   expect((await import('../../i18n/zh.json')).default.enterprise.audit.agentRestored).toBe('数字员工已恢复');
 });
 
@@ -112,7 +113,8 @@ it.each([
   await screen.findByText(label);
   expect(screen.getAllByText(label)).toHaveLength(1);
   expect(screen.getAllByText('资料助手')).toHaveLength(1);
-  expect(container.querySelectorAll('article')).toHaveLength(1);
+  // v3: audit log renders as a v3 table (admin-s9) instead of article cards.
+  expect(container.querySelectorAll('tbody tr')).toHaveLength(1);
 });
 
 it('G3f round 3 item 1: another employee restore does not hide an older restore', async () => {
@@ -128,7 +130,8 @@ it('G3f round 3 item 1: another employee restore does not hide an older restore'
   await screen.findByText('旧助手');
   expect(screen.getAllByText('数字员工已恢复')).toHaveLength(2);
   expect(screen.getByText('另一位助手')).toBeTruthy();
-  expect(container.querySelectorAll('article')).toHaveLength(2);
+  // v3: audit log renders as a v3 table (admin-s9) instead of article cards.
+  expect(container.querySelectorAll('tbody tr')).toHaveLength(2);
 });
 
 it('G3f round 2 item 2: names asset operations and member logins with the supplied employee', async () => {
@@ -150,7 +153,8 @@ it('G3f round 2 item 2: names asset operations and member logins with the suppli
   expect(screen.getAllByText('Member signed in')).toHaveLength(2);
   expect(screen.getAllByText('Research assistant')).toHaveLength(3);
   expect(screen.queryByText('Activity recorded')).toBeNull();
-  expect(container.querySelectorAll('article')).toHaveLength(6);
+  // v3: audit log renders as a v3 table (admin-s9) instead of article cards.
+  expect(container.querySelectorAll('tbody tr')).toHaveLength(6);
   const labels = (await import('../../i18n/zh.json')).default.enterprise.audit;
   expect(labels.assetCreated).toBe('创建资源');
   expect(labels.assetUpdated).toBe('更新资源');

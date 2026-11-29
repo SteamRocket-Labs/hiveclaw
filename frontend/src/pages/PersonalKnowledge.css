@@ -578,13 +578,6 @@
   padding-top: 4px;
 }
 
-.v3-lib-sr-ref {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
-
 /* Slide-over preview / detail drawer */
 .v3-lib-drawer-overlay {
   position: fixed;

@@ -282,7 +282,7 @@ export function PersonalKnowledgePromotionModal({
           </label>
 
           <p className="v3-promo-meta">
-            {t('v3Library.promotion.reviewerHint', 'A company administrator will review your submission and notify you in chat.')}
+            {t('v3Library.promotion.reviewerHint', 'A company administrator will review your submission. Nothing is shared with others before approval.')}
           </p>
 
           {mutation.isError && (
@@ -336,7 +336,7 @@ export default function PersonalKnowledgePromotionCard({
       {submitted && (
         <small className="personal-kb-company-success" role="status">
           <IconCheck size={13} stroke={1.8} />
-          {t('v3Library.mine.submittedNotice', 'Submitted. You will be notified in chat once an administrator reviews it.')}
+          {t('v3Library.mine.submittedNotice', 'Submitted. Waiting for a company administrator to review. Nothing is shared with others before approval.')}
         </small>
       )}
       {open && (

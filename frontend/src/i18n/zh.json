@@ -6679,7 +6679,7 @@
     },
     "mine": {
       "title": "我的资料",
-      "intro": "你上传的文件、同事替你存的整理。别人看不到，只有你和替你干活的同事能查。资料归公司，你离开公司时会交给接手的人。",
+      "intro": "你上传的文件、同事替你存的整理。别人看不到，只有你和替你干活的同事能查。",
       "sections": {
         "saved": "存下来的整理",
         "chat": "对话里收到的",
@@ -6699,7 +6699,7 @@
         "withdrawn": "已撤回",
         "retired": "已下线"
       },
-      "submittedNotice": "已提交。管理员审核通过后会在对话里告诉你。",
+      "submittedNotice": "已提交，等公司管理员审核。审核前不会公开给其他人。",
       "retrySubmission": "重试提交",
       "open": "打开",
       "remove": "移除",
@@ -6708,10 +6708,11 @@
       "grantsTitle": "定时任务与同事访问授权",
       "grantsDesc": "你不在时（例如定时任务）同事要查你的资料，需要你在这里授权。",
       "empty": "这里还没有资料。点击右上角「上传」，或在对话里把文件发给同事。",
+      "searchEmpty": "没有与“{{query}}”匹配的结果。换个关键词，或点击右上角「上传」添加更多资料。",
       "importJobsActive": "有 {{count}} 项导入任务处理中或需要留意",
       "viewImportJobs": "查看导入记录",
       "uploadModalTitle": "上传到我的资料",
-      "uploadModalIntro": "上传后的资料只有你和替你干活的同事能查。资料归公司，离职时会交给接手人。",
+      "uploadModalIntro": "上传后的资料只有你和替你干活的同事能查。",
       "uploadTabFile": "上传文件",
       "uploadTabUrl": "网页链接",
       "uploadTabNote": "写一条整理",
@@ -6740,7 +6741,7 @@
       "reasonLabel": "为什么要放进公司知识库",
       "reasonPlaceholder": "写一句给审核人的理由，例如：新人报销老出错，按这份做能少走弯路",
       "attestLabel": "我确认这份资料可以提交公司审核（审核通过前不会公开给其他人）",
-      "reviewerHint": "提交后由公司管理员审核，结果会在对话里告诉你。",
+      "reviewerHint": "提交后等公司管理员审核。审核前不会公开给其他人。",
       "cancel": "取消",
       "submit": "提交审核",
       "submitting": "正在提交…",
@@ -6783,6 +6784,11 @@
         "playbooks": "操作手册",
         "operations": "日常运营"
       }
+    },
+    "detail": {
+      "reorganize": "重新整理",
+      "blockColleagues": "不让同事参考",
+      "allowColleagues": "允许同事参考"
     },
     "hub": {
       "openLibraryResults": "打开「资料 › 成果」",

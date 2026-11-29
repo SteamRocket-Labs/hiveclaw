@@ -328,7 +328,7 @@ export default function LibraryMineTab({
       <div className="v3-lib-pg-title">
         <h2>{t('v3Library.mine.title', 'My files')}</h2>
         <p>
-          {t('v3Library.mine.intro', 'Files you uploaded and notes saved with colleagues. Only you and the colleagues helping you can see them. Company-owned; handed over if you leave.',
+          {t('v3Library.mine.intro', 'Files you uploaded and notes saved with colleagues. Only you and the colleagues helping you can see them.',
           )}
         </p>
       </div>
@@ -337,7 +337,7 @@ export default function LibraryMineTab({
         <div className="v3-lib-receipt" role="status">
           <IconCheck size={15} stroke={1.8} aria-hidden="true" />
           <span>
-            {t('v3Library.mine.submittedNotice', 'Submitted. You will be notified in chat once an administrator reviews it.')}
+            {t('v3Library.mine.submittedNotice', 'Submitted. Waiting for a company administrator to review. Nothing is shared with others before approval.')}
           </span>
         </div>
       )}
@@ -370,7 +370,9 @@ export default function LibraryMineTab({
             {searchResults.length === 0 ? (
               <div className="v3-lib-list">
                 <div className="v3-lib-empty-row">
-                  {t('personalKnowledge.searchEmpty', { query: activeSearch })}
+                  {t('v3Library.mine.searchEmpty', 'No results for "{{query}}". Try different words, or click Upload above to add more files.', {
+                    query: activeSearch,
+                  })}
                 </div>
               </div>
             ) : (
@@ -391,7 +393,6 @@ export default function LibraryMineTab({
                         <span className="v3-lib-meta">{hit.heading_path.join(' / ')}</span>
                       )}
                       <span className="v3-lib-row-sub">{hit.snippet}</span>
-                      <code className="v3-lib-sr-ref">{hit.source_ref}</code>
                     </span>
                   </button>
                 ))}

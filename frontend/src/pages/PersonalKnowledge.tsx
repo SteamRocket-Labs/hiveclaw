@@ -934,7 +934,8 @@ export function DocumentDetail({
         {segments.slice(0, 6).map((segment) => (
           <div key={segment.segment_id} className="personal-kb-segment">
             <span>
-              #{segment.position + 1} {segment.heading_path.join(' / ')} · {segment.token_count} tok
+              #{segment.position + 1}
+              {segment.heading_path.length > 0 ? ` ${segment.heading_path.join(' / ')}` : ''}
             </span>
             <p>{segment.content}</p>
           </div>
@@ -964,7 +965,7 @@ export function DocumentDetail({
           onClick={() => onRebuild(document.document_id)}
         >
           <IconRefresh size={14} stroke={1.7} />
-          {t('personalKnowledge.rebuildIndex')}
+          {t('v3Library.detail.reorganize', 'Reorganize')}
         </button>
         <button
           type="button"
@@ -973,8 +974,8 @@ export function DocumentDetail({
           onClick={() => onToggleAgentSearchable(document)}
         >
           {document.agent_searchable
-            ? t('personalKnowledge.blockAgentSearch')
-            : t('personalKnowledge.allowAgentSearch')}
+            ? t('v3Library.detail.blockColleagues', 'Hide from colleagues')
+            : t('v3Library.detail.allowColleagues', 'Allow colleagues to reference')}
         </button>
         {document.status === 'archived' ? (
           <button

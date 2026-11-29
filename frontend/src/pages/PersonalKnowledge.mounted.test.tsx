@@ -170,7 +170,7 @@ describe('PersonalKnowledge search submission (mounted)', () => {
     expect(screen.queryByRole('heading', { name: 'Search results' })).toBeNull();
   });
 
-  it('submits the trimmed query with limit 8 and renders title, heading path, snippet, and the exact kb:// source_ref', async () => {
+  it('submits the trimmed query with limit 8 and renders title, heading path, and snippet without exposing internal kb:// URIs', async () => {
     renderPage();
     await openSearchBar();
 
@@ -184,7 +184,8 @@ describe('PersonalKnowledge search submission (mounted)', () => {
     expect(screen.getByText('Quartz research notes')).toBeTruthy();
     expect(screen.getByText('Field notes / Quartz')).toBeTruthy();
     expect(screen.getByText(`Marker ${MARKER} anchors the quartz segment.`)).toBeTruthy();
-    expect(screen.getByText('kb://person/user-1/documents/doc-1#segment=seg-1')).toBeTruthy();
+    // v3 fix: do not show internal kb:// URI to members in search results.
+    expect(screen.queryByText(/kb:\/\//)).toBeNull();
   });
 
   it('keeps Enter submission via the form onSubmit working', async () => {

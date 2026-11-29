@@ -103,8 +103,7 @@ export default function LibraryUploadModal({
         </div>
 
         <p className="v3-promo-intro">
-          {t('v3Library.mine.uploadModalIntro', 'Only you and colleagues helping you can read these files. Files belong to the company and hand over if you leave.',
-          )}
+          {t('v3Library.mine.uploadModalIntro', 'Only you and colleagues helping you can read these files.')}
         </p>
 
         {intakeError && (

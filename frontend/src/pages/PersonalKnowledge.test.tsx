@@ -437,8 +437,12 @@ describe('PersonalKnowledge', () => {
       />,
     );
 
-    expect(detailHtml).toContain('重建索引');
-    expect(detailHtml).toContain('禁止 Agent 检索');
+    // v3 fix: plain-language detail actions and no internal token counts or Agent jargon.
+    expect(detailHtml).toContain('重新整理');
+    expect(detailHtml).toContain('不让同事参考');
+    expect(detailHtml).not.toContain('重建索引');
+    expect(detailHtml).not.toContain('禁止 Agent 检索');
+    expect(detailHtml).not.toContain('tok');
     expect(detailHtml).toContain('预测市场是 Crypto x AI 里信息聚合的样板。');
     expect(detailHtml).toContain('源图片预览');
     expect(detailHtml).toContain('112233.png');

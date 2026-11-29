@@ -235,9 +235,12 @@ describe('Company Knowledge control plane — mounted authority views', () => {
       expect(api.revokeAccess).toHaveBeenCalledWith('permission-1', 'Re-scoping review authority'),
     );
     await waitFor(() => expect(api.listReviews).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(api.getReviewWorkspace).toHaveBeenCalledTimes(2));
 
     fireEvent.click(screen.getByRole('tab', { name: /Pending Review/i }));
     await screen.findByText('No authorized review items are waiting for you.');
+    // v3 fix: admin-s6 displays the review queue as a full-width list and opens memory-s5 detail
+    // only after clicking Review, so an empty queue has no side-by-side "Select an item..." pane.
     expect(screen.queryByText('Employee Handbook')).toBeNull();
   });
 
@@ -299,4 +302,56 @@ it('keeps an unknown analysis read-only until an explicit authorized exception i
   await screen.findByRole('button', { name: 'Approve' });
   await screen.findByText(/The original may be published; graph projection remains skipped/);
   expect(api.decideReview).not.toHaveBeenCalled();
+});
+
+it('v3 fix items 1, 9, 11: aligns pending count, formats queue time locally, explains disabled decision buttons, and restores ontology error-retry', async () => {
+  const { formatLibraryDate } = await import('./personal-knowledge/libraryHelpers');
+  queuedReviews = [
+    { ...reviewA, status: 'submitted', updatedAt: '2026-07-24T00:00:00Z' },
+    { ...reviewB, reviewKey: 'review-approved', title: 'Approved Policy', status: 'approved' },
+    { ...reviewB, reviewKey: 'review-changes', title: 'Needs Edit Policy', status: 'changes_requested' },
+  ];
+  api.listPublicationLifecycle.mockResolvedValue([]);
+  api.getOntologyStatus
+    .mockRejectedValueOnce(new Error('ontology unavailable'))
+    .mockResolvedValueOnce({
+      engineStatus: 'available',
+      installedPacks: [],
+      releases: [],
+    });
+
+  const { container } = renderPlane();
+  await screen.findByText('Employee Handbook');
+
+  // Item 1: pending badge counts submitted + in_review + approved + publish_failed (2, excluding changes_requested)
+  const pendingTab = screen.getByRole('tab', { name: /Pending Review/i });
+  expect(pendingTab.querySelector('.ui-count-badge')?.textContent).toBe('2');
+
+  // Item 11a: queue time uses formatLibraryDate in local time, not raw sliced ISO string
+  const timeEl = container.querySelector('time[dateTime="2026-07-24T00:00:00Z"]');
+  expect(timeEl?.textContent).toBe(formatLibraryDate('2026-07-24T00:00:00Z'));
+  expect(container.textContent).not.toContain('2026-07-24 00:00');
+
+  // Item 9: reason required for Approve/Request changes/Decline with visible disabled-reason explanation
+  fireEvent.click(screen.getAllByRole('button', { name: 'Review' })[0]!);
+  await screen.findByRole('heading', { name: 'Employee Handbook' });
+  const reasonBox = screen.getByPlaceholderText(/required for approve, request changes, and decline/i);
+  expect(reasonBox).toBeTruthy();
+  expect(screen.getByTestId('review-reason-required-hint')).toBeTruthy();
+  expect((screen.getByRole('button', { name: 'Approve' }) as HTMLButtonElement).disabled).toBe(true);
+
+  fireEvent.change(reasonBox, { target: { value: 'Verified policy accuracy' } });
+  expect(screen.queryByTestId('review-reason-required-hint')).toBeNull();
+  expect((screen.getByRole('button', { name: 'Approve' }) as HTMLButtonElement).disabled).toBe(false);
+
+  // Item 11b: ontology failure shows error-and-retry state on Published tab
+  fireEvent.click(screen.getByRole('button', { name: /Back to pending/i }));
+  fireEvent.click(screen.getByRole('tab', { name: 'Published' }));
+  await screen.findByRole('heading', { name: 'Company model status' });
+  const retryBtn = await screen.findByRole('button', { name: 'Try Again' });
+  fireEvent.click(retryBtn);
+  await waitFor(() => expect(api.getOntologyStatus).toHaveBeenCalledTimes(2));
+
+  const zh = (await import('../i18n/zh.json')).default;
+  expect(zh.v3Admin.knowledge.decisionReasonPlaceholder).toBe('写一句理由（通过、要求修改、不收都要写）');
 });

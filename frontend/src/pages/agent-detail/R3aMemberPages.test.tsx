@@ -115,10 +115,10 @@ it('renders the assistant name, avatar and default role in Chinese before bindin
   useAuthStore.setState({ user: user as never });
   const agent = { id: 'bot', name: 'My Assistant', role_description: "The user's assistant" };
   const { container } = mount(<>
-    <AppSidebar user={user} theme="light" isSidebarCollapsed={false} onToggleSidebar={vi.fn()}
+    <AppSidebar user={user} isSidebarCollapsed={false} onToggleSidebar={vi.fn()}
       agents={[agent]} tenants={[]} currentTenant="company" onSwitchTenant={vi.fn()} isChinese
-      onToggleTheme={vi.fn()} onOpenNotifications={vi.fn()} unreadCount={0} accountMenuRef={React.createRef()}
-      showAccountMenu={false} onToggleAccountMenu={vi.fn()} onToggleLang={vi.fn()}
+      onOpenNotifications={vi.fn()} unreadCount={0} accountMenuRef={React.createRef()}
+      showAccountMenu={false} onToggleAccountMenu={vi.fn()}
       onOpenAccountSettings={vi.fn()} onLogout={vi.fn()} versionDisplay={null} hrAgent={null} />
     <AgentDetailHeader agent={agent} agentId="bot" canManage={false} isOperatorOnly={false} isSystemHr={false}
       onError={vi.fn()} statusKey="idle" />
@@ -138,11 +138,11 @@ const ownAssistantNames = [
 const assistantMember = { id: 'member', role: 'member', tenant_id: 'company' };
 
 function assistantSidebar(agent: Record<string, unknown>) {
-  return <AppSidebar user={assistantMember} theme="light" isSidebarCollapsed={false} onToggleSidebar={vi.fn()}
+  return <AppSidebar user={assistantMember} isSidebarCollapsed={false} onToggleSidebar={vi.fn()}
     agents={[{ id: 'newer', name: 'My Assistant', last_active_at: '2026-11-13T00:00:00Z' }, agent]}
     tenants={[]} currentTenant="company" onSwitchTenant={vi.fn()} isChinese
-    onToggleTheme={vi.fn()} onOpenNotifications={vi.fn()} unreadCount={0} accountMenuRef={React.createRef()}
-    showAccountMenu={false} onToggleAccountMenu={vi.fn()} onToggleLang={vi.fn()}
+    onOpenNotifications={vi.fn()} unreadCount={0} accountMenuRef={React.createRef()}
+    showAccountMenu={false} onToggleAccountMenu={vi.fn()}
     onOpenAccountSettings={vi.fn()} onLogout={vi.fn()} versionDisplay={null} hrAgent={null} />;
 }
 

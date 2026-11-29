@@ -57,20 +57,17 @@ function renderSidebar(element: React.ReactElement) {
 }
 
 const baseProps = {
-  theme: 'light' as const,
   isSidebarCollapsed: false,
   onToggleSidebar: vi.fn(),
   tenants: [{ id: 'tenant-1', name: 'Company A' }],
   currentTenant: 'tenant-1',
   onSwitchTenant: vi.fn(),
   isChinese: false,
-  onToggleTheme: vi.fn(),
   onOpenNotifications: vi.fn(),
   unreadCount: 0,
   accountMenuRef: React.createRef<HTMLDivElement>(),
   showAccountMenu: false,
   onToggleAccountMenu: vi.fn(),
-  onToggleLang: vi.fn(),
   onOpenAccountSettings: vi.fn(),
   onLogout: vi.fn(),
   versionDisplay: null,

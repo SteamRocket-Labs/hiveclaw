@@ -53,7 +53,6 @@ function SettingsHarness({ onCloseAccountMenu }: { onCloseAccountMenu: () => voi
     <QueryClientProvider client={queryClient}>
     <AppSidebar
       user={{ id: 'user-1', role: 'org_admin', display_name: 'Example Owner' }}
-      theme="light"
       isSidebarCollapsed
       onToggleSidebar={vi.fn()}
       tenants={[{ id: 'tenant-1', name: 'Company A' }]}
@@ -62,7 +61,6 @@ function SettingsHarness({ onCloseAccountMenu }: { onCloseAccountMenu: () => voi
       agents={[]}
       hrAgent={null}
       isChinese={false}
-      onToggleTheme={vi.fn()}
       onOpenNotifications={vi.fn()}
       unreadCount={0}
       accountMenuRef={accountMenuRef}
@@ -72,7 +70,7 @@ function SettingsHarness({ onCloseAccountMenu }: { onCloseAccountMenu: () => voi
         onCloseAccountMenu();
         setOpen(false);
       }}
-      onToggleLang={vi.fn()}
+     
       onOpenAccountSettings={vi.fn()}
       onLogout={vi.fn()}
       versionDisplay={null}

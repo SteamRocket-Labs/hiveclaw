@@ -213,6 +213,15 @@ describe('MySettings', () => {
     expect(document.documentElement.getAttribute('data-theme')).toBeNull();
   });
 
+  // v3 fix: the brand menu dropped its language action; this is where the language is chosen now.
+  it('switches the interface language from the Display section', () => {
+    renderAt('/settings/display');
+    const languageSelect = screen.getByLabelText('语言') as HTMLSelectElement;
+    expect(languageSelect.value).toBe('zh');
+    fireEvent.change(languageSelect, { target: { value: 'en' } });
+    expect(changeLanguage).toHaveBeenCalledWith('en');
+  });
+
   it('shows personal and company connections grouped from /api/vault', async () => {
     vaultApiMocks.list.mockResolvedValue([
       {

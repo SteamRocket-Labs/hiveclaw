@@ -8,14 +8,10 @@ import {
   IconBooks,
   IconBuilding,
   IconChevronDown,
-  IconDeviceDesktop,
   IconHexagonFilled,
   IconLogout,
-  IconMoon,
-  IconSun,
   IconUser,
   IconUsers,
-  IconWorld,
   IconSettings,
   IconX,
 } from '@tabler/icons-react';
@@ -60,7 +56,6 @@ export function visibleSidebarAgents<T extends { agent_class?: string; name?: st
 
 interface AppSidebarProps {
   user: any;
-  theme: 'dark' | 'light';
   /** True while the sidebar is a closed panel (phones, or one colleague); false when it is showing. */
   isSidebarCollapsed: boolean;
   /** Closes the panel. Only offered while `overlay` is set. */
@@ -75,14 +70,12 @@ interface AppSidebarProps {
   currentTenant: string;
   onSwitchTenant: (tenantId: string) => void;
   isChinese: boolean;
-  onToggleTheme: () => void;
   onOpenNotifications: () => void;
   unreadCount: number;
   accountMenuRef: RefObject<HTMLDivElement | null>;
   showAccountMenu: boolean;
   onToggleAccountMenu: () => void;
   onCloseAccountMenu?: () => void;
-  onToggleLang: () => void;
   onOpenAccountSettings: () => void;
   onLogout: () => void;
   versionDisplay: ReactNode;
@@ -125,7 +118,6 @@ const STATE_RANK = { waiting: 0, failed: 1, running: 2 } as const;
 
 export default function AppSidebar({
   user,
-  theme,
   isSidebarCollapsed,
   onToggleSidebar,
   overlay = false,
@@ -136,14 +128,12 @@ export default function AppSidebar({
   currentTenant,
   onSwitchTenant,
   isChinese,
-  onToggleTheme,
   onOpenNotifications,
   unreadCount,
   accountMenuRef,
   showAccountMenu,
   onToggleAccountMenu,
   onCloseAccountMenu,
-  onToggleLang,
   onOpenAccountSettings,
   onLogout,
   versionDisplay,
@@ -283,19 +273,7 @@ export default function AppSidebar({
                 <IconUser size={15} stroke={1.75} />
                 <span>{isChinese ? '账户设置' : 'Account Settings'}</span>
               </button>
-              {/* Kept where they are today until 我的设置 (settings slice) hosts them; the footer stays 资料, 新同事, 设置. */}
-              <NavLink to="/local-agents" className="account-dropdown-item">
-                <IconDeviceDesktop size={15} stroke={1.75} />
-                <span>{t('nav.bridge', 'Local connection')}</span>
-              </NavLink>
-              <NavLink to="/connections" className="account-dropdown-item">
-                <IconWorld size={15} stroke={1.75} />
-                <span>{t('vault.title')}</span>
-              </NavLink>
-              <NavLink to="/scheduled-work" className="account-dropdown-item">
-                <IconBell size={15} stroke={1.75} />
-                <span>{t('memberSettings.schedules')}</span>
-              </NavLink>
+              {/* 本机连接, 连接, 定时任务, the theme and the language live in 设置 (/settings); only what it does not offer stays here. */}
               {user && ['platform_admin', 'org_admin'].includes(user.role) && (
                 <NavLink to="/enterprise/users" className="account-dropdown-item">
                   <IconBuilding size={15} stroke={1.75} />
@@ -312,15 +290,6 @@ export default function AppSidebar({
                 <IconBell size={15} stroke={1.75} />
                 <span>{t('nav.notifications', 'Notifications')}</span>
                 {unreadCount > 0 && <span className="account-dropdown-count">{unreadCount > 99 ? '99+' : unreadCount}</span>}
-              </button>
-              <button className="account-dropdown-item" onClick={onToggleLang}>
-                <IconWorld size={15} stroke={1.75} />
-                <span>{isChinese ? 'English' : '中文'}</span>
-              </button>
-              {/* Stays here until 我的设置 › 显示 (settings slice) offers the theme choice. */}
-              <button className="account-dropdown-item" onClick={onToggleTheme}>
-                {theme === 'dark' ? <IconSun size={15} stroke={1.75} /> : <IconMoon size={15} stroke={1.75} />}
-                <span>{t('nav.theme', 'Theme')}</span>
               </button>
               <div className="account-dropdown-separator" />
               <button className="account-dropdown-item account-dropdown-danger" onClick={onLogout}>

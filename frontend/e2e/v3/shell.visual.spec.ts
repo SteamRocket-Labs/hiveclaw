@@ -186,8 +186,8 @@ for (const viewport of viewports) {
   });
 }
 
-// The HiveClaw brand row opens the account menu (account settings, notifications, language, theme, logout).
-// Theme stays here until 我的设置 › 显示 offers it; the old sidebar Settings row it used to live under is gone.
+// The HiveClaw brand row opens the account menu (account settings, notifications, logout; the company console for admins).
+// v3 fix: theme and language left the menu; 设置 › 显示 offers them (f0.visual.spec.ts changes the theme there).
 test('frame-account-menu desktop', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
@@ -199,8 +199,9 @@ test('frame-account-menu desktop', async ({ page }) => {
   await expect(menu).toBeVisible();
   await expect(menu.getByRole('button', { name: '退出登录' })).toBeVisible();
   await shoot(page, 'frame-account-menu', 'desktop');
-  await menu.getByRole('button', { name: '主题' }).click();
-  await expect.poll(() => page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe('dark');
+  // v3 fix: was a click on 主题 that switched to dark; the menu no longer repeats what 设置 hosts.
+  await expect(menu.getByRole('button', { name: '主题' })).toHaveCount(0);
+  await expect(menu.getByRole('link')).toHaveCount(0);
   expect(mock.unmocked).toEqual([]);
 });
 

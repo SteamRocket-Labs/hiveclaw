@@ -8,7 +8,7 @@ import { authApi, feishuConflictMessage } from '../api/domains/auth';
 import { notificationsApi } from '../api/domains/notifications';
 import { systemApi } from '../api/domains/system';
 import { adminApi } from '../api/domains/admin';
-import { isChineseLanguage, nextInterfaceLanguage } from '../i18n/language';
+import { isChineseLanguage } from '../i18n/language';
 import AppSidebar, {
     COMPACT_SIDEBAR_MAX_WIDTH,
     isCompactSidebarViewport,
@@ -21,14 +21,6 @@ import { useSidebarConversations } from './layout/useSidebarConversations';
 import { assistantNameForDisplay, useAssistantAgentId } from './assistant/assistantScope';
 import { TenantFeishuIdentity } from '../components/TenantFeishuSettings';
 import TenantCompanyIdentity from '../components/TenantCompanyIdentity';
-import {
-    applyThemePreference,
-    onSystemThemeChange,
-    readThemePreference,
-    resolveTheme,
-    saveThemePreference,
-    type ThemePreference,
-} from '../utils/themeMode';
 import './Layout.css';
 
 /* ────── Account Settings Modal ────── */
@@ -244,23 +236,6 @@ export default function Layout() {
         setShowNotifications(false);
     };
 
-    // Theme: follows the system until the user picks one (utils/themeMode.ts).
-    const [themePreference, setThemePreference] = useState<ThemePreference>(readThemePreference);
-    const [, setSystemThemeTick] = useState(0);
-
-    useEffect(() => {
-        applyThemePreference(themePreference);
-    }, [themePreference]);
-
-    useEffect(() => onSystemThemeChange(() => setSystemThemeTick(n => n + 1)), []);
-
-    const theme = resolveTheme(themePreference);
-    const toggleTheme = () => {
-        const next = theme === 'dark' ? 'light' : 'dark';
-        saveThemePreference(next);
-        setThemePreference(next);
-    };
-
     // The colleague list (v3). Desktop with two or more colleagues: a fixed 248px column.
     // One colleague: no sidebar; its content (资料, 新同事, 设置) opens as a panel from the header.
     // Phones: the list is its own full-screen view, reached by the header's back control.
@@ -415,10 +390,6 @@ export default function Layout() {
         navigate('/login');
     };
 
-    const toggleLang = () => {
-        i18n.changeLanguage(nextInterfaceLanguage(i18n.language));
-    };
-
     useEffect(() => {
         const handleClickOutside = (e: MouseEvent) => {
             if (accountMenuRef.current && !accountMenuRef.current.contains(e.target as Node)) {
@@ -437,7 +408,6 @@ export default function Layout() {
             )}
             <AppSidebar
                 user={user}
-                theme={theme}
                 isSidebarCollapsed={isPanelCollapsed}
                 onToggleSidebar={closePanel}
                 overlay={panelIsOverlay}
@@ -448,7 +418,6 @@ export default function Layout() {
                 currentTenant={currentTenant}
                 onSwitchTenant={switchTenant}
                 isChinese={!!isChinese}
-                onToggleTheme={toggleTheme}
                 onOpenNotifications={() => {
                     setShowNotifications(v => !v);
                     if (!showNotifications) refetchNotifications();
@@ -458,10 +427,6 @@ export default function Layout() {
                 showAccountMenu={showAccountMenu}
                 onToggleAccountMenu={() => setShowAccountMenu(v => !v)}
                 onCloseAccountMenu={() => setShowAccountMenu(false)}
-                onToggleLang={() => {
-                    toggleLang();
-                    setShowAccountMenu(false);
-                }}
                 onOpenAccountSettings={() => {
                     setShowAccountSettings(true);
                     setShowAccountMenu(false);

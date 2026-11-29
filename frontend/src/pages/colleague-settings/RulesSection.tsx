@@ -18,6 +18,7 @@ const AgentKnowledgeSection = lazy(() => import('../agent-detail/AgentKnowledgeS
 interface RulesSectionProps {
   agent: Agent;
   permissions?: AgentPermissions;
+  permissionsStatus?: 'loading' | 'error' | 'ready';
   canManage: boolean;
   canManagePermissions: boolean;
 }
@@ -25,6 +26,7 @@ interface RulesSectionProps {
 export default function RulesSection({
   agent,
   permissions,
+  permissionsStatus,
   canManage,
   canManagePermissions,
 }: RulesSectionProps) {
@@ -122,7 +124,7 @@ export default function RulesSection({
   };
 
   const handleSaveAccess = async () => {
-    if (!canManagePermissions || savingAccess) return;
+    if (!canManagePermissions || savingAccess || currentAccess === 'unknown') return;
     if (accessDraft === currentAccess || accessDraft === 'users') {
       setShowAccessModal(false);
       return;
@@ -363,11 +365,23 @@ export default function RulesSection({
             </span>
             {canManagePermissions && (
               <span className="v3-li-end">
+                {currentAccess === 'unknown' && permissionsStatus === 'error' && (
+                  <span className="v3-meta" role="alert">
+                    {t('v3Settings.colleague.rules.accessLoadFailed', 'Could not load. Try again later.')}
+                  </span>
+                )}
+                {currentAccess === 'unknown' && (permissionsStatus === 'loading' || (!permissionsStatus && !permissions)) && (
+                  <span className="v3-meta" role="status">
+                    {t('v3Settings.colleague.rules.accessLoading', 'Loading…')}
+                  </span>
+                )}
                 <button
                   type="button"
                   className="btn btn-sm btn-secondary"
+                  disabled={currentAccess === 'unknown'}
                   onClick={() => {
-                    setAccessDraft(currentAccess === 'unknown' ? 'private' : currentAccess);
+                    if (currentAccess === 'unknown') return;
+                    setAccessDraft(currentAccess);
                     setShowAccessModal(true);
                   }}
                 >
@@ -426,7 +440,7 @@ export default function RulesSection({
 
       {/* Access scope modal (real agentApi.updatePermissions) */}
       <Modal
-        open={showAccessModal}
+        open={showAccessModal && currentAccess !== 'unknown'}
         onClose={() => !savingAccess && setShowAccessModal(false)}
         title={t('v3Settings.colleague.rules.accessModalTitle', 'Who can use this colleague')}
         ariaLabel={t('v3Settings.colleague.rules.accessModalTitle', 'Who can use this colleague')}

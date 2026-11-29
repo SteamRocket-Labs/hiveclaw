@@ -670,4 +670,38 @@ describe('v3-fix-set regressions', () => {
     const scheduledSource = readFileSync(resolve(__dirname, '../ScheduledWork.tsx'), 'utf8');
     expect(scheduledSource).toMatch(/import\s+['"]\.\/Connections\.css['"]/);
   });
+
+  it('v3-fix2 #3 blocks 谁能用 dialog and sends no request while permissions query is pending or failed', async () => {
+    const adminUser: User = { ...memberUser, role: 'org_admin' };
+    agentApiMocks.getById.mockResolvedValue({
+      ...baseAgent,
+      action_capabilities: { ...baseAgent.action_capabilities!, can_manage_permissions: true },
+    });
+
+    // 1. Pending permissions query -> loading state next to control, button disabled, dialog never opens
+    agentApiMocks.getPermissions.mockReturnValue(new Promise(() => {}));
+    renderRoute('/agents/agent-weekly/settings/rules', adminUser);
+    await screen.findByText('谁能用');
+    const pendingBtn = screen.getByRole('button', { name: '更改使用范围' }) as HTMLButtonElement;
+    expect(pendingBtn.disabled).toBe(true);
+    const pendingRow = pendingBtn.closest('.v3-li') as HTMLElement;
+    expect(within(pendingRow).getByRole('status').textContent).toMatch(/加载/);
+    fireEvent.click(pendingBtn);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(agentApiMocks.updatePermissions).not.toHaveBeenCalled();
+
+    // 2. Failed permissions query -> error copy next to control, button disabled, dialog never opens, no request sent
+    cleanup();
+    agentApiMocks.getPermissions.mockRejectedValue(new Error('network error'));
+    renderRoute('/agents/agent-weekly/settings/rules', adminUser);
+    await screen.findByText('谁能用');
+    const failedBtn = screen.getByRole('button', { name: '更改使用范围' }) as HTMLButtonElement;
+    const failedRow = failedBtn.closest('.v3-li') as HTMLElement;
+    const errorEl = await within(failedRow).findByRole('alert');
+    expect(errorEl.textContent).toBe('没加载出来，稍后再试');
+    expect(failedBtn.disabled).toBe(true);
+    fireEvent.click(failedBtn);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(agentApiMocks.updatePermissions).not.toHaveBeenCalled();
+  });
 });

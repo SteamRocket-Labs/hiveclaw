@@ -7061,6 +7061,8 @@
         "accessCompanyDesc": "Everyone in the company can use it; only owners and admins can change settings.",
         "accessSaved": "Access scope updated.",
         "accessSaveFailed": "Could not update access scope. Please try again.",
+        "accessLoading": "Loading…",
+        "accessLoadFailed": "Could not load. Try again later.",
         "accessAdminHint": "Ask an admin to share this colleague with a wider group.",
         "footerNoDelete": "Colleagues cannot be deleted, only deactivated and restored by admins; their work and files remain."
       }

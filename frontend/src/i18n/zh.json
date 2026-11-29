@@ -7061,6 +7061,8 @@
         "accessCompanyDesc": "全公司成员都能使用；只有负责人和管理员能改设置。",
         "accessSaved": "使用范围已更新。",
         "accessSaveFailed": "更新使用范围失败，请重试。",
+        "accessLoading": "加载中…",
+        "accessLoadFailed": "没加载出来，稍后再试",
         "accessAdminHint": "如需开放给更多人使用，请联系管理员在公司后台调整。",
         "footerNoDelete": "同事不能删除，只能由管理员停用和恢复；它做过的事和文件都留着。"
       }

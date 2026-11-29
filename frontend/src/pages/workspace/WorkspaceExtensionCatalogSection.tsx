@@ -1,4 +1,5 @@
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useContext, useEffect, useState } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -118,6 +119,7 @@ export function LegacyPackMigrationPanel({ report, running, onDryRun }: LegacyPa
 
 export default function WorkspaceExtensionCatalogSection() {
   const { t } = useTranslation();
+  const queryClient = useContext(QueryClientContext);
   const [catalog, setCatalog] = useState<ExternalExtensionCatalogEntry[]>([]);
   const [reviews, setReviews] = useState<ExternalCapabilityReviewSummary[]>([]);
   const [marketplaceSources, setMarketplaceSources] = useState<ExternalMarketplaceSource[]>([]);
@@ -244,11 +246,17 @@ export default function WorkspaceExtensionCatalogSection() {
     }
   };
 
+  const invalidatePendingCounts = () => {
+    void queryClient?.invalidateQueries({ queryKey: ['admin-pending-counts'] });
+    void queryClient?.invalidateQueries({ queryKey: ['v3-admin-ext-reviews'] });
+  };
+
   const submitMarketplaceEntry = async (entry: ExternalMarketplaceEntry) => {
     setSubmittingEntryId(entry.id);
     try {
       await extensionsApi.submitMarketplaceEntryForReview(entry.id);
       showAppToast(t('enterprise.extensions.marketplaceEntrySubmitted', 'Marketplace entry submitted for review'), 'success');
+      invalidatePendingCounts();
       await loadCatalog();
     } catch (error) {
       console.error(error);
@@ -263,6 +271,7 @@ export default function WorkspaceExtensionCatalogSection() {
     try {
       await extensionsApi.approveExternalCapabilityReview(review.id);
       showAppToast(t('enterprise.extensions.reviewApproved', 'Review approved'), 'success');
+      invalidatePendingCounts();
       await loadCatalog();
     } catch (error) {
       console.error(error);
@@ -277,6 +286,7 @@ export default function WorkspaceExtensionCatalogSection() {
     try {
       await extensionsApi.rejectExternalCapabilityReview(review.id, { reason: 'Rejected from workspace catalog review' });
       showAppToast(t('enterprise.extensions.reviewRejected', 'Review rejected'), 'success');
+      invalidatePendingCounts();
       await loadCatalog();
     } catch (error) {
       console.error(error);
@@ -291,6 +301,7 @@ export default function WorkspaceExtensionCatalogSection() {
     try {
       await extensionsApi.revokeExternalCapabilitySnapshot(entry.snapshot_id);
       showAppToast(t('enterprise.extensions.snapshotRevoked', 'Snapshot revoked'), 'success');
+      invalidatePendingCounts();
       await loadCatalog();
     } catch (error) {
       console.error(error);

@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { IconBuilding, IconKey, IconPlus } from '@tabler/icons-react';
+import { IconBuilding, IconKey, IconPlus, IconUserPlus } from '@tabler/icons-react';
 
 import { enterpriseApi } from '../../api/domains/enterprise';
 import { showAppToast } from '../../components/AppDialogs';
@@ -17,28 +17,10 @@ interface WorkspaceUsersSectionProps {
 
 type UsersSubTab = 'members' | 'invites' | 'login' | 'departments';
 
-interface OidcFormState {
-  issuer_url: string;
-  client_id: string;
-  client_secret: string;
-  display_name: string;
-  scopes: string;
-  auto_provision: boolean;
-}
-
 function LoginMethodsPanel({ selectedTenantId }: { selectedTenantId: string }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const [showOidcForm, setShowOidcForm] = useState(false);
   const [showFeishuDetail, setShowFeishuDetail] = useState(false);
-  const [form, setForm] = useState<OidcFormState>({
-    issuer_url: '',
-    client_id: '',
-    client_secret: '',
-    display_name: 'SSO',
-    scopes: 'openid profile email',
-    auto_provision: true,
-  });
 
   const { data: oidcConfig } = useQuery({
     queryKey: ['oidc-config', selectedTenantId],
@@ -46,46 +28,34 @@ function LoginMethodsPanel({ selectedTenantId }: { selectedTenantId: string }) {
     retry: false,
   });
 
-  useEffect(() => {
-    if (!oidcConfig) return;
-    setForm((prev) => ({
-      ...prev,
-      issuer_url: typeof oidcConfig.issuer_url === 'string' ? oidcConfig.issuer_url : prev.issuer_url,
-      client_id: typeof oidcConfig.client_id === 'string' ? oidcConfig.client_id : prev.client_id,
-      display_name: typeof oidcConfig.display_name === 'string' ? oidcConfig.display_name : prev.display_name,
-      scopes: typeof oidcConfig.scopes === 'string' ? oidcConfig.scopes : prev.scopes,
-      auto_provision: typeof oidcConfig.auto_provision === 'boolean' ? oidcConfig.auto_provision : prev.auto_provision,
-    }));
-  }, [oidcConfig]);
+  const { data: loginSettings, isLoading: loginSettingsLoading } = useQuery({
+    queryKey: ['login-settings', selectedTenantId],
+    queryFn: () => enterpriseApi.getLoginSettings(selectedTenantId || undefined),
+    retry: false,
+  });
 
-  const saveOidc = useMutation({
-    mutationFn: () => {
-      const payload: Record<string, unknown> = {
-        issuer_url: form.issuer_url.trim(),
-        client_id: form.client_id.trim(),
-        display_name: form.display_name.trim() || 'SSO',
-        scopes: form.scopes.trim() || 'openid profile email',
-        auto_provision: form.auto_provision,
-      };
-      if (form.client_secret.trim()) {
-        payload.client_secret = form.client_secret.trim();
-      }
-      return enterpriseApi.updateOIDCConfig(payload);
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['oidc-config', selectedTenantId] });
-      setForm((prev) => ({ ...prev, client_secret: '' }));
-      setShowOidcForm(false);
-      showAppToast(t('v3Admin.users.oidcSaved', 'OIDC SSO configuration saved'), 'success');
+  const updateLoginSettings = useMutation({
+    mutationFn: (enabled: boolean) =>
+      enterpriseApi.updateLoginSettings(
+        { invite_code_join_enabled: enabled },
+        selectedTenantId || undefined,
+      ),
+    onSuccess: (next) => {
+      qc.setQueryData(['login-settings', selectedTenantId], next);
+      showAppToast(t('v3Admin.users.loginInviteCodeSaved', 'Sign-in settings updated'), 'success');
     },
     onError: (err: unknown) => {
-      const msg = err instanceof Error ? err.message : t('v3Admin.users.oidcSaveFailed', 'Failed to save OIDC SSO configuration');
+      const msg = err instanceof Error
+        ? err.message
+        : t('v3Admin.users.loginInviteCodeSaveFailed', 'Failed to update sign-in settings');
       showAppToast(msg, 'error');
     },
   });
 
   const oidcConfigured = Boolean(oidcConfig?.configured);
-  const oidcSecretSet = Boolean(oidcConfig?.client_secret_set);
+  const oidcDisplayName = typeof oidcConfig?.display_name === 'string' ? oidcConfig.display_name.trim() : '';
+  const oidcIssuerUrl = typeof oidcConfig?.issuer_url === 'string' ? oidcConfig.issuer_url.trim() : '';
+  const oidcProviderLabel = oidcDisplayName || oidcIssuerUrl;
 
   return (
     <div className="v3a-sec">
@@ -103,8 +73,8 @@ function LoginMethodsPanel({ selectedTenantId }: { selectedTenantId: string }) {
               onClick={() => setShowFeishuDetail((open) => !open)}
             >
               {showFeishuDetail
-                ? t('v3Admin.users.loginOidcHideBtn', 'Hide')
-                : t('v3Admin.users.loginOidcConfigureBtn', 'Configure')}
+                ? t('v3Admin.users.loginFeishuHideBtn', 'Hide')
+                : t('v3Admin.users.loginFeishuConfigureBtn', 'Configure')}
             </button>
           </div>
         </div>
@@ -123,25 +93,44 @@ function LoginMethodsPanel({ selectedTenantId }: { selectedTenantId: string }) {
         <div className="v3a-li">
           <span className="v3a-li-ic" aria-hidden="true"><IconBuilding size={16} stroke={1.75} /></span>
           <div className="v3a-li-main">
-            <b>{t('v3Admin.users.loginOidc', 'Company SSO (OIDC)')}</b>
+            <b>{t('v3Admin.users.loginOidc', 'Company SSO')}</b>
             <span className="v3a-meta">
               {oidcConfigured
-                ? t('v3Admin.users.loginOidcConfigured', 'Configured · {{name}}', {
-                  name: String(oidcConfig?.display_name || 'SSO'),
-                })
-                : t('v3Admin.users.loginOidcUnconfigured', 'Not configured yet')}
+                ? (oidcProviderLabel
+                  ? t('v3Admin.users.loginOidcEnabledWithProvider', 'SSO enabled · {{provider}}', {
+                    provider: oidcProviderLabel,
+                  })
+                  : t('v3Admin.users.loginOidcEnabled', 'SSO enabled'))
+                : t('v3Admin.users.loginOidcDisabled', 'SSO is not enabled')}
             </span>
           </div>
           <div className="v3a-li-end">
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => setShowOidcForm((open) => !open)}
-            >
-              {showOidcForm
-                ? t('v3Admin.users.loginOidcHideBtn', 'Hide')
-                : t('v3Admin.users.loginOidcConfigureBtn', 'Configure')}
-            </button>
+            {oidcConfigured ? (
+              <span className="ui-chip ui-chip-success">{t('v3Admin.users.loginOidcEnabled', 'SSO enabled')}</span>
+            ) : (
+              <span className="v3a-pill-line">{t('v3Admin.users.loginOidcDisabled', 'SSO is not enabled')}</span>
+            )}
+          </div>
+        </div>
+
+        <div className="v3a-li">
+          <span className="v3a-li-ic" aria-hidden="true"><IconUserPlus size={16} stroke={1.75} /></span>
+          <div className="v3a-li-main">
+            <b>{t('v3Admin.users.loginInviteCodeTitle', 'Allow joining with invitation codes')}</b>
+            <span className="v3a-meta">
+              {t(
+                'v3Admin.users.loginInviteCodeDesc',
+                'When turned off, invitation codes can no longer be used to join; existing members and SSO are not affected.',
+              )}
+            </span>
+          </div>
+          <div className="v3a-li-end">
+            <Switch
+              checked={Boolean(loginSettings?.invite_code_join_enabled)}
+              disabled={loginSettingsLoading || updateLoginSettings.isPending}
+              onChange={(checked) => updateLoginSettings.mutate(checked)}
+              aria-label={t('v3Admin.users.loginInviteCodeTitle', 'Allow joining with invitation codes')}
+            />
           </div>
         </div>
       </div>
@@ -150,104 +139,6 @@ function LoginMethodsPanel({ selectedTenantId }: { selectedTenantId: string }) {
         <div className="card">
           <TenantFeishuSettings selectedTenantId={selectedTenantId} />
         </div>
-      )}
-
-      {showOidcForm && (
-        <form
-          className="card"
-          style={{ display: 'grid', gap: 12 }}
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!form.issuer_url.trim() || !form.client_id.trim()) return;
-            saveOidc.mutate();
-          }}
-        >
-          <div className="form-group">
-            <label className="form-label" htmlFor="v3a-oidc-issuer">
-              {t('v3Admin.users.oidcIssuer', 'Identity Provider Issuer URL')}
-            </label>
-            <input
-              id="v3a-oidc-issuer"
-              className="form-input"
-              type="url"
-              required
-              placeholder="https://idp.company.com"
-              value={form.issuer_url}
-              onChange={(event) => setForm({ ...form, issuer_url: event.target.value })}
-            />
-          </div>
-          <div className="form-group">
-            <label className="form-label" htmlFor="v3a-oidc-client-id">
-              {t('v3Admin.users.oidcClientId', 'Client ID')}
-            </label>
-            <input
-              id="v3a-oidc-client-id"
-              className="form-input"
-              required
-              value={form.client_id}
-              onChange={(event) => setForm({ ...form, client_id: event.target.value })}
-            />
-          </div>
-          <div className="form-group">
-            <label className="form-label" htmlFor="v3a-oidc-client-secret">
-              {t('v3Admin.users.oidcClientSecret', 'Client Secret')}
-            </label>
-            <input
-              id="v3a-oidc-client-secret"
-              className="form-input"
-              type="password"
-              placeholder={oidcSecretSet ? t('v3Admin.users.oidcClientSecretHint', 'Secret already set; leave blank to keep current value') : ''}
-              value={form.client_secret}
-              onChange={(event) => setForm({ ...form, client_secret: event.target.value })}
-            />
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(12rem, 1fr))', gap: 12 }}>
-            <div className="form-group">
-              <label className="form-label" htmlFor="v3a-oidc-display-name">
-                {t('v3Admin.users.oidcDisplayName', 'Sign-in button label')}
-              </label>
-              <input
-                id="v3a-oidc-display-name"
-                className="form-input"
-                value={form.display_name}
-                onChange={(event) => setForm({ ...form, display_name: event.target.value })}
-              />
-            </div>
-            <div className="form-group">
-              <label className="form-label" htmlFor="v3a-oidc-scopes">
-                {t('v3Admin.users.oidcScopes', 'Scopes')}
-              </label>
-              <input
-                id="v3a-oidc-scopes"
-                className="form-input"
-                value={form.scopes}
-                onChange={(event) => setForm({ ...form, scopes: event.target.value })}
-              />
-            </div>
-          </div>
-          <div className="v3a-li" style={{ padding: '8px 0', borderTop: '1px solid var(--rule)' }}>
-            <div className="v3a-li-main">
-              <b>{t('v3Admin.users.oidcAutoProvision', 'Automatically create member accounts on first SSO sign-in')}</b>
-            </div>
-            <Switch
-              checked={form.auto_provision}
-              onChange={(checked) => setForm({ ...form, auto_provision: checked })}
-              aria-label={t('v3Admin.users.oidcAutoProvision', 'Automatically create member accounts on first SSO sign-in')}
-            />
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-            <button type="button" className="btn btn-sm" onClick={() => setShowOidcForm(false)}>
-              {t('common.cancel', 'Cancel')}
-            </button>
-            <button
-              type="submit"
-              className="btn btn-primary btn-sm"
-              disabled={saveOidc.isPending || !form.issuer_url.trim() || !form.client_id.trim()}
-            >
-              {saveOidc.isPending ? t('common.saving', 'Saving...') : t('v3Admin.users.oidcSave', 'Save SSO settings')}
-            </button>
-          </div>
-        </form>
       )}
     </div>
   );

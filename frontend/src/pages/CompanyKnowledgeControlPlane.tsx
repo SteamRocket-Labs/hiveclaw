@@ -31,6 +31,7 @@ import {
 } from '../api/domains/companyKnowledge';
 import './CompanyKnowledgeControlPlane.css';
 import CompanyKnowledgeProjectionPanel from './CompanyKnowledgeProjectionPanel';
+import { formatLibraryDate } from './personal-knowledge/libraryHelpers';
 
 type ControlLane = 'intake' | 'review' | 'access' | 'lifecycle';
 
@@ -187,7 +188,12 @@ export function ReviewQueueView({
             </span>
             <span className="v3a-meta">
               {sensitivityLabel(review.sensitivity, t)} · {reviewStatusLabel(review.status, t)}
-              {review.updatedAt ? ` · ${review.updatedAt.slice(0, 16).replace('T', ' ')}` : ''}
+              {review.updatedAt && formatLibraryDate(review.updatedAt) ? (
+                <>
+                  {' · '}
+                  <time dateTime={review.updatedAt}>{formatLibraryDate(review.updatedAt)}</time>
+                </>
+              ) : null}
             </span>
           </div>
           <div className="v3a-li-end">
@@ -727,47 +733,65 @@ function ReviewWorkspace({
         </div>
       )}
 
-      {canReview && (
-        <div className="v3a-sec" style={{ gap: 10 }}>
-          <label className="form-group">
-            <span className="form-label">{t('companyKnowledge.reviewReason', 'Review reason')}</span>
-            <textarea
-              className="form-input"
-              value={reason}
-              rows={2}
-              maxLength={10000}
-              placeholder={t('v3Admin.knowledge.decisionReasonPlaceholder', 'Add a short reason when requesting changes or declining')}
-              onChange={(event) => setReason(event.target.value)}
-            />
-          </label>
-          <div className="v3a-decide-bar">
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={!reason.trim() || busy}
-              onClick={() => onDecision('approve', reason)}
-            >
-              {t('companyKnowledge.approve', 'Approve')}
-            </button>
-            <button
-              type="button"
-              className="btn"
-              disabled={!reason.trim() || busy}
-              onClick={() => onDecision('request_changes', reason)}
-            >
-              {t('companyKnowledge.requestChanges', 'Request changes')}
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              disabled={!reason.trim() || busy}
-              onClick={() => onDecision('reject', reason)}
-            >
-              {t('companyKnowledge.reject', 'Reject')}
-            </button>
+      {canReview && (() => {
+        const reasonEmpty = !reason.trim();
+        const reasonRequiredHint = t(
+          'v3Admin.knowledge.decisionReasonHint',
+          'Enter a reason first to enable Approve, Request changes, or Decline.',
+        );
+        return (
+          <div className="v3a-sec" style={{ gap: 10 }}>
+            <label className="form-group">
+              <span className="form-label">{t('companyKnowledge.reviewReason', 'Review reason')}</span>
+              <textarea
+                className="form-input"
+                value={reason}
+                rows={2}
+                maxLength={10000}
+                placeholder={t(
+                  'v3Admin.knowledge.decisionReasonPlaceholder',
+                  'Add a short reason (required for approve, request changes, and decline)',
+                )}
+                onChange={(event) => setReason(event.target.value)}
+              />
+            </label>
+            {reasonEmpty && (
+              <p className="v3a-meta" role="note" data-testid="review-reason-required-hint">
+                {reasonRequiredHint}
+              </p>
+            )}
+            <div className="v3a-decide-bar">
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={reasonEmpty || busy}
+                title={reasonEmpty ? reasonRequiredHint : undefined}
+                onClick={() => onDecision('approve', reason)}
+              >
+                {t('companyKnowledge.approve', 'Approve')}
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={reasonEmpty || busy}
+                title={reasonEmpty ? reasonRequiredHint : undefined}
+                onClick={() => onDecision('request_changes', reason)}
+              >
+                {t('companyKnowledge.requestChanges', 'Request changes')}
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={reasonEmpty || busy}
+                title={reasonEmpty ? reasonRequiredHint : undefined}
+                onClick={() => onDecision('reject', reason)}
+              >
+                {t('companyKnowledge.reject', 'Reject')}
+              </button>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {workspace.status === 'approved' && (
         <div className="v3a-decide-bar">
@@ -1491,6 +1515,7 @@ export default function CompanyKnowledgeControlPlane() {
     void queryClient.invalidateQueries({ queryKey: ['company-knowledge-review-workspace'] });
     void queryClient.invalidateQueries({ queryKey: ['company-knowledge-publication-lifecycle'] });
     void queryClient.invalidateQueries({ queryKey: ['company-knowledge-library'] });
+    void queryClient.invalidateQueries({ queryKey: ['admin-pending-counts'] });
   };
 
   // When an import job transitions to a terminal lifecycle state, the intake,
@@ -1697,7 +1722,7 @@ export default function CompanyKnowledgeControlPlane() {
   }, [agentsQuery.data, identityQuery.data, t]);
 
   const pendingReviewCount = reviews.filter((r) =>
-    ['submitted', 'in_review', 'changes_requested', 'publish_failed'].includes(r.status),
+    ['submitted', 'in_review', 'approved', 'publish_failed'].includes(r.status),
   ).length;
 
   const tabItems = [
@@ -1984,7 +2009,7 @@ export default function CompanyKnowledgeControlPlane() {
             )}
             {lifecycleMutation.isError && <ActionUnconfirmed />}
           </section>
-          {ontologyQuery.data && (
+          {(ontologyQuery.isError || ontologyQuery.data) && (
             <section className="company-control-panel">
               <div className="company-control-panel-head">
                 <div>
@@ -1997,7 +2022,11 @@ export default function CompanyKnowledgeControlPlane() {
                   </p>
                 </div>
               </div>
-              <OntologyStatusView status={ontologyQuery.data} />
+              {ontologyQuery.isError ? (
+                <SectionError onRetry={() => void ontologyQuery.refetch()} />
+              ) : (
+                <OntologyStatusView status={ontologyQuery.data ?? null} />
+              )}
             </section>
           )}
         </div>

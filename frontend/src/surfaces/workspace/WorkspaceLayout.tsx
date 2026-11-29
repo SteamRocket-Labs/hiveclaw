@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { Link, NavLink, Outlet } from 'react-router-dom';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
@@ -14,11 +14,8 @@ import {
   IconUsers,
 } from '@tabler/icons-react';
 
-import { agentApi } from '../../api/domains/agents';
-import { companyKnowledgeApi } from '../../api/domains/companyKnowledge';
+import { adminApi } from '../../api/domains/admin';
 import { enterpriseApi } from '../../api/domains/enterprise';
-import { extensionsApi } from '../../api/domains/extensions';
-import { usersApi } from '../../api/domains/users';
 import { CountBadge } from '../../components/ui';
 import { useAuthStore } from '../../stores';
 import { workspaceNavItemsForRole, type WorkspaceNavTab } from './sections';
@@ -36,13 +33,6 @@ const NAV_ICONS: Record<WorkspaceNavTab, ReactNode> = {
   info: <IconBuilding size={16} stroke={1.75} />,
 };
 
-const PENDING_REVIEW_STATUSES = new Set([
-  'submitted',
-  'in_review',
-  'changes_requested',
-  'publish_failed',
-]);
-
 function readSelectedTenantId(fallback?: string | null): string {
   try {
     if (typeof localStorage?.getItem === 'function') {
@@ -57,6 +47,7 @@ function readSelectedTenantId(fallback?: string | null): string {
 
 export default function WorkspaceLayout() {
   const { t } = useTranslation();
+  const location = useLocation();
   const user = useAuthStore((state) => state.user);
   const role = user?.role;
   const selectedTenantId = readSelectedTenantId(user?.tenant_id);
@@ -69,52 +60,30 @@ export default function WorkspaceLayout() {
     retry: false,
   });
 
-  const { data: users = [] } = useQuery({
-    queryKey: ['v3-admin-nav-users', selectedTenantId],
-    queryFn: () => usersApi.list(selectedTenantId || undefined),
+  const { data: pendingCounts, refetch: refetchPendingCounts } = useQuery({
+    queryKey: ['admin-pending-counts', selectedTenantId],
+    queryFn: () => adminApi.getPendingCounts(selectedTenantId || undefined),
     enabled: isAdmin,
     retry: false,
   });
 
-  const { data: pendingRetirements = [] } = useQuery({
-    queryKey: ['agent-retirement-pending', selectedTenantId],
-    queryFn: () => agentApi.listPendingRetirement(selectedTenantId || undefined),
-    enabled: isAdmin,
-    retry: false,
-  });
-
-  const { data: knowledgeReviews = [] } = useQuery({
-    queryKey: ['v3-admin-nav-knowledge-reviews', selectedTenantId],
-    queryFn: () => companyKnowledgeApi.listReviews(),
-    enabled: isAdmin,
-    retry: false,
-  });
-
-  const { data: extReviews = [] } = useQuery({
-    queryKey: ['v3-admin-nav-ext-reviews', selectedTenantId],
-    queryFn: () => extensionsApi.listExternalCapabilityReviews(),
-    enabled: isAdmin,
-    retry: false,
-  });
-
-  const pendingOffboardingCount = Array.isArray(users)
-    ? users.filter((u) => !u.is_active && (u.agents_count ?? 0) > 0).length
-    : 0;
-  const pendingRetirementCount = Array.isArray(pendingRetirements) ? pendingRetirements.length : 0;
-  const pendingConnectionsCount = Array.isArray(extReviews)
-    ? extReviews.filter((r) => r.status === 'pending' || r.status === 'staged').length
-    : 0;
-  const pendingKnowledgeCount = Array.isArray(knowledgeReviews)
-    ? knowledgeReviews.filter((r) => PENDING_REVIEW_STATUSES.has(r.status)).length
-    : 0;
-  const pendingRulesCount = typeof stats?.pending_approvals === 'number' ? stats.pending_approvals : 0;
+  const hasMountedRef = useRef(false);
+  useEffect(() => {
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      return;
+    }
+    if (isAdmin && typeof refetchPendingCounts === 'function') {
+      void refetchPendingCounts();
+    }
+  }, [location.pathname, location.search, isAdmin, refetchPendingCounts]);
 
   const badgeCounts: Partial<Record<WorkspaceNavTab, number>> = {
-    users: pendingOffboardingCount,
-    digital_employees: pendingRetirementCount,
-    extensions: pendingConnectionsCount,
-    knowledge: pendingKnowledgeCount,
-    approvals: pendingRulesCount,
+    users: pendingCounts?.members ?? 0,
+    digital_employees: pendingCounts?.digital_employees ?? 0,
+    extensions: pendingCounts?.connections ?? 0,
+    knowledge: pendingCounts?.knowledge ?? 0,
+    approvals: pendingCounts?.rules ?? 0,
   };
 
   const navItems = workspaceNavItemsForRole(role);
@@ -134,7 +103,7 @@ export default function WorkspaceLayout() {
     }
   };
 
-  const memberCount = stats?.total_users ?? (Array.isArray(users) && users.length > 0 ? users.length : null);
+  const memberCount = typeof stats?.total_users === 'number' ? stats.total_users : null;
   const roleSubtitle = role === 'platform_admin'
     ? t('v3Admin.shell.rolePlatformAdmin', 'You are a platform admin')
     : t('v3Admin.shell.roleAdmin', 'You are an admin');

@@ -21,9 +21,15 @@ const WorkspaceAgentInstalledToolsView = lazy(() => import('./WorkspaceAgentInst
 
 type WorkspaceToolsView = 'global' | 'mcp-servers' | 'custom-api' | 'agent-installed';
 
-export default function WorkspaceToolsSection({ selectedTenantId }: { selectedTenantId: string }) {
+export default function WorkspaceToolsSection({
+  selectedTenantId,
+  defaultView = 'global',
+}: {
+  selectedTenantId: string;
+  defaultView?: WorkspaceToolsView;
+}) {
   const { t } = useTranslation();
-  const [activeView, setActiveView] = useState<WorkspaceToolsView>('global');
+  const [activeView, setActiveView] = useState<WorkspaceToolsView>(defaultView);
   const [mcpImportVersion, setMcpImportVersion] = useState(0);
   const tabs: Array<[WorkspaceToolsView, string]> = [
     ['global', t('enterprise.tools.extensionsAddons', 'Extensions & Add-ons')],

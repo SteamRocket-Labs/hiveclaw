@@ -42,6 +42,7 @@ const STATES: AdminStateSpec[] = [
       await row.getByRole('button').last().click();
       await expect(page.getByRole('dialog')).toBeVisible();
       await expect(page.getByText('合同助手')).toBeVisible();
+      await expect(page.getByText(/1 知识授权/)).toBeVisible();
     },
   },
   {
@@ -50,6 +51,7 @@ const STATES: AdminStateSpec[] = [
     ready: async (page) => {
       await expect(page.getByRole('heading', { name: /数字员工/ })).toBeVisible();
       await expect(page.getByText('周报助手')).toBeVisible();
+      await expect(page.getByText('公司默认')).toBeVisible();
     },
   },
   {
@@ -57,6 +59,7 @@ const STATES: AdminStateSpec[] = [
     path: '/enterprise/llm',
     ready: async (page) => {
       await expect(page.getByRole('heading', { name: '模型和预算' })).toBeVisible();
+      await expect(page.getByText('在用数字员工本月用量')).toBeVisible();
       await expect(page.getByText('MiniMax M3').first()).toBeVisible();
     },
   },
@@ -66,6 +69,8 @@ const STATES: AdminStateSpec[] = [
     ready: async (page) => {
       await expect(page.getByRole('heading', { name: '公司连接' })).toBeVisible();
       await expect(page.getByText('飞书文档')).toBeVisible();
+      await expect(page.getByRole('tab', { name: '更多' })).toBeVisible();
+      await expect(page.getByRole('tab', { name: '本机连接' })).toHaveCount(0);
     },
   },
   {
@@ -82,14 +87,9 @@ const STATES: AdminStateSpec[] = [
     ready: async (page) => {
       await expect(page.getByRole('heading', { name: '规则' })).toBeVisible();
       await expect(page.getByRole('heading', { name: '自动检查' })).toBeVisible();
-    },
-  },
-  {
-    id: 'admin-s8',
-    path: '/enterprise/approvals?newCheck=1',
-    ready: async (page) => {
-      await expect(page.getByRole('dialog')).toBeVisible();
-      await expect(page.getByText('暂不支持新建自定义自动检查').first()).toBeVisible();
+      await expect(page.getByText('对外报价邮件提醒')).toBeVisible();
+      await expect(page.getByText('等你批准')).toBeVisible();
+      await expect(page.getByRole('button', { name: '新建自动检查' })).toHaveCount(0);
     },
   },
   {
@@ -97,6 +97,7 @@ const STATES: AdminStateSpec[] = [
     path: '/enterprise/audit',
     ready: async (page) => {
       await expect(page.getByRole('heading', { name: '审计日志' })).toBeVisible();
+      await expect(page.getByRole('button', { name: '导出当前列表' })).toBeVisible();
       await expect(page.getByText('旧版报价助手')).toBeVisible();
     },
   },
@@ -106,6 +107,7 @@ const STATES: AdminStateSpec[] = [
     ready: async (page) => {
       await expect(page.getByRole('heading', { name: '报销流程（市场部）' })).toBeVisible();
       await expect(page.getByText('回到待审核')).toBeVisible();
+      await expect(page.getByPlaceholder('写一句理由（通过、要求修改、不收都要写）')).toBeVisible();
     },
   },
 ];

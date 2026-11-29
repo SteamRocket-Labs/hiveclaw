@@ -149,7 +149,17 @@ export interface RuntimeResultPage {
   updated_at: string;
 }
 
+export interface AdminPendingCounts {
+  members: number;
+  digital_employees: number;
+  connections: number;
+  knowledge: number;
+  rules: number;
+}
+
 export const adminApi = {
+  getPendingCounts: (tenantId?: string) =>
+    get<AdminPendingCounts>(`/admin/pending-counts${tenantId ? `?tenant_id=${encodeURIComponent(tenantId)}` : ''}`),
   listRuntimeResultPages: (params: { tenantId: string; parentSessionId: string }) => {
     const query = new URLSearchParams({
       tenant_id: params.tenantId,

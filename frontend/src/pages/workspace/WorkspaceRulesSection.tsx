@@ -1,45 +1,93 @@
-import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { useSearchParams } from 'react-router-dom';
-import { IconAlertCircle, IconLock, IconPlus, IconShieldCheck } from '@tabler/icons-react';
+import { IconAlertCircle, IconShieldCheck } from '@tabler/icons-react';
 
-import { governanceApi } from '../../api/domains/governance';
-import { Modal, Switch } from '../../components/ui';
+import { enterpriseApi, type AutomaticCheck } from '../../api/domains/enterprise';
+import { showAppToast } from '../../components/AppDialogs';
+import { Button } from '../../components/ui';
 import WorkspaceApprovalsSection from './WorkspaceApprovalsSection';
-import WorkspaceGuardPolicySection, { readGuardrailControls, type GuardrailPosture } from './WorkspaceGuardPolicySection';
+import WorkspaceGuardPolicySection from './WorkspaceGuardPolicySection';
 import WorkspaceMemorySection from './WorkspaceMemorySection';
 
 interface WorkspaceRulesSectionProps {
   selectedTenantId: string;
 }
 
-export default function WorkspaceRulesSection({ selectedTenantId }: WorkspaceRulesSectionProps) {
-  const { t } = useTranslation();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [showNewCheckModal, setShowNewCheckModal] = useState(searchParams.get('newCheck') === '1');
+function formatCheckTimestamp(value: string, locale?: string): string {
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? '' : parsed.toLocaleString(locale);
+}
 
-  const { data: guardPolicy } = useQuery({
-    queryKey: ['guard-policy', selectedTenantId || 'current'],
-    queryFn: governanceApi.getGuardPolicy,
+export default function WorkspaceRulesSection({ selectedTenantId }: WorkspaceRulesSectionProps) {
+  const { t, i18n } = useTranslation();
+  const queryClient = useQueryClient();
+  const locale = i18n?.resolvedLanguage || i18n?.language;
+
+  const checksQueryKey = ['automatic-checks', selectedTenantId];
+  const {
+    data: automaticChecks = [],
+    isLoading: checksLoading,
+    isError: checksError,
+    refetch: refetchChecks,
+  } = useQuery({
+    queryKey: checksQueryKey,
+    queryFn: () => enterpriseApi.listAutomaticChecks(selectedTenantId || undefined),
     retry: false,
   });
 
-  const guardControls = guardPolicy ? readGuardrailControls(guardPolicy) : null;
-
-  const postureLabel = (posture: GuardrailPosture): string => {
-    if (posture === 'deny') return t('v3Admin.rules.hookPostureDeny', 'Block with reason');
-    if (posture === 'require_approval') return t('v3Admin.rules.hookPostureApproval', 'Ask a person first');
-    return t('v3Admin.rules.hookPostureInherit', 'Follow normal permissions');
+  const onCheckUpdated = (updated: AutomaticCheck, successMessage: string) => {
+    queryClient.setQueryData<AutomaticCheck[]>(checksQueryKey, (prev) =>
+      Array.isArray(prev) ? prev.map((item) => (item.id === updated.id ? updated : item)) : [updated],
+    );
+    void queryClient.invalidateQueries({ queryKey: checksQueryKey });
+    void queryClient.invalidateQueries({ queryKey: ['admin-pending-counts'] });
+    showAppToast(successMessage, 'success');
   };
 
-  const closeNewCheckModal = () => {
-    setShowNewCheckModal(false);
-    if (searchParams.has('newCheck')) {
-      const next = new URLSearchParams(searchParams);
-      next.delete('newCheck');
-      setSearchParams(next, { replace: true });
+  const approveCheck = useMutation({
+    mutationFn: (id: string) => enterpriseApi.approveAutomaticCheck(id, selectedTenantId || undefined),
+    onSuccess: (updated) => onCheckUpdated(updated, t('v3Admin.rules.checkApprovedToast', 'Automatic check approved')),
+    onError: (err: unknown) => {
+      const msg = err instanceof Error ? err.message : t('v3Admin.rules.checkUpdateFailed', 'Failed to update automatic check');
+      showAppToast(msg, 'error');
+    },
+  });
+
+  const disableCheck = useMutation({
+    mutationFn: (id: string) => enterpriseApi.disableAutomaticCheck(id, selectedTenantId || undefined),
+    onSuccess: (updated) => onCheckUpdated(updated, t('v3Admin.rules.checkDisabledToast', 'Automatic check disabled')),
+    onError: (err: unknown) => {
+      const msg = err instanceof Error ? err.message : t('v3Admin.rules.checkUpdateFailed', 'Failed to update automatic check');
+      showAppToast(msg, 'error');
+    },
+  });
+
+  const busyCheckId = approveCheck.isPending
+    ? approveCheck.variables
+    : disableCheck.isPending
+      ? disableCheck.variables
+      : null;
+
+  const renderStatus = (status: AutomaticCheck['status']) => {
+    if (status === 'pending_approval') {
+      return (
+        <span className="ui-chip ui-chip-warning">
+          {t('v3Admin.rules.checkStatusPending', 'Pending your approval')}
+        </span>
+      );
     }
+    if (status === 'approved') {
+      return (
+        <span className="ui-chip ui-chip-success">
+          {t('v3Admin.rules.checkStatusApproved', 'Active')}
+        </span>
+      );
+    }
+    return (
+      <span className="v3a-pill-line">
+        {t('v3Admin.rules.checkStatusDisabled', 'Disabled')}
+      </span>
+    );
   };
 
   return (
@@ -61,87 +109,87 @@ export default function WorkspaceRulesSection({ selectedTenantId }: WorkspaceRul
         <WorkspaceApprovalsSection selectedTenantId={selectedTenantId} />
       </section>
 
-      {/* 2. Automatic checks (hooks — read-only until tenant creation API exists) */}
-      <section className="v3a-sec">
+      {/* 2. Automatic checks */}
+      <section className="v3a-sec" data-testid="workspace-rules-automatic-checks">
         <div className="v3a-sec-head">
-          <h3>{t('v3Admin.rules.sectionHooks', 'Automatic checks')}</h3>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={() => setShowNewCheckModal(true)}
-          >
-            <IconPlus size={14} stroke={2} />
-            {t('v3Admin.rules.newHookBtn', 'New automatic check')}
-          </button>
-          <p>{t('v3Admin.rules.sectionHooksDesc', 'Automatic checks run before and after actions without relying on employee judgment.')}</p>
+          <h3>{t('v3Admin.rules.sectionChecks', 'Automatic checks')}</h3>
+          <p>{t('v3Admin.rules.sectionChecksDesc', 'Automatic checks run before digital employees act and take effect once approved.')}</p>
         </div>
 
-        <div className="v3a-list">
-          <div className="v3a-li">
-            <span className="v3a-li-ic" aria-hidden="true"><IconShieldCheck size={16} stroke={1.75} /></span>
-            <div className="v3a-li-main">
-              <b>{t('v3Admin.rules.hookBuiltinCredentialTitle', 'Passwords, secrets, and sensitive credentials (PL4) are never sent or stored')}</b>
-              <span className="v3a-meta">{t('v3Admin.rules.hookBuiltinCredentialSub', 'Before outbound actions & memory writes · Block with reason · Company-wide')}</span>
-            </div>
-            <div className="v3a-li-end">
-              <span className="v3a-lock">
-                <IconLock size={13} stroke={1.75} />
-                {t('v3Admin.rules.hookBuiltinLock', 'Built-in')}
-              </span>
-              <Switch
-                checked={true}
-                disabled={true}
-                onChange={() => {}}
-                aria-label={t('v3Admin.rules.hookBuiltinCredentialTitle', 'Passwords, secrets, and sensitive credentials (PL4) are never sent or stored')}
-              />
+        {checksError ? (
+          <div className="v3a-callout-row" role="alert">
+            <span className="v3a-callout-icon"><IconAlertCircle size={17} stroke={1.75} /></span>
+            <span className="v3a-callout-body">
+              {t('v3Admin.rules.checksLoadFailed', 'Could not load automatic checks.')}
+            </span>
+            <Button variant="secondary" size="sm" onClick={() => void refetchChecks()}>
+              {t('common.retry', 'Retry')}
+            </Button>
+          </div>
+        ) : checksLoading ? (
+          <div className="v3a-list">
+            <div className="v3a-li-empty">{t('common.loading', 'Loading...')}</div>
+          </div>
+        ) : automaticChecks.length === 0 ? (
+          <div className="v3a-list">
+            <div className="v3a-li-empty">
+              {t(
+                'v3Admin.rules.checksEmpty',
+                'Automatic checks bundled with imported extensions appear here and take effect after you approve them.',
+              )}
             </div>
           </div>
-
-          {guardControls && (
-            <>
-              <div className="v3a-li">
-                <span className="v3a-li-ic" aria-hidden="true"><IconShieldCheck size={16} stroke={1.75} /></span>
-                <div className="v3a-li-main">
-                  <b>{t('v3Admin.rules.hookGuardExternalTitle', 'Outbound action boundary check')}</b>
-                  <span className="v3a-meta">{postureLabel(guardControls.externalActions)}</span>
+        ) : (
+          <div className="v3a-list">
+            {automaticChecks.map((check) => {
+              const formattedTime = formatCheckTimestamp(check.created_at, locale);
+              const addedBy = check.created_by?.name || t('v3Admin.rules.checkUnknownCreator', 'Imported extension');
+              const isBusy = busyCheckId === check.id;
+              return (
+                <div key={check.id} className="v3a-li top">
+                  <span className="v3a-li-ic" aria-hidden="true">
+                    <IconShieldCheck size={16} stroke={1.75} />
+                  </span>
+                  <div className="v3a-li-main">
+                    <b>{check.name}</b>
+                    {check.description && <span>{check.description}</span>}
+                    <span className="v3a-meta">
+                      {t('v3Admin.rules.checkAddedBy', 'Added by {{name}}', { name: addedBy })}
+                      {formattedTime && (
+                        <>
+                          {' · '}
+                          <time dateTime={check.created_at}>{formattedTime}</time>
+                        </>
+                      )}
+                    </span>
+                  </div>
+                  <div className="v3a-li-end">
+                    {renderStatus(check.status)}
+                    {check.status === 'approved' ? (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={isBusy}
+                        onClick={() => disableCheck.mutate(check.id)}
+                      >
+                        {t('v3Admin.rules.checkDisableBtn', 'Disable')}
+                      </Button>
+                    ) : (
+                      <Button
+                        variant={check.status === 'pending_approval' ? 'primary' : 'secondary'}
+                        size="sm"
+                        disabled={isBusy}
+                        onClick={() => approveCheck.mutate(check.id)}
+                      >
+                        {t('v3Admin.rules.checkApproveBtn', 'Approve')}
+                      </Button>
+                    )}
+                  </div>
                 </div>
-                <div className="v3a-li-end">
-                  <Switch
-                    checked={guardControls.externalActions !== 'inherit'}
-                    disabled={true}
-                    onChange={() => {}}
-                    aria-label={t('v3Admin.rules.hookGuardExternalTitle', 'Outbound action boundary check')}
-                  />
-                </div>
-              </div>
-
-              <div className="v3a-li">
-                <span className="v3a-li-ic" aria-hidden="true"><IconShieldCheck size={16} stroke={1.75} /></span>
-                <div className="v3a-li-main">
-                  <b>{t('v3Admin.rules.hookGuardAllTitle', 'Company-wide action backstop')}</b>
-                  <span className="v3a-meta">{postureLabel(guardControls.allActions)}</span>
-                </div>
-                <div className="v3a-li-end">
-                  <Switch
-                    checked={guardControls.allActions !== 'inherit'}
-                    disabled={true}
-                    onChange={() => {}}
-                    aria-label={t('v3Admin.rules.hookGuardAllTitle', 'Company-wide action backstop')}
-                  />
-                </div>
-              </div>
-            </>
-          )}
-        </div>
-
-        <div className="v3a-callout-row">
-          <span className="v3a-callout-icon"><IconAlertCircle size={17} stroke={1.75} /></span>
-          <span className="v3a-callout-body">
-            <b>{t('v3Admin.rules.hookUnavailableTitle', 'Creating custom automatic checks is not available yet')}</b>
-            {' · '}
-            {t('v3Admin.rules.hookUnavailableDesc', 'The backend currently enforces built-in security checks and company action guardrails, and does not yet expose a tenant API to create custom hooks or approve imported extension hooks.')}
-          </span>
-        </div>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       {/* 3. What to remember & never remember */}
@@ -151,49 +199,10 @@ export default function WorkspaceRulesSection({ selectedTenantId }: WorkspaceRul
           <p>{t('v3Admin.rules.sectionMemoryDesc', 'Control how digital employees summarize conversations, extract facts, and compress context.')}</p>
         </div>
 
-        <div className="v3a-list">
-          <div className="v3a-li">
-            <div className="v3a-li-main">
-              <b>{t('v3Admin.rules.memoryBuiltinTitle', 'Passwords, secrets, and highest-sensitivity items are never remembered')}</b>
-              <span className="v3a-meta">{t('v3Admin.rules.memoryBuiltinSub', 'PL4 credentials are always rejected; PL3 and above are excluded from memory distillation')}</span>
-            </div>
-            <div className="v3a-li-end">
-              <span className="v3a-lock">
-                <IconLock size={13} stroke={1.75} />
-                {t('v3Admin.rules.hookBuiltinLock', 'Built-in')}
-              </span>
-            </div>
-          </div>
-        </div>
-
         <div className="card">
           <WorkspaceMemorySection selectedTenantId={selectedTenantId} />
         </div>
       </section>
-
-      <Modal
-        open={showNewCheckModal}
-        onClose={closeNewCheckModal}
-        title={t('v3Admin.rules.hookModalTitle', 'New automatic check')}
-        width={480}
-        footer={(
-          <button type="button" className="btn btn-primary btn-sm" onClick={closeNewCheckModal}>
-            {t('v3Admin.rules.hookModalClose', 'Got it')}
-          </button>
-        )}
-      >
-        <div className="v3a-sec" style={{ gap: 12 }}>
-          <div className="v3a-callout-row">
-            <span className="v3a-callout-icon"><IconAlertCircle size={17} stroke={1.75} /></span>
-            <span className="v3a-callout-body">
-              <b>{t('v3Admin.rules.hookUnavailableTitle', 'Creating custom automatic checks is not available yet')}</b>
-            </span>
-          </div>
-          <p style={{ margin: 0, fontSize: 'var(--fs-ui)', lineHeight: 1.7, color: 'var(--ink-2)' }}>
-            {t('v3Admin.rules.hookUnavailableDesc', 'The backend currently enforces built-in security checks and company action guardrails, and does not yet expose a tenant API to create custom hooks or approve imported extension hooks.')}
-          </p>
-        </div>
-      </Modal>
     </div>
   );
 }

@@ -60,6 +60,8 @@ describe('WorkspaceGuardPolicySection', () => {
     expect(markup).toContain('Require approval');
     expect(markup).toContain('Block');
     expect(markup).toContain('1 additional managed rule');
+    expect(markup).toContain('ui-select');
+    expect(markup).not.toContain('form-input guardrail-select');
     expect(markup).not.toContain('internal_extension_action');
     expect(markup).not.toContain('tool_rules');
     expect(markup).not.toContain('zone_guard');

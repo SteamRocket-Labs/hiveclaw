@@ -11,6 +11,7 @@ import {
   type GuardPolicyUpdate,
 } from '../../api/domains/governance';
 import { showAppToast } from '../../components/AppDialogs';
+import { Button, Select } from '../../components/ui';
 import './WorkspaceGuardPolicySection.css';
 
 const CONTROL_PLANE_RULE_ID = 'control_plane_default';
@@ -157,9 +158,10 @@ function GuardrailEditor({ policy }: { policy: GuardPolicy }) {
         <strong>{title}</strong>
         <small>{description}</small>
       </span>
-      <select
+      <Select
         id={id}
-        className="form-input guardrail-select"
+        size="md"
+        className="guardrail-select"
         value={value}
         onChange={(event) => onChange(event.target.value as GuardrailPosture)}
       >
@@ -168,7 +170,7 @@ function GuardrailEditor({ policy }: { policy: GuardPolicy }) {
             {option.label}
           </option>
         ))}
-      </select>
+      </Select>
       <small className="guardrail-posture-description">
         {options.find((option) => option.value === value)?.description}
       </small>
@@ -220,16 +222,16 @@ function GuardrailEditor({ policy }: { policy: GuardPolicy }) {
         <span>
           {t('guardrails.version', 'Policy version {{version}}', { version: policy.version })}
         </span>
-        <button
-          type="button"
-          className="btn btn-primary"
+        <Button
+          variant="primary"
+          size="sm"
           disabled={!dirty || mutation.isPending}
           onClick={() => mutation.mutate()}
         >
           {mutation.isPending
             ? t('common.saving', 'Saving…')
             : t('common.save', 'Save')}
-        </button>
+        </Button>
       </div>
     </>
   );
@@ -277,9 +279,9 @@ export default function WorkspaceGuardPolicySection({
       ) : error || !policy ? (
         <div className="empty-state">
           <p>{t('guardrails.loadFailed', 'Could not load company action guardrails.')}</p>
-          <button type="button" className="btn btn-secondary" onClick={() => void refetch()}>
+          <Button variant="secondary" size="sm" onClick={() => void refetch()}>
             {t('common.retry', 'Retry')}
-          </button>
+          </Button>
         </div>
       ) : (
         <GuardrailEditor key={`${policy.id}:${policy.version}`} policy={policy} />

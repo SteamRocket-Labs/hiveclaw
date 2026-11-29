@@ -24,7 +24,6 @@ function formatCompactTokens(value: number): string {
 
 export default function WorkspaceModelsBudgetSection({
   selectedTenantId,
-  stats,
   models,
   modelPool,
 }: WorkspaceModelsBudgetSectionProps) {
@@ -38,14 +37,11 @@ export default function WorkspaceModelsBudgetSection({
   });
 
   const enabledModelsCount = models.filter((m) => m.enabled).length;
-  const monthTokens = typeof stats?.tokens_used_month === 'number'
-    ? stats.tokens_used_month
-    : agents.reduce((sum, item) => sum + (item.tokens_used_month || 0), 0);
-  const todayTokens = typeof stats?.tokens_used_today === 'number'
-    ? stats.tokens_used_today
-    : agents.reduce((sum, item) => sum + (item.tokens_used_today || 0), 0);
+  const activeAgents = agents.filter((item) => !item.deactivated_at);
+  const monthTokens = activeAgents.reduce((sum, item) => sum + (item.tokens_used_month || 0), 0);
+  const todayTokens = activeAgents.reduce((sum, item) => sum + (item.tokens_used_today || 0), 0);
 
-  const topAgent = [...agents].sort(
+  const topAgent = [...activeAgents].sort(
     (a, b) => (b.tokens_used_month || 0) - (a.tokens_used_month || 0),
   )[0];
 
@@ -53,12 +49,12 @@ export default function WorkspaceModelsBudgetSection({
     <div className="v3a-sec" style={{ gap: 22 }}>
       <div className="v3a-pg-title">
         <h2>{t('v3Admin.models.title', 'Models & Budget')}</h2>
-        <p>{t('v3Admin.models.subtitle', 'Which models are available, usage, and where limits stop work. Members only see the model name in chat.')}</p>
+        <p>{t('v3Admin.models.subtitle', 'Manage available models, review usage, and configure limits.')}</p>
       </div>
 
       <div className="v3a-stats">
         <div className="v3a-stat">
-          <span className="v3a-meta">{t('v3Admin.models.statMonthTokens', 'Tokens this month')}</span>
+          <span className="v3a-meta">{t('v3Admin.models.statMonthTokens', 'Active employees this month')}</span>
           <b>{formatCompactTokens(monthTokens)}</b>
           <span className="v3a-meta">
             {t('v3Admin.models.statTodayTokens', 'Today {{value}}', { value: formatCompactTokens(todayTokens) })}
@@ -110,7 +106,7 @@ export default function WorkspaceModelsBudgetSection({
 
           <div className="v3a-li">
             <div className="v3a-li-main">
-              <b>{t('v3Admin.models.limitQuotasTitle', 'Default employee token quotas & trigger caps')}</b>
+              <b>{t('v3Admin.models.limitQuotasTitle', 'Default employee usage & schedule caps')}</b>
               <span className="v3a-meta">{t('v3Admin.models.limitQuotasSub', 'Default daily/monthly limits and scheduled trigger rates')}</span>
             </div>
             <div className="v3a-li-end">

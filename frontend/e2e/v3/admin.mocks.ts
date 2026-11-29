@@ -128,7 +128,7 @@ const ADMIN_AGENTS = [
     creator_id: 'u-li',
     owner_user_id: 'u-li',
     deactivated_at: null,
-    primary_model_id: 'model-minimax',
+    primary_model_id: null,
     tokens_used_today: 8400,
     tokens_used_month: 234000,
     agent_type: 'native',
@@ -225,17 +225,70 @@ const KNOWLEDGE_PROPOSALS = [
 ];
 
 export async function installAdminMocks(page: Page): Promise<void> {
-  type Handler = (ctx: { url: URL; method: string; match: RegExpMatchArray }) => unknown;
+  type Handler = (ctx: { url: URL; method: string; match: RegExpMatchArray; body: unknown }) => unknown;
+
+  let inviteCodeJoinEnabled = true;
+  const automaticChecks = [
+    {
+      id: 'chk-1',
+      name: '对外报价邮件提醒',
+      event: 'PreToolUse',
+      description: 'send_email 命中规则时请求确认。带报价附件外发前请确认收件人。',
+      status: 'pending_approval',
+      created_by: { id: 'u-li', name: '李想' },
+      created_at: '2026-11-28T10:20:00Z',
+    },
+    {
+      id: 'chk-2',
+      name: '公开外链上传拦截',
+      event: 'PreToolUse',
+      description: 'public_upload 命中规则时拦下操作。内部文件禁止上传到公开链接。',
+      status: 'approved',
+      created_by: { id: USER_ID, name: '王敏' },
+      created_at: '2026-11-25T09:00:00Z',
+    },
+    {
+      id: 'chk-3',
+      name: '批量改写客户表复核',
+      event: 'PreToolUse',
+      description: 'crm_bulk_update 命中规则时请求确认。',
+      status: 'disabled',
+      created_by: { id: 'u-chen', name: '陈舟' },
+      created_at: '2026-11-20T14:10:00Z',
+    },
+  ];
 
   const handlers: Array<[string, RegExp, Handler]> = [
+    ['GET', /^\/api\/admin\/pending-counts$/, () => ({
+      members: 1,
+      digital_employees: 1,
+      connections: 2,
+      knowledge: 2,
+      rules: 1 + automaticChecks.filter((c) => c.status === 'pending_approval').length,
+    })],
     ['GET', /^\/api\/enterprise\/stats$/, () => ({
       total_users: 86,
       total_agents: ADMIN_AGENTS.length,
       running_agents: 3,
       pending_approvals: 1,
-      tokens_used_today: 45700,
-      tokens_used_month: 2003000,
     })],
+    ['GET', /^\/api\/enterprise\/login-settings$/, () => ({
+      invite_code_join_enabled: inviteCodeJoinEnabled,
+    })],
+    ['PUT', /^\/api\/enterprise\/login-settings$/, ({ body }) => {
+      if (body && typeof body === 'object' && 'invite_code_join_enabled' in body) {
+        inviteCodeJoinEnabled = Boolean((body as { invite_code_join_enabled: boolean }).invite_code_join_enabled);
+      }
+      return { invite_code_join_enabled: inviteCodeJoinEnabled };
+    }],
+    ['GET', /^\/api\/enterprise\/automatic-checks$/, () => automaticChecks],
+    ['POST', /^\/api\/enterprise\/automatic-checks\/([^/]+)\/(approve|disable)$/, ({ match }) => {
+      const target = automaticChecks.find((c) => c.id === match[1]);
+      if (target) {
+        target.status = match[2] === 'approve' ? 'approved' : 'disabled';
+      }
+      return target ?? { id: match[1], status: match[2] === 'approve' ? 'approved' : 'disabled' };
+    }],
     ['GET', /^\/api\/users\/?$/, () => ADMIN_USERS],
     ['GET', /^\/api\/users\/[^/]+\/offboarding-preview$/, ({ match }) => {
       const uid = match[0].split('/')[3];
@@ -316,15 +369,15 @@ export async function installAdminMocks(page: Page): Promise<void> {
       max_webhook_rate_ceiling: 5,
     })],
     ['GET', /^\/api\/enterprise\/mcp-servers$/, () => [
-      { id: 'mcp-1', name: '飞书文档', server_key: 'feishu-docs', status: 'active', auth_status: 'connected', transport: 'http', tool_count: 6, agent_count: 4, agents: [] },
-      { id: 'mcp-2', name: '销售台账（在线表格）', server_key: 'sales-sheet', status: 'active', auth_status: 'connected', transport: 'http', tool_count: 4, agent_count: 3, agents: [] },
-      { id: 'mcp-3', name: '企业邮箱', server_key: 'corp-mail', status: 'active', auth_status: 'connected', transport: 'http', tool_count: 3, agent_count: 3, agents: [] },
-      { id: 'mcp-4', name: 'GitHub', server_key: 'github', status: 'active', auth_status: 'connected', transport: 'http', tool_count: 12, agent_count: 2, agents: [] },
-      { id: 'mcp-5', name: 'Notion', server_key: 'notion', status: 'pending', auth_status: 'pending', transport: 'http', tool_count: 5, agent_count: 0, agents: [] },
+      { id: 'mcp-1', name: '飞书文档', server_key: 'feishu-docs', status: 'connected', auth_status: 'configured', transport: 'http', tool_count: 6, agent_count: 4, agents: [] },
+      { id: 'mcp-2', name: '销售台账（在线表格）', server_key: 'sales-sheet', status: 'connected', auth_status: 'configured', transport: 'http', tool_count: 4, agent_count: 3, agents: [] },
+      { id: 'mcp-3', name: '企业邮箱', server_key: 'corp-mail', status: 'needs_auth', auth_status: 'expired', transport: 'http', tool_count: 3, agent_count: 3, agents: [] },
+      { id: 'mcp-4', name: 'GitHub', server_key: 'github', status: 'disabled', auth_status: 'none', transport: 'http', tool_count: 12, agent_count: 2, agents: [] },
+      { id: 'mcp-5', name: 'Notion', server_key: 'notion', status: 'pending_review', auth_status: 'none', transport: 'http', tool_count: 5, agent_count: 0, agents: [] },
     ]],
     ['GET', /^\/api\/enterprise\/external-capabilities\/reviews$/, () => [
-      { id: 'rev-1', source_format: 'mcp', source_uri: 'https://mcp.notion.so', normalized_name: 'Notion（成员自己的账号）', status: 'pending' },
-      { id: 'rev-2', source_format: 'plugin', source_uri: 'https://github.com/org/finance-pack', normalized_name: '扩展包：财务报表', status: 'pending' },
+      { id: 'rev-1', source_format: 'mcp', source_uri: 'https://mcp.notion.so', normalized_name: 'Notion（成员自己的账号）', status: 'review_required' },
+      { id: 'rev-2', source_format: 'plugin', source_uri: 'https://github.com/org/finance-pack', normalized_name: '扩展包：财务报表', status: 'review_required' },
     ]],
     ['GET', /^\/api\/enterprise\/external-capabilities\/catalog$/, () => []],
     ['GET', /^\/api\/enterprise\/external-capabilities\/marketplace-sources$/, () => []],
@@ -336,7 +389,6 @@ export async function installAdminMocks(page: Page): Promise<void> {
     ['GET', /^\/api\/tools\/catalog$/, () => []],
     ['GET', /^\/api\/tools\/?$/, () => []],
     ['GET', /^\/api\/custom-api-connectors\/?$/, () => []],
-    ['GET', /^\/api\/local-bridge\/connections$/, () => ({ connections: [] })],
     ['GET', /^\/api\/knowledge\/company\/proposals$/, () => ({ proposals: KNOWLEDGE_PROPOSALS })],
     ['GET', /^\/api\/knowledge\/company\/proposals\/([^/]+)$/, ({ match }) =>
       KNOWLEDGE_PROPOSALS.find((p) => p.proposal_id === match[1]) ?? KNOWLEDGE_PROPOSALS[0],
@@ -480,7 +532,15 @@ export async function installAdminMocks(page: Page): Promise<void> {
     for (const [m, pattern, handler] of handlers) {
       const match = url.pathname.match(pattern);
       if (m === method && match) {
-        return route.fulfill({ json: handler({ url, method, match }) });
+        let body: unknown = null;
+        if (method !== 'GET' && method !== 'HEAD') {
+          try {
+            body = request.postDataJSON();
+          } catch {
+            body = null;
+          }
+        }
+        return route.fulfill({ json: handler({ url, method, match, body }) });
       }
     }
     return route.fallback();

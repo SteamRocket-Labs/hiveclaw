@@ -69,5 +69,13 @@ describe('WorkspaceModelsBudgetSection (v3 Models & Budget)', () => {
 
     fireEvent.click(expandButtons[1]!);
     expect(screen.getByTestId('quotas-mock')).toBeTruthy();
+
+    // v3 fix item 8: truthful copy (no false member-cannot-switch claim, accurate active-employees usage label)
+    expect(screen.getByText('Active employees this month')).toBeTruthy();
+    expect(screen.queryByText(/Tokens this month/i)).toBeNull();
+    const zh = (await import('../../i18n/zh.json')).default;
+    expect(zh.v3Admin.models.subtitle).not.toContain('不能切换');
+    expect(zh.v3Admin.models.statMonthTokens).toContain('在用数字员工');
+    expect(zh.v3Admin.models.statMonthTokens).not.toMatch(/Token/i);
   });
 });

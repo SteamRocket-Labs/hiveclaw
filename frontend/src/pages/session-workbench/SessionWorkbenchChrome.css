@@ -1,51 +1,69 @@
-/* Session workbench chrome — semantic user header; mechanics live in Inspector. */
+/* Session workbench chrome — v3 header (design.html .c-head 291–301): avatar, name, one line of duty,
+   then 历史 and the colleague's settings. Mechanics live in Inspector. */
 
 .swb-header {
-  border-bottom: 1px solid var(--border-subtle);
-  background: var(--bg-elevated);
-  padding: 8px 14px;
   display: grid;
   gap: 6px;
+  padding: 12px 16px 10px 18px;
+  background: transparent;
+}
+/* index.css keeps room for a floating sidebar toggle at phone width; the v3 back control sits in the row instead. */
+.app-layout.v3-shell .main-content .swb-header { padding-left: 18px; }
+@media (max-width: 760px) {
+  .app-layout.v3-shell .main-content .swb-header { padding-left: 8px; padding-right: 8px; }
 }
 
 .swb-header-title-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 11px;
   min-width: 0;
+  min-height: 36px;
 }
 
+.swb-header-avatar { width: 30px; height: 30px; font-size: 14px; }
+.swb-header-back { margin-left: -6px; margin-right: -4px; }
+/* Phones go back to the list; with one colleague the menu control is the only way to 资料, 新同事 and 设置. */
+.swb-header-back.is-list { display: none; }
+@media (max-width: 760px) {
+  .swb-header-back.is-list { display: inline-flex; }
+}
+
+.swb-header-id { display: grid; min-width: 0; line-height: 1.4; }
+.swb-header-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .swb-header-title {
   margin: 0;
-  font-size: var(--text-title);
+  min-width: 0;
+  font-size: 15px;
   font-weight: 600;
-  color: var(--text-primary);
+  letter-spacing: -0.005em;
+  color: var(--ink);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  letter-spacing: -0.01em;
 }
-
-.swb-header-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--text-meta);
-  color: var(--text-tertiary);
+.swb-header-status { flex: none; display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-meta); font-weight: 500; line-height: 1.6; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.swb-header-status.is-run { background: var(--run-tint); color: var(--run); }
+.swb-status-dot { width: 6px; height: 6px; border-radius: 999px; background: var(--muted); flex: none; }
+.swb-header-status.is-run .swb-status-dot { background: var(--run); }
+.swb-header-status.is-wait .swb-status-dot { background: var(--honey-soft); }
+.swb-status-dot[data-state='failed'] { background: var(--bad); }
+.swb-status-dot[data-state='done'] { background: var(--ok); }
+.swb-header-role {
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
-  flex-shrink: 0;
+  font-size: var(--fs-meta);
+  line-height: 1.45;
+  color: var(--muted);
 }
 
-.swb-status-dot {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  border-radius: var(--radius-full);
-}
+.swb-header-tools { margin-left: auto; display: flex; align-items: center; gap: 2px; flex: none; }
+.swb-header-tools .ui-icon-btn { border: 0; background: transparent; cursor: pointer; }
 
 .swb-header-guidance {
-  font-size: var(--text-meta);
-  color: var(--text-tertiary);
+  font-size: var(--fs-meta);
+  color: var(--muted);
   line-height: 1.4;
 }
 
@@ -55,37 +73,16 @@
   flex-shrink: 0;
 }
 
-.swb-history-trigger {
-  display: inline-flex;
-  flex-shrink: 0;
-  white-space: nowrap;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 10px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-full, 999px);
-  background: var(--bg-primary);
-  color: var(--text-secondary);
-  font-size: var(--text-meta);
-  cursor: pointer;
-}
-
-.swb-history-trigger:hover {
-  color: var(--text-primary);
-  border-color: var(--border-default);
-}
-
 .swb-history-menu {
   position: absolute;
   top: calc(100% + 6px);
-  inset-inline-start: 0;
+  inset-inline-end: 0;
   z-index: 40;
-  width: 280px;
-  max-width: min(280px, 86vw);
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-md, 8px);
-  box-shadow: var(--shadow-popover, 0 8px 24px rgba(0, 0, 0, 0.16));
+  width: 300px;
+  max-width: min(300px, 86vw);
+  background: var(--surface);
+  border-radius: 16px;
+  box-shadow: 0 0 0 1px var(--rule), var(--shadow-lg);
   overflow: hidden;
 }
 
@@ -94,24 +91,25 @@
   align-items: center;
   gap: 6px;
   width: 100%;
-  padding: 8px 12px;
+  padding: 10px 14px;
   border: 0;
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--rule);
   background: transparent;
-  color: var(--text-primary);
-  font-size: var(--text-sm);
-  font-weight: 600;
+  color: var(--ink);
+  font-size: var(--fs-ui);
+  font-weight: 500;
   cursor: pointer;
   text-align: start;
 }
 
 .swb-history-new:hover {
-  background: var(--bg-secondary);
+  background: var(--hover);
 }
 
 .swb-history-list {
   max-height: 320px;
   overflow-y: auto;
+  padding: 4px;
 }
 
 .swb-history-item {
@@ -120,12 +118,14 @@
   justify-content: space-between;
   gap: 8px;
   width: 100%;
-  padding: 7px 12px;
+  padding: 7px 10px;
   border: 0;
+  border-radius: 10px;
   background: transparent;
   cursor: pointer;
   text-align: start;
   min-width: 0;
+  text-decoration: none;
 }
 
 .swb-history-row { display: flex; align-items: center; }
@@ -134,17 +134,17 @@
   padding: 8px;
   border: 0;
   background: transparent;
-  color: var(--text-secondary);
+  color: var(--muted);
   cursor: pointer;
 }
-.swb-history-remove:hover { color: var(--error); }
+.swb-history-remove:hover { color: var(--bad); }
 
 .swb-history-item:hover {
-  background: var(--bg-secondary);
+  background: var(--hover);
 }
 
 .swb-history-item.active {
-  background: var(--bg-active, var(--bg-secondary));
+  background: var(--active);
 }
 
 .swb-history-item-title {
@@ -153,20 +153,20 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--text-sm);
-  color: var(--text-primary);
+  font-size: var(--fs-ui);
+  color: var(--ink);
 }
 
 .swb-history-item-meta {
   flex-shrink: 0;
-  font-size: var(--text-meta);
-  color: var(--text-tertiary);
+  font-size: var(--fs-meta);
+  color: var(--muted);
 }
 
 .swb-history-empty {
   padding: 12px;
-  font-size: var(--text-sm);
-  color: var(--text-tertiary);
+  font-size: var(--fs-ui);
+  color: var(--muted);
 }
 
 /* Session shell: preserve all three information planes without horizontal overflow. */
@@ -266,14 +266,6 @@
   }
 
   .swb-header {
-    padding-inline: 10px;
-  }
-
-  .swb-header-title-row {
-    flex-wrap: wrap;
-  }
-
-  .swb-header-status {
-    width: 100%;
+    padding-inline: 12px;
   }
 }

@@ -1,9 +1,9 @@
 .personal-knowledge-query-state {
   width: 100%;
   min-width: 0;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  background: var(--bg-secondary);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--rule), var(--shadow-xs);
 }
 
 .personal-knowledge-query-state .ui-empty-desc {
@@ -11,14 +11,19 @@
 }
 
 .personal-knowledge-query-state.is-forbidden {
-  border-color: color-mix(in srgb, var(--warning) 32%, var(--border-subtle));
-  background: var(--warning-subtle);
+  background: linear-gradient(180deg, var(--honey-tint), var(--surface) 80%);
+  box-shadow: 0 0 0 1px var(--honey-line), var(--shadow-xs);
 }
 
 .personal-knowledge-query-state.is-forbidden .ui-empty-icon {
-  color: var(--warning);
+  color: var(--honey);
+}
+
+.personal-knowledge-query-state.is-unavailable {
+  background: linear-gradient(180deg, var(--bad-tint), var(--surface) 80%);
+  box-shadow: 0 0 0 1px var(--bad-line), var(--shadow-xs);
 }
 
 .personal-knowledge-query-state.is-unavailable .ui-empty-icon {
-  color: var(--error);
+  color: var(--bad);
 }

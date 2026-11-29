@@ -43,6 +43,10 @@ const AdminCompanies = lazy(() => import('./pages/AdminCompanies'));
 const AppLayout = lazy(() => import('./surfaces/app/AppLayout'));
 const WorkspaceLayout = lazy(() => import('./surfaces/workspace/WorkspaceLayout'));
 const AdminLayout = lazy(() => import('./surfaces/admin/AdminLayout'));
+// v3-settings imports start
+const MySettings = lazy(() => import('./pages/my-settings/MySettings'));
+const ColleagueSettings = lazy(() => import('./pages/colleague-settings/ColleagueSettings'));
+// v3-settings imports end
 
 function RouteFallback() {
     const { t } = useTranslation();
@@ -208,6 +212,12 @@ export default function App() {
                         <Route path="agents/:id/sessions/:sessionId" element={<AgentDetail />} />
                         <Route path="agents/:id/chat" element={<Chat />} />
                         <Route path="messages" element={<Messages />} />
+                        {/* v3-settings routes start */}
+                        <Route path="settings" element={<MySettings />} />
+                        <Route path="settings/:section" element={<MySettings />} />
+                        <Route path="agents/:id/settings" element={<ColleagueSettings />} />
+                        <Route path="agents/:id/settings/:section" element={<ColleagueSettings />} />
+                        {/* v3-settings routes end */}
                     </Route>
 
                     {/* ─── Workspace surface ─── */}

@@ -1407,7 +1407,7 @@ export default function PersonalKnowledge() {
   const companyActiveQuery = activeTab === 'company' && activeSearch ? companySearchQuery : companyLibraryQuery;
 
   return (
-    <main className="v3-lib-place" aria-label={t('v3Library.title', 'Library')}>
+    <section className="v3-lib-place" aria-label={t('v3Library.title', 'Library')}>
       <header className="v3-lib-head">
         <Link
           to="/"
@@ -1777,6 +1777,6 @@ export default function PersonalKnowledge() {
           </div>
         </div>
       )}
-    </main>
+    </section>
   );
 }

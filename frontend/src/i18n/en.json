@@ -6674,7 +6674,8 @@
       "empty": "No files from colleagues yet. Ask a colleague to write a report or summary and it will appear here.",
       "emptyFiltered": "This colleague has not produced any files yet.",
       "loadingPreview": "Opening file…",
-      "previewUnavailable": "Preview is not available for this file. You can download it instead."
+      "previewUnavailable": "Preview is not available for this file. You can download it instead.",
+      "binaryPreviewUnavailable": "This file cannot be previewed directly. You can download it."
     },
     "mine": {
       "title": "My files",

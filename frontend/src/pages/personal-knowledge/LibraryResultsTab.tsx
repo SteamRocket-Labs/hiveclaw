@@ -20,7 +20,17 @@ import Avatar from '../../components/ui/Avatar';
 import Tabs, { type TabItem } from '../../components/ui/Tabs';
 import type { Agent } from '../../types';
 import { assistantNameForDisplay } from '../assistant/assistantScope';
-import { formatLibraryDate, formatLibraryFileSize } from './libraryHelpers';
+import {
+  formatLibraryDate,
+  formatLibraryFileSize,
+  isAssistantColleague,
+  isBinaryPlaceholderContent,
+  isTextDeliverableName,
+  parseLibraryTimestamp,
+} from './libraryHelpers';
+
+export const WORKSPACE_ROOT_PATH = 'workspace';
+const MAX_WORKSPACE_DEPTH = 8;
 
 export interface DeliverableRow {
   key: string;
@@ -33,14 +43,43 @@ export interface DeliverableRow {
   modifiedAt: string;
 }
 
-function isAssistantAgent(agent: Agent, index: number): boolean {
-  const normalized = String(agent.name || '').trim().toLowerCase();
-  return (
-    index === 0
-    || normalized === '我的助理'
-    || normalized === 'my assistant'
-    || normalized === 'default assistant'
-  );
+async function listWorkspaceFilesRecursive(
+  agentId: string,
+  dirPath: string,
+  visited: Set<string>,
+  depth: number,
+): Promise<FileInfo[]> {
+  if (depth > MAX_WORKSPACE_DEPTH || visited.has(dirPath)) return [];
+  visited.add(dirPath);
+
+  let entries: FileInfo[];
+  try {
+    entries = await fileApi.list(agentId, dirPath);
+  } catch {
+    return [];
+  }
+
+  const collected: FileInfo[] = [];
+  const childDirs: FileInfo[] = [];
+  for (const entry of entries) {
+    if (!entry || String(entry.name || '').startsWith('.')) continue;
+    if (entry.is_dir || entry.type === 'directory') {
+      childDirs.push(entry);
+    } else {
+      collected.push(entry);
+    }
+  }
+
+  if (childDirs.length > 0) {
+    const nested = await Promise.all(
+      childDirs.map((dir) => listWorkspaceFilesRecursive(agentId, dir.path, visited, depth + 1)),
+    );
+    for (const group of nested) {
+      collected.push(...group);
+    }
+  }
+
+  return collected;
 }
 
 export async function collectColleagueDeliverables(
@@ -48,32 +87,26 @@ export async function collectColleagueDeliverables(
   assistantTitle: string,
 ): Promise<DeliverableRow[]> {
   const rows = await Promise.all(
-    agents.slice(0, 12).map(async (agent, index) => {
-      try {
-        const files: FileInfo[] = await fileApi.list(agent.id);
-        const displayName = assistantNameForDisplay(agent.name, assistantTitle);
-        const assistant = isAssistantAgent(agent, index);
-        return files
-          .filter((file) => !file.is_dir && file.type !== 'directory' && !String(file.name || '').startsWith('.'))
-          .map((file) => ({
-            key: `${agent.id}:${file.path}`,
-            agentId: agent.id,
-            agentName: displayName,
-            isAssistant: assistant,
-            name: file.name,
-            path: file.path,
-            size: typeof file.size === 'number' ? file.size : 0,
-            modifiedAt: typeof file.modified_at === 'string' ? file.modified_at : '',
-          }));
-      } catch {
-        return [] as DeliverableRow[];
-      }
+    agents.map(async (agent, index) => {
+      const files = await listWorkspaceFilesRecursive(agent.id, WORKSPACE_ROOT_PATH, new Set(), 0);
+      const displayName = assistantNameForDisplay(agent.name, assistantTitle);
+      const assistant = isAssistantColleague(agent, index);
+      return files.map((file) => ({
+        key: `${agent.id}:${file.path}`,
+        agentId: agent.id,
+        agentName: displayName,
+        isAssistant: assistant,
+        name: file.name,
+        path: file.path,
+        size: typeof file.size === 'number' ? file.size : 0,
+        modifiedAt: typeof file.modified_at === 'string' ? file.modified_at : '',
+      }));
     }),
   );
 
   return rows
     .flat()
-    .sort((a, b) => (Date.parse(b.modifiedAt) || 0) - (Date.parse(a.modifiedAt) || 0));
+    .sort((a, b) => parseLibraryTimestamp(b.modifiedAt) - parseLibraryTimestamp(a.modifiedAt));
 }
 
 function DeliverablePreviewDrawer({
@@ -85,10 +118,12 @@ function DeliverablePreviewDrawer({
 }) {
   const { t } = useTranslation();
   const [selectedVersionId, setSelectedVersionId] = useState<string>('current');
+  const isTextFile = isTextDeliverableName(item.name);
 
   const contentQuery = useQuery({
     queryKey: ['v3-library-deliverable-content', item.agentId, item.path],
     queryFn: () => fileApi.read(item.agentId, item.path),
+    enabled: isTextFile,
   });
 
   const versionsQuery = useQuery({
@@ -99,7 +134,7 @@ function DeliverablePreviewDrawer({
   const versionContentQuery = useQuery({
     queryKey: ['v3-library-deliverable-version-content', item.agentId, item.path, selectedVersionId],
     queryFn: () => fileApi.readVersion(item.agentId, item.path, selectedVersionId),
-    enabled: selectedVersionId !== 'current',
+    enabled: isTextFile && selectedVersionId !== 'current',
   });
 
   const versions = versionsQuery.data?.versions ?? [];
@@ -107,10 +142,16 @@ function DeliverablePreviewDrawer({
     selectedVersionId === 'current'
       ? contentQuery.data?.content
       : versionContentQuery.data?.content;
-  const isLoading =
-    selectedVersionId === 'current' ? contentQuery.isLoading : versionContentQuery.isLoading;
-  const isError =
-    selectedVersionId === 'current' ? contentQuery.isError : versionContentQuery.isError;
+  const isLoading = isTextFile && (
+    selectedVersionId === 'current' ? contentQuery.isLoading : versionContentQuery.isLoading
+  );
+  const isError = isTextFile && (
+    selectedVersionId === 'current' ? contentQuery.isError : versionContentQuery.isError
+  );
+  const isBinaryPreview =
+    !isTextFile
+    || isBinaryPlaceholderContent(activeContent)
+    || (selectedVersionId !== 'current' && Boolean(versionContentQuery.data?.is_binary));
   const isMarkdown = /\.(md|markdown)$/i.test(item.name);
 
   const handleDownload = async () => {
@@ -178,6 +219,10 @@ function DeliverablePreviewDrawer({
           {isLoading ? (
             <p className="v3-lib-empty-text">
               {t('v3Library.results.loadingPreview', 'Opening file…')}
+            </p>
+          ) : isBinaryPreview ? (
+            <p className="v3-lib-empty-text">
+              {t('v3Library.results.binaryPreviewUnavailable', 'This file cannot be previewed directly. You can download it.')}
             </p>
           ) : isError || activeContent == null ? (
             <p className="v3-lib-empty-text">
@@ -263,7 +308,27 @@ export default function LibraryResultsTab({
 
   const saveMutation = useMutation({
     mutationFn: async (item: DeliverableRow) => {
+      const importAsFile = async () => {
+        const blob = await fileApi.download(item.agentId, item.path);
+        const fileObj = new File([blob], item.name, {
+          type: blob.type || 'application/octet-stream',
+        });
+        return knowledgeApi.myPersonalImportFile(fileObj, {
+          title: item.name,
+          agent_searchable: true,
+          sensitivity: 'internal',
+        });
+      };
+
+      if (!isTextDeliverableName(item.name)) {
+        return importAsFile();
+      }
+
       const file = await fileApi.read(item.agentId, item.path);
+      if (isBinaryPlaceholderContent(file.content)) {
+        return importAsFile();
+      }
+
       return knowledgeApi.myPersonalIngest({
         title: item.name,
         markdown: file.content || item.name,

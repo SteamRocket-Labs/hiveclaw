@@ -6,7 +6,7 @@ import PersonalKnowledgeQueryState from '../../components/PersonalKnowledgeQuery
 import Avatar from '../../components/ui/Avatar';
 import type { Agent } from '../../types';
 import { assistantNameForDisplay } from '../assistant/assistantScope';
-import { formatLibraryDate } from './libraryHelpers';
+import { formatLibraryDate, isAssistantColleague } from './libraryHelpers';
 
 export default function LibraryPendingTab({
   agents,
@@ -34,10 +34,7 @@ export default function LibraryPendingTab({
     const map = new Map<string, { name: string; isAssistant: boolean }>();
     agents.forEach((agent, index) => {
       const displayName = assistantNameForDisplay(agent.name, t('assistant.title', 'My Assistant'));
-      const normalized = String(agent.name || '').trim().toLowerCase();
-      const isAssistant =
-        index === 0 || normalized === '我的助理' || normalized === 'my assistant';
-      map.set(agent.id, { name: displayName, isAssistant });
+      map.set(agent.id, { name: displayName, isAssistant: isAssistantColleague(agent, index) });
     });
     return map;
   }, [agents, t]);

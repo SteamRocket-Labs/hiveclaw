@@ -6674,7 +6674,8 @@
       "empty": "同事还没有替你产出文件。在对话里让同事写报告或整理资料，结果会出现在这里。",
       "emptyFiltered": "这位同事目前还没有产出文件。",
       "loadingPreview": "正在打开文件…",
-      "previewUnavailable": "暂时无法预览这份文件，你可以直接下载查看。"
+      "previewUnavailable": "暂时无法预览这份文件，你可以直接下载查看。",
+      "binaryPreviewUnavailable": "这个文件不能直接预览，可以下载"
     },
     "mine": {
       "title": "我的资料",

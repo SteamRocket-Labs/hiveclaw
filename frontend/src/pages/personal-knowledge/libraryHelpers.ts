@@ -4,8 +4,51 @@ import type {
   CompanyLibraryDocument,
 } from '../../api/domains/companyKnowledge';
 import type { PersonalKnowledgeDocumentSummary } from '../../api/domains/knowledge';
+import type { Agent } from '../../types';
 
 export type LibraryTab = 'results' | 'mine' | 'pending' | 'company';
+
+export function isAssistantColleague(agent: Pick<Agent, 'name'>, index: number): boolean {
+  const normalized = String(agent.name || '').trim().toLowerCase();
+  return (
+    index === 0
+    || normalized === '我的助理'
+    || normalized === 'my assistant'
+    || normalized === 'default assistant'
+  );
+}
+
+const TEXT_FILE_EXTENSIONS = new Set([
+  '.md', '.markdown', '.txt', '.csv', '.tsv', '.json', '.jsonl', '.yaml', '.yml',
+  '.xml', '.html', '.htm', '.css', '.scss', '.less', '.js', '.jsx', '.mjs', '.cjs',
+  '.ts', '.tsx', '.py', '.rb', '.go', '.rs', '.java', '.kt', '.c', '.h', '.cpp', '.hpp',
+  '.sh', '.bash', '.zsh', '.sql', '.log', '.ini', '.toml', '.env', '.cfg', '.conf',
+  '.rst', '.tex', '.svg',
+]);
+
+export function isTextDeliverableName(name: string): boolean {
+  const trimmed = String(name || '').trim().toLowerCase();
+  const lastDot = trimmed.lastIndexOf('.');
+  if (lastDot <= 0) return false;
+  return TEXT_FILE_EXTENSIONS.has(trimmed.slice(lastDot));
+}
+
+export function isBinaryPlaceholderContent(content: string | null | undefined): boolean {
+  if (typeof content !== 'string') return false;
+  return /^\[二进制文件:\s/.test(content.trim());
+}
+
+export function parseLibraryTimestamp(value: string | null | undefined): number {
+  if (!value) return 0;
+  const trimmed = value.trim();
+  if (!trimmed) return 0;
+  if (/^\d+(?:\.\d+)?$/.test(trimmed)) {
+    const seconds = Number(trimmed);
+    return Number.isFinite(seconds) ? seconds * 1000 : 0;
+  }
+  const parsed = Date.parse(trimmed);
+  return Number.isNaN(parsed) ? 0 : parsed;
+}
 
 export function parseLibraryTab(raw: string | null | undefined): LibraryTab {
   if (raw === 'mine' || raw === 'pending' || raw === 'company' || raw === 'results') {
@@ -15,8 +58,9 @@ export function parseLibraryTab(raw: string | null | undefined): LibraryTab {
 }
 
 export function formatLibraryDate(value: string | null | undefined): string {
-  if (!value) return '';
-  const date = new Date(value);
+  const ts = parseLibraryTimestamp(value);
+  if (!ts) return '';
+  const date = new Date(ts);
   if (Number.isNaN(date.getTime())) return '';
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');

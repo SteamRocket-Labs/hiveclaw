@@ -97,15 +97,37 @@ beforeEach(async () => {
     { id: 'agent-1', name: '我的助理', role_description: '你的总助理', status: 'idle' } as never,
     { id: 'agent-2', name: '周报助手', role_description: '整理周报', status: 'idle' } as never,
   ]);
-  mockFiles.list.mockImplementation(async (agentId: string) => {
-    if (agentId === 'agent-1') {
+  // v3 fix: mock real backend files.py layout (root has workspace/, deliverables live under workspace/).
+  mockFiles.list.mockImplementation(async (agentId: string, path?: string) => {
+    if (!path) {
       return [
-        { name: '销售分析报告.md', path: 'reports/销售分析报告.md', type: 'file', is_dir: false, size: 3200, modified_at: '2026-11-29T09:19:00Z' },
+        { name: 'workspace', path: 'workspace', type: 'directory', is_dir: true, size: 0, modified_at: '2026-11-29T09:00:00Z' },
+        ...(agentId === 'agent-1'
+          ? [{ name: 'soul.md', path: 'soul.md', type: 'file', is_dir: false, size: 600, modified_at: '2026-11-29T08:00:00Z' }]
+          : []),
       ];
     }
-    return [
-      { name: '本周销售周报.md', path: 'weekly/本周销售周报.md', type: 'file', is_dir: false, size: 5400, modified_at: '2026-11-29T09:33:00Z' },
-    ];
+    if (agentId === 'agent-1' && path === 'workspace') {
+      return [
+        { name: 'reports', path: 'workspace/reports', type: 'directory', is_dir: true, size: 0, modified_at: '2026-11-29T09:19:00Z' },
+      ];
+    }
+    if (agentId === 'agent-1' && path === 'workspace/reports') {
+      return [
+        { name: '销售分析报告.md', path: 'workspace/reports/销售分析报告.md', type: 'file', is_dir: false, size: 3200, modified_at: '2026-11-29T09:19:00Z' },
+      ];
+    }
+    if (agentId === 'agent-2' && path === 'workspace') {
+      return [
+        { name: 'weekly', path: 'workspace/weekly', type: 'directory', is_dir: true, size: 0, modified_at: '2026-11-29T09:33:00Z' },
+      ];
+    }
+    if (agentId === 'agent-2' && path === 'workspace/weekly') {
+      return [
+        { name: '本周销售周报.md', path: 'workspace/weekly/本周销售周报.md', type: 'file', is_dir: false, size: 5400, modified_at: '2026-11-29T09:33:00Z' },
+      ];
+    }
+    return [];
   });
   mockFiles.read.mockResolvedValue({
     path: 'reports/销售分析报告.md',

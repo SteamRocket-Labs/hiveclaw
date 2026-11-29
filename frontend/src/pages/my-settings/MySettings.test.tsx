@@ -253,11 +253,12 @@ describe('MySettings', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '我已经运行了' }));
     const dialog = screen.getByRole('dialog');
-    fireEvent.change(within(dialog).getByLabelText('配对码'), { target: { value: 'HQ7K-29PX' } });
+    // v3 fix: backend pairing codes follow HIVE-XXXX-XXXX
+    fireEvent.change(within(dialog).getByLabelText('配对码'), { target: { value: 'HIVE-HQ7K-29PX' } });
     fireEvent.click(within(dialog).getByRole('button', { name: '确认连接' }));
 
     await waitFor(() => {
-      expect(localBridgeApiMocks.approvePairing).toHaveBeenCalledWith('HQ7K-29PX');
+      expect(localBridgeApiMocks.approvePairing).toHaveBeenCalledWith('HIVE-HQ7K-29PX');
     });
   });
 
@@ -269,8 +270,8 @@ describe('MySettings', () => {
           tenant_id: 't-1',
           user_id: 'u-1',
           device_name: '李想的 MacBook Pro',
-          client_kind: 'claude_code',
-          runtime_kind: 'Claude Code',
+          client_kind: 'hive-connect', // v3 fix: use real backend client_kind/runtime_kind values
+          runtime_kind: 'claude_code',
           status: 'active',
           presence_status: 'online',
           scopes: [],
@@ -295,7 +296,10 @@ describe('MySettings', () => {
     renderAt('/settings/local');
     await screen.findByText('李想的 MacBook Pro');
     expect(screen.getByText('在线')).toBeTruthy();
+    // v3 fix: disconnect opens LocalAgentDeviceControls confirmation with running-work warning and receipt check
     fireEvent.click(screen.getByRole('button', { name: '断开' }));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(await within(dialog).findByRole('button', { name: '撤销此设备的访问权限' }));
     await waitFor(() => {
       expect(localBridgeApiMocks.revokeConnection).toHaveBeenCalledWith('conn-1', {
         expected_user_id: 'u-1',

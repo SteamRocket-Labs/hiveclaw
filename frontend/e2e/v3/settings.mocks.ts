@@ -105,8 +105,8 @@ export async function installSettingsMocks(page: Page, options: SettingsMockOpti
           tenant_id: TENANT_ID,
           user_id: USER_ID,
           device_name: '李想的 MacBook Pro',
-          client_kind: 'claude_code',
-          runtime_kind: 'Claude Code、Codex',
+          client_kind: 'hive-connect',
+          runtime_kind: 'claude_code',
           status: 'active',
           presence_status: 'online',
           scopes: [],
@@ -117,8 +117,8 @@ export async function installSettingsMocks(page: Page, options: SettingsMockOpti
           tenant_id: TENANT_ID,
           user_id: USER_ID,
           device_name: '公司台式机',
-          client_kind: 'claude_code',
-          runtime_kind: 'Claude Code',
+          client_kind: 'hive-connect',
+          runtime_kind: 'codex',
           status: 'active',
           presence_status: 'offline',
           scopes: [],
@@ -139,7 +139,7 @@ export async function installSettingsMocks(page: Page, options: SettingsMockOpti
     status_command: 'hive-connect status',
     run_command: 'hive-connect daemon install',
     user_prompt: '帮我安装 Hive Connect skill，并连接到 Hive。',
-    instructions: ['1. 运行 hive-connect login', '2. 在浏览器核对 8 位配对码并确认'],
+    instructions: ['1. 运行 hive-connect login', '2. 在浏览器核对配对码并确认'],
   };
 
   const personalGrants = [
@@ -228,6 +228,10 @@ export async function installSettingsMocks(page: Page, options: SettingsMockOpti
     ['POST', /^\/api\/local-bridge\/pairings\/[^/]+\/approve$/, () => ({ status: 'approved' })],
     ['POST', /^\/api\/local-bridge\/pairings\/[^/]+\/reject$/, () => ({ status: 'rejected' })],
     ['GET', /^\/api\/knowledge\/personal\/grants$/, () => ({ grants: personalGrants })],
+    ['GET', /^\/api\/org\/users$/, () => [
+      { id: USER_ID, username: 'test123', display_name: 'test123' },
+      { id: 'u-lin', username: 'lin', display_name: '林小满' },
+    ]],
     ['GET', /^\/api\/agents\/([^/]+)\/triggers$/, ({ match }) => triggersByAgent[match[1]] ?? []],
     ['GET', /^\/api\/agents\/([^/]+)\/extensions$/, () => ({
       skills: [

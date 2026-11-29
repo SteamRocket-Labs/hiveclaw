@@ -704,4 +704,41 @@ describe('v3-fix-set regressions', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(agentApiMocks.updatePermissions).not.toHaveBeenCalled();
   });
+
+  it('v3-fix2 #4 shows truthful revoke toast in 以后都允许 without claiming it will ask next time', async () => {
+    knowledgeApiMocks.myPersonalGrants.mockResolvedValue({
+      grants: [
+        {
+          grant_id: 'g-revoke-1',
+          resource_type: 'scope',
+          resource_id: 'all',
+          document_id: null,
+          grantee_type: 'agent',
+          grantee_id: 'agent-weekly',
+          permission: 'read',
+          requester_user_id: 'u-1',
+          session_id: null,
+          purpose: 'autonomous_agent',
+          delegation_id: null,
+          sensitivity_ceiling: 'PL2',
+          binding_key: 'b-revoke',
+          expires_at: null,
+          revoked_at: null,
+          revoked_by_user_id: null,
+          active: true,
+          metadata: {},
+          created_at: '2026-11-29T00:00:00Z',
+        },
+      ],
+    });
+    knowledgeApiMocks.myPersonalDeleteGrant.mockResolvedValue({ revoked: true, deleted: false });
+
+    renderRoute('/settings/always-allow');
+    await screen.findByText('读你的资料');
+    fireEvent.click(screen.getByRole('button', { name: '撤销' }));
+
+    const status = await screen.findByRole('status');
+    expect(status.textContent).toBe('已撤销。对方不再能查阅这份资料。');
+    expect(status.textContent).not.toContain('下次用到时会先问你');
+  });
 });

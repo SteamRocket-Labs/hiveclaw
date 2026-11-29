@@ -92,7 +92,7 @@ export default function AlwaysAllowSection() {
     setFeedback(null);
     try {
       await knowledgeApi.myPersonalDeleteGrant(grantId);
-      setFeedback({ kind: 'ok', text: t('v3Settings.alwaysAllow.revoked', 'Permission revoked. You will be asked again next time.') });
+      setFeedback({ kind: 'ok', text: t('v3Settings.alwaysAllow.revoked', 'Revoked. They can no longer view this material.') });
       await queryClient.invalidateQueries({ queryKey: ['my-standing-grants', user?.id] });
     } catch {
       setFeedback({ kind: 'error', text: t('v3Settings.alwaysAllow.revokeFailed', 'Could not revoke permission. Please try again.') });

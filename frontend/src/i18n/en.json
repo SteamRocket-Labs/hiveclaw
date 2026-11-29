@@ -6913,7 +6913,7 @@
       "footerHint": "Single-conversation permission levels live in the composer '+' menu and expire when the conversation ends.",
       "revoke": "Revoke",
       "revoking": "Revoking…",
-      "revoked": "Permission revoked. You will be asked again next time.",
+      "revoked": "Revoked. They can no longer view this material.",
       "revokeFailed": "Could not revoke permission. Please try again.",
       "loadFailed": "Could not load standing permissions. Please try again.",
       "empty": "No long-term grants yet. Permissions you grant on the Library page will appear here.",

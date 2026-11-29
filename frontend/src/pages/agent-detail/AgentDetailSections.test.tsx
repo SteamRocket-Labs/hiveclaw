@@ -6239,17 +6239,17 @@ describe('AgentDetail extracted sections', () => {
     expect(composerIndex).toBeGreaterThanOrEqual(0);
     expect(shellIndex).toBeGreaterThan(composerIndex);
     expect(menuIndex).toBeGreaterThan(shellIndex);
-    // v3: the "+" menu is relabeled (上传, 从资料里选, 先给我看计划, 一直做到完成, 这次怎么办事) and no longer offers a scheduled task.
-    expect(markup).toContain('先给我看计划');
-    expect(markup).toContain('一直做到完成');
+    // v3: the "+" menu is relabeled (Upload, Pick from Library, Show me the plan first, Keep going until done, How to work this time) and no longer offers a scheduled task.
+    expect(markup).toContain('Show me the plan first');
+    expect(markup).toContain('Keep going until done');
     expect(markup).not.toContain('Scheduled task');
-    expect(markup).toContain('上传');
+    expect(markup).toContain('Upload');
     expect(markup).toContain('data-testid="session-composer-action-plan-switch"');
     expect(markup).toContain('data-testid="session-composer-action-goal-switch"');
     expect(markup).not.toContain('data-testid="session-composer-action-schedule-switch"');
     expect(markup).toContain('role="switch"');
     expect(markup).toContain('aria-checked="false"');
-    expect(markup).toContain('从资料里选'); // v3: was "Project files"
+    expect(markup).toContain('Pick from Library'); // v3: was "Project files"
     expect(markup).toContain('Approve for me');
     expect(markup).toContain('Ask first');
     expect(markup).toContain('Full access');

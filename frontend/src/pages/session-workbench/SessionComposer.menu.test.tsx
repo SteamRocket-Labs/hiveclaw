@@ -67,9 +67,9 @@ it.each([
   expect(screen.getByRole('status').textContent).not.toContain('0%');
   expect(screen.getByRole('status').querySelector('progress')?.hasAttribute('value')).toBe(false);
   fireEvent.click(screen.getByRole('button', { name: 'Open composer actions' }));
-  // v3: "+" items are relabeled: Plan Mode -> 先给我看计划, Goal mode -> 一直做到完成.
-  expect((screen.getByRole('menuitem', { name: /先给我看计划/ }) as HTMLButtonElement).disabled).toBe(false);
-  expect((screen.getByRole('menuitem', { name: /一直做到完成/ }) as HTMLButtonElement).disabled).toBe(false);
+  // v3: "+" items are relabeled: Plan Mode -> Show me the plan first, Goal mode -> Keep going until done.
+  expect((screen.getByRole('menuitem', { name: /Show me the plan first/ }) as HTMLButtonElement).disabled).toBe(false);
+  expect((screen.getByRole('menuitem', { name: /Keep going until done/ }) as HTMLButtonElement).disabled).toBe(false);
 });
 
 it('blocks Enter during an upload', () => {
@@ -85,7 +85,7 @@ it('keeps the permission badge hidden in default mode while the "+" menu opens t
   expect(screen.queryByTestId('session-composer-permission-badge')).toBeNull();
   expect(screen.queryByTestId('session-composer-permission-menu')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Open composer actions' }));
-  fireEvent.click(screen.getByRole('menuitem', { name: /这次怎么办事/ })); // v3: was "Session permissions"
+  fireEvent.click(screen.getByRole('menuitem', { name: /How to work this time/ })); // v3: was "Session permissions"
   const menu = screen.getByTestId('session-composer-permission-menu');
   expect(menu.hidden).toBe(false);
   expect(screen.queryByTestId('session-composer-permission-badge')).toBeNull();
@@ -97,7 +97,7 @@ it('keeps the permission badge hidden in default mode while the "+" menu opens t
 it('moves focus into the permission picker when it opens from the "+" menu', async () => {
   renderMenuComposer({});
   fireEvent.click(screen.getByRole('button', { name: 'Open composer actions' }));
-  fireEvent.click(screen.getByRole('menuitem', { name: /这次怎么办事/ })); // v3: was "Session permissions"
+  fireEvent.click(screen.getByRole('menuitem', { name: /How to work this time/ })); // v3: was "Session permissions"
   // The chosen menu item disappears; focus must land in the picker, not body.
   await waitFor(() => expect(document.activeElement?.getAttribute('role')).toBe('radio'));
 });
@@ -114,4 +114,39 @@ it('offers remote tasks only where the conversation supports them and opens the 
   fireEvent.click(screen.getByRole('menuitem', { name: /Remote tasks/ }));
   expect(onAction).toHaveBeenCalledWith('remote');
   expect(screen.getByRole('button', { name: 'Open composer actions' }).getAttribute('aria-expanded')).toBe('false');
+});
+
+// v3: the default composer is the input, attach, "+", a small model label and send (stop while a run is going).
+it('attaches straight from the paperclip, and the "+" menu holds exactly the five v3 items (plus remote tasks only when offered)', () => {
+  const onAction = vi.fn();
+  renderMenuComposer({ onAction });
+  fireEvent.click(screen.getByTestId('session-composer-attach'));
+  expect(onAction).toHaveBeenCalledWith('upload');
+  expect(screen.getByTestId('session-composer-model-badge').textContent).toBe('GPT Test');
+  expect(screen.queryByTestId('session-composer-stop')).toBeNull();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Open composer actions' }));
+  const labels = screen.getAllByRole('menuitem').map(item => item.querySelector('strong')?.textContent);
+  expect(labels).toEqual(['Upload', 'Pick from Library', 'Show me the plan first', 'Keep going until done', 'How to work this time']);
+});
+
+it('disables the paperclip while an upload runs or ten files are attached', () => {
+  const uploading = renderMenuComposer({ uploading: true, uploadProgress: 30 });
+  expect((screen.getByTestId('session-composer-attach') as HTMLButtonElement).disabled).toBe(true);
+  uploading.unmount();
+  renderMenuComposer({ attachments: Array.from({ length: 10 }, (_, index) => ({ name: `f${index}.csv` })) });
+  expect((screen.getByTestId('session-composer-attach') as HTMLButtonElement).disabled).toBe(true);
+});
+
+it('turns sending into stopping while a run is going, and offers send beside stop only for a typed follow-up', () => {
+  const onStop = vi.fn();
+  const idle = renderMenuComposer({ running: true, onStop });
+  expect(screen.getByTestId('session-composer-stop')).toBeTruthy();
+  expect(screen.queryByTestId('session-composer-send')).toBeNull();
+  fireEvent.click(screen.getByTestId('session-composer-stop'));
+  expect(onStop).toHaveBeenCalledTimes(1);
+  idle.unmount();
+  renderMenuComposer({ running: true, value: 'and then?' });
+  expect(screen.getByTestId('session-composer-stop')).toBeTruthy();
+  expect(screen.getByTestId('session-composer-send')).toBeTruthy();
 });

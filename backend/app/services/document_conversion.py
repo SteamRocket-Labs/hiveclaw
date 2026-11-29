@@ -16,7 +16,7 @@ import anyio
 from anyio import to_process
 from loguru import logger
 
-from app.services.workspace_resource_authority import WorkspaceInputRead, open_workspace_file
+from app.services.workspace_resource_authority import WorkspaceInputRead, open_readable_workspace_file
 
 _T = TypeVar("_T")
 
@@ -122,7 +122,7 @@ class DocumentConversionService:
             relative_path = source_path.relative_to(request.workspace_root.absolute()).as_posix()
         except ValueError:
             relative_path = source_path.relative_to(workspace_root).as_posix()
-        with open_workspace_file(request.workspace_root, relative_path) as source:
+        with open_readable_workspace_file(request.workspace_root, relative_path) as source:
             data = source.read()
         if request.input_read is not None:
             if request.input_read.carrier_kind == "workspace_artifact":

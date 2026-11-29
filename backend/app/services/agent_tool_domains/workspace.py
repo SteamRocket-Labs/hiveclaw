@@ -1231,7 +1231,7 @@ async def _read_document(
     authority_path = file_path.relative_to(ws.resolve()).as_posix() if _is_within_path(file_path, ws) else rel_path
     if _authority_known_foreign_path(authority_scope, authority_path):
         return _failure(tool_name, "auth_or_permission", "Access denied for this resource owner.")
-    if not file_path.exists():
+    if not workspace_read_backing_path(file_path, authority_path).exists():
         return _failure(tool_name, "not_found", f"File not found: {rel_path}")
     if not _authority_allows_path(authority_scope, authority_path):
         return _failure(tool_name, "auth_or_permission", "Access denied for this resource owner.")

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { IconDownload, IconExternalLink, IconFileText, IconX } from '@tabler/icons-react';
+import { IconChevronDown, IconDownload, IconExternalLink, IconFileText, IconX } from '@tabler/icons-react';
 
 import MarkdownRenderer from '../../components/MarkdownRenderer';
 import { fileApi, type ResourceAuthorityOptions } from '../../api/domains/files';
@@ -14,6 +14,8 @@ import OriginalUploadAction from './OriginalUploadAction';
 import type { FileEditorState } from '../../components/FileBrowser';
 import HtmlArtifactPreview from './HtmlArtifactPreview';
 import './ArtifactContinuation.css';
+import './v3Cards.css';
+import { useArtifactVersions, type ArtifactVersionOption } from './useArtifactVersions';
 import { formatArtifactSize, getEffectiveArtifactPreviewKind, isPendingEmptyArtifactPreview,
   isUserFacingDeliveryArtifact, artifactWorkspaceAgentId, type ArtifactDeliveryContext } from './artifactPresentation';
 export { formatArtifactSize, getEffectiveArtifactPreviewKind, getArtifactOpenMode, isPendingEmptyArtifactPreview,
@@ -90,6 +92,7 @@ export function ArtifactPreviewPanel({
   onDownload,
   continuation,
   messages = [],
+  viewerUserId,
   t,
 }: {
   preview: ArtifactPreviewState;
@@ -101,6 +104,8 @@ export function ArtifactPreviewPanel({
   onDownload?: () => void;
   continuation?: ArtifactContinuationContext;
   messages?: AgentChatMessage[];
+  /** Lets the canvas offer the member's own uploaded original. */
+  viewerUserId?: string;
   t: Translate;
 }) {
   const previewKind = getEffectiveArtifactPreviewKind(preview.artifact);
@@ -156,115 +161,110 @@ export function ArtifactPreviewPanel({
       )}
     </div>
   );
+  const versionEnabled = Boolean(workspaceAgentId && preview.artifact.path.startsWith('workspace/')
+    && ['markdown', 'text', 'html'].includes(previewKind));
+  const versionOptions = useArtifactVersions({ agentId: workspaceAgentId || undefined, path: preview.artifact.path,
+    contentHash: preview.artifact.contentHash, enabled: versionEnabled, authority: workspaceAuthority });
+  const [versionId, setVersionId] = useState('');
+  const [versionBody, setVersionBody] = useState<{ id: string; content: string | null } | null>(null);
+  const authorityReason = workspaceAuthority?.operatorView ? workspaceAuthority.reason : undefined;
+  useEffect(() => { setVersionId(''); setVersionBody(null); }, [fileIdentity, preview.artifact.id, preview.artifact.snapshotHash]);
+  useEffect(() => {
+    if (!versionId || !workspaceAgentId) return undefined;
+    let live = true;
+    fileApi.readVersion(workspaceAgentId, preview.artifact.path, versionId,
+      authorityReason ? { operatorView: true, reason: authorityReason } : undefined)
+      .then((version) => { if (live) setVersionBody({ id: versionId, content: version.content }); })
+      .catch(() => { if (live) setVersionBody({ id: versionId, content: null }); });
+    return () => { live = false; };
+  }, [versionId, workspaceAgentId, preview.artifact.path, authorityReason]);
+  const versionLoading = Boolean(versionId) && versionBody?.id !== versionId;
+  const versionFailed = Boolean(versionId) && versionBody?.id === versionId && versionBody.content === null;
+  const shownContent = versionId && versionBody?.id === versionId && versionBody.content !== null
+    ? versionBody.content : preview.content;
+  const versionLabel = (option: ArtifactVersionOption) => option.number !== null
+    ? t('v3Cards.canvas.versionLabel', 'Version {{number}} · {{time}}', {
+      number: option.number, time: formatVersionTime(option.createdAt) })
+    : t('v3Cards.canvas.delivered', 'This delivery');
+  const hasOriginal = Boolean(viewerUserId && (preview.artifact.originalUpload
+    ? preview.artifact.originalUpload.ownerUserId === viewerUserId : preview.artifact.source === 'human_input'));
+  const downloadShown = async () => {
+    if (versionId && workspaceAgentId) {
+      try {
+        saveBlob(await fileApi.downloadVersion(workspaceAgentId, preview.artifact.path, versionId,
+          authorityReason ? { operatorView: true, reason: authorityReason } : undefined), preview.artifact.name);
+      } catch (error) {
+        showAppToast(t('agent.chat.artifacts.downloadFailed', 'Download failed: {{message}}', {
+          message: error instanceof Error ? error.message : String(error) }), 'error');
+      }
+      return;
+    }
+    onDownload?.();
+  };
+  const caption = currentFileOpen
+    ? t('agent.chat.artifacts.currentFile', 'Current workspace file')
+    : preview.usingSnapshot
+      ? t('agent.chat.artifacts.snapshotPreview', 'Previewing saved session snapshot')
+      : preview.legacyCurrentFileFallback
+        ? t('agent.chat.artifacts.legacyCurrentFilePreview', 'Previewing current workspace file; no delivery snapshot exists')
+        : t('agent.chat.artifacts.preview', 'Preview');
   return (
-    <div
+    <aside
       data-testid="session-artifact-preview-inspector"
-      role="complementary"
+      className="v3c-canvas"
       aria-label={preview.artifact.name}
-      style={{
-        position: 'fixed',
-        zIndex: 80,
-        top: '76px',
-        right: '16px',
-        bottom: '112px',
-        width: 'min(680px, calc(100vw - 32px))',
-        display: 'flex',
-        pointerEvents: 'none',
-      }}
     >
-      <section
-        data-testid="session-artifact-inspector"
-        style={{
-          width: '100%',
-          minHeight: 0,
-          border: '1px solid var(--border-subtle)',
-          borderRadius: '10px',
-          background: 'var(--bg-secondary)',
-          boxShadow: '0 18px 64px rgba(15, 23, 42, 0.24)',
-          overflow: 'hidden',
-          display: 'flex',
-          flexDirection: 'column',
-          pointerEvents: 'auto',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '9px 10px', borderBottom: '1px solid var(--border-subtle)' }}>
-          <IconFileText size={15} color="var(--text-tertiary)" />
-          <div style={{ minWidth: 0, flex: 1 }}>
-            <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {preview.artifact.name}
-            </div>
-            <div style={{ fontSize: '10px', color: 'var(--text-tertiary)' }}>
-              {currentFileOpen
-                ? t('agent.chat.artifacts.currentFile', 'Current workspace file')
-                : preview.usingSnapshot
-                ? t('agent.chat.artifacts.snapshotPreview', 'Previewing saved session snapshot')
-                : preview.legacyCurrentFileFallback
-                  ? t('agent.chat.artifacts.legacyCurrentFilePreview', 'Previewing current workspace file; no delivery snapshot exists')
-                : t('agent.chat.artifacts.preview', 'Preview')}
-              {preview.workspaceChanged ? ` · ${t('agent.chat.artifacts.workspaceChanged', 'Workspace file changed after delivery')}` : ''}
-            </div>
-          </div>
+      <section data-testid="session-artifact-inspector">
+        <div className="v3c-canvas-head">
+          <IconFileText size={16} aria-hidden="true" />
+          <div className="v3c-canvas-title" title={preview.artifact.name}>{preview.artifact.name}</div>
+          {versionOptions.length > 1 && !currentFileOpen && (
+            <span className="v3c-sel">
+              <select aria-label={t('v3Cards.canvas.version', 'Version')} value={versionId}
+                onChange={(event) => setVersionId(event.target.value)}>
+                {versionOptions.map((option) => <option key={option.id || 'delivered'} value={option.id}>{versionLabel(option)}</option>)}
+              </select>
+              <IconChevronDown aria-hidden="true" />
+            </span>
+          )}
           {preview.url && previewKind !== 'office' && !isSvg && (
             <a
               href={preview.url}
               target="_blank"
               rel="noreferrer"
-              style={{ color: 'var(--text-tertiary)', display: 'inline-flex', alignItems: 'center' }}
+              className="v3c-icon-btn"
               title={t('agent.chat.artifacts.openInNewTab', 'Open in new tab')}
+              aria-label={t('agent.chat.artifacts.openInNewTab', 'Open in new tab')}
             >
-              <IconExternalLink size={14} />
+              <IconExternalLink size={16} />
             </a>
-          )}
-          {canOpenCurrent && (
-            <button type="button" className="btn btn-secondary btn-sm" aria-pressed={currentFileOpen}
-              onClick={() => { setOpenedFile(fileIdentity); setShowCurrent(!currentFileOpen); }}>
-              {currentFileOpen
-                ? t('agent.chat.artifacts.backToDelivery', 'Back to delivery')
-                : t('agent.chat.artifacts.openCurrentFile', 'Open current file')}
-            </button>
           )}
           {onDownload && !currentFileOpen && (
             <button
               type="button"
-              onClick={onDownload}
+              className="v3c-icon-btn"
+              onClick={() => void downloadShown()}
               aria-label={`${t('agent.chat.artifacts.download', 'Download')} ${preview.artifact.name}`}
               title={t('agent.chat.artifacts.download', 'Download')}
-              style={{
-                border: '1px solid var(--border-subtle)',
-                background: 'transparent',
-                borderRadius: '6px',
-                padding: '3px',
-                color: 'var(--text-secondary)',
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
             >
-              <IconDownload size={13} />
+              <IconDownload size={16} />
             </button>
           )}
           <button
             type="button"
+            className="v3c-icon-btn"
             onClick={onClose}
             aria-label={t('common.close', 'Close')}
             title={t('common.close', 'Close')}
-            style={{
-              border: '1px solid var(--border-subtle)',
-              background: 'transparent',
-              borderRadius: '6px',
-              padding: '3px',
-              color: 'var(--text-secondary)',
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
           >
-            <IconX size={13} />
+            <IconX size={16} />
           </button>
         </div>
-        <div style={{ padding: '12px', overflow: 'auto', flex: 1, minHeight: 0 }}>
+        <div className="v3c-canvas-body">
+          <p className="v3c-canvas-note">
+            {caption}
+            {preview.workspaceChanged ? ` · ${t('agent.chat.artifacts.workspaceChanged', 'Workspace file changed after delivery')}` : ''}
+          </p>
           {openedFile === fileIdentity && workspaceAgentId && (
             <div hidden={!currentFileOpen}>
               <AgentWorkspaceSection key={editorIdentity} agentId={workspaceAgentId} singleFile={preview.artifact.path}
@@ -274,14 +274,14 @@ export function ArtifactPreviewPanel({
             </div>
           )}
           <div hidden={currentFileOpen}>
-          {preview.loading ? (
-            <div style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>
+          {preview.loading || versionLoading ? (
+            <div style={{ fontSize: '12px', color: 'var(--muted)' }}>
               {t('common.loading', 'Loading')}
             </div>
-          ) : preview.error ? (
-            <div style={{ display: 'grid', gap: '10px', fontSize: '12px', color: 'var(--danger-text)' }}>
-              <span>{preview.error}</span>
-              {onRetry && (
+          ) : preview.error || versionFailed ? (
+            <div style={{ display: 'grid', gap: '10px', fontSize: '12px', color: 'var(--bad)' }}>
+              <span>{preview.error || t('v3Cards.canvas.versionFailed', 'This version could not be opened.')}</span>
+              {onRetry && !versionFailed && (
                 <button type="button" className="btn btn-secondary" onClick={onRetry} style={{ justifySelf: 'start' }}>
                   {t('common.retry', 'Retry')}
                 </button>
@@ -291,13 +291,13 @@ export function ArtifactPreviewPanel({
             <img
               src={preview.url}
               alt={preview.artifact.name}
-              style={{ maxWidth: '100%', maxHeight: '62vh', borderRadius: '6px', border: '1px solid var(--border-subtle)' }}
+              style={{ maxWidth: '100%', maxHeight: '62vh', borderRadius: '6px', border: '1px solid var(--rule)' }}
             />
           ) : previewKind === 'pdf' && preview.url ? (
             <iframe
               title={preview.artifact.name}
               src={preview.url}
-              style={{ width: '100%', height: '62vh', border: '1px solid var(--border-subtle)', borderRadius: '6px' }}
+              style={{ width: '100%', height: '62vh', border: '1px solid var(--rule)', borderRadius: '6px' }}
             />
           ) : previewKind === 'office' && preview.url ? (
             <iframe
@@ -305,42 +305,71 @@ export function ArtifactPreviewPanel({
               src={preview.url}
               sandbox="allow-scripts"
               referrerPolicy="no-referrer"
-              style={{ width: '100%', height: '62vh', border: '1px solid var(--border-subtle)', borderRadius: '6px', background: '#fff' }}
+              style={{ width: '100%', height: '62vh', border: '1px solid var(--rule)', borderRadius: '6px', background: '#fff' }}
             />
           ) : previewKind === 'html' ? (
-            showPendingEmptyPreview ? pendingEmptyPreview : <HtmlArtifactPreview key={`${fileIdentity}:${preview.artifact.id}:${preview.artifact.snapshotHash}`}
-              content={preview.content || ''} name={preview.artifact.name} t={t} />
+            showPendingEmptyPreview ? pendingEmptyPreview : <HtmlArtifactPreview key={`${fileIdentity}:${preview.artifact.id}:${preview.artifact.snapshotHash}:${versionId}`}
+              content={shownContent || ''} name={preview.artifact.name} t={t} />
           ) : previewKind === 'markdown' ? (
-            <div style={{ fontSize: '12px', lineHeight: 1.6 }}>
-              {showPendingEmptyPreview ? pendingEmptyPreview : <MarkdownRenderer content={preview.content || ''} />}
+            <div style={{ fontSize: '14px', lineHeight: 1.8 }}>
+              {showPendingEmptyPreview ? pendingEmptyPreview : <MarkdownRenderer content={shownContent || ''} />}
             </div>
           ) : (
             <pre
               style={{
                 margin: 0,
-                fontSize: '11px',
+                fontSize: '12px',
                 lineHeight: 1.55,
                 whiteSpace: 'pre-wrap',
                 wordBreak: 'break-word',
-                color: 'var(--text-secondary)',
+                color: 'var(--ink-2)',
               }}
             >
               {showPendingEmptyPreview ? t(
                 'agent.chat.artifacts.emptyPending',
                 'This file is empty for now. Its content will appear here after the session permission is approved or the write finishes.',
-              ) : preview.content || ''}
+              ) : shownContent || ''}
             </pre>
           )}
           </div>
         </div>
+        {(hasOriginal || canOpenCurrent) && (
+          <div className="v3c-canvas-foot">
+            {hasOriginal && <>
+              <span>{t('v3Cards.canvas.original', 'Original')}</span>
+              <OriginalUploadAction agentId={workspaceAgentId || agentId || ''} path={preview.artifact.path} name={preview.artifact.name}
+                original={preview.artifact.originalUpload} viewerUserId={viewerUserId}
+                discover={preview.artifact.source === 'human_input'} />
+            </>}
+            <span className="v3c-grow" />
+            {canOpenCurrent && (
+              <button type="button" className="btn btn-sm btn-secondary" aria-pressed={currentFileOpen}
+                onClick={() => { setOpenedFile(fileIdentity); setShowCurrent(!currentFileOpen); }}>
+                {currentFileOpen
+                  ? t('agent.chat.artifacts.backToDelivery', 'Back to delivery')
+                  : t('agent.chat.artifacts.openCurrentFile', 'Open current file')}
+              </button>
+            )}
+          </div>
+        )}
         {continuation && workspaceAgentId && preview.artifact.path.startsWith('workspace/') && !workspaceAuthority?.operatorView && (
           <ArtifactContinuation key={`${fileIdentity}:${continuation.sessionId}`} artifact={preview.artifact}
             workspaceAgentId={workspaceAgentId} context={continuation} blocked={continuationBlocked}
             lastSavedHash={currentEditor?.lastSavedHash} />
         )}
       </section>
-    </div>
+    </aside>
   );
+}
+
+function formatVersionTime(iso: string | null): string {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const today = new Date();
+  return date.toDateString() === today.toDateString()
+    ? date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
+    : date.toLocaleDateString([], { month: '2-digit', day: '2-digit' }).replace('/', '-');
 }
 
 export function ArtifactCards({
@@ -368,13 +397,9 @@ export function ArtifactCards({
   ));
   if (!agentId || visibleArtifacts.length === 0) return null;
 
-  // Codex 式聚合卡：一个容器承载全部交付物，每文件一行，动作 hover 浮现。
+  // v3: one card per result (design .art); a file the member sent is a quiet chip.
   return (
-    <div className="chat-artifacts" data-testid="chat-artifacts-card">
-      <div className="chat-artifacts-title">
-        <IconFileText size={13} />
-        {t('agent.chat.artifacts.count', '{{count}} files', { count: visibleArtifacts.length })}
-      </div>
+    <div className="chat-artifacts v3c-arts" data-testid="chat-artifacts-card">
       {visibleArtifacts.map((artifact) => {
         const downloadAgentId = artifactWorkspaceAgentId(artifact, agentId);
         const authority = operatorView
@@ -391,7 +416,7 @@ export function ArtifactCards({
         return (
           <div
             key={`${artifact.id || artifact.path}`}
-            className={artifact.source === 'human_input' ? 'chat-artifact-row is-upload' : 'chat-artifact-row'}
+            className={artifact.source === 'human_input' ? 'chat-artifact-row is-upload v3c-art' : 'chat-artifact-row v3c-art'}
           >
             <button
               type="button"
@@ -400,37 +425,39 @@ export function ArtifactCards({
               className="chat-artifact-main"
               onClick={openArtifact}
             >
-              <IconFileText size={14} className="chat-artifact-icon" />
-              <span className="chat-artifact-name" title={artifact.name}>{artifact.source === 'human_input' && artifact.name.lastIndexOf('.') > 0
-                ? <><span className="chat-artifact-stem">{artifact.name.slice(0, artifact.name.lastIndexOf('.'))}</span><span className="chat-artifact-extension">{artifact.name.slice(artifact.name.lastIndexOf('.'))}</span></>
-                : artifact.name}</span>
-              <span className="chat-artifact-meta">
-                {[artifactTypeLabel(artifact, t, i18n?.resolvedLanguage || i18n?.language), size].filter(Boolean).join(' · ')}
+              <span className="v3c-art-ic"><IconFileText size={artifact.source === 'human_input' ? 15 : 20} className="chat-artifact-icon" /></span>
+              <span className="v3c-art-text">
+                <span className="chat-artifact-name" title={artifact.name}>{artifact.source === 'human_input' && artifact.name.lastIndexOf('.') > 0
+                  ? <><span className="chat-artifact-stem">{artifact.name.slice(0, artifact.name.lastIndexOf('.'))}</span><span className="chat-artifact-extension">{artifact.name.slice(artifact.name.lastIndexOf('.'))}</span></>
+                  : artifact.name}</span>
+                <span className="chat-artifact-meta">
+                  {[artifactTypeLabel(artifact, t, i18n?.resolvedLanguage || i18n?.language), size].filter(Boolean).join(' · ')}
+                </span>
               </span>
             </button>
             <span className="chat-artifact-actions">
               <button
                 type="button"
                 data-testid="chat-artifact-open"
-                className="chat-artifact-action"
+                className="chat-artifact-action chat-artifact-open btn btn-sm"
                 onClick={(event) => {
                   event.stopPropagation();
                   openArtifact();
                 }}
               >
-                <IconExternalLink size={12} />
                 {t('agent.chat.artifacts.open', 'Open')}
               </button>
               <button
                 type="button"
                 className="chat-artifact-action"
+                aria-label={t('agent.chat.artifacts.download', 'Download')}
+                title={t('agent.chat.artifacts.download', 'Download')}
                 onClick={(event) => {
                   event.stopPropagation();
                   void downloadArtifact();
                 }}
               >
-                <IconDownload size={12} />
-                {t('agent.chat.artifacts.download', 'Download')}
+                <IconDownload size={16} />
               </button>
               <OriginalUploadAction agentId={downloadAgentId || agentId} path={artifact.path} name={artifact.name}
                 original={artifact.originalUpload} viewerUserId={viewerUserId} discover={artifact.source === 'human_input'} />

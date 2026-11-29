@@ -6635,5 +6635,14 @@
       "companyMultiple": "After removal, these digital employees will use company or system defaults."
     },
     "removeOwnCredential": "Remove this digital employee’s own credential. Future use will follow available company or system defaults or ask you to configure it again."
+  },
+  "v3Cards": {
+    "canvas": {
+      "version": "Version",
+      "versionLabel": "Version {{number}} · {{time}}",
+      "delivered": "This delivery",
+      "original": "Original",
+      "versionFailed": "This version could not be opened."
+    }
   }
 }

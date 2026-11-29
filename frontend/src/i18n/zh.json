@@ -6635,5 +6635,14 @@
       "companyMultiple": "删除后，这些数字员工会改用公司或系统的默认设置。"
     },
     "removeOwnCredential": "移除这个数字员工自己的凭据。下次使用时会采用可用的公司或系统默认设置，或请你重新配置。"
+  },
+  "v3Cards": {
+    "canvas": {
+      "version": "版本",
+      "versionLabel": "第 {{number}} 版 · {{time}}",
+      "delivered": "本次交付",
+      "original": "原件",
+      "versionFailed": "这一版打不开。"
+    }
   }
 }

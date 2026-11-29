@@ -1,0 +1,523 @@
+/* ═══════════════════════════════════════════════════════
+   v3 cards slice: result card, canvas, 详细记录 drawer, approval,
+   delegation, failure and suggestion lines.
+   Values come from research/2026-11-28-ui-after-v1/design.html (.art .canvas
+   .drawer .ask .receipt .dele .fail .sugg). Slice-local: every class is
+   prefixed v3c-. The legacy .chat-artifact-* rules in index.css (controller
+   owned) are overridden here and stay untouched; see the slice report.
+   ═══════════════════════════════════════════════════════ */
+
+/* ── Result card (design .art) ───────────────────────── */
+.chat-artifacts.v3c-arts {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+  max-width: 30rem;
+}
+
+.v3c-art {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 12px;
+  border-radius: var(--r-card);
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--rule), var(--shadow-sm);
+  transition: box-shadow var(--t-fast);
+}
+
+.v3c-art:hover,
+.v3c-art:focus-within {
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--rule-strong), var(--shadow-md);
+}
+
+.chat-artifact-row.v3c-art .chat-artifact-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border-radius: var(--r-btn);
+  text-align: left;
+}
+
+.v3c-art-ic {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 44px;
+  border-radius: 9px;
+  background: linear-gradient(180deg, var(--surface), var(--sunken));
+  box-shadow: inset 0 0 0 1px var(--rule);
+  color: var(--muted);
+}
+
+.v3c-art-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 1px;
+  line-height: 1.5;
+}
+
+.chat-artifact-row.v3c-art .chat-artifact-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  min-width: 0;
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.chat-artifact-row.v3c-art .chat-artifact-meta {
+  flex: none;
+  padding-left: 0;
+  overflow: hidden;
+  font-size: var(--fs-meta);
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-artifact-row.v3c-art .chat-artifact-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  padding: 0;
+  opacity: 1;
+}
+
+/* Download is the icon-only direct child; the "Open" button keeps the .btn look. */
+.v3c-art .chat-artifact-actions > .chat-artifact-action:not(.btn) {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 9px;
+  color: var(--muted);
+  transition: background-color var(--t-fast), color var(--t-fast);
+}
+
+.v3c-art .chat-artifact-actions > .chat-artifact-action:not(.btn):hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.v3c-art .v3c-icon-btn,
+.v3c-canvas .v3c-icon-btn,
+.v3c-drawer .v3c-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  text-decoration: none;
+  transition: background-color var(--t-fast), color var(--t-fast);
+}
+
+.v3c-art .v3c-icon-btn:hover,
+.v3c-canvas .v3c-icon-btn:hover,
+.v3c-drawer .v3c-icon-btn:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+/* A file the member sent: a quiet chip, not a card (design .fchip). */
+.chat-artifact-row.is-upload.v3c-art {
+  display: inline-flex;
+  gap: 4px;
+  max-width: 100%;
+  width: fit-content;
+  padding: 2px 4px 2px 0;
+  border-radius: var(--r-btn);
+  box-shadow: 0 0 0 1px var(--rule);
+}
+
+.is-upload.v3c-art:hover,
+.is-upload.v3c-art:focus-within {
+  box-shadow: 0 0 0 1px var(--rule-strong);
+}
+
+.is-upload.v3c-art .chat-artifact-main {
+  gap: 7px;
+  padding: 4px 4px 4px 10px;
+}
+
+.is-upload.v3c-art .v3c-art-ic {
+  width: 15px;
+  height: 15px;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.is-upload.v3c-art .v3c-art-text {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.is-upload.v3c-art .chat-artifact-name {
+  display: flex;
+  align-items: baseline;
+  font-size: var(--fs-meta);
+  font-weight: 400;
+  color: var(--ink-2);
+}
+
+.is-upload.v3c-art .chat-artifact-stem {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.is-upload.v3c-art .chat-artifact-actions > .chat-artifact-action {
+  display: none;
+}
+
+.is-upload.v3c-art .chat-artifact-actions {
+  padding-right: 2px;
+}
+
+/* ── Quiet suggestion line under a result (design .sugg / .receipt) ── */
+.v3c-sugg {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+
+.v3c-sugg > span:first-child {
+  flex: 1 1 14rem;
+}
+
+.v3c-sugg-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.v3c-receipt {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.v3c-receipt svg {
+  flex: none;
+  color: var(--ok);
+}
+
+.v3c-receipt.is-no svg {
+  color: var(--stop);
+}
+
+.v3c-receipt a,
+.v3c-receipt button.v3c-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--rule-strong);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.v3c-receipt a:hover,
+.v3c-receipt button.v3c-link:hover {
+  text-decoration-color: currentColor;
+}
+
+/* ── Canvas (design .canvas): a 380 px right panel ───── */
+.v3c-canvas {
+  display: flex;
+  flex: 0 0 380px;
+  flex-direction: column;
+  width: 380px;
+  min-width: 0;
+  min-height: 0;
+  margin: 10px 10px 10px 0;
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--rule), var(--shadow-md);
+  animation: v3c-slide-in 220ms var(--ease) both;
+}
+
+.v3c-canvas > section {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+@keyframes v3c-slide-in {
+  from { opacity: 0; transform: translateX(16px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v3c-canvas,
+  .v3c-drawer { animation: none; }
+}
+
+.v3c-canvas-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 12px 10px 10px 16px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.v3c-canvas-head > svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.v3c-canvas-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+.v3c-sel {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+.v3c-sel select {
+  max-width: 9rem;
+  padding: 4px 24px 4px 9px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--rule);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--fs-meta);
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.v3c-sel svg {
+  position: absolute;
+  top: 50%;
+  right: 7px;
+  width: 12px;
+  height: 12px;
+  color: var(--muted);
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.v3c-canvas-body {
+  flex: 1;
+  min-height: 0;
+  padding: 20px 24px;
+  overflow: auto;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.8;
+}
+
+.v3c-canvas-body > .v3c-canvas-note {
+  margin: 0 0 8px;
+  font-size: var(--fs-meta);
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.v3c-canvas-body h1 {
+  font-size: 17px;
+  letter-spacing: -0.01em;
+}
+
+.v3c-canvas-body h2 {
+  margin-top: 12px;
+  font-size: 14px;
+}
+
+.v3c-canvas-body table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.v3c-canvas-body th,
+.v3c-canvas-body td {
+  padding: 7px 4px;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+}
+
+.v3c-canvas-body th {
+  font-size: var(--fs-meta);
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.v3c-canvas-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--rule);
+  background: var(--paper);
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}
+
+.v3c-canvas-foot .v3c-grow {
+  flex: 1;
+}
+
+/* The continue-with-this-file form stays in the canvas, below the document. */
+.v3c-canvas .artifact-continuation {
+  margin: 0;
+  padding: 10px 14px;
+  border-top: 1px solid var(--rule);
+}
+
+/* Narrow windows: the canvas floats over the conversation (design @media 1180). */
+@media (max-width: 1180px) {
+  .v3c-canvas {
+    position: fixed;
+    inset: 10px 10px 10px auto;
+    z-index: 60;
+    width: min(400px, calc(100vw - 20px));
+    margin: 0;
+    box-shadow: 0 0 0 1px var(--rule), var(--shadow-lg);
+  }
+}
+
+/* Phones: it never opens by itself; tapping the card opens it full screen. */
+@media (max-width: 760px) {
+  .v3c-canvas {
+    inset: 0;
+    z-index: 80;
+    width: auto;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .v3c-canvas-body {
+    padding: 16px 18px;
+  }
+}
+
+/* ── 详细记录 drawer (design .drawer) ─────────────────── */
+.v3c-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  border: 0;
+  padding: 0;
+  background: var(--scrim);
+  cursor: default;
+}
+
+.v3c-drawer {
+  position: fixed;
+  inset: 10px 10px 10px auto;
+  z-index: 71;
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  width: min(440px, calc(100vw - 20px));
+  padding: 16px 18px;
+  overflow: auto;
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--rule), var(--shadow-lg);
+  animation: v3c-slide-in 220ms var(--ease) both;
+}
+
+.v3c-drawer-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.v3c-drawer-head b {
+  flex: 1;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.v3c-raw {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: 12px/1.55 var(--font-mono);
+}
+
+.v3c-raw li {
+  display: grid;
+  grid-template-columns: 5.2em minmax(0, 1fr) 3.6em 1.2em;
+  gap: 2px 8px;
+  margin: 0;
+  padding: 9px 2px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.v3c-raw .tool { grid-column: 2; color: var(--ink); }
+.v3c-raw .arg { grid-column: 2; color: var(--muted); overflow-wrap: anywhere; }
+.v3c-raw .t { grid-row: span 2; color: var(--muted); }
+.v3c-raw .d { grid-row: span 2; text-align: right; color: var(--ink-2); }
+.v3c-raw .s { grid-row: span 2; }
+.v3c-raw .ok { color: var(--ok); }
+.v3c-raw .bad { color: var(--bad); }
+
+.v3c-meta {
+  font-size: var(--fs-meta);
+  line-height: 1.45;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 760px) {
+  .v3c-drawer {
+    inset: auto 0 0 0;
+    width: auto;
+    max-height: 86dvh;
+    border-radius: 16px 16px 0 0;
+  }
+}

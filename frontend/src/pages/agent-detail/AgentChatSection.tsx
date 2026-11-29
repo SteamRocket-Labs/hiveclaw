@@ -111,6 +111,7 @@ import {
   isUserFacingDeliveryArtifact,
 } from './ArtifactSurface';
 import { useArtifactPreview } from './useArtifactPreview';
+import { rememberCanvasClosed, useAutoOpenResult } from './useAutoOpenResult';
 import type { SessionMessageOptions } from './ArtifactContinuation';
 import {
   isRuntimeRecord,
@@ -1089,6 +1090,8 @@ function AgentChatSection({
     operatorView,
     resourceOperatorOptions,
   });
+  // v3-cards: the canvas opens by itself on desktop when a result appears.
+  useAutoOpenResult({ enabled: operatorReadEnabled && !isDraftSession, sessionId: activeSessionId, messages: visibleTimeline, openArtifact });
   const previousChildAuthorityIdentityRef = React.useRef(childAuthorityIdentity);
   const checkpointAutoFocusBlockedIdentityRef = React.useRef<string | null>(null);
   React.useEffect(() => {
@@ -2086,22 +2089,6 @@ function AgentChatSection({
                 </>,
               )}
             </div>
-            {operatorReadEnabled && artifactPreview && (
-              <ArtifactPreviewPanel
-                key={`artifact-preview:${childAuthorityIdentity}`}
-                preview={artifactPreview}
-                messages={visibleTimeline}
-                agentId={effectiveAgentId || undefined}
-                workspaceAuthority={resourceOperatorOptions}
-                onWorkspaceAuthorityDenied={onOperatorAuthorityDenied}
-                onClose={closeArtifactPreview}
-                onRetry={() => void openArtifact(artifactPreview.artifact)}
-                onDownload={() => void downloadArtifactFile(artifactPreview.artifact)}
-                continuation={canUseComposer && !operatorView && !isDraftSession && activeSessionId && onSendMessage
-                  ? { sessionId: activeSessionId, send: onSendMessage } : undefined}
-                t={t}
-              />
-            )}
             {showHistoryScrollBtn && (
               <button
                 onClick={onScrollHistoryToBottom}
@@ -2238,22 +2225,6 @@ function AgentChatSection({
                   operatorView={Boolean(activeSession.operator_view)} operatorReason={operatorReason}
                 />
               )}
-              {operatorReadEnabled && artifactPreview && (
-                <ArtifactPreviewPanel
-                  key={`artifact-preview:${childAuthorityIdentity}`}
-                  preview={artifactPreview}
-                  messages={visibleTimeline}
-                  agentId={effectiveAgentId || undefined}
-                  workspaceAuthority={resourceOperatorOptions}
-                  onWorkspaceAuthorityDenied={onOperatorAuthorityDenied}
-                  onClose={closeArtifactPreview}
-                  onRetry={() => void openArtifact(artifactPreview.artifact)}
-                  onDownload={() => void downloadArtifactFile(artifactPreview.artifact)}
-                  continuation={canUseComposer && !operatorView && !isDraftSession && activeSessionId && onSendMessage
-                    ? { sessionId: activeSessionId, send: onSendMessage } : undefined}
-                  t={t}
-                />
-              )}
               {effectiveAgentId && activeSession?.id && !isDraftSession && (
                 <SlashCommandMenu
                   agentId={effectiveAgentId}
@@ -2327,6 +2298,25 @@ function AgentChatSection({
           </>
         )}
       </div>
+      {/* v3-cards canvas start: a 380 px panel beside the conversation (it floats over it on narrow windows). */}
+      {operatorReadEnabled && artifactPreview && (
+        <ArtifactPreviewPanel
+          key={`artifact-preview:${childAuthorityIdentity}`}
+          preview={artifactPreview}
+          messages={visibleTimeline}
+          agentId={effectiveAgentId || undefined}
+          workspaceAuthority={resourceOperatorOptions}
+          onWorkspaceAuthorityDenied={onOperatorAuthorityDenied}
+          onClose={() => { rememberCanvasClosed(activeSessionId, artifactPreview.artifact); closeArtifactPreview(); }}
+          onRetry={() => void openArtifact(artifactPreview.artifact)}
+          onDownload={() => void downloadArtifactFile(artifactPreview.artifact)}
+          continuation={canUseComposer && !operatorView && !isDraftSession && activeSessionId && onSendMessage
+            ? { sessionId: activeSessionId, send: onSendMessage } : undefined}
+          viewerUserId={currentUser?.id}
+          t={t}
+        />
+      )}
+      {/* v3-cards canvas end */}
       {activeSession && operatorReadEnabled ? (
         <SessionRuntimePanel
           messages={visibleTimeline}

@@ -16,6 +16,14 @@ import AppSidebar, {
 import NotificationCenter from './layout/NotificationCenter';
 import { TenantFeishuIdentity } from '../components/TenantFeishuSettings';
 import TenantCompanyIdentity from '../components/TenantCompanyIdentity';
+import {
+    applyThemePreference,
+    onSystemThemeChange,
+    readThemePreference,
+    resolveTheme,
+    saveThemePreference,
+    type ThemePreference,
+} from '../utils/themeMode';
 import './Layout.css';
 
 /* ────── Account Settings Modal ────── */
@@ -231,17 +239,22 @@ export default function Layout() {
         setShowNotifications(false);
     };
 
-    // Theme
-    const [theme, setTheme] = useState<'dark' | 'light'>(() => {
-        return (localStorage.getItem('theme') as 'dark' | 'light') || 'light';
-    });
+    // Theme: follows the system until the user picks one (utils/themeMode.ts).
+    const [themePreference, setThemePreference] = useState<ThemePreference>(readThemePreference);
+    const [, setSystemThemeTick] = useState(0);
 
     useEffect(() => {
-        document.documentElement.setAttribute('data-theme', theme);
-        localStorage.setItem('theme', theme);
-    }, [theme]);
+        applyThemePreference(themePreference);
+    }, [themePreference]);
 
-    const toggleTheme = () => setTheme(prev => prev === 'dark' ? 'light' : 'dark');
+    useEffect(() => onSystemThemeChange(() => setSystemThemeTick(n => n + 1)), []);
+
+    const theme = resolveTheme(themePreference);
+    const toggleTheme = () => {
+        const next = theme === 'dark' ? 'light' : 'dark';
+        saveThemePreference(next);
+        setThemePreference(next);
+    };
 
     // Sidebar collapse state
     const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => {

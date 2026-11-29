@@ -29,7 +29,7 @@
   z-index: 20000;
   padding: 12px 20px;
   border-radius: var(--radius-lg);
-  color: #fff;
+  color: var(--btn-ink);
   font-size: var(--text-emphasis);
   font-weight: 500;
   box-shadow: var(--shadow-popover);

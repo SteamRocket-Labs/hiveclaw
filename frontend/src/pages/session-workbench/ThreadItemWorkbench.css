@@ -28,12 +28,9 @@
 .thread-item-card[data-thread-item-status='waiting_user'] { --thread-item-tone: var(--warning); }
 .thread-item-card[data-thread-item-status='cancelled'] { --thread-item-tone: var(--text-tertiary); }
 
-/* The decorative tone may be lighter than a text color; keep state labels AA-readable. */
-[data-theme='light'] .thread-item-card { --thread-item-readable-tone: var(--accent-hover); }
-[data-theme='light'] .thread-item-card[data-thread-item-status='failed'] { --thread-item-readable-tone: #b91c1c; }
-[data-theme='light'] .thread-item-card[data-thread-item-type='warning'] { --thread-item-readable-tone: #8a5100; }
-[data-theme='light'] .thread-item-card[data-thread-item-status='waiting_user'] { --thread-item-readable-tone: #8a5100; }
-[data-theme='light'] .thread-item-card[data-thread-item-status='cancelled'] { --thread-item-readable-tone: var(--text-secondary); }
+/* v3 state tokens (--bad, --honey, --muted) are AA-readable as text in both themes, so the label
+   colour is the tone itself; the old light-only [data-theme='light'] overrides are gone (they would
+   not match when the theme follows the system). */
 
 .thread-item-header {
   display: flex;

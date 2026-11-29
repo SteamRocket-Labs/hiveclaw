@@ -9,7 +9,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: var(--success, #24734a);
+  color: var(--success);
 }
 
 .personal-kb-company-form {
@@ -55,7 +55,7 @@
 }
 
 .personal-kb-company-error {
-  color: var(--danger, #b42318);
+  color: var(--error);
   font-size: 13px;
 }
 

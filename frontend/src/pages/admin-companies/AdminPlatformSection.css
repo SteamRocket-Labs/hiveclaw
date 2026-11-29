@@ -12,7 +12,7 @@
   right: 20px;
   padding: 10px 20px;
   border-radius: var(--radius-lg);
-  color: #fff;
+  color: var(--btn-ink);
   font-size: var(--text-body);
   z-index: 9999;
   box-shadow: var(--shadow-popover);
@@ -122,7 +122,7 @@
   top: 2px;
   width: 18px;
   height: 18px;
-  background: #fff;
+  background: var(--surface);
   border-radius: var(--radius-full);
   transition: left var(--transition-default);
 }

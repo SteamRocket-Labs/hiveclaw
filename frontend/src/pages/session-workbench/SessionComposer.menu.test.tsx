@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from 'react';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 
 vi.mock('react-i18next', () => ({
@@ -127,7 +127,25 @@ it('attaches straight from the paperclip, and the "+" menu holds exactly the fiv
 
   fireEvent.click(screen.getByRole('button', { name: 'Open composer actions' }));
   const labels = screen.getAllByRole('menuitem').map(item => item.querySelector('strong')?.textContent);
-  expect(labels).toEqual(['Upload', 'Pick from Library', 'Show me the plan first', 'Keep going until done', 'How to work this time']);
+  // v3 fix: 从资料里选 opened the project picker (it lists /projects, not 资料), and no composer capability attaches a 资料 file,
+  // so the item is the project capability again, labelled as before v3 ("Project files").
+  expect(labels).toEqual(['Upload', 'Project files', 'Show me the plan first', 'Keep going until done', 'How to work this time']);
+});
+
+// v3 fix: S1. The project item is an action that opens the project picker, not a switch (the chosen project and its
+// remove control are shown by the picker panel above the composer, as before v3).
+it('offers the project picker as a plain action named Project files: no switch, no pressed state, and never "Library"', () => {
+  const onAction = vi.fn();
+  renderMenuComposer({ onAction });
+  fireEvent.click(screen.getByRole('button', { name: 'Open composer actions' }));
+  expect(screen.queryByRole('menuitem', { name: /Library/ })).toBeNull();
+  const item = screen.getByRole('menuitem', { name: /Project files/ });
+  expect(item.hasAttribute('aria-pressed')).toBe(false);
+  expect(within(item).queryByRole('switch')).toBeNull();
+  expect(screen.queryByTestId('session-composer-action-project-switch')).toBeNull();
+  fireEvent.click(item);
+  expect(onAction).toHaveBeenCalledWith('project');
+  expect(screen.getByRole('button', { name: 'Open composer actions' }).getAttribute('aria-expanded')).toBe('false');
 });
 
 it('disables the paperclip while an upload runs or ten files are attached', () => {

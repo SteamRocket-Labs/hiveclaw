@@ -7322,8 +7322,6 @@
       "attach": "Add a file",
       "upload": "Upload",
       "uploadDesc": "Add files or screenshots to this message",
-      "fromLibrary": "Pick from Library",
-      "fromLibraryDesc": "Refer to files from your library in the next message",
       "plan": "Show me the plan first",
       "planDesc": "Say how it will be done, and wait for your go-ahead",
       "planOnDesc": "The next message will start with a plan for you",

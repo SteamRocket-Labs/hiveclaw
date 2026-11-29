@@ -15,6 +15,7 @@ import AppSidebar, {
     visibleSidebarAgents,
 } from './layout/AppSidebar';
 import NotificationCenter from './layout/NotificationCenter';
+import RosterOpener from './layout/RosterOpener';
 import { ShellContext, type InflightItem, type ShellContextValue } from './layout/shellContext';
 import { useSidebarConversations } from './layout/useSidebarConversations';
 import { assistantNameForDisplay, useAssistantAgentId } from './assistant/assistantScope';
@@ -467,6 +468,8 @@ export default function Layout() {
             />
 
             <main className="main-content">
+                {/* Pages other than a conversation have no header of their own to open the list from. */}
+                <RosterOpener className="v3-shell-opener" />
                 <Outlet />
             </main>
 

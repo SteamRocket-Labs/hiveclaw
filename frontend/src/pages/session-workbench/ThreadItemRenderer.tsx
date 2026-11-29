@@ -8,6 +8,7 @@ import {
   IconBraces,
   IconChevronRight,
   IconClock,
+  IconHandStop,
   IconLoader2,
 } from '@tabler/icons-react';
 
@@ -89,7 +90,8 @@ function assertNever(value: never): never {
 
 function statusIcon(status: ThreadItemStatus, itemType: ThreadItemType): React.ReactNode {
   if (status === 'running') return <IconLoader2 className="thread-item-spinner" size={14} aria-hidden="true" />;
-  if (status === 'waiting_user') return <IconClock size={14} aria-hidden="true" />;
+  // v3-cards: a request that waits for the member's decision shows a hand (design .ask), other waits a clock.
+  if (status === 'waiting_user') return itemType === 'approval_request' ? <IconHandStop size={14} aria-hidden="true" /> : <IconClock size={14} aria-hidden="true" />;
   if (status === 'failed' || itemType === 'warning') return <IconAlertTriangle size={14} aria-hidden="true" />;
   if (status === 'cancelled') return <IconBan size={14} aria-hidden="true" />;
   return <IconCheck size={14} aria-hidden="true" />;

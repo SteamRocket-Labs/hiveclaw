@@ -54,6 +54,7 @@ async def test_quarantined_markdown_preserves_t2_package_and_t3_evidence(tmp_pat
     from app.memory import t3_consolidation as t3
     from app.memory.t2 import segment_package as t2
     from tests.memory.test_t2_segment_package_builder import _approved_review_xml, _labels_xml, _summary_xml
+    from tests.scripts.test_storage_staging import _reviewed, _run
 
     ids = {"agent_id": uuid4(), "session_id": uuid4(), "tenant_id": uuid4()}
     written = ledger.append_t0_session_event(**ids, role="user", event_type="user_message",
@@ -89,6 +90,8 @@ async def test_quarantined_markdown_preserves_t2_package_and_t3_evidence(tmp_pat
     assert evidence["available"] and evidence["source_md"] == source_text
     assert evidence["source_sha256"] == hashlib.sha256(original).hexdigest()
     assert evidence["events_sha256"] == truth_digest
-    written.path.rename(tmp_path / "quarantined.md")
+    mark = await _run(tmp_path, "t0-projection", "--dry-run")
+    receipt = await _run(tmp_path, "t0-projection", "--apply", *_reviewed(tmp_path, mark), "--confirm")
+    assert receipt["processed_count"] == 1 and not receipt["skipped"]
     assert await build() == before
     assert not written.path.exists()

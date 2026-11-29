@@ -18,6 +18,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Iterable
 
+from app.memory.t0 import ledger
 from app.services import agent_asset_transaction as asset_tx
 
 MANIFEST_SCHEMA = "hive.storage_lifecycle_manifest.v1"
@@ -857,20 +858,27 @@ def _duplicate_draft(path: Path, published: Path, expected: str) -> bool:
     )
 
 
-def _staging_manifest(root, *, mode, cutoff, candidates, holds, quarantine_run_id=None):
+def _copy_manifest(root, *, family, action, candidates, holds, cutoff=None, quarantine_run_id=None):
+    counts = {}
+    if family == "t0_projection":
+        for reason in ("active", "different", "legacy", "unproven"):
+            group = [item for item in holds if item["kept_because"] == reason]
+            counts[f"kept_{reason}_count"] = len(group)
+            counts[f"kept_{reason}_bytes"] = sum(item["candidate_bytes"] for item in group)
     return _seal_manifest(
         {
             "schema_version": MANIFEST_SCHEMA,
-            "mode": mode,
+            "mode": f"{family}_{action}",
             "data_root": str(root),
-            "run_id": f"staging-{uuid.uuid4().hex}",
+            "run_id": f"{family}-{uuid.uuid4().hex}",
             "generated_at": _now().isoformat(),
-            "cutoff": cutoff.isoformat(),
+            **({"cutoff": cutoff.isoformat()} if cutoff else {}),
             "quarantine_run_id": quarantine_run_id,
             "candidates": candidates,
             "candidate_count": len(candidates),
             "candidate_bytes": sum(item["candidate_bytes"] for item in candidates),
             "holds": holds,
+            **counts,
         }
     )
 
@@ -903,7 +911,7 @@ def build_staging_manifest(data_root: Path | str, *, older_than_days: int) -> di
                     candidates.append({**entry, "sha256": digest, "candidate_bytes": draft.stat().st_size})
             except (OSError, ValueError, RuntimeError) as exc:
                 holds.append({**identity, "reason": str(exc)})
-    return _staging_manifest(root, mode="staging_quarantine", cutoff=cutoff, candidates=candidates, holds=holds)
+    return _copy_manifest(root, family="staging", action="quarantine", cutoff=cutoff, candidates=candidates, holds=holds)
 
 
 def _staging_paths(root, item, run_id):
@@ -919,15 +927,18 @@ def _staging_paths(root, item, run_id):
     return agent, draft, archived
 
 
-def _staging_binding(root, manifest, digest, mode):
-    _validate_manifest(manifest, digest, mode=mode)
-    run_id = manifest["quarantine_run_id"] if mode == "staging_sweep" else manifest["run_id"]
+def _copy_binding(root, manifest, digest, family, action):
+    if family not in {"staging", "t0_projection"}:
+        raise StorageLifecycleError("unsupported copy operation")
+    _validate_manifest(manifest, digest, mode=f"{family}_{action}")
+    run_id = manifest["quarantine_run_id"] if action == "sweep" else manifest["run_id"]
+    prefix = f"{family}-"
     for value in (run_id, manifest["run_id"]):
-        if not isinstance(value, str) or not value.startswith("staging-") or uuid.UUID(hex=value[8:]).hex != value[8:]:
-            raise StorageLifecycleError("invalid staging run id")
+        if not isinstance(value, str) or not value.startswith(prefix) or uuid.UUID(value[len(prefix):]).hex != value[len(prefix):]:
+            raise StorageLifecycleError(f"invalid {family} run id")
     cutoff = _parse_timestamp(manifest.get("cutoff"))
-    if manifest.get("data_root") != str(root) or cutoff is None:
-        raise StorageLifecycleError("staging manifest data root or cutoff mismatch")
+    if manifest.get("data_root") != str(root) or (family == "staging" and cutoff is None):
+        raise StorageLifecycleError(f"{family} manifest data root or cutoff mismatch")
     return run_id, cutoff
 
 
@@ -944,21 +955,139 @@ def _check_staging_copy(item, draft, source, cutoff):
         raise ValueError("distinct_or_missing_copy")
 
 
-def build_staging_sweep_manifest(data_root, manifest, *, expected_manifest_sha256):
+class _ProjectionHold(ValueError):
+    def __init__(self, kept_because: str, reason: str):
+        super().__init__(reason)
+        self.kept_because = kept_because
+
+
+def _projection_index(session: Path):
+    path = session / ledger.INDEX_FILENAME
+    if path.resolve() != path or (path.is_file() and path.stat().st_nlink != 1):
+        raise ValueError("linked_session_index")
+    index = ledger._read_index(session)
+    if not index or index.get("session_id") != session.name or index.get("agent_id") != session.parents[3].name:
+        raise ValueError("missing_or_mismatched_session_index")
+    rows = index.get("segments")
+    if not isinstance(rows, list):
+        raise ValueError("invalid_segment_index")
+    segments = {row["segment_id"]: row for row in rows if isinstance(row, dict) and isinstance(row.get("segment_id"), str)}
+    if len(segments) != len(rows):
+        raise ValueError("invalid_segment_index")
+    return index, segments
+
+
+def _projection_digest(path: Path, physical_copy: Path, index, segments) -> str:
+    segment_id = path.parent.name
+    segment = segments.get(segment_id)
+    if not segment:
+        raise _ProjectionHold("unproven", "segment_not_indexed")
+    events = path.with_name(ledger.EVENTS_FILENAME)
+    if not segment.get("events_path") and (index.get("truth_surface", ledger.SOURCE_FILENAME) == ledger.SOURCE_FILENAME
+                                           or not events.exists()):
+        raise _ProjectionHold("legacy", "markdown_primary")
+    if (segment.get("state") == "open" or index.get("active_segment_id") == segment_id
+        or segment.get("origin") == "legacy_t0_log" or segment.get("seal_reason") == "legacy_import"):
+        # Imports of identical content from different paths append to the same "sealed" segment.
+        raise _ProjectionHold("active", "segment_still_appendable")
+    session = path.parents[2]
+    if (segment.get("state") != "sealed" or segment.get("path") != path.relative_to(session).as_posix()
+        or segment.get("events_path") != events.relative_to(session).as_posix()
+        or events.resolve() != events or not events.is_file() or events.stat().st_nlink != 1
+        or not physical_copy.is_file() or physical_copy.stat().st_nlink != 1):
+        raise _ProjectionHold("unproven", "sealed_segment_or_primary_unavailable")
+    try:
+        rendered = ledger._render_segment_markdown(path, segment, check_blocks=True)
+    except ledger.T0LedgerIntegrityError as exc:
+        raise _ProjectionHold("different", exc.code) from exc
+    digest = hashlib.sha256(rendered).hexdigest()
+    # Proof must read the physical copy, including when it is already in quarantine.
+    if _sha256_file(physical_copy) != digest:
+        raise _ProjectionHold("different", "projection_sha256_differs")
+    return digest
+
+
+def build_t0_projection_manifest(data_root: Path | str) -> dict[str, Any]:
+    """Inventory only physically present projections. The writer's seal is the inactivity signal."""
     root = Path(data_root).resolve()
-    run_id, cutoff = _staging_binding(root, manifest, expected_manifest_sha256, "staging_quarantine")
+    candidates, holds = [], []
+    for agent in _agent_roots(root):
+        sessions = agent / "memory/t0/sessions"
+        if sessions.resolve() != sessions or not sessions.is_dir():
+            continue
+        for session in sorted(sessions.iterdir()):
+            directory = session / "segments"
+            if directory.resolve() != directory or not directory.is_dir():
+                continue
+            try:
+                index, segments = _projection_index(session)
+                index_error = None
+            except (OSError, RuntimeError, ValueError) as exc:
+                index_error = str(exc)
+            for segment_dir in sorted(directory.iterdir()):
+                if segment_dir.is_symlink() or not segment_dir.is_dir():
+                    continue
+                path = segment_dir / ledger.SOURCE_FILENAME
+                try:
+                    candidate_bytes = path.lstat().st_size
+                except FileNotFoundError:
+                    continue
+                item = {"agent_id": agent.name, "session_id": session.name, "segment_id": segment_dir.name,
+                        "candidate_bytes": candidate_bytes}
+                try:
+                    if index_error:
+                        raise ValueError(index_error)
+                    if path.is_symlink() or not path.is_file():
+                        raise ValueError("not_a_regular_projection")
+                    digest = _projection_digest(path, path, index, segments)
+                    candidates.append({**item, "sha256": digest})
+                except (OSError, RuntimeError, ValueError) as exc:
+                    holds.append({**item, "kept_because": getattr(exc, "kept_because", "unproven"), "reason": str(exc)})
+    return _copy_manifest(root, family="t0_projection", action="quarantine", candidates=candidates, holds=holds)
+
+
+def _copy_paths(root, item, run_id, family):
+    if family == "staging":
+        return _staging_paths(root, item, run_id)
+    agent_id, session_id, segment_id = item["agent_id"], item["session_id"], item["segment_id"]
+    uuid.UUID(agent_id)
+    if any(not name or Path(name).name != name or name == ".." for name in (session_id, segment_id)):
+        raise StorageLifecycleError("invalid projection candidate")
+    agent = root / agent_id
+    path = agent / "memory/t0/sessions" / session_id / "segments" / segment_id / ledger.SOURCE_FILENAME
+    archived = root / ".storage_lifecycle/quarantine" / run_id / agent_id / session_id / segment_id / path.name
+    if path.resolve() != path or archived.resolve() != archived:
+        raise ValueError("linked_candidate")
+    return agent, path, archived
+
+
+def _check_copy(family, item, path, physical_copy, cutoff):
+    if family == "staging":
+        _check_staging_copy(item, path, physical_copy, cutoff)
+    else:
+        index, segments = _projection_index(path.parents[2])
+        if _projection_digest(path, physical_copy, index, segments) != item["sha256"]:
+            raise ValueError("reviewed_projection_changed")
+
+
+def build_copy_sweep_manifest(data_root, manifest, *, expected_manifest_sha256, family):
+    root = Path(data_root).resolve()
+    run_id, cutoff = _copy_binding(root, manifest, expected_manifest_sha256, family, "quarantine")
     candidates, holds = [], []
     for item in manifest["candidates"]:
         try:
-            _, draft, archived = _staging_paths(root, item, run_id)
+            _, path, archived = _copy_paths(root, item, run_id, family)
             if not archived.exists():
                 continue
-            _check_staging_copy(item, draft, archived, cutoff)
+            _check_copy(family, item, path, archived, cutoff)
             candidates.append(item)
         except (ValueError, OSError, RuntimeError) as exc:
-            holds.append({**item, "reason": str(exc)})
-    return _staging_manifest(
-        root, mode="staging_sweep", cutoff=cutoff, candidates=candidates, holds=holds, quarantine_run_id=run_id
+            hold = {**item, "reason": str(exc)}
+            if family == "t0_projection":
+                hold["kept_because"] = getattr(exc, "kept_because", "unproven")
+            holds.append(hold)
+    return _copy_manifest(
+        root, family=family, action="sweep", cutoff=cutoff, candidates=candidates, holds=holds, quarantine_run_id=run_id
     )
 
 
@@ -973,16 +1102,15 @@ def _restore_draft(archived: Path, draft: Path) -> None:
     archived.unlink()
 
 
-def apply_staging_cleanup(data_root, manifest, *, expected_manifest_sha256, action):
+def apply_copy_cleanup(data_root, manifest, *, expected_manifest_sha256, family, action):
     root = Path(data_root).resolve()
     if action not in {"quarantine", "restore", "sweep"}:
-        raise StorageLifecycleError("unsupported staging operation")
-    mode = "staging_sweep" if action == "sweep" else "staging_quarantine"
-    run_id, cutoff = _staging_binding(root, manifest, expected_manifest_sha256, mode)
+        raise StorageLifecycleError("unsupported copy operation")
+    run_id, cutoff = _copy_binding(root, manifest, expected_manifest_sha256, family, "sweep" if action == "sweep" else "quarantine")
     processed, skipped = [], []
     for item in manifest["candidates"]:
         try:
-            agent, draft, archived = _staging_paths(root, item, run_id)
+            agent, draft, archived = _copy_paths(root, item, run_id, family)
             if not agent.is_dir():
                 raise ValueError("agent_missing")
             handle = asset_tx._lock(agent)
@@ -992,16 +1120,21 @@ def apply_staging_cleanup(data_root, manifest, *, expected_manifest_sha256, acti
                         raise ValueError("quarantine_missing_or_changed")
                     _restore_draft(archived, draft)
                 elif action == "quarantine":
-                    _check_staging_copy(item, draft, draft, cutoff)
+                    _check_copy(family, item, draft, draft, cutoff)
                     if os.path.lexists(archived):
                         raise ValueError("quarantine_destination_exists")
                     archived.parent.mkdir(parents=True, exist_ok=True)
                     os.replace(draft, archived)
-                    if _sha256_file(archived) != item["sha256"]:
+                    try:
+                        if family == "t0_projection":
+                            _check_copy(family, item, draft, archived, cutoff)
+                        elif _sha256_file(archived) != item["sha256"]:
+                            raise ValueError("draft_changed_during_quarantine")
+                    except (ValueError, RuntimeError, OSError):
                         _restore_draft(archived, draft)
-                        raise ValueError("draft_changed_during_quarantine")
+                        raise
                 else:
-                    _check_staging_copy(item, draft, archived, cutoff)
+                    _check_copy(family, item, draft, archived, cutoff)
                     archived.unlink()
                 if action != "quarantine":
                     _remove_empty_parents(archived.parent, stop=root / ".storage_lifecycle/quarantine")
@@ -1012,7 +1145,7 @@ def apply_staging_cleanup(data_root, manifest, *, expected_manifest_sha256, acti
             skipped.append({**item, "reason": str(exc)})
     report = {
         "schema_version": RECEIPT_SCHEMA,
-        "mode": f"staging_{action}",
+        "mode": f"{family}_{action}",
         "run_id": manifest["run_id"],
         "manifest_sha256": expected_manifest_sha256,
         "processed_count": len(processed),
@@ -1020,5 +1153,13 @@ def apply_staging_cleanup(data_root, manifest, *, expected_manifest_sha256, acti
         "skipped": skipped,
         "finished_at": _now().isoformat(),
     }
-    report["receipt_path"] = _relative(root, _write_receipt(root, report["run_id"], f"staging-{action}", report))
+    report["receipt_path"] = _relative(root, _write_receipt(root, report["run_id"], f"{family}-{action}", report))
     return report
+
+
+def build_staging_sweep_manifest(data_root, manifest, *, expected_manifest_sha256):
+    return build_copy_sweep_manifest(data_root, manifest, expected_manifest_sha256=expected_manifest_sha256, family="staging")
+
+
+def apply_staging_cleanup(data_root, manifest, *, expected_manifest_sha256, action):
+    return apply_copy_cleanup(data_root, manifest, expected_manifest_sha256=expected_manifest_sha256, family="staging", action=action)

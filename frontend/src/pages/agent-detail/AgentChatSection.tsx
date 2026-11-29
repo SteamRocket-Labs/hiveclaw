@@ -1095,7 +1095,7 @@ function AgentChatSection({
     resourceOperatorOptions,
   });
   // v3-cards: the canvas opens by itself on desktop when a result appears.
-  useAutoOpenResult({ enabled: operatorReadEnabled && !operatorView && !isDraftSession, sessionId: activeSessionId, messages: visibleTimeline, openArtifact, authorityKey: childAuthorityIdentity });
+  useAutoOpenResult({ enabled: operatorReadEnabled && !operatorView && !isDraftSession && (isReadOnlySession ? historyMessagesSessionId : chatMessagesSessionId) === activeSessionId, sessionId: activeSessionId, messages: visibleTimeline, openArtifact, authorityKey: childAuthorityIdentity });
   const previousChildAuthorityIdentityRef = React.useRef(childAuthorityIdentity);
   const checkpointAutoFocusBlockedIdentityRef = React.useRef<string | null>(null);
   React.useEffect(() => {

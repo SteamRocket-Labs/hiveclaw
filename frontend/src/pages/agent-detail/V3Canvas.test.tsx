@@ -58,10 +58,18 @@ describe('v3 canvas opens by itself', () => {
     expect(open).toHaveBeenCalledTimes(1);
   });
 
+  // v3 fix: the guards below are exercised with a result that appears after the conversation
+  // opened; a result already there at opening never opens by itself (last test).
+  const resultAppears = (artifact: ChatArtifactPart, open: () => void, enabled = true) => {
+    const { rerender } = renderHook((props: { messages: AgentChatMessage[] }) => useAutoOpenResult({ enabled, sessionId: 's1', openArtifact: open, ...props }),
+      { initialProps: { messages: [] as AgentChatMessage[] } });
+    rerender({ messages: [answer([artifact])] });
+  };
+
   it('never opens by itself on a phone', () => {
     stubViewport(false);
     const open = vi.fn();
-    renderHook(() => useAutoOpenResult({ enabled: true, sessionId: 's1', messages: [answer([report])], openArtifact: open }));
+    resultAppears(report, open);
     expect(open).not.toHaveBeenCalled();
   });
 
@@ -69,14 +77,14 @@ describe('v3 canvas opens by itself', () => {
     stubViewport(true);
     const open = vi.fn();
     const archive = { id: 'z1', name: 'export.zip', path: 'workspace/export.zip', previewKind: 'binary', source: 'artifact_delivery' } as ChatArtifactPart;
-    renderHook(() => useAutoOpenResult({ enabled: true, sessionId: 's1', messages: [answer([archive])], openArtifact: open }));
+    resultAppears(archive, open);
     expect(open).not.toHaveBeenCalled();
   });
 
   it('stays quiet while it is disabled (operator view, draft session)', () => {
     stubViewport(true);
     const open = vi.fn();
-    renderHook(() => useAutoOpenResult({ enabled: false, sessionId: 's1', messages: [answer([report])], openArtifact: open }));
+    resultAppears(report, open, false);
     expect(open).not.toHaveBeenCalled();
   });
 
@@ -84,8 +92,20 @@ describe('v3 canvas opens by itself', () => {
     stubViewport(true);
     rememberCanvasClosed('s1', report);
     const open = vi.fn();
-    renderHook(() => useAutoOpenResult({ enabled: true, sessionId: 's1', messages: [answer([report])], openArtifact: open }));
+    resultAppears(report, open);
     expect(open).not.toHaveBeenCalled();
+  });
+
+  it('leaves a result that was already there when the conversation opened as a card, and opens the next one', () => {
+    stubViewport(true);
+    const open = vi.fn();
+    const next = { ...report, id: 'a2', name: 'report-v2.md', path: 'workspace/report-v2.md', contentHash: 'h3' };
+    const { rerender } = renderHook((props: { messages: AgentChatMessage[] }) => useAutoOpenResult({ enabled: true, sessionId: 's1', openArtifact: open, ...props }),
+      { initialProps: { messages: [answer([report])] } });
+    expect(open).not.toHaveBeenCalled();
+    rerender({ messages: [answer([report]), answer([next])] });
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(open).toHaveBeenCalledWith(next);
   });
 });
 

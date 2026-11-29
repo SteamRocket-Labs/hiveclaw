@@ -34,12 +34,14 @@ interface State {
 }
 
 const canvasVisible = (page: Page) => expect(page.getByTestId('session-artifact-preview-inspector')).toBeVisible();
-const tapResultCard = async (page: Page, viewport: Viewport) => {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+const tapResultCard = async (page: Page, _viewport: Viewport) => {
   // On a phone the canvas never opens by itself: tapping the card opens it full screen.
-  if (viewport.name === 'mobile') {
-    await expect(page.getByTestId('session-artifact-preview-inspector')).toHaveCount(0);
-    await page.getByTestId('chat-artifact-row-open').first().click();
-  }
+  // v3 fix: on desktop too, a result already in the conversation when it opens stays a card
+  // (controller decision 11-29); only a result that arrives while the member is there opens it.
+  await page.getByTestId('chat-artifact-row-open').first().waitFor();
+  await expect(page.getByTestId('session-artifact-preview-inspector')).toHaveCount(0);
+  await page.getByTestId('chat-artifact-row-open').first().click();
 };
 
 // The card is taller than the space on a phone and the page opens scrolled to the bottom: centre the card so the screenshot shows its band.

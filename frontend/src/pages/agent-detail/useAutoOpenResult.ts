@@ -42,8 +42,9 @@ export function rememberCanvasClosed(sessionId: string | null, artifact: ChatArt
 }
 
 /**
- * Opens the canvas by itself when a result appears (and again when the member returns to
- * the conversation: looking back shows what completion showed), unless they closed it.
+ * Opens the canvas by itself when a result appears while the member is in the conversation,
+ * unless they closed it. A result already there when they open the conversation is history:
+ * it stays a card until tapped (controller decision 11-29, like other canvas products).
  */
 export function useAutoOpenResult({ enabled, sessionId, messages, openArtifact, authorityKey = '' }: {
   enabled: boolean;
@@ -57,7 +58,13 @@ export function useAutoOpenResult({ enabled, sessionId, messages, openArtifact, 
   // The latest openArtifact, so a changed callback identity alone never reopens the canvas.
   const open = useRef(openArtifact);
   open.current = openArtifact;
-  const latest = enabled ? latestResultArtifact(messages) : null;
+  const newest = enabled ? latestResultArtifact(messages) : null;
+  // The newest result when this conversation was first shown with its messages loaded.
+  const seen = useRef<{ sessionId: string; key: string | null } | null>(null);
+  if (enabled && sessionId && seen.current?.sessionId !== sessionId) {
+    seen.current = { sessionId, key: newest ? artifactKey(newest) : null };
+  }
+  const latest = newest && seen.current?.key !== artifactKey(newest) ? newest : null;
   const key = latest && sessionId ? `${sessionId}:${artifactKey(latest)}:${authorityKey}` : null;
   useEffect(() => {
     if (!latest || !key || !sessionId || handled.current === key) return undefined;

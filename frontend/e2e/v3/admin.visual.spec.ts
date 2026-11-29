@@ -107,7 +107,8 @@ const STATES: AdminStateSpec[] = [
     ready: async (page) => {
       await expect(page.getByRole('heading', { name: '报销流程（市场部）' })).toBeVisible();
       await expect(page.getByText('回到待审核')).toBeVisible();
-      await expect(page.getByPlaceholder('写一句理由（通过、要求修改、不收都要写）')).toBeVisible();
+      // v3 fix: match actual button labels 批准/要求修改/拒绝
+      await expect(page.getByPlaceholder('写一句理由（批准、要求修改、拒绝都要写）')).toBeVisible();
     },
   },
 ];

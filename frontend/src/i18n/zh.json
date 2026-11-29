@@ -6643,10 +6643,20 @@
       "stopped": "已停止",
       "notDone": "没做完",
       "files": "看了 {{count}} 份文件",
+      "files_one": "看了 {{count}} 份文件",
+      "files_other": "看了 {{count}} 份文件",
       "writes": "写了 {{count}} 份文件",
+      "writes_one": "写了 {{count}} 份文件",
+      "writes_other": "写了 {{count}} 份文件",
       "edits": "改了 {{count}} 份文件",
+      "edits_one": "改了 {{count}} 份文件",
+      "edits_other": "改了 {{count}} 份文件",
       "searches": "搜了 {{count}} 次网页",
-      "commands": "跑了 {{count}} 条命令"
+      "searches_one": "搜了 {{count}} 次网页",
+      "searches_other": "搜了 {{count}} 次网页",
+      "commands": "跑了 {{count}} 条命令",
+      "commands_one": "跑了 {{count}} 条命令",
+      "commands_other": "跑了 {{count}} 条命令"
     },
     "live": {
       "doing": "正在{{what}}",

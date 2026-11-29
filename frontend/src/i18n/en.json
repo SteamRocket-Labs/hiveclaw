@@ -6643,10 +6643,20 @@
       "stopped": "Stopped",
       "notDone": "Not finished",
       "files": "Read {{count}} files",
+      "files_one": "Read {{count}} file",
+      "files_other": "Read {{count}} files",
       "writes": "Wrote {{count}} files",
+      "writes_one": "Wrote {{count}} file",
+      "writes_other": "Wrote {{count}} files",
       "edits": "Edited {{count}} files",
+      "edits_one": "Edited {{count}} file",
+      "edits_other": "Edited {{count}} files",
       "searches": "Searched the web {{count}} times",
-      "commands": "Ran {{count}} commands"
+      "searches_one": "Searched the web {{count}} time",
+      "searches_other": "Searched the web {{count}} times",
+      "commands": "Ran {{count}} commands",
+      "commands_one": "Ran {{count}} command",
+      "commands_other": "Ran {{count}} commands"
     },
     "live": {
       "doing": "Working on: {{what}}",

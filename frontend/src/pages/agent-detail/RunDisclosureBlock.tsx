@@ -557,17 +557,24 @@ function liveStepText(step: RunStepSnapshot, t: TFunction): string {
 
 /** One plain sentence per step row. A step that is not a tool call reads as its
  * title and a one-line preview; the preview is plain text, never raw markdown. */
-function stepRowLabel(step: RunStepSnapshot, t: TFunction, resultPreview: boolean): React.ReactNode {
+function stepRowLabel(step: RunStepSnapshot, t: TFunction, resultPreview: boolean, previewShownBelow: boolean): React.ReactNode {
   if (step.status === 'running' || step.status === 'queued') return liveStepText(step, t);
   if (isToolStep(step)) {
     const sentence = toolStepSentence(step, t).trim();
-    if (sentence) return sentence;
+    if (sentence) {
+      // Calls of one kind stay distinguishable: the typed, already-sanitized summary
+      // (a query, a host, a file name) follows the sentence unless it already says it.
+      const detail = step.summary && !step.summary.includes('[REDACTED_SECRET]') && !sentence.includes(step.summary)
+        ? step.summary : '';
+      return detail ? `${sentence} · ${detail}` : sentence;
+    }
   }
   if (isNarration(step)) return narrationLine(step);
   const title = localizedToolTitle(step, t);
   const preview = resultPreview && step.systemEvent?.type === 'child_session' && typeof step.details === 'string'
     ? step.details : step.summary;
-  if (!preview) return title;
+  // An opened failed or stopped row states its sentence once, in the body.
+  if (!preview || previewShownBelow) return title;
   return (
     <>
       {title} · {preview.includes('[REDACTED_SECRET]')
@@ -609,7 +616,7 @@ function ProcessRow({ step, detail, resultPreview, viewerOwnsSession }: { step: 
   // A tool step reads as one sentence; only a step with more to say than its
   // sentence (a delegation update, a system notice, a colleague link) opens.
   const expandable = !isToolStep(step) && step.kind !== 'reasoning' && hasStepDetails(step);
-  const label = stepRowLabel(step, t, resultPreview);
+  const label = stepRowLabel(step, t, resultPreview, open && (step.status === 'failed' || step.status === 'cancelled'));
   const unconfirmed = stepIsUnconfirmed(step);
   const colleagueWaiting = stepWaitingForColleague(step);
   const marked = Boolean(stepMarkerLabel(step.status, t, unconfirmed, colleagueWaiting));
@@ -926,7 +933,9 @@ function RunDisclosureBlockInner({
 
   if (live) {
     // The newest thing the colleague is doing; nothing yet reads as thinking.
+    // A progress note that is already shown below the line is not repeated on it.
     const current = [...visibleSteps, ...processedSteps.filter((step) => isNarration(step) && !visibleSteps.includes(step))]
+      .filter((step) => !surfacedNotes.includes(step))
       .filter((step) => step.status === 'running' || step.status === 'queued' || step.status === 'blocked'
         || (isNarration(step) && Boolean(narrationLine(step))))
       .sort((a, b) => Date.parse(a.startedAt || '') - Date.parse(b.startedAt || '') || 0)

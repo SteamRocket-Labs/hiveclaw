@@ -2,14 +2,16 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
+import { IconAlertCircle } from '@tabler/icons-react';
 
 import { agentApi, type AgentOwnerCandidate, type AgentRetirementPending } from '../../api/domains/agents';
+import { enterpriseApi } from '../../api/domains/enterprise';
 import {
   assistantNameForSharedDisplay, assistantRoleForDisplay, PLATFORM_ASSISTANT_ROLE, useAssistantAgentId,
 } from '../assistant/assistantScope';
 import { usersApi } from '../../api/domains/users';
 import { requestAppConfirm, showAppToast } from '../../components/AppDialogs';
-import { Modal } from '../../components/ui';
+import { Avatar, Modal } from '../../components/ui';
 import { isAdministratorRole } from '../../roles';
 import { useAuthStore } from '../../stores';
 import type { Agent } from '../../types';
@@ -18,6 +20,13 @@ import './WorkspaceDigitalEmployeesSection.css';
 
 interface WorkspaceDigitalEmployeesSectionProps {
     selectedTenantId: string;
+}
+
+function formatCompactTokens(value?: number | null): string {
+    const n = value ?? 0;
+    if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+    if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
+    return String(n);
 }
 
 function EmployeeUsage({ agentId }: { agentId: string }) {
@@ -48,6 +57,8 @@ export default function WorkspaceDigitalEmployeesSection({ selectedTenantId }: W
     const [newOwnerId, setNewOwnerId] = useState('');
     const [ownershipReason, setOwnershipReason] = useState('');
     const [ownerCandidatesLoading, setOwnerCandidatesLoading] = useState(false);
+    const [modelAgent, setModelAgent] = useState<Agent | null>(null);
+    const [selectedModelId, setSelectedModelId] = useState('');
 
     const { data: hrAgent } = useQuery({
         queryKey: ['hr-agent', selectedTenantId],
@@ -76,7 +87,18 @@ export default function WorkspaceDigitalEmployeesSection({ selectedTenantId }: W
         enabled: canManageEmployees,
     });
 
+    const { data: models = [] } = useQuery({
+        queryKey: ['llm-models', selectedTenantId],
+        queryFn: () => enterpriseApi.llmModels(selectedTenantId || undefined),
+        enabled: canManageEmployees,
+        retry: false,
+    });
+
     const userById = new Map(users.map((user) => [user.id, user]));
+    const modelById = new Map((Array.isArray(models) ? models : []).map((m) => [m.id, m]));
+    const defaultModel = (Array.isArray(models) ? models : []).find((m) => m.is_default && m.enabled);
+    const enabledModels = (Array.isArray(models) ? models : []).filter((m) => m.enabled);
+
     const employeeName = (employee: { id: string; name: string }) => {
         const agent = agents.find((item) => item.id === employee.id);
         const owner = agent && userById.get(agent.owner_user_id || agent.creator_id);
@@ -155,6 +177,19 @@ export default function WorkspaceDigitalEmployeesSection({ selectedTenantId }: W
         },
     });
 
+    const changeModelMutation = useMutation({
+        mutationFn: ({ agentId, modelId }: { agentId: string; modelId: string }) =>
+            agentApi.update(agentId, { primary_model_id: modelId || undefined }),
+        onSuccess: () => {
+            invalidateEmployeeLists();
+            setModelAgent(null);
+            showAppToast(t('v3Admin.employees.modelUpdated', 'Model updated'), 'success');
+        },
+        onError: (error: any) => {
+            showAppToast(error?.message || t('v3Admin.employees.modelUpdateFailed', 'Failed to update model'), 'error');
+        },
+    });
+
     const endTrackingMutation = useMutation({
         mutationFn: (employee: AgentRetirementPending) => agentApi.endRetirementTracking(employee.id, {
             request_id: crypto.randomUUID(),
@@ -227,163 +262,284 @@ export default function WorkspaceDigitalEmployeesSection({ selectedTenantId }: W
         });
     };
 
+    const openModelModal = (agent: Agent) => {
+        setModelAgent(agent);
+        setSelectedModelId(agent.primary_model_id || defaultModel?.id || '');
+    };
+
     if (!canManageEmployees) {
         return (
-            <div className="ws-employees-page">
-                <div className="card">
-                    <h3 className="ws-employees-title">
-                        {t('workspace.digitalEmployees.title', 'Digital Employee Management')}
-                    </h3>
-                    <p className="ws-employees-desc">
-                        {t('workspace.digitalEmployees.adminOnly', 'Only company administrators can manage digital employees here.')}
-                    </p>
+            <div className="v3a-sec">
+                <div className="v3a-pg-title">
+                    <h2>{t('workspace.digitalEmployees.title', 'Digital Employee Management')}</h2>
+                    <p>{t('workspace.digitalEmployees.adminOnly', 'Only company administrators can manage digital employees here.')}</p>
                 </div>
             </div>
         );
     }
 
     return (
-        <div className="ws-employees-page">
-            <div className="card ws-employees-card">
-                <div className="ws-employees-head">
-                    <div>
-                        <h3 className="ws-employees-title">
-                            {t('workspace.digitalEmployees.title', 'Digital Employee Management')}
-                        </h3>
-                        <p className="ws-employees-desc">
-                            {t('workspace.digitalEmployees.description', 'Company admins can review and deactivate tenant digital employees from this governed backend surface.')}
-                        </p>
-                    </div>
-                    <Link className="btn btn-primary ws-employees-create" to="/">
-                        {t('nav.newDigitalEmployee', 'New digital employee')}
-                    </Link>
+        <div className="v3a-sec" style={{ gap: 18 }}>
+            <div className="ws-employees-head">
+                <div className="v3a-pg-title">
+                    <h2>{t('workspace.digitalEmployees.title', 'Digital Employee Management')}</h2>
+                    <p>{t('workspace.digitalEmployees.description', 'Company admins can review and deactivate tenant digital employees from this governed backend surface.')}</p>
                 </div>
+                <Link className="btn btn-primary btn-sm ws-employees-create" to="/">
+                    {t('nav.newDigitalEmployee', 'New digital employee')}
+                </Link>
+            </div>
 
-                {retirementError && <p role="alert">
-                    {t('workspace.digitalEmployees.retirementLoadFailed', 'Pending retirement could not be loaded.')}{' '}
-                    <button type="button" className="btn btn-secondary" onClick={() => void reloadRetirements()}>
+            {retirementError && (
+                <div className="v3a-callout-row" role="alert">
+                    <span className="v3a-callout-icon"><IconAlertCircle size={17} stroke={1.75} /></span>
+                    <span className="v3a-callout-body">
+                        {t('workspace.digitalEmployees.retirementLoadFailed', 'Pending retirement could not be loaded.')}
+                    </span>
+                    <button type="button" className="btn btn-sm" onClick={() => void reloadRetirements()}>
                         {t('common.retry', 'Retry')}
                     </button>
-                </p>}
-                {pendingRetirements.length > 0 && <section aria-label={t('workspace.digitalEmployees.deactivatedTitle', 'Deactivated digital employees')}>
-                    <h4>{t('workspace.digitalEmployees.deactivatedTitle', 'Deactivated digital employees')}</h4>
-                    <p>{t('workspace.digitalEmployees.deactivatedDesc', 'Deactivated employees keep their files, memory and conversations. Unconfirmed external work stays listed for review; ending local tracking does not confirm that the external runner stopped.')}</p>
-                    <ul>{pendingRetirements.map((employee) => <li key={employee.id}>
-                        <Link to={`/agents/${employee.id}`} className="ws-employees-deactivated-link">{employeeName(employee)}</Link>
-                        {' '}
-                        {!!employee.remote_work_count && t('workspace.digitalEmployees.unconfirmedRemoteWork', '{{count}} unconfirmed external task(s)', { count: employee.remote_work_count })}
-                        {' '}
-                        {!!employee.local_work_count && t('workspace.digitalEmployees.unconfirmedLocalWork', '{{count}} unconfirmed delegation(s)', { count: employee.local_work_count })}
-                        {' '}
-                        {(!!employee.remote_work_count || !!employee.local_work_count) && <button type="button"
-                            className="btn btn-secondary" disabled={deactivateAgentMutation.isPending}
-                            onClick={() => deactivateAgentMutation.mutate(employee.id)}>
-                            {t('workspace.digitalEmployees.retryDeactivateButton', 'Retry deactivation')}
-                        </button>}
-                        <button type="button" className="btn btn-secondary" disabled={restoreAgentMutation.isPending}
-                            onClick={() => restoreAgentMutation.mutate(employee.id)}>
-                            {t('workspace.digitalEmployees.restoreEmployeeButton', 'Restore')}
-                        </button>
-                        {!!employee.inactive_requester_work_count && employee.tracking_version && <button type="button"
-                            className="btn btn-secondary" disabled={endTrackingMutation.isPending}
-                            onClick={() => void endInactiveTracking(employee)}>
-                            {t('workspace.digitalEmployees.endInactiveTracking', 'End tracking for inactive requesters')}
-                        </button>}
-                    </li>)}</ul>
-                </section>}
+                </div>
+            )}
 
-                {agentsLoading ? (
-                    <div className="ws-employees-loading">
-                        {t('common.loading', 'Loading...')}
+            {pendingRetirements.length > 0 && (
+                <section className="v3a-callout-row ws-employees-recall" aria-label={t('workspace.digitalEmployees.deactivatedTitle', 'Deactivated digital employees')}>
+                    <span className="v3a-callout-icon"><IconAlertCircle size={17} stroke={1.75} /></span>
+                    <div className="v3a-callout-body">
+                        <b>{t('workspace.digitalEmployees.deactivatedTitle', 'Deactivated digital employees')}</b>
+                        <p className="ws-employees-recall-desc">
+                            {t('workspace.digitalEmployees.deactivatedDesc', 'Deactivated employees keep their files, memory and conversations. Unconfirmed external work stays listed for review; ending local tracking does not confirm that the external runner stopped.')}
+                        </p>
+                        <ul className="ws-employees-recall-list">
+                            {pendingRetirements.map((employee) => (
+                                <li key={employee.id} className="ws-employees-recall-item">
+                                    <Link to={`/agents/${employee.id}`} className="ws-employees-deactivated-link">
+                                        {employeeName(employee)}
+                                    </Link>
+                                    {!!employee.remote_work_count && (
+                                        <span className="v3a-meta">
+                                            {t('workspace.digitalEmployees.unconfirmedRemoteWork', '{{count}} unconfirmed external task(s)', { count: employee.remote_work_count })}
+                                        </span>
+                                    )}
+                                    {!!employee.local_work_count && (
+                                        <span className="v3a-meta">
+                                            {t('workspace.digitalEmployees.unconfirmedLocalWork', '{{count}} unconfirmed delegation(s)', { count: employee.local_work_count })}
+                                        </span>
+                                    )}
+                                    <span className="ws-employees-recall-btns">
+                                        {(!!employee.remote_work_count || !!employee.local_work_count) && (
+                                            <button
+                                                type="button"
+                                                className="btn btn-sm"
+                                                disabled={deactivateAgentMutation.isPending}
+                                                onClick={() => deactivateAgentMutation.mutate(employee.id)}
+                                            >
+                                                {t('workspace.digitalEmployees.retryDeactivateButton', 'Retry deactivation')}
+                                            </button>
+                                        )}
+                                        <button
+                                            type="button"
+                                            className="btn btn-sm"
+                                            disabled={restoreAgentMutation.isPending}
+                                            onClick={() => restoreAgentMutation.mutate(employee.id)}
+                                        >
+                                            {t('workspace.digitalEmployees.restoreEmployeeButton', 'Restore')}
+                                        </button>
+                                        {!!employee.inactive_requester_work_count && employee.tracking_version && (
+                                            <button
+                                                type="button"
+                                                className="btn btn-sm"
+                                                disabled={endTrackingMutation.isPending}
+                                                onClick={() => void endInactiveTracking(employee)}
+                                            >
+                                                {t('workspace.digitalEmployees.endInactiveTracking', 'End tracking for inactive requesters')}
+                                            </button>
+                                        )}
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
                     </div>
-                ) : (
-                    <div className="ws-employees-table-wrap">
-                        <table className="ws-employees-table">
-                            <thead>
-                                <tr className="ws-employees-thead-row">
-                                    <th className="ws-employees-th">{t('workspace.digitalEmployees.employeeName', 'Employee')}</th>
-                                    <th className="ws-employees-th">{t('workspace.digitalEmployees.employeeOwner', 'Owner')}</th>
-                                    <th className="ws-employees-th">{t('workspace.digitalEmployees.employeeUsage', 'Who can use it')}</th>
-                                    <th className="ws-employees-th">{t('workspace.digitalEmployees.employeeStatus', 'Status')}</th>
-                                    <th className="ws-employees-th-right">{t('workspace.digitalEmployees.employeeActions', 'Actions')}</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {(agents as Agent[]).map((agent) => {
-                                    const protectedAgent = isSystemProtectedAgent(agent);
-                                    const ownerId = agent.owner_user_id || agent.creator_id;
-                                    const owner = userById.get(ownerId);
-                                    return (
-                                        <tr key={agent.id} className="ws-employees-row">
-                                            <td className="ws-employees-td">
-                                                <div className="ws-employees-name">{employeeName(agent)}</div>
-                                                <div className="ws-employees-role">
-                                                    {/* X1-r3 ruling 7: only the viewer's own assistant row keeps the
-                                                        possessive role label; another member's default assistant is
-                                                        neutral — it works for that member, not for this viewer. */}
-                                                    {String(agent.id) === String(assistantAgentId || '')
-                                                        ? assistantRoleForDisplay(agent.role_description || '', t('assistant.role', 'The user\'s assistant')) || t('employees.noRole', 'No role description yet')
-                                                        : agent.role_description === PLATFORM_ASSISTANT_ROLE
-                                                            ? t('assistant.memberRole', 'A member\'s personal assistant')
-                                                            : agent.role_description || t('employees.noRole', 'No role description yet')}
-                                                </div>
-                                            </td>
-                                            <td className="ws-employees-td" data-label={t('workspace.digitalEmployees.employeeOwner', 'Owner')}>
-                                                <div className="ws-employees-owner-name">
-                                                    {owner?.display_name || owner?.email || t('workspace.digitalEmployees.ownerUnknown', 'Unknown user')}
-                                                </div>
-                                                {owner?.email && <div className="ws-employees-owner-email">{owner.email}</div>}
-                                            </td>
-                                            <td className="ws-employees-td" data-label={t('workspace.digitalEmployees.employeeUsage', 'Who can use it')}><EmployeeUsage agentId={agent.id} /></td>
-                                            <td className="ws-employees-td" data-label={t('workspace.digitalEmployees.employeeStatus', 'Status')}>{agent.deactivated_at
-                                                ? t('workspace.digitalEmployees.inactive', 'Deactivated')
-                                                : t('workspace.digitalEmployees.active', 'Active')}</td>
-                                            <td className="ws-employees-td-right">
-                                                <div className="ws-employees-actions">
-                                                    <Link to={`/agents/${agent.id}`} className="btn btn-ghost">
-                                                        {t('employees.actions.detail', 'Detail')}
-                                                    </Link>
+                </section>
+            )}
+
+            {agentsLoading ? (
+                <div className="ws-employees-loading">{t('common.loading', 'Loading...')}</div>
+            ) : (
+                <div className="v3a-table-wrap">
+                    <table className="ui-table">
+                        <thead>
+                            <tr>
+                                <th>{t('workspace.digitalEmployees.employeeName', 'Employee')}</th>
+                                <th>{t('workspace.digitalEmployees.employeeOwner', 'Owner')}</th>
+                                <th>{t('workspace.digitalEmployees.employeeUsage', 'Who can use it')}</th>
+                                <th>{t('v3Admin.employees.colModel', 'Model')}</th>
+                                <th>{t('v3Admin.employees.colMonthTokens', 'This month')}</th>
+                                <th>{t('workspace.digitalEmployees.employeeStatus', 'Status')}</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {(agents as Agent[]).map((agent) => {
+                                const protectedAgent = isSystemProtectedAgent(agent);
+                                const ownerId = agent.owner_user_id || agent.creator_id;
+                                const owner = userById.get(ownerId);
+                                const resolvedName = employeeName(agent);
+                                const modelLabel = agent.primary_model_id
+                                    ? (modelById.get(agent.primary_model_id)?.label || defaultModel?.label || '—')
+                                    : (defaultModel?.label || '—');
+                                const isOwnAssistant = String(agent.id) === String(assistantAgentId || '');
+                                return (
+                                    <tr key={agent.id}>
+                                        <td>
+                                            <span className="v3a-person">
+                                                <Avatar
+                                                    id={agent.id}
+                                                    name={resolvedName}
+                                                    tone={isOwnAssistant ? 'ink' : undefined}
+                                                    size="sm"
+                                                />
+                                                <span className="ws-employees-name-stack">
+                                                    <b className="ws-employees-name">{resolvedName}</b>
+                                                    <span className="v3a-meta ws-employees-role">
+                                                        {isOwnAssistant
+                                                            ? assistantRoleForDisplay(agent.role_description || '', t('assistant.role', 'The user\'s assistant')) || t('employees.noRole', 'No role description yet')
+                                                            : agent.role_description === PLATFORM_ASSISTANT_ROLE
+                                                                ? t('assistant.memberRole', 'A member\'s personal assistant')
+                                                                : agent.role_description || t('employees.noRole', 'No role description yet')}
+                                                    </span>
+                                                </span>
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <div className="ws-employees-owner-name">
+                                                {owner?.display_name || owner?.email || t('workspace.digitalEmployees.ownerUnknown', 'Unknown user')}
+                                            </div>
+                                            {owner?.email && <div className="v3a-meta">{owner.email}</div>}
+                                        </td>
+                                        <td><EmployeeUsage agentId={agent.id} /></td>
+                                        <td><span className="v3a-meta">{agent.deactivated_at ? '—' : modelLabel}</span></td>
+                                        <td><span className="v3a-meta">{formatCompactTokens(agent.tokens_used_month)}</span></td>
+                                        <td>
+                                            {agent.deactivated_at ? (
+                                                <span className="v3a-pill-line">
+                                                    {t('workspace.digitalEmployees.inactive', 'Deactivated')}
+                                                </span>
+                                            ) : (
+                                                <span className="ui-chip ui-chip-success">
+                                                    {t('workspace.digitalEmployees.active', 'Active')}
+                                                </span>
+                                            )}
+                                        </td>
+                                        <td>
+                                            <div className="ws-employees-actions">
+                                                <Link to={`/agents/${agent.id}`} className="btn btn-ghost btn-sm">
+                                                    {t('employees.actions.detail', 'Detail')}
+                                                </Link>
+                                                {!agent.deactivated_at && enabledModels.length > 0 && (
                                                     <button
                                                         type="button"
-                                                        className="btn btn-ghost"
-                                                        onClick={() => void openOwnershipModal(agent)}
+                                                        className="btn btn-ghost btn-sm"
+                                                        onClick={() => openModelModal(agent)}
                                                     >
-                                                        {t('workspace.digitalEmployees.changeOwner', 'Change owner')}
+                                                        {t('v3Admin.employees.changeModel', 'Change model')}
                                                     </button>
-                                                    {agent.deactivated_at ? (
-                                                        <button type="button" className="btn btn-ghost" disabled={restoreAgentMutation.isPending}
-                                                            onClick={() => restoreAgentMutation.mutate(agent.id)}>
-                                                            {t('workspace.digitalEmployees.restoreEmployeeButton', 'Restore')}
-                                                        </button>
-                                                    ) : protectedAgent ? (
-                                                        <span className="ws-employees-protected">
-                                                            {t('workspace.digitalEmployees.systemProtected', 'System protected')}
-                                                        </span>
-                                                    ) : (
-                                                        <button
-                                                            type="button"
-                                                            className="btn btn-ghost ws-employees-del"
-                                                            onClick={() => void handleDeactivateAgent(agent)}
-                                                            disabled={deactivateAgentMutation.isPending}
-                                                        >
-                                                            {t('workspace.digitalEmployees.deactivateEmployeeButton', 'Deactivate')}
-                                                        </button>
-                                                    )}
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    );
-                                })}
-                            </tbody>
-                        </table>
-                        {(agents as Agent[]).length === 0 && (
-                            <div className="ws-employees-loading">
-                                {t('workspace.digitalEmployees.noEmployees', 'No digital employees found.')}
-                            </div>
-                        )}
-                    </div>
+                                                )}
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-ghost btn-sm"
+                                                    onClick={() => void openOwnershipModal(agent)}
+                                                >
+                                                    {t('workspace.digitalEmployees.changeOwner', 'Change owner')}
+                                                </button>
+                                                {agent.deactivated_at ? (
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-ghost btn-sm"
+                                                        disabled={restoreAgentMutation.isPending}
+                                                        onClick={() => restoreAgentMutation.mutate(agent.id)}
+                                                    >
+                                                        {t('workspace.digitalEmployees.restoreEmployeeButton', 'Restore')}
+                                                    </button>
+                                                ) : protectedAgent ? (
+                                                    <span className="v3a-meta ws-employees-protected">
+                                                        {t('workspace.digitalEmployees.systemProtected', 'System protected')}
+                                                    </span>
+                                                ) : (
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-ghost btn-sm ws-employees-del"
+                                                        onClick={() => void handleDeactivateAgent(agent)}
+                                                        disabled={deactivateAgentMutation.isPending}
+                                                    >
+                                                        {t('workspace.digitalEmployees.deactivateEmployeeButton', 'Deactivate')}
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </td>
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
+                    {(agents as Agent[]).length === 0 && (
+                        <div className="v3a-li-empty">
+                            {t('workspace.digitalEmployees.noEmployees', 'No digital employees found.')}
+                        </div>
+                    )}
+                </div>
+            )}
+
+            <p className="v3a-meta">
+                {t('v3Admin.employees.footerNote', 'Digital employees created by members also appear in this table.')}
+            </p>
+
+            <Modal
+                open={Boolean(modelAgent)}
+                onClose={() => { if (!changeModelMutation.isPending) setModelAgent(null); }}
+                title={t('v3Admin.employees.changeModelTitle', 'Change digital employee model')}
+                width={460}
+                footer={(
+                    <>
+                        <button type="button" className="btn btn-sm" onClick={() => setModelAgent(null)} disabled={changeModelMutation.isPending}>
+                            {t('common.cancel', 'Cancel')}
+                        </button>
+                        <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            disabled={!modelAgent || !selectedModelId || changeModelMutation.isPending}
+                            onClick={() => modelAgent && changeModelMutation.mutate({ agentId: modelAgent.id, modelId: selectedModelId })}
+                        >
+                            {changeModelMutation.isPending ? t('common.saving', 'Saving...') : t('common.save', 'Save')}
+                        </button>
+                    </>
                 )}
-            </div>
+            >
+                <div className="ws-employees-owner-modal">
+                    <p className="ws-employees-owner-note">
+                        {t('v3Admin.employees.changeModelDesc', 'Members only see the model name in chat; only admins can switch models.')}
+                    </p>
+                    <div className="form-group">
+                        <label className="form-label" htmlFor="agent-model-select">
+                            {t('v3Admin.employees.selectModel', 'Select model')}
+                        </label>
+                        <select
+                            id="agent-model-select"
+                            className="ui-select"
+                            style={{ width: '100%', height: 36 }}
+                            value={selectedModelId}
+                            onChange={(event) => setSelectedModelId(event.target.value)}
+                        >
+                            {enabledModels.map((model) => (
+                                <option key={model.id} value={model.id}>
+                                    {model.label}{model.is_default ? ` (${t('v3Admin.models.defaultTag', 'Default')})` : ''}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+                </div>
+            </Modal>
+
             <Modal
                 open={Boolean(ownershipAgent)}
                 onClose={() => {
@@ -395,7 +551,7 @@ export default function WorkspaceDigitalEmployeesSection({ selectedTenantId }: W
                     <>
                         <button
                             type="button"
-                            className="btn btn-secondary"
+                            className="btn btn-sm"
                             onClick={() => setOwnershipAgent(null)}
                             disabled={transferOwnerMutation.isPending}
                         >
@@ -403,7 +559,7 @@ export default function WorkspaceDigitalEmployeesSection({ selectedTenantId }: W
                         </button>
                         <button
                             type="button"
-                            className="btn btn-primary"
+                            className="btn btn-primary btn-sm"
                             onClick={() => void submitOwnershipTransfer()}
                             disabled={
                                 ownerCandidatesLoading

@@ -17,6 +17,7 @@ import WorkspaceInfoSection from './workspace/WorkspaceInfoSection';
 import LegacyCompanyFilesExportCard from './workspace/LegacyCompanyFilesExportCard';
 import WorkspaceInvitesSection from './workspace/WorkspaceInvitesSection';
 import WorkspaceLlmSection from './workspace/WorkspaceLlmSection';
+import WorkspaceModelsBudgetSection from './workspace/WorkspaceModelsBudgetSection';
 import WorkspaceOrgSection from './workspace/WorkspaceOrgSection';
 import WorkspaceQuotasSection from './workspace/WorkspaceQuotasSection';
 import WorkspaceRuntimeBudgetsSection from './workspace/WorkspaceRuntimeBudgetsSection';
@@ -705,28 +706,35 @@ export default function EnterpriseSettings({ forcedTab, hideTabs = false, chrome
                     </div>
                 )}
 
-                {/* ── LLM Model Pool ── */}
+                {/* ── LLM Model Pool & Budgets (v3 模型和预算) ── */}
                 {activeTab === 'llm' && (
-                    <WorkspaceLlmSection
+                    <WorkspaceModelsBudgetSection
+                        selectedTenantId={selectedTenantId}
+                        stats={stats}
                         models={models}
-                        providerOptions={providerOptions}
-                        showAddModel={showAddModel}
-                        editingModelId={editingModelId}
-                        modelForm={modelForm}
-                        onStartCreateModel={handleStartCreateModel}
-                        onCancelModelForm={handleCancelModelForm}
-                        onModelFormChange={handleModelFormChange}
-                        onTestDraftModel={handleTestDraftModel}
-                        onCreateModel={handleCreateModel}
-                        onTestExistingModel={handleTestExistingModel}
-                        onUpdateModel={handleUpdateModel}
-                        onToggleModel={handleToggleModel}
-                        onEditModel={handleEditModel}
-                        onDeleteModel={handleDeleteModel}
-                        onSetDefaultModel={async (id: string) => {
-                            await enterpriseApi.setDefaultModel(id, selectedTenantId);
-                            qc.invalidateQueries({ queryKey: ['llm-models'] });
-                        }}
+                        modelPool={(
+                            <WorkspaceLlmSection
+                                models={models}
+                                providerOptions={providerOptions}
+                                showAddModel={showAddModel}
+                                editingModelId={editingModelId}
+                                modelForm={modelForm}
+                                onStartCreateModel={handleStartCreateModel}
+                                onCancelModelForm={handleCancelModelForm}
+                                onModelFormChange={handleModelFormChange}
+                                onTestDraftModel={handleTestDraftModel}
+                                onCreateModel={handleCreateModel}
+                                onTestExistingModel={handleTestExistingModel}
+                                onUpdateModel={handleUpdateModel}
+                                onToggleModel={handleToggleModel}
+                                onEditModel={handleEditModel}
+                                onDeleteModel={handleDeleteModel}
+                                onSetDefaultModel={async (id: string) => {
+                                    await enterpriseApi.setDefaultModel(id, selectedTenantId);
+                                    qc.invalidateQueries({ queryKey: ['llm-models'] });
+                                }}
+                            />
+                        )}
                     />
                 )}
 

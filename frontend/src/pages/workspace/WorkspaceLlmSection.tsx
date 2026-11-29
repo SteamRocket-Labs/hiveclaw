@@ -1,5 +1,7 @@
 import { useTranslation } from 'react-i18next';
+import { IconCpu, IconPlus } from '@tabler/icons-react';
 
+import { Switch } from '../../components/ui';
 import './WorkspaceLlmSection.css';
 
 export interface WorkspaceLlmModel {
@@ -241,9 +243,12 @@ export default function WorkspaceLlmSection({
   };
 
   return (
-    <div>
+    <div className="ws-llm-v3">
       <div className="ws-llm-toolbar">
-        <button className="btn btn-primary" onClick={onStartCreateModel}>+ {t('enterprise.llm.addModel', 'Add Model')}</button>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onStartCreateModel}>
+          <IconPlus size={14} stroke={2} />
+          {t('enterprise.llm.addModel', 'Add Model')}
+        </button>
       </div>
 
       {showAddModel && !editingModelId ? (
@@ -373,11 +378,11 @@ export default function WorkspaceLlmSection({
         </div>
       ) : null}
 
-      <div className="ws-llm-list">
+      <div className="v3a-list ws-llm-list">
         {models.map((model) => (
-          <div key={model.id}>
+          <div key={model.id} className={`v3a-li${model.enabled ? '' : ' muted-row'}`}>
             {editingModelId === model.id ? (
-              <div className="card ws-llm-card-editing">
+              <div className="ws-llm-card-editing" style={{ width: '100%' }}>
                 <h3 className="ws-llm-form-title">Edit Model</h3>
                 <div className="ws-llm-grid">
                   <div className="form-group">
@@ -397,9 +402,9 @@ export default function WorkspaceLlmSection({
                     {recommendedModels.length > 0 ? (
                       <datalist id="llm-model-recommendations">
                         {recommendedModels.map((item) => {
-                          const model = String(item.model || '');
-                          const label = String(item.label || model);
-                          return model ? <option key={model} value={model}>{label}</option> : null;
+                          const modelItem = String(item.model || '');
+                          const label = String(item.label || modelItem);
+                          return modelItem ? <option key={modelItem} value={modelItem}>{label}</option> : null;
                         })}
                       </datalist>
                     ) : null}
@@ -445,42 +450,50 @@ export default function WorkspaceLlmSection({
                   {renderReasoningControls()}
                 </div>
                 <div className="ws-llm-form-actions">
-                  <button className="btn btn-secondary" onClick={onCancelModelForm}>{t('common.cancel')}</button>
-                  <button className="btn btn-secondary" disabled={!modelForm.model} onClick={onTestExistingModel}>{t('enterprise.llm.test')}</button>
-                  <button className="btn btn-primary" onClick={onUpdateModel} disabled={!modelForm.model}>{t('common.save')}</button>
+                  <button type="button" className="btn btn-sm" onClick={onCancelModelForm}>{t('common.cancel')}</button>
+                  <button type="button" className="btn btn-sm" disabled={!modelForm.model} onClick={onTestExistingModel}>{t('enterprise.llm.test')}</button>
+                  <button type="button" className="btn btn-primary btn-sm" onClick={onUpdateModel} disabled={!modelForm.model}>{t('common.save')}</button>
                 </div>
               </div>
             ) : (
-              <div className="card ws-llm-row">
-                <div>
-                  <div className="ws-llm-model-name">{model.label}</div>
-                  <div className="ws-llm-model-meta">
+              <>
+                <span className="v3a-li-ic" aria-hidden="true">
+                  <IconCpu size={16} stroke={1.75} />
+                </span>
+                <div className="v3a-li-main">
+                  <b>{model.label}</b>
+                  <span className="v3a-meta">
                     {model.provider}/{model.model}
-                    {model.base_url ? <span> · {model.base_url}</span> : null}
-                  </div>
+                    {model.base_url ? ` · ${model.base_url}` : ''}
+                    {!model.enabled ? ` · ${t('v3Admin.models.disabledHint', 'Disabled')}` : ''}
+                  </span>
                 </div>
-                <div className="ws-llm-row-actions">
-                  <button
-                    onClick={() => onToggleModel(model.id, !model.enabled)}
-                    title={model.enabled ? t('enterprise.llm.clickToDisable', 'Click to disable') : t('enterprise.llm.clickToEnable', 'Click to enable')}
-                    className={`ws-llm-toggle ${model.enabled ? 'is-on' : ''}`}
-                  >
-                    <span className="ws-llm-toggle-knob" />
-                  </button>
-                  {model.supports_vision ? <span className="badge badge-info">Vision</span> : null}
+                <div className="v3a-li-end ws-llm-row-actions">
+                  {model.supports_vision ? <span className="v3a-pill-line">Vision</span> : null}
                   {model.is_default && model.default_is_explicit !== false ? (
-                    <span className="badge badge-success">{t('enterprise.llm.default', 'Default')}</span>
+                    <span className="v3a-pill-line">{t('enterprise.llm.default', 'Default')}</span>
                   ) : onSetDefaultModel ? (
-                    <button className="btn btn-ghost ws-llm-set-default" onClick={() => onSetDefaultModel(model.id)}>{t('enterprise.llm.setDefault', 'Set as Default')}</button>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => onSetDefaultModel(model.id)}>
+                      {t('enterprise.llm.setDefault', 'Set as Default')}
+                    </button>
                   ) : null}
-                  <button className="btn btn-ghost" onClick={() => onEditModel(model)}>✏️ {t('enterprise.tools.edit')}</button>
-                  <button className="btn btn-ghost ws-llm-del" onClick={() => onDeleteModel(model.id)}>{t('common.delete')}</button>
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => onEditModel(model)}>
+                    {t('enterprise.tools.edit', 'Edit')}
+                  </button>
+                  <button type="button" className="btn btn-ghost btn-sm ws-llm-del" onClick={() => onDeleteModel(model.id)}>
+                    {t('common.delete', 'Delete')}
+                  </button>
+                  <Switch
+                    checked={model.enabled}
+                    onChange={(next) => onToggleModel(model.id, next)}
+                    aria-label={model.enabled ? t('enterprise.llm.clickToDisable', 'Click to disable') : t('enterprise.llm.clickToEnable', 'Click to enable')}
+                  />
                 </div>
-              </div>
+              </>
             )}
           </div>
         ))}
-        {models.length === 0 ? <div className="ws-llm-empty">{t('common.noData')}</div> : null}
+        {models.length === 0 ? <div className="v3a-li-empty">{t('common.noData')}</div> : null}
       </div>
     </div>
   );

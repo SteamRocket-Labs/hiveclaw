@@ -67,8 +67,9 @@ it.each([
   expect(screen.getByRole('status').textContent).not.toContain('0%');
   expect(screen.getByRole('status').querySelector('progress')?.hasAttribute('value')).toBe(false);
   fireEvent.click(screen.getByRole('button', { name: 'Open composer actions' }));
-  expect((screen.getByRole('menuitem', { name: /Plan Mode/ }) as HTMLButtonElement).disabled).toBe(false);
-  expect((screen.getByRole('menuitem', { name: /Goal mode/ }) as HTMLButtonElement).disabled).toBe(false);
+  // v3: "+" items are relabeled: Plan Mode -> 先给我看计划, Goal mode -> 一直做到完成.
+  expect((screen.getByRole('menuitem', { name: /先给我看计划/ }) as HTMLButtonElement).disabled).toBe(false);
+  expect((screen.getByRole('menuitem', { name: /一直做到完成/ }) as HTMLButtonElement).disabled).toBe(false);
 });
 
 it('blocks Enter during an upload', () => {
@@ -84,7 +85,7 @@ it('keeps the permission badge hidden in default mode while the "+" menu opens t
   expect(screen.queryByTestId('session-composer-permission-badge')).toBeNull();
   expect(screen.queryByTestId('session-composer-permission-menu')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Open composer actions' }));
-  fireEvent.click(screen.getByRole('menuitem', { name: /Session permissions/ }));
+  fireEvent.click(screen.getByRole('menuitem', { name: /这次怎么办事/ })); // v3: was "Session permissions"
   const menu = screen.getByTestId('session-composer-permission-menu');
   expect(menu.hidden).toBe(false);
   expect(screen.queryByTestId('session-composer-permission-badge')).toBeNull();
@@ -96,7 +97,7 @@ it('keeps the permission badge hidden in default mode while the "+" menu opens t
 it('moves focus into the permission picker when it opens from the "+" menu', async () => {
   renderMenuComposer({});
   fireEvent.click(screen.getByRole('button', { name: 'Open composer actions' }));
-  fireEvent.click(screen.getByRole('menuitem', { name: /Session permissions/ }));
+  fireEvent.click(screen.getByRole('menuitem', { name: /这次怎么办事/ })); // v3: was "Session permissions"
   // The chosen menu item disappears; focus must land in the picker, not body.
   await waitFor(() => expect(document.activeElement?.getAttribute('role')).toBe('radio'));
 });

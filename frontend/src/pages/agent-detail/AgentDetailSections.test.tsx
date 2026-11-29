@@ -6074,7 +6074,10 @@ describe('AgentDetail extracted sections', () => {
     );
 
     expect(markup).toContain('btn-stop-generation');
-    expect(markup).toContain('btn-primary');
+    // v3: the send button no longer carries the legacy btn-primary class; it is identified by its test id and is enabled
+    // here because a follow-up is typed.
+    expect(markup).toContain('data-testid="session-composer-send"');
+    expect(markup).not.toMatch(/data-testid="session-composer-send"[^>]*disabled=""/);
     expect(markup).toContain('send');
   });
 
@@ -6236,16 +6239,17 @@ describe('AgentDetail extracted sections', () => {
     expect(composerIndex).toBeGreaterThanOrEqual(0);
     expect(shellIndex).toBeGreaterThan(composerIndex);
     expect(menuIndex).toBeGreaterThan(shellIndex);
-    expect(markup).toContain('Plan Mode');
-    expect(markup).toContain('Goal mode');
-    expect(markup).toContain('Scheduled task');
-    expect(markup).toContain('Upload file');
+    // v3: the "+" menu is relabeled (上传, 从资料里选, 先给我看计划, 一直做到完成, 这次怎么办事) and no longer offers a scheduled task.
+    expect(markup).toContain('先给我看计划');
+    expect(markup).toContain('一直做到完成');
+    expect(markup).not.toContain('Scheduled task');
+    expect(markup).toContain('上传');
     expect(markup).toContain('data-testid="session-composer-action-plan-switch"');
     expect(markup).toContain('data-testid="session-composer-action-goal-switch"');
     expect(markup).not.toContain('data-testid="session-composer-action-schedule-switch"');
     expect(markup).toContain('role="switch"');
     expect(markup).toContain('aria-checked="false"');
-    expect(markup).toContain('Project files');
+    expect(markup).toContain('从资料里选'); // v3: was "Project files"
     expect(markup).toContain('Approve for me');
     expect(markup).toContain('Ask first');
     expect(markup).toContain('Full access');

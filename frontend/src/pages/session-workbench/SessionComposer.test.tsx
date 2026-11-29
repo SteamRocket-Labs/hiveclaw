@@ -78,21 +78,27 @@ describe('SessionComposer', () => {
     expect(markup).toContain('aria-live="polite"');
     expect(markup).toContain('42%');
     expect(markup).toContain('data-testid="session-composer-stop"');
-    expect(markup).toContain('data-testid="session-composer-send"');
+    // v3: while a run is going the send button shows only when a follow-up can be sent; an upload in progress cannot,
+    // so only Stop is left. With a typed follow-up and nothing uploading, Send and Stop sit side by side.
+    expect(markup).not.toContain('data-testid="session-composer-send"');
+    const followUp = renderComposer({ running: true, value: 'and then?' });
+    expect(followUp).toContain('data-testid="session-composer-stop"');
+    expect(followUp).toContain('data-testid="session-composer-send"');
   });
 
   it('renders Goal as a first-class mutually visible intent switch', () => {
     const markup = renderComposer({ goalModeRequested: true });
 
     expect(markup).toContain('data-testid="session-composer-action-goal-switch"');
-    expect(markup).toContain('aria-label="Goal mode"');
+    // v3: relabeled 一直做到完成 (was "Goal mode")
+    expect(markup).toContain('aria-label="一直做到完成"');
     expect(markup).toContain('aria-checked="true"');
-    expect(markup).toContain('Create a durable goal and start its first turn');
+    expect(markup).toContain('下一条消息会作为一个目标，做到完成为止');
   });
 
   it('does not advertise Goal mode on transports without the durable Goal contract', () => {
     const markup = renderComposer({ goalModeAvailable: false });
 
-    expect(markup).not.toContain('Goal mode');
+    expect(markup).not.toContain('一直做到完成'); // v3: was "Goal mode"
   });
 });

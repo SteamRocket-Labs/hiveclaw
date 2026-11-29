@@ -663,7 +663,7 @@ describe('v3-fix-set regressions', () => {
     ]);
     renderRoute('/agents/agent-weekly/settings/history');
     await screen.findByText('我的周报任务');
-    const statBox = screen.getAllByText('定时任务')[0].closest('.v3-stat')!;
+    const statBox = screen.getAllByText('定时任务')[0].closest('.v3-stat') as HTMLElement;
     expect(within(statBox).getByText('1')).toBeTruthy();
 
     // ScheduledWork.tsx imports Connections.css for .vault-page

@@ -15,7 +15,7 @@ from sqlalchemy.orm import selectinload
 
 from app.database import get_db, tenant_scoped_session
 from app.models.skill import Skill, SkillFile
-from app.core.security import require_role, get_current_user
+from app.core.security import get_current_admin, get_current_user
 from app.models.user import User
 from app.services.external_capabilities.skill_source_adapter import (
     stage_remote_external_skill_source_review_for_tenant,
@@ -732,7 +732,7 @@ async def get_skill(
 @router.post("/")
 async def create_skill(
     body: SkillCreateIn,
-    current_user: User = Depends(require_role("platform_admin")),
+    current_user: User = Depends(get_current_admin),
 ):
     """Create a custom skill."""
     files_for_guard = (
@@ -813,7 +813,7 @@ class SkillUpdateIn(BaseModel):
 async def update_skill(
     skill_id: str,
     body: SkillUpdateIn,
-    current_user: User = Depends(require_role("platform_admin")),
+    current_user: User = Depends(get_current_admin),
 ):
     """Update a skill's metadata and/or files."""
     if body.files is not None:
@@ -872,7 +872,7 @@ async def update_skill(
 @router.delete("/{skill_id}")
 async def delete_skill(
     skill_id: str,
-    current_user: User = Depends(require_role("platform_admin")),
+    current_user: User = Depends(get_current_admin),
 ):
     """Delete a skill (not builtin)."""
     async with tenant_scoped_session(current_user.tenant_id) as db:
@@ -938,12 +938,17 @@ def _mask_token(token: str) -> str:
 
 @router.get("/settings/token")
 async def get_skill_token_status(
-    current_user=Depends(require_role("platform_admin")),
+    current_user=Depends(get_current_admin),
 ):
-    """Check if GitHub token and ClawHub key are configured for this tenant."""
+    """Report the selected company's keys; only operators can inspect environment defaults."""
     tenant_id = str(current_user.tenant_id) if current_user.tenant_id else None
-    gh_token = await _get_github_token(tenant_id)
-    ch_key = await _get_clawhub_key(tenant_id)
+    if current_user.role == "org_admin":
+        tenant_id = str(_current_tenant_or_400(current_user))
+        gh_token = await _get_tenant_setting(tenant_id, "github_token")
+        ch_key = await _get_tenant_setting(tenant_id, "clawhub_key")
+    else:
+        gh_token = await _get_github_token(tenant_id)
+        ch_key = await _get_clawhub_key(tenant_id)
     return {
         "configured": bool(gh_token),
         "source": "tenant" if tenant_id else "env",
@@ -956,7 +961,7 @@ async def get_skill_token_status(
 @router.put("/settings/token")
 async def set_skill_token(
     body: SkillSettingsIn,
-    current_user=Depends(require_role("platform_admin")),
+    current_user=Depends(get_current_admin),
 ):
     """Save GitHub token and/or ClawHub key for this tenant."""
     if not current_user.tenant_id:
@@ -1056,12 +1061,13 @@ class BrowseWriteIn(BaseModel):
 
 
 @router.put("/browse/write")
-async def browse_write(body: BrowseWriteIn, current_user: User = Depends(require_role("platform_admin"))):
+async def browse_write(body: BrowseWriteIn, current_user: User = Depends(get_current_admin)):
     """Write a file in a skill folder. Creates the skill if the folder doesn't exist."""
     parts = body.path.strip("/").split("/", 1)
     if len(parts) < 2:
         raise HTTPException(400, "Path must include folder and file")
     folder, file_path = parts
+    _guard_skill_files_or_raise([{"path": file_path, "content": body.content}], source="admin_browse_write")
     async with tenant_scoped_session(current_user.tenant_id) as db:
         skill_q = select(Skill).where(Skill.folder_name == folder).options(selectinload(Skill.files))
         scope_clause = _skill_scope_clause(current_user)
@@ -1121,7 +1127,7 @@ async def browse_write(body: BrowseWriteIn, current_user: User = Depends(require
 
 
 @router.delete("/browse/delete")
-async def browse_delete(path: str, current_user: User = Depends(require_role("platform_admin"))):
+async def browse_delete(path: str, current_user: User = Depends(get_current_admin)):
     """Delete a file or an entire skill folder."""
     parts = path.strip("/").split("/", 1)
     folder = parts[0]

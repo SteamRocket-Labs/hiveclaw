@@ -4,14 +4,21 @@ import { useTranslation } from 'react-i18next';
 import type { ThreadItem } from '../../api/domains/threadItems.generated';
 import { runtimeFailurePresentation, type RuntimeFailurePresentation } from '../session-workbench/runtimeFailurePresentation';
 import type { AgentChatMessage } from './chatRuntime';
-import { openDetailedRecord, recordRows } from './DetailedRecordDrawer';
+import { dedupeSteps, isInternalStep } from './RunDisclosureBlock';
+import { openDetailedRecord, toolSteps } from './DetailedRecordDrawer';
 import './v3Cards.css';
 
-/** Steps the colleague finished in this turn before it stopped: the tool calls since the member's last message. */
+/**
+ * Steps the colleague really finished in this turn before it stopped, counted the way the member's step list counts:
+ * the tool calls since the member's last message, in the run disclosure's own step state (legacy and native alike),
+ * without the platform's bookkeeping steps and with a retried call counted once. A failed, refused, cancelled or
+ * still-waiting step is not finished.
+ */
 export function stepsDoneBefore(timeline: AgentChatMessage[], index: number): number {
   let from = 0;
   for (let i = index - 1; i >= 0; i -= 1) if (timeline[i].role === 'user') { from = i + 1; break; }
-  return recordRows(timeline.slice(from, index)).filter((row) => row.state === 'ok').length;
+  return dedupeSteps(toolSteps(timeline.slice(from, index)).filter((step) => !isInternalStep(step)))
+    .filter((step) => step.status === 'done').length;
 }
 
 type Act = 'retry' | 'admin' | 'ask' | 'unsure';

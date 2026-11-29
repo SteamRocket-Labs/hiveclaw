@@ -4,6 +4,7 @@ import { IconCopy, IconX } from '@tabler/icons-react';
 
 import { showAppToast } from '../../components/AppDialogs';
 import type { AgentChatMessage } from './chatRuntime';
+import { buildRunTimelineFromMessages, type RunStepSnapshot } from './chatDisclosureReducer';
 import './v3Cards.css';
 
 /**
@@ -23,44 +24,52 @@ export type RecordRow = {
   tool: string;
   source: string;
   durationMs: number | null;
-  state: 'ok' | 'bad' | 'running';
+  /** ok = done, bad = failed or cancelled, running = still going, unfinished = waiting or interrupted. */
+  state: 'ok' | 'bad' | 'running' | 'unfinished';
 };
 
-const SOURCE_KEYS = ['path', 'file_path', 'filename', 'file', 'url', 'query', 'command', 'name', 'title', 'target', 'text', 'content'];
+const toolNameOfStep = (step: RunStepSnapshot): string => {
+  const name = (step.details as { toolName?: unknown } | null)?.toolName;
+  return typeof name === 'string' ? name : '';
+};
 
-/** What the step touched: the first meaningful argument, cut short. Never the whole payload. */
-export function stepSource(args: Record<string, unknown> | undefined): string {
-  if (!args) return '';
-  const pick = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : '');
-  const text = SOURCE_KEYS.map((key) => pick(args[key])).find(Boolean)
-    || Object.values(args).map(pick).find(Boolean) || '';
-  const single = text.replace(/\s+/g, ' ');
-  return single.length > 110 ? `${single.slice(0, 110)}…` : single;
-}
-
-export function recordRows(messages: AgentChatMessage[]): RecordRow[] {
-  const rows: RecordRow[] = [];
+/** Every tool call of the conversation once, in order, including the runs an answer carries as `runSourceMessages`. */
+export function toolCallMessages(messages: AgentChatMessage[]): AgentChatMessage[] {
+  const calls: AgentChatMessage[] = [];
   const seen = new Set<string>();
   const visit = (message: AgentChatMessage, index: number) => {
     message.runSourceMessages?.forEach(visit);
     if (message.role !== 'tool_call' || !message.toolName) return;
-    const meta = message.toolMeta as { kind?: string; durationMs?: number | null; status?: string | null } | null | undefined;
-    const step = meta?.kind === 'runtime_step' ? meta : null;
     const key = message.transcriptEventId || message.eventToolCallId || message.id || `${message.timestamp}:${message.toolName}:${index}`;
     if (seen.has(key)) return;
     seen.add(key);
-    const status = String(step?.status || '').toLowerCase();
-    rows.push({
-      key,
-      time: message.timestamp || null,
-      tool: message.toolName,
-      source: stepSource(message.toolArgs),
-      durationMs: typeof step?.durationMs === 'number' ? step.durationMs : null,
-      state: message.toolStatus === 'running' ? 'running' : ['failed', 'error', 'cancelled'].includes(status) ? 'bad' : 'ok',
-    });
+    calls.push(message);
   };
   messages.forEach(visit);
-  return rows;
+  return calls;
+}
+
+/**
+ * The tool steps as the run disclosure computes them (chatDisclosureReducer): the same state and duration for the
+ * legacy and the native Session V2 shape, and the same member-safe summary (a file name, a host, a query) as the
+ * step the member sees. The drawer adds no second rule for state, duration or what a step touched.
+ */
+export function toolSteps(messages: AgentChatMessage[]): RunStepSnapshot[] {
+  return buildRunTimelineFromMessages(toolCallMessages(messages), { activeRun: true })
+    .steps.filter((step) => toolNameOfStep(step));
+}
+
+export function recordRows(messages: AgentChatMessage[]): RecordRow[] {
+  return toolSteps(messages).map((step) => ({
+    key: step.id,
+    time: step.startedAt || null,
+    tool: toolNameOfStep(step),
+    source: step.summary || '',
+    durationMs: typeof step.durationMs === 'number' ? step.durationMs : null,
+    state: step.status === 'done' ? 'ok'
+      : step.status === 'failed' || step.status === 'cancelled' ? 'bad'
+        : step.status === 'running' ? 'running' : 'unfinished',
+  }));
 }
 
 function clockWithSeconds(iso: string | null, language: string): string {
@@ -100,7 +109,7 @@ export default function DetailedRecordDrawer({ messages, sessionId }: { messages
     : '';
   const copy = async () => {
     const text = [`session ${sessionId || '-'}`, ...rows.map((row) => [clockWithSeconds(row.time, language), row.tool, row.source,
-      row.durationMs != null ? seconds(row.durationMs) : '', row.state === 'bad' ? 'failed' : row.state === 'running' ? 'running' : 'ok'].filter(Boolean).join('  '))].join('\n');
+      row.durationMs != null ? seconds(row.durationMs) : '', row.state === 'bad' ? 'failed' : row.state === 'running' ? 'running' : row.state === 'unfinished' ? 'not finished' : 'ok'].filter(Boolean).join('  '))].join('\n');
     try {
       await navigator.clipboard.writeText(text);
       showAppToast(t('v3Cards.record.copied', 'Diagnostics copied.'), 'success');
@@ -126,8 +135,8 @@ export default function DetailedRecordDrawer({ messages, sessionId }: { messages
                 <span className="t">{clockWithSeconds(row.time, language)}</span>
                 <code className="tool">{row.tool}</code>
                 <span className="d">{row.durationMs != null ? seconds(row.durationMs) : ''}</span>
-                <span className={`s ${row.state === 'bad' ? 'bad' : 'ok'}`} aria-label={row.state === 'bad' ? t('v3Cards.record.failed', 'Failed') : row.state === 'running' ? t('v3Cards.record.running', 'Running') : t('v3Cards.record.ok', 'Done')}>
-                  {row.state === 'bad' ? '✗' : row.state === 'running' ? '…' : '✓'}
+                <span className={`s${row.state === 'bad' ? ' bad' : row.state === 'ok' ? ' ok' : ''}`} aria-label={row.state === 'bad' ? t('v3Cards.record.failed', 'Failed') : row.state === 'running' ? t('v3Cards.record.running', 'Running') : row.state === 'unfinished' ? t('v3Cards.record.unfinished', 'Not finished') : t('v3Cards.record.ok', 'Done')}>
+                  {row.state === 'bad' ? '✗' : row.state === 'ok' ? '✓' : '…'}
                 </span>
                 {row.source && <span className="arg">{row.source}</span>}
               </li>

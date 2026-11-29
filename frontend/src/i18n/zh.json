@@ -7384,6 +7384,7 @@
       "failed": "没成功",
       "running": "进行中",
       "ok": "完成",
+      "unfinished": "没做完",
       "empty": "这次对话还没有步骤记录。"
     },
     "failure": {

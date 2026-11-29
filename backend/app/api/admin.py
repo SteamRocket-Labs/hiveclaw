@@ -168,10 +168,9 @@ async def get_pending_counts(
         statement = select(sqla_func.count()).select_from(model).where(model.tenant_id == tenant, *conditions)
         return statement.scalar_subquery()
 
-    invites = count(
-        InvitationCode, InvitationCode.granted_role == "member", InvitationCode.is_active.is_(True),
-        InvitationCode.used_count < InvitationCode.max_uses,
-    )
+    # Members: the waiting work is an offboarding handover that is due (design §12).
+    # Offboarding hands over inside its own transaction and keeps no due record, so
+    # there is nothing to count yet; an open invitation code is not waiting work.
     reviews = count(ExternalCapabilityReview, ExternalCapabilityReview.status == "review_required")
     submissions = count(CompanyKnowledgeProposal, CompanyKnowledgeProposal.status.in_(("submitted", "in_review")))
     approvals = count(
@@ -188,7 +187,7 @@ async def get_pending_counts(
         )),
     )
     row = (await db.execute(select(
-        invites.label("members"), literal(0).label("digital_employees"), reviews.label("connections"),
+        literal(0).label("members"), literal(0).label("digital_employees"), reviews.label("connections"),
         submissions.label("knowledge"), (approvals + hooks).label("rules"),
     ))).mappings().one()
     return dict(row)

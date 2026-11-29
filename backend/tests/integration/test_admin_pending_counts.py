@@ -76,7 +76,8 @@ async def test_admin_counts_only_current_company_work(owner_sessionmaker, app_us
 
         own = await http.get(path, headers=headers(user, "org_admin", tenant))
         assert own.status_code == 200, own.text
-        assert own.json() == {"members": 1, "digital_employees": 0, "connections": 1, "knowledge": 2, "rules": 2}
+        # Open invitation codes are seeded above and must not count as waiting work (design §12).
+        assert own.json() == {"members": 0, "digital_employees": 0, "connections": 1, "knowledge": 2, "rules": 2}
         other = await http.get(path, headers=headers(foreign_user, "org_admin", foreign))
         assert other.status_code == 200 and other.json() == {**own.json(), "connections": 2}
         denied = await http.get(path, headers=headers(member, "member", tenant))

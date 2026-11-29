@@ -98,9 +98,19 @@ describe('v3 canvas versions', () => {
     expect(screen.getByText('NEW BODY')).toBeTruthy();
   });
 
-  it('shows no version select when the file has a single version', async () => {
+  // v3: the design shows "Version 1 · time" even for a lone version, so the card's delivery is always named.
+  it('names the delivered version even when it is the only one', async () => {
     vi.spyOn(fileApi, 'versions').mockResolvedValue({ path: report.path, total: 1, offset: 0, limit: 20, has_more: false, coverage_complete: true,
-      current: { exists: true } as never, versions: [{ version_id: 'v1', created_at: '2026-11-29T09:33:00Z', state: 'available', size: 1, content_hash: 'h2', restorable: true }] });
+      current: { exists: true } as never, versions: [{ version_id: 'v1', created_at: '2026-11-29T09:33:00Z', state: 'available', size: 1, content_hash: report.contentHash ?? 'h2', restorable: true }] });
+    render(<ArtifactPreviewPanel preview={{ artifact: report, content: 'BODY' }} agentId="bot" onClose={vi.fn()} t={translate as never} />);
+    const select = await screen.findByRole('combobox', { name: 'Version' }) as HTMLSelectElement;
+    expect(select.options).toHaveLength(1);
+    expect(select.options[0].textContent).toContain('Version 1');
+  });
+
+  it('shows no version select when the only entry is an unnumbered delivery', async () => {
+    vi.spyOn(fileApi, 'versions').mockResolvedValue({ path: report.path, total: 1, offset: 0, limit: 20, has_more: false, coverage_complete: true,
+      current: { exists: true } as never, versions: [] });
     render(<ArtifactPreviewPanel preview={{ artifact: report, content: 'BODY' }} agentId="bot" onClose={vi.fn()} t={translate as never} />);
     await act(async () => { await Promise.resolve(); });
     expect(screen.queryByRole('combobox', { name: 'Version' })).toBeNull();

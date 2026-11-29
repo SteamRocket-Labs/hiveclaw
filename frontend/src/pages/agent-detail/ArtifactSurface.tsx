@@ -187,6 +187,8 @@ export function ArtifactPreviewPanel({
     ? t('v3Cards.canvas.versionLabel', 'Version {{number}} · {{time}}', {
       number: option.number, time: formatVersionTime(option.createdAt) })
     : t('v3Cards.canvas.delivered', 'This delivery');
+  // A lone version still says which one the card delivered (design: "Version 1 · 09:19"); an unnumbered lone delivery has nothing to say.
+  const showVersions = !currentFileOpen && versionOptions.length > 0 && (versionOptions.length > 1 || versionOptions[0].number !== null);
   const hasOriginal = Boolean(viewerUserId && (preview.artifact.originalUpload
     ? preview.artifact.originalUpload.ownerUserId === viewerUserId : preview.artifact.source === 'human_input'));
   const downloadShown = async () => {
@@ -219,8 +221,8 @@ export function ArtifactPreviewPanel({
         <div className="v3c-canvas-head">
           <IconFileText size={16} aria-hidden="true" />
           {/* No title attribute: the preview frame owns title={name}, and a second match breaks the frame lookups. The aside carries the full name as its label. */}
-              <div className="v3c-canvas-title">{preview.artifact.name}</div>
-          {versionOptions.length > 1 && !currentFileOpen && (
+          <div className="v3c-canvas-title">{preview.artifact.name}</div>
+          {showVersions && (
             <span className="v3c-sel">
               <select aria-label={t('v3Cards.canvas.version', 'Version')} value={versionId}
                 onChange={(event) => setVersionId(event.target.value)}>
@@ -444,7 +446,7 @@ export function ArtifactCards({
                 <button
                   type="button"
                   data-testid="chat-artifact-open"
-                  className="chat-artifact-action chat-artifact-open btn btn-sm"
+                  className="chat-artifact-action chat-artifact-open btn btn-sm btn-secondary"
                   onClick={(event) => {
                     event.stopPropagation();
                     openArtifact();

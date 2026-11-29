@@ -119,6 +119,8 @@ export const permissionRequest = (sequence: number): Json => ({
 export const permissionDecision = (sequence: number, action: 'allow_once' | 'allow_session' | 'deny'): Json => canonical(sequence, {
   item_type: 'approval_decision', actor_type: 'user', event_type: 'permission_resolved', type: 'permission_resolved', role: 'system',
   content: '', item_data: { permission_request_id: 'perm-plaza-1', action, approver_id: USER_ID },
+  // The replay finds the request to retire through the event's own id (as the backend sends it).
+  metadata: { status: 'succeeded', permission_request_id: 'perm-plaza-1' },
   created_at: '2026-11-29T14:02:00',
 });
 
@@ -191,9 +193,13 @@ export interface Scenario {
 const reportSteps = [
   toolStep(2, 'read_file', { path: 'uploads/sales.csv' }, { durationMs: 200 }),
   toolStep(3, 'run_python', { description: '按产品线、区域、日期汇总' }, { durationMs: 3100 }),
-  toolStep(4, 'run_python', { description: '校验 revenue = quantity × unit_price' }, { durationMs: 1400 }),
+  toolStep(4, 'run_python', { description: '校验 revenue = quantity × unit_price' }, { durationMs: 1400, result: 'verified' }),
   toolStep(5, 'write_file', { path: REPORT_PATH }, { durationMs: 100 }),
 ];
+
+const POST_ASK = '在公司广场发个帖子：本周销售周报已经发到销售群，大家有问题直接找我';
+// A request belongs to a run that did something first; the timeline only keeps a run cell that has a step.
+const plazaLook = (sequence: number) => toolStep(sequence, 'plaza_list_posts', { query: '最近的帖子' }, { durationMs: 8000 });
 
 export const SCENARIOS: Record<ScenarioName, Scenario> = {
   report: {
@@ -229,22 +235,24 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     ],
   },
   'approve-waiting': {
-    transcript: [user(1, '在公司广场发个帖子：本周销售周报已经发到销售群，大家有问题直接找我'), permissionRequest(2)],
+    transcript: [user(1, POST_ASK), plazaLook(2), permissionRequest(3)],
   },
   'approve-done': {
     transcript: [
-      user(1, '在公司广场发个帖子：本周销售周报已经发到销售群，大家有问题直接找我'),
-      permissionRequest(2),
-      permissionDecision(3, 'allow_once'),
-      assistant(4, '发好了。'),
+      user(1, POST_ASK),
+      plazaLook(2),
+      permissionRequest(3),
+      permissionDecision(4, 'allow_once'),
+      assistant(5, '发好了。'),
     ],
   },
   'approve-denied': {
     transcript: [
-      user(1, '在公司广场发个帖子：本周销售周报已经发到销售群，大家有问题直接找我'),
-      permissionRequest(2),
-      permissionDecision(3, 'deny'),
-      assistant(4, '好，先不发。要改哪里直接告诉我。'),
+      user(1, POST_ASK),
+      plazaLook(2),
+      permissionRequest(3),
+      permissionDecision(4, 'deny'),
+      assistant(5, '好，先不发。要改哪里直接告诉我。'),
     ],
   },
   fail: {
@@ -319,6 +327,11 @@ export interface CardsHandle {
 export async function mockCards(page: Page, scenario: Scenario): Promise<CardsHandle> {
   const handle: CardsHandle = { personalDocuments: [], archived: [] };
   const lastSequence = scenario.transcript.reduce((max, item) => Math.max(max, Number(item.sequence) || 0), 0);
+  // The fixtures carry fixed UTC times; move them so the run started seven minutes before the page opens.
+  // Otherwise a "running" state would show how long ago the fixture was written. Decision times (local, no Z) stay as written.
+  const shift = Date.now() - 7 * 60_000 - Date.parse(time(0));
+  const transcript = scenario.transcript.map((item) => typeof item.created_at === 'string' && item.created_at.endsWith('Z')
+    ? { ...item, created_at: new Date(Date.parse(item.created_at) + shift).toISOString() } : item);
 
   if (scenario.canvasClosed) {
     // The same memory the app writes when the member closes the canvas (useAutoOpenResult.rememberCanvasClosed).
@@ -351,7 +364,7 @@ export async function mockCards(page: Page, scenario: Scenario): Promise<CardsHa
     const method = route.request().method();
     const path = url.pathname;
 
-    if (method === 'GET' && /\/sessions\/[^/]+\/transcript$/.test(path)) return fulfillJson(route, scenario.transcript);
+    if (method === 'GET' && /\/sessions\/[^/]+\/transcript$/.test(path)) return fulfillJson(route, transcript);
 
     if (method === 'GET' && /\/sessions\/[^/]+\/work-ledger$/.test(path) && scenario.ledger) {
       return fulfillJson(route, {
@@ -364,7 +377,7 @@ export async function mockCards(page: Page, scenario: Scenario): Promise<CardsHa
     if (method === 'GET' && /\/sessions\/[^/]+\/runs\/active$/.test(path) && scenario.ledger) {
       return fulfillJson(route, {
         run_id: '9e57a9e7-0000-4000-8000-000000000030', status: 'running', can_cancel: true,
-        created_at: '2026-11-29T09:20:00Z', started_at: '2026-11-29T09:20:01Z',
+        created_at: new Date(Date.now() - 6 * 60_000).toISOString(), started_at: new Date(Date.now() - 6 * 60_000 + 1000).toISOString(),
       });
     }
 

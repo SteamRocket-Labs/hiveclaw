@@ -1,304 +1,136 @@
 /* ═══════════════════════════════════════════════════════
-   UserManagement — 静态样式（inline → class 迁移）
-   规范: docs/frontend-design-refinement-2026-07-03.md §3
-   前缀: .user-mgmt-*  真动态值（toast 色）保留 inline
+   UserManagement — v3 styles ("墨与蜜")
    ═══════════════════════════════════════════════════════ */
 
-.user-mgmt-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  overflow-x: auto;
-  --umg-cols: 1.25fr 1.35fr 0.8fr 0.65fr 0.75fr 0.7fr 0.5fr 0.85fr 0.85fr 170px;
+.user-mgmt-v3 {
+  display: grid;
+  gap: 16px;
 }
 
-/* ── Toast — 浮层通知 ──────────────────────────────── */
 .user-mgmt-toast {
   position: fixed;
   top: 20px;
   right: 20px;
-  padding: 10px 20px;
-  border-radius: var(--radius-lg);
+  padding: 10px 18px;
+  border-radius: 12px;
   color: var(--btn-ink);
-  font-size: var(--text-body);
-  z-index: 9999;
-  box-shadow: var(--shadow-popover);
+  font-size: var(--fs-ui);
+  z-index: 10010;
+  box-shadow: var(--shadow-lg);
 }
 
 .user-mgmt-center-msg {
   text-align: center;
-  padding: var(--space-10);
-  color: var(--text-tertiary);
+  padding: 36px 16px;
+  color: var(--muted);
+  font-size: var(--fs-ui);
 }
 
-/* ── Search ────────────────────────────────────────── */
-.user-mgmt-search-wrap {
-  position: relative;
-  margin-bottom: var(--space-1);
-}
-.user-mgmt-search-input {
-  width: 100%;
-  max-width: 360px;
-  font-size: var(--text-body);
-  padding: var(--space-2) var(--space-3);
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-}
-.user-mgmt-search-count {
-  font-size: var(--text-row);
-  color: var(--text-tertiary);
-  margin-left: var(--space-3);
+.user-mgmt-tr-inactive td {
+  color: var(--muted);
 }
 
-/* ── Table header + rows ───────────────────────────── */
-.user-mgmt-thead {
-  display: grid;
-  grid-template-columns: var(--umg-cols);
-  gap: 10px;
-  padding: 10px var(--space-4);
-  font-size: var(--text-meta);
-  font-weight: 600;
-  color: var(--text-tertiary);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  min-width: 1180px;
+.user-mgmt-name-stack {
+  display: inline-grid;
+  gap: 1px;
+  line-height: 1.4;
 }
-.user-mgmt-th-sort {
-  cursor: pointer;
-  user-select: none;
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  transition: color var(--transition-fast);
-}
-.user-mgmt-th-sort:hover {
-  color: var(--text-secondary);
-}
-.user-mgmt-row {
-  display: grid;
-  grid-template-columns: var(--umg-cols);
-  gap: 10px;
-  align-items: center;
-  padding: var(--space-3) var(--space-4);
-  min-width: 1180px;
-}
-.user-mgmt-row.is-inactive {
-  opacity: 0.68;
-}
-.user-mgmt-name {
-  font-weight: 500;
-  font-size: var(--text-emphasis);
-}
-.user-mgmt-handle {
-  font-size: var(--text-meta);
-  color: var(--text-tertiary);
-}
-.user-mgmt-cell-email {
-  font-size: var(--text-row);
-  color: var(--text-secondary);
-}
-.user-mgmt-cell-joined {
-  font-size: var(--text-meta);
-  color: var(--text-secondary);
-  font-variant-numeric: tabular-nums;
-}
-/* ── Role badge / selector / text ──────────────────── */
-.user-mgmt-role-badge {
-  margin-left: var(--space-1);
-  font-size: var(--text-tiny);
-  border-radius: var(--radius-sm);
-  padding: 1px 6px;
-  font-weight: 500;
-}
-.user-mgmt-role-badge.is-platform-admin {
-  background: var(--error-subtle);
-  color: var(--error);
-}
-.user-mgmt-role-badge.is-org-admin {
-  background: color-mix(in srgb, var(--info) 12%, transparent);
-  color: var(--info);
-}
+
 .user-mgmt-role-select {
-  font-size: var(--text-meta);
-  padding: 2px var(--space-1);
-  width: 100%;
-  min-width: 0;
+  min-width: 96px;
+  height: 28px;
+  font-size: var(--fs-meta);
+  padding: 0 22px 0 8px;
 }
+
 .user-mgmt-role-text {
-  font-size: var(--text-meta);
-  color: var(--text-secondary);
+  font-size: var(--fs-ui);
+  color: var(--ink-2);
 }
 
-/* ── Account state ─────────────────────────────────── */
-.user-mgmt-status {
-  display: inline-flex;
-  align-items: center;
-  border-radius: var(--radius-sm);
-  padding: 2px 7px;
-  font-size: var(--text-tiny);
-  white-space: nowrap;
-}
-.user-mgmt-status.is-active {
-  background: var(--success-subtle);
-  color: var(--success);
-}
-.user-mgmt-status.is-inactive {
-  background: var(--bg-tertiary);
-  color: var(--text-tertiary);
-}
-
-/* ── Source pill ───────────────────────────────────── */
-.user-mgmt-source {
-  font-size: var(--text-tiny);
-  border-radius: var(--radius-sm);
-  padding: 2px 7px;
-  white-space: nowrap;
-}
-.user-mgmt-source.is-feishu {
-  background: color-mix(in srgb, var(--info) 12%, transparent);
-  color: var(--info);
-}
-.user-mgmt-source.is-registered {
-  background: var(--success-subtle);
-  color: var(--success);
-}
-
-/* ── Counts and token quotas ───────────────────────── */
 .user-mgmt-number,
 .user-mgmt-quota-value {
-  font-size: var(--text-row);
+  font-size: var(--fs-ui);
+  color: var(--ink-2);
   font-variant-numeric: tabular-nums;
-}
-.user-mgmt-number {
-  font-weight: 600;
 }
 
 .user-mgmt-actions {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: flex-end;
-  gap: var(--space-1);
-}
-.user-mgmt-edit-btn {
-  padding: var(--space-1) 10px;
-  font-size: var(--text-meta);
-}
-.user-mgmt-offboard-btn {
-  color: var(--error);
-  padding: var(--space-1) 8px;
-  font-size: var(--text-meta);
+  gap: 4px;
 }
 
-/* ── Inline edit form ──────────────────────────────── */
-.user-mgmt-edit-form {
-  margin-top: var(--space-1);
-  background: var(--bg-secondary);
-  border-left: 3px solid var(--accent-primary);
+.user-mgmt-edit-row td {
+  padding: 12px 0 !important;
+  background: var(--paper);
 }
+
+.user-mgmt-edit-form {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--rule);
+  display: grid;
+  gap: 12px;
+}
+
 .user-mgmt-edit-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-4);
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 12px;
 }
+
 .user-mgmt-edit-label {
-  font-size: var(--text-meta);
+  font-size: var(--fs-meta);
 }
+
 .user-mgmt-edit-actions {
-  margin-top: var(--space-3);
   display: flex;
-  gap: var(--space-2);
+  gap: 8px;
   justify-content: flex-end;
 }
 
-/* ── Pagination ────────────────────────────────────── */
 .user-mgmt-pagination {
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: var(--space-2);
-  margin-top: var(--space-4);
-}
-.user-mgmt-page-btn {
-  padding: var(--space-1) 10px;
-  font-size: var(--text-row);
-}
-.user-mgmt-page-num {
-  min-width: 32px;
+  gap: 6px;
 }
 
-/* ── Governed member offboarding ───────────────────── */
 .user-mgmt-offboard-loading {
-  padding: var(--space-6) 0;
+  padding: 28px 0;
   text-align: center;
-  color: var(--text-secondary);
+  color: var(--muted);
 }
+
 .user-mgmt-offboard-modal {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
+  display: grid;
+  gap: 14px;
 }
-.user-mgmt-offboard-summary,
-.user-mgmt-offboard-recovery {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: var(--text-row);
-  line-height: 1.55;
+
+.user-mgmt-successor-select {
+  width: 100%;
+  height: 36px;
 }
-.user-mgmt-offboard-agents {
+
+.user-mgmt-offboard-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
-}
-.user-mgmt-offboard-agents span {
-  border-radius: var(--radius-sm);
-  padding: 3px 8px;
-  background: var(--bg-tertiary);
-  color: var(--text-secondary);
-  font-size: var(--text-meta);
-}
-.user-mgmt-offboard-impact {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: var(--space-2);
-}
-.user-mgmt-offboard-impact > div {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: var(--space-3);
-  border-radius: var(--radius-md);
-  background: var(--bg-secondary);
-}
-.user-mgmt-offboard-impact strong {
-  font-size: var(--text-title);
-  font-variant-numeric: tabular-nums;
-}
-.user-mgmt-offboard-impact span {
-  color: var(--text-tertiary);
-  font-size: var(--text-tiny);
-}
-.user-mgmt-offboard-blocker {
-  padding: var(--space-3);
-  border-radius: var(--radius-md);
-  background: var(--error-subtle);
-  color: var(--error);
-  font-size: var(--text-row);
-}
-.user-mgmt-offboard-reason {
-  min-height: 88px;
-  resize: vertical;
-}
-.user-mgmt-offboard-recovery {
-  padding: var(--space-3);
-  border-radius: var(--radius-md);
-  background: var(--warning-subtle);
-  color: var(--warning);
+  gap: 6px;
+  margin-top: 4px;
 }
 
-@media (max-width: 700px) {
-  .user-mgmt-edit-grid,
-  .user-mgmt-offboard-impact {
-    grid-template-columns: 1fr 1fr;
-  }
+.user-mgmt-offboard-ul {
+  margin: 4px 0 0;
+  padding-left: 1.2em;
+  font-size: var(--fs-meta);
+  color: var(--ink-2);
+}
+
+.user-mgmt-offboard-reason {
+  min-height: 72px;
+  resize: vertical;
+  width: 100%;
 }

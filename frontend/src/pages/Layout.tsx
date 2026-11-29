@@ -454,7 +454,7 @@ export default function Layout() {
             {/* While the panel is a dialog, the page behind it cannot be reached by Tab. */}
             <main className="main-content" inert={!isPanelCollapsed && panelIsOverlay}>
                 {/* Pages other than a conversation have no header of their own to open the list from. */}
-                <RosterOpener className="v3-shell-opener" />
+                <RosterOpener className="v3-shell-opener" showLabel />
                 <Outlet />
             </main>
 

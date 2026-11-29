@@ -7,7 +7,7 @@ import { useShell } from './shellContext';
  * The conversation header and the bar above every other page share it, so a page never
  * strands the member without 资料, 新同事, 设置 or the account menu. Renders nothing when the list is docked.
  */
-export default function RosterOpener({ className = '' }: { className?: string }) {
+export default function RosterOpener({ className = '', showLabel = false }: { className?: string; showLabel?: boolean }) {
   const { t } = useTranslation();
   const shell = useShell();
   if (!shell?.rosterEntry) return null;
@@ -21,6 +21,8 @@ export default function RosterOpener({ className = '' }: { className?: string })
       {shell.rosterEntry === 'list'
         ? <IconChevronLeft size={19} stroke={1.75} aria-hidden="true" />
         : <IconLayoutSidebar size={17} stroke={1.75} aria-hidden="true" />}
+      {/* On a page that has its own back control, a word tells this one apart (it goes to the colleague list). */}
+      {showLabel && shell.rosterEntry === 'list' && <span>{t('v3Shell.rosterLabel', 'Colleagues')}</span>}
     </button>
   );
 }

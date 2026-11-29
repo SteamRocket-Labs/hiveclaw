@@ -167,7 +167,7 @@ describe('NM round 2 landing regressions', () => {
     expect(screen.queryByTestId('destination')).toBeNull();
     await act(async () => { refreshed.resolve(response([...bots, own.agent])); await refreshed.promise; });
     await waitFor(() => expect(screen.getByTestId('destination').textContent).toBe('/agents/own#chat'));
-    expect(document.querySelector('.sidebar-agent-link')?.getAttribute('href')).toBe('/agents/own#chat');
+    expect(document.querySelector('.v3-roster-row')?.getAttribute('href')).toBe('/agents/own#chat'); // v3: roster rows are .v3-roster-row (was .sidebar-agent-link)
   });
   it('opens once per page load and scope across landing remounts', async () => {
     transport(unbound, { ...unbound, state: 'model_unconfigured' });
@@ -226,7 +226,7 @@ describe('NM round 2 landing regressions', () => {
     await screen.findByTestId('destination');
     await act(async () => { older.resolve(response(unbound)); await older.promise; });
     await waitFor(() => expect((client.getQueryData(bindingKey) as typeof own)?.agent?.id).toBe('own'));
-    expect(document.querySelector('.sidebar-agent-link')?.getAttribute('href')).toBe('/agents/own#chat');
+    expect(document.querySelector('.v3-roster-row')?.getAttribute('href')).toBe('/agents/own#chat'); // v3: was .sidebar-agent-link
   });
   it('never auto-provisions for a platform admin inside a selected company', async () => {
     useAuthStore.setState({ user: { ...user, role: 'platform_admin' } as never });

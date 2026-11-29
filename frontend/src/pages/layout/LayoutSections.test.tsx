@@ -72,8 +72,9 @@ const baseProps = {
 
 describe('Layout extracted sections', () => {
   it('reserves the narrow viewport for the workbench by default-collapsing the app sidebar', () => {
-    expect(isCompactSidebarViewport(900)).toBe(true);
-    expect(isCompactSidebarViewport(901)).toBe(false);
+    // v3: phones (<= 760px) show the colleague list as its own view; the old breakpoint was 900px.
+    expect(isCompactSidebarViewport(760)).toBe(true);
+    expect(isCompactSidebarViewport(761)).toBe(false);
   });
 
   it('binds main content width to the collapsed sidebar state at the app layout scope', async () => {
@@ -114,7 +115,7 @@ describe('Layout extracted sections', () => {
     expect(markup).toContain('href="/agents/agent-5"');
     expect(markup).toContain('Codex on Mac');
     expect(markup).toContain('Local');
-    expect(markup).toContain('New digital employee');
+    expect(markup).toContain('新同事'); // v3: was "New digital employee"
     expect(markup).not.toContain('aria-label="New conversation with');
     expect(markup).not.toContain('aria-label="Expand sessions"');
     expect(markup).not.toContain('sidebar-session-row');
@@ -137,12 +138,15 @@ describe('Layout extracted sections', () => {
 
     expect(markup).not.toContain('Workspace search');
     expect(markup).toContain('Research Lead');
-    expect(markup).toContain('New digital employee');
+    // v3: the hiring entry is the footer item 新同事 (was "New digital employee", class sidebar-create-agent-link).
+    expect(markup).toContain('新同事');
     expect(markup).toContain('data-testid="sidebar-create-agent-block"');
-    expect(markup).toContain('class="sidebar-item sidebar-create-agent-link');
+    expect(markup).toContain('class="v3-roster-foot-item"');
   });
 
-  it('moves knowledge and the local bridge behind the Settings menu', () => {
+  // v3: the footer is exactly 资料, 新同事 and 设置. Knowledge is the footer link; the local bridge and the
+  // company console are reached from 我的设置 (settings slice), so the account menu no longer lists them.
+  it('keeps knowledge and settings as footer links and the account actions in the brand menu', () => {
     const markup = renderSidebar(<AppSidebar
         {...baseProps}
         user={{ id: 'user-1', role: 'platform_admin', display_name: 'Example Owner' }}
@@ -153,9 +157,10 @@ describe('Layout extracted sections', () => {
 
     expect(markup).toContain('Settings');
     expect(markup).toContain('href="/knowledge"');
-    expect(markup).toContain('href="/local-agents"');
-    // The company admin entry lands on Members & Login, not the dashboard.
-    expect(markup).toContain('href="/enterprise/users"');
+    expect(markup).toContain('href="/settings"');
+    expect(markup).toContain('Account Settings');
+    expect(markup).not.toContain('href="/local-agents"');
+    expect(markup).not.toContain('href="/enterprise/users"');
     expect(markup).not.toContain('href="/enterprise/dashboard"');
   });
 

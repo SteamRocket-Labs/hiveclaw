@@ -42,7 +42,8 @@ it.each(['bound', 'unbound', 'failed'])('X7e: holds the visible order until its 
   render(<QueryClientProvider client={client}><MemoryRouter><AppSidebar {...props} agents={agents} /></MemoryRouter></QueryClientProvider>);
   await waitFor(() => expect(assistantApi.get).toHaveBeenCalledTimes(1));
   expect(visibleBotLinks()).toEqual([]);
-  expect(screen.getByRole('button', { name: 'New digital employee' })).toBeTruthy();
+  // v3: the hiring entry is the footer item 新同事 (was "New digital employee")
+  expect(screen.getByRole('button', { name: '新同事' })).toBeTruthy();
   await act(async () => { release(); });
   await waitFor(() => expect(visibleBotLinks()).toHaveLength(10));
   const expected = state === 'bound' ? [agents[9], ...agents.slice(0, 9)] : agents;

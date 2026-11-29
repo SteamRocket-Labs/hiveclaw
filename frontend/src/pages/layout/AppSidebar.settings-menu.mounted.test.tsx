@@ -94,7 +94,8 @@ describe('AppSidebar settings menu wiring', () => {
     const onCloseAccountMenu = vi.fn();
     render(<SettingsHarness onCloseAccountMenu={onCloseAccountMenu} />);
 
-    const trigger = screen.getByRole('button', { name: 'Settings' });
+    // v3: the account menu opens from the HiveClaw brand row at the top of the list (the footer 设置 is a plain link to /settings)
+    const trigger = screen.getByRole('button', { name: /HiveClaw/ });
     trigger.focus();
     fireEvent.click(trigger);
 
@@ -114,7 +115,7 @@ describe('AppSidebar settings menu wiring', () => {
     const onCloseAccountMenu = vi.fn();
     const { rerender } = render(<SettingsHarness onCloseAccountMenu={onCloseAccountMenu} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    fireEvent.click(screen.getByRole('button', { name: /HiveClaw/ })); // v3: brand row opens the account menu
     expect(screen.getByRole('button', { name: 'Account Settings' })).toBeTruthy();
 
     harness.location = { pathname: '/knowledge', search: '', hash: '' };

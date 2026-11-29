@@ -6635,5 +6635,53 @@
       "companyMultiple": "After removal, these digital employees will use company or system defaults."
     },
     "removeOwnCredential": "Remove this digital employee’s own credential. Future use will follow available company or system defaults or ask you to configure it again."
+  },
+  "v3Shell": {
+    "rosterLabel": "Colleagues",
+    "closeRoster": "Close",
+    "library": "Library",
+    "newColleague": "New colleague",
+    "newColleagueTitle": "Create a new colleague",
+    "backToList": "Back to colleagues",
+    "openMenu": "Open sidebar",
+    "colleagueSettings": "Settings for {{name}}",
+    "state": {
+      "running": "Working",
+      "waiting": "Needs your decision",
+      "failed": "Not finished"
+    },
+    "inflight": {
+      "title": "In progress",
+      "popTitle": "What every colleague has in hand",
+      "running": "Working {{count}}",
+      "waiting": "Waiting for you {{count}}"
+    },
+    "composer": {
+      "attach": "Add a file",
+      "upload": "Upload",
+      "uploadDesc": "Add files or screenshots to this message",
+      "fromLibrary": "Pick from Library",
+      "fromLibraryDesc": "Refer to files from your library in the next message",
+      "plan": "Show me the plan first",
+      "planDesc": "Say how it will be done, and wait for your go-ahead",
+      "planOnDesc": "The next message will start with a plan for you",
+      "goal": "Keep going until done",
+      "goalDesc": "Treat the next thing as a goal, no need to watch over it",
+      "goalOnDesc": "The next message becomes a goal that runs until it is finished",
+      "permission": "How to work this time",
+      "permissionDesc": "See or change what it may do in this conversation without asking you",
+      "placeholder": "Hand it to {{name}}…",
+      "placeholderEmpty": "Hand anything to {{name}}, or drag files in"
+    },
+    "hello": {
+      "assistantTitle": "Hi, I am your assistant.",
+      "assistantBody": "Just hand me the work: reading files, writing reports, looking things up, sending notices. I will tell you the result when it is done, and ask you first when I need your call.",
+      "example1": "Turn this sales sheet into a one-page summary",
+      "example2": "Write this week's weekly report",
+      "example3": "Check what competitors did in the last month",
+      "colleagueTitle": "Hi, I am {{name}}.",
+      "colleagueBody": "{{role}}. Hand me the work; I will tell you the result when it is done, and ask you first when I need your call.",
+      "colleagueBodyBare": "Hand me the work; I will tell you the result when it is done, and ask you first when I need your call."
+    }
   }
 }

@@ -141,3 +141,31 @@
 .app-layout-version-commit {
   opacity: 0.6;
 }
+
+/* ── v3 shell: colleague list column and the page beside it ──────────
+   --sidebar-width feeds .main-content (index.css: margin-left / width).
+   Desktop with 2+ colleagues: 248px column. One colleague, or phones: none
+   (the list opens as a panel over the page). design.html .win / .roster. */
+.app-layout.v3-shell {
+  --sidebar-width: 248px;
+}
+.app-layout.v3-shell.no-roster {
+  --sidebar-width: 0px;
+}
+@media (max-width: 760px) {
+  .app-layout.v3-shell {
+    --sidebar-width: 0px;
+  }
+}
+.app-layout.v3-shell > .main-content {
+  background: var(--surface);
+}
+.v3-roster-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 39;
+  background: var(--scrim);
+}
+@media (max-width: 760px) {
+  .v3-roster-scrim { display: none; }
+}

@@ -67,7 +67,8 @@ it('R15f.3 keeps sidebar links usable through a foreign stored tenant 409 and re
   await waitFor(() => expect(client.getQueryState(['assistant', 'member', 'foreign', 'member'])?.status).toBe('error'));
   expect(client.getQueryState(['assistant', 'member', 'foreign', 'member'])?.error)
     .toMatchObject({ status: 409, data: { state: 'scope_changed' } });
-  const links = () => [...view.container.querySelectorAll('.sidebar-agent-link')].map(link => link.getAttribute('href'));
+  // v3: roster rows are .v3-roster-row (was .sidebar-agent-link)
+  const links = () => [...view.container.querySelectorAll('.v3-roster-row')].map(link => link.getAttribute('href'));
   expect(links()).toEqual(['/agents/recent#chat', '/agents/assistant#chat']);
   expect(screen.queryByRole('alert')).toBeNull();
   expect(view.container.textContent).not.toMatch(/scope_changed|scope changed|connectionFailed|409/);

@@ -6686,6 +6686,13 @@
       "done": "Done",
       "retry": "Ask it to look again",
       "retryMessage": "Please ask {{name}} to look at it once more."
+    },
+    "memory": {
+      "saved": "Saved in your materials",
+      "remove": "Remove",
+      "removed": "Removed from your materials; the file here can still be downloaded.",
+      "putBack": "Put it back",
+      "failed": "That did not work. Try again in a moment."
     }
   }
 }

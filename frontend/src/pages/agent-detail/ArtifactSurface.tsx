@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { IconChevronDown, IconDownload, IconExternalLink, IconFileText, IconX } from '@tabler/icons-react';
 
@@ -11,6 +11,7 @@ import { agentChatMessageRunId, type AgentChatMessage, type ChatArtifactPart } f
 import AgentWorkspaceSection from './AgentWorkspaceSection';
 import ArtifactContinuation, { type ArtifactContinuationContext } from './ArtifactContinuation';
 import OriginalUploadAction from './OriginalUploadAction';
+import PersonalSaveNote from './PersonalSaveNote';
 import type { FileEditorState } from '../../components/FileBrowser';
 import HtmlArtifactPreview from './HtmlArtifactPreview';
 import './ArtifactContinuation.css';
@@ -217,7 +218,8 @@ export function ArtifactPreviewPanel({
       <section data-testid="session-artifact-inspector">
         <div className="v3c-canvas-head">
           <IconFileText size={16} aria-hidden="true" />
-          <div className="v3c-canvas-title" title={preview.artifact.name}>{preview.artifact.name}</div>
+          {/* No title attribute: the preview frame owns title={name}, and a second match breaks the frame lookups. The aside carries the full name as its label. */}
+              <div className="v3c-canvas-title">{preview.artifact.name}</div>
           {versionOptions.length > 1 && !currentFileOpen && (
             <span className="v3c-sel">
               <select aria-label={t('v3Cards.canvas.version', 'Version')} value={versionId}
@@ -381,6 +383,7 @@ export function ArtifactCards({
   operatorView = false,
   operatorReason,
   viewerUserId,
+  ownsColleague = false,
 }: {
   agentId?: string | null;
   artifacts?: ChatArtifactPart[];
@@ -390,6 +393,8 @@ export function ArtifactCards({
   operatorView?: boolean;
   operatorReason?: string;
   viewerUserId?: string;
+  /** The viewer owns this colleague, so the files they sent are saved in the viewer's own materials. */
+  ownsColleague?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const visibleArtifacts = (artifacts || []).filter((artifact) => (
@@ -414,55 +419,59 @@ export function ArtifactCards({
             : Promise.resolve();
         };
         return (
-          <div
-            key={`${artifact.id || artifact.path}`}
-            className={artifact.source === 'human_input' ? 'chat-artifact-row is-upload v3c-art' : 'chat-artifact-row v3c-art'}
-          >
-            <button
-              type="button"
-              data-testid="chat-artifact-row-open"
-              aria-label={t('agent.chat.artifacts.openNamed', 'Open {{name}}', { name: artifact.name })}
-              className="chat-artifact-main"
-              onClick={openArtifact}
+          <Fragment key={`${artifact.id || artifact.path}`}>
+            <div
+                className={artifact.source === 'human_input' ? 'chat-artifact-row is-upload v3c-art' : 'chat-artifact-row v3c-art'}
             >
-              <span className="v3c-art-ic"><IconFileText size={artifact.source === 'human_input' ? 15 : 20} className="chat-artifact-icon" /></span>
-              <span className="v3c-art-text">
-                <span className="chat-artifact-name" title={artifact.name}>{artifact.source === 'human_input' && artifact.name.lastIndexOf('.') > 0
-                  ? <><span className="chat-artifact-stem">{artifact.name.slice(0, artifact.name.lastIndexOf('.'))}</span><span className="chat-artifact-extension">{artifact.name.slice(artifact.name.lastIndexOf('.'))}</span></>
-                  : artifact.name}</span>
-                <span className="chat-artifact-meta">
-                  {[artifactTypeLabel(artifact, t, i18n?.resolvedLanguage || i18n?.language), size].filter(Boolean).join(' · ')}
+              <button
+                type="button"
+                data-testid="chat-artifact-row-open"
+                aria-label={t('agent.chat.artifacts.openNamed', 'Open {{name}}', { name: artifact.name })}
+                className="chat-artifact-main"
+                onClick={openArtifact}
+              >
+                <span className="v3c-art-ic"><IconFileText size={artifact.source === 'human_input' ? 15 : 20} className="chat-artifact-icon" /></span>
+                <span className="v3c-art-text">
+                  <span className="chat-artifact-name" title={artifact.name}>{artifact.source === 'human_input' && artifact.name.lastIndexOf('.') > 0
+                    ? <><span className="chat-artifact-stem">{artifact.name.slice(0, artifact.name.lastIndexOf('.'))}</span><span className="chat-artifact-extension">{artifact.name.slice(artifact.name.lastIndexOf('.'))}</span></>
+                    : artifact.name}</span>
+                  <span className="chat-artifact-meta">
+                    {[artifactTypeLabel(artifact, t, i18n?.resolvedLanguage || i18n?.language), size].filter(Boolean).join(' · ')}
+                  </span>
                 </span>
+              </button>
+              <span className="chat-artifact-actions">
+                <button
+                  type="button"
+                  data-testid="chat-artifact-open"
+                  className="chat-artifact-action chat-artifact-open btn btn-sm"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    openArtifact();
+                  }}
+                >
+                  {t('agent.chat.artifacts.open', 'Open')}
+                </button>
+                <button
+                  type="button"
+                  className="chat-artifact-action"
+                  aria-label={t('agent.chat.artifacts.download', 'Download')}
+                  title={t('agent.chat.artifacts.download', 'Download')}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    void downloadArtifact();
+                  }}
+                >
+                  <IconDownload size={16} />
+                </button>
+                <OriginalUploadAction agentId={downloadAgentId || agentId} path={artifact.path} name={artifact.name}
+                  original={artifact.originalUpload} viewerUserId={viewerUserId} discover={artifact.source === 'human_input'} />
               </span>
-            </button>
-            <span className="chat-artifact-actions">
-              <button
-                type="button"
-                data-testid="chat-artifact-open"
-                className="chat-artifact-action chat-artifact-open btn btn-sm"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  openArtifact();
-                }}
-              >
-                {t('agent.chat.artifacts.open', 'Open')}
-              </button>
-              <button
-                type="button"
-                className="chat-artifact-action"
-                aria-label={t('agent.chat.artifacts.download', 'Download')}
-                title={t('agent.chat.artifacts.download', 'Download')}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  void downloadArtifact();
-                }}
-              >
-                <IconDownload size={16} />
-              </button>
-              <OriginalUploadAction agentId={downloadAgentId || agentId} path={artifact.path} name={artifact.name}
-                original={artifact.originalUpload} viewerUserId={viewerUserId} discover={artifact.source === 'human_input'} />
-            </span>
-          </div>
+            </div>
+            {ownsColleague && artifact.source === 'human_input' && (
+              <PersonalSaveNote agentId={downloadAgentId || agentId} path={artifact.path} />
+            )}
+          </Fragment>
         );
       })}
     </div>

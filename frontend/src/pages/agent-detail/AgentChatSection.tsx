@@ -677,6 +677,8 @@ function SessionHydratingState({ label }: { label: string }) {
 
 interface ChatMessageItemProps {
   viewerUserId?: string;
+  /** v3-cards: the viewer owns the colleague this conversation is with (files they send are saved in their materials). */
+  ownsColleague?: boolean;
   msg: AgentChatMessage;
   i: number;
   isLeft: boolean;
@@ -724,6 +726,7 @@ const ChatMessageItem = React.memo(function ChatMessageItem({
   operatorReason,
   collapseAssistantContent = false,
   viewerUserId,
+  ownsColleague = false,
 }: ChatMessageItemProps) {
   const senderName = assistantNameForDisplay(msg.sender_name || '', t('assistant.title', 'My Assistant'));
   const extension = msg.fileName?.split('.').pop()?.toLowerCase() ?? '';
@@ -853,6 +856,7 @@ const ChatMessageItem = React.memo(function ChatMessageItem({
           {...artifactCardProps}
           artifacts={msg.inputAttachments}
           viewerUserId={viewerUserId}
+          ownsColleague={ownsColleague}
         />}
         <ArtifactCards
           {...artifactCardProps}
@@ -1423,6 +1427,7 @@ function AgentChatSection({
 	        isLeft={isLeft}
 	        checkpointMessage={message.role === 'assistant' ? checkpointByIndex.get(index) || null : null}
           viewerUserId={currentUser?.id}
+          ownsColleague={viewerOwnsColleague}
           effectiveAgentId={effectiveAgentId}
           onOpenArtifact={openArtifact}
           onDownloadArtifact={downloadArtifactFile}
@@ -1444,6 +1449,10 @@ function AgentChatSection({
         : undefined} />
     </div>
   ));
+
+  // Mirrors the upload endpoint: the colleague's owner (owner_user_id, else creator_id) is who the saved material belongs to.
+  const colleagueOwnerId = [agent?.owner_user_id, agent?.creator_id].find((value) => value);
+  const viewerOwnsColleague = Boolean(currentUser?.id && colleagueOwnerId && String(colleagueOwnerId) === String(currentUser.id));
 
   const renderConversationMessages = (
     messages: AgentChatMessage[],

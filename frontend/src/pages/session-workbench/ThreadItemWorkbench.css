@@ -485,7 +485,6 @@ button.v3-act-line {
 .v3-act-st .run-disclosure-title {
   color: inherit;
   font: inherit;
-  flex-shrink: initial;
 }
 
 .v3-time.run-disclosure-duration {
@@ -624,6 +623,15 @@ button.v3-act-line:hover {
   margin: 0;
 }
 
+/* A long preview (a colleague's returned result) is clipped to three lines. */
+.v3-step-text,
+.v3-step-label {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
 .v3-step-toggle {
   display: inline-flex;
   align-items: baseline;
@@ -644,6 +652,12 @@ button.v3-act-line:hover {
 .v3-step-chev {
   flex: none;
   color: var(--faint);
+}
+
+.v3-step-prose .run-commentary {
+  padding: 0;
+  color: var(--ink-2);
+  font-size: inherit;
 }
 
 .v3-step-body {

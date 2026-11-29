@@ -1149,6 +1149,12 @@ async def _execute_tool(state: _ToolExecutionState) -> Any:
             command_result = result.metadata.get("code_execution_result")
             if isinstance(command_result, dict):
                 request.trace_metadata_sink["code_execution_result"] = dict(command_result)
+            if request.tool_name == "save_memory" and "remembered" in result.metadata:
+                # Shorten only after the full result has crossed the secret boundary.
+                memory = result.metadata["remembered"]
+                request.trace_metadata_sink["remembered"] = {
+                    "memory_id": memory["memory_id"], "text": " ".join(memory["text"][:60].split()),
+                }
         return result
     except ports.asyncio.TimeoutError:
         return await _handle_execution_failure(state, timeout_seconds=timeout_seconds)

@@ -21,6 +21,7 @@ from app.services.external_capabilities.skill_source_adapter import (
     stage_remote_external_skill_source_review_for_tenant,
 )
 from app.services.skill_guard import SkillGuardReport, scan_skill_files
+from app.services.skill_installation import _safe_folder_name
 
 logger = logging.getLogger(__name__)
 
@@ -208,6 +209,14 @@ def _skill_visible_to_user(skill: Skill, current_user: User) -> bool:
     if skill.tenant_id is None:
         return bool(getattr(skill, "is_builtin", False))
     return bool(current_user.tenant_id and skill.tenant_id == current_user.tenant_id)
+
+
+def _installable_folder_or_400(folder_name: str) -> None:
+    """Reject a folder the installer would refuse later, before it is stored."""
+    try:
+        _safe_folder_name(folder_name)
+    except ValueError:
+        raise HTTPException(400, "Invalid skill folder name") from None
 
 
 def _current_tenant_or_400(current_user: User):
@@ -735,6 +744,7 @@ async def create_skill(
     current_user: User = Depends(get_current_admin),
 ):
     """Create a custom skill."""
+    _installable_folder_or_400(body.folder_name)
     files_for_guard = (
         [{"path": f.path, "content": f.content} for f in body.files]
         if body.files
@@ -1067,6 +1077,7 @@ async def browse_write(body: BrowseWriteIn, current_user: User = Depends(get_cur
     if len(parts) < 2:
         raise HTTPException(400, "Path must include folder and file")
     folder, file_path = parts
+    _installable_folder_or_400(folder)
     _guard_skill_files_or_raise([{"path": file_path, "content": body.content}], source="admin_browse_write")
     async with tenant_scoped_session(current_user.tenant_id) as db:
         skill_q = select(Skill).where(Skill.folder_name == folder).options(selectinload(Skill.files))

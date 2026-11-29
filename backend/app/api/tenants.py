@@ -300,8 +300,6 @@ async def join_company(
             raise HTTPException(status_code=409, detail="User already belongs to a company")
         if locked_user.role == "platform_admin":
             raise HTTPException(status_code=409, detail="Platform administrators cannot consume company invitations")
-        if not await invite_code_join_enabled(bypass_db, tenant.id):
-            raise HTTPException(status_code=403, detail="This company has paused invitation-code joining")
 
         # The old User row is tenantless and therefore invisible to a target-
         # tenant UPDATE policy.  Complete the validated NULL→tenant transition
@@ -319,6 +317,11 @@ async def join_company(
         await bypass_db.flush()
 
     target_tenant_id = await _scope_session_to_tenant(db, code_obj.tenant_id)
+    # The pause switch is company data, so read it under the company's own RLS scope rather than
+    # widening the bypass; a paused company undoes the membership and the code use above.
+    if not await invite_code_join_enabled(db, target_tenant_id):
+        await db.rollback()
+        raise HTTPException(status_code=403, detail="This company has paused invitation-code joining")
     await db.commit()
 
     return JoinResponse(

@@ -9,12 +9,14 @@ from httpx import ASGITransport, AsyncClient
 from app.api import admin
 from app.core.security import create_access_token
 from app.core.tenant_middleware import TenantMiddleware
+from app.models.agent import Agent
 from app.models.audit import ApprovalRequest
 from app.models.company_knowledge import CompanyKnowledgeProposal
 from app.models.external_capability import (
     ExternalCapabilityReview, ExternalCapabilitySnapshot, ExternalExtensionHookRegistration,
 )
 from app.models.invitation_code import InvitationCode
+from app.models import knowledge as _knowledge  # noqa: F401  (proposal foreign key target when run alone)
 from app.models.user import User
 from tests.services.test_session_input_control_v2 import _seed_session
 
@@ -51,8 +53,21 @@ async def test_admin_counts_only_current_company_work(owner_sessionmaker, app_us
                             admission_class="admin_scoped", status=snapshot_status)
                         db.add(snapshot)
                         await db.flush()
-                        db.add(ExternalExtensionHookRegistration(tenant_id=company, snapshot_id=snapshot.id,
-                            qualified_name="check", event="PreToolUse", handler="review"))
+                        # The 规则 page lists company declarative rules only; a managed rule stays uncounted.
+                        for layer in ("company", "managed"):
+                            db.add(ExternalExtensionHookRegistration(tenant_id=company, snapshot_id=snapshot.id,
+                                qualified_name=f"check-{layer}", event="PreToolUse", handler="declarative:policy",
+                                mode="deny", matcher_json={"matcher": "write_file", "layer": layer, "reason": "r"}))
+            # A deactivated member who still owns a colleague needs a handover; one owning nothing does not.
+            leaver, idle = uuid4(), uuid4()
+            for person in (leaver, idle):
+                db.add(User(id=person, tenant_id=company, role="member", username=person.hex, is_active=False,
+                            email=f"{person.hex}@test.invalid", password_hash="fixture", display_name="Former"))
+            await db.flush()
+            colleague = await db.get(Agent, bot)
+            colleague.owner_user_id = leaver
+            colleague.deactivated_at = datetime.now(timezone.utc)
+            colleague.deactivation_reason = "retirement_pending"
             expired = datetime.now(timezone.utc) - timedelta(seconds=1)
             for status, details, deadline in [
                 ("pending", {}, None), ("approved", {}, None), ("pending", {}, expired),
@@ -77,7 +92,9 @@ async def test_admin_counts_only_current_company_work(owner_sessionmaker, app_us
         own = await http.get(path, headers=headers(user, "org_admin", tenant))
         assert own.status_code == 200, own.text
         # Open invitation codes are seeded above and must not count as waiting work (design §12).
-        assert own.json() == {"members": 0, "digital_employees": 0, "connections": 1, "knowledge": 2, "rules": 2}
+        # v3 review 11-29: each count equals what its console page lists; members is the handover,
+        # digital_employees the retirement recovery list, knowledge adds approved (awaiting publish).
+        assert own.json() == {"members": 1, "digital_employees": 1, "connections": 1, "knowledge": 3, "rules": 2}
         other = await http.get(path, headers=headers(foreign_user, "org_admin", foreign))
         assert other.status_code == 200 and other.json() == {**own.json(), "connections": 2}
         denied = await http.get(path, headers=headers(member, "member", tenant))

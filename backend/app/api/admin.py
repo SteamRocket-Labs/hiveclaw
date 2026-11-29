@@ -12,7 +12,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from loguru import logger
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import func as sqla_func, literal, or_, select
+from sqlalchemy import exists, func as sqla_func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -154,12 +154,14 @@ async def get_pending_counts(
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, int]:
     """Count the current company's outstanding administration work."""
+    from app.api.hooks import _automatic_check_view, _automatic_checks
+    from app.core.permissions import agent_owned_by_clause
     from app.models.audit import ApprovalRequest
     from app.models.company_knowledge import CompanyKnowledgeProposal
-    from app.models.external_capability import (
-        ExternalCapabilityReview, ExternalCapabilitySnapshot, ExternalExtensionHookRegistration,
-    )
+    from app.models.external_capability import ExternalCapabilityReview
+    from app.services.agent_retirement import PENDING_REASON as RETIREMENT_PENDING_REASON
     from app.services.approval_service import MAX_APPROVAL_AGE
+    from app.services.external_principal_service import platform_member_user_predicate
     from app.services.enterprise_approval_visibility import enterprise_visible_approval_filter
 
     tenant = await resolve_and_pin_tenant_scope(db, current_user, tenant_id)
@@ -168,11 +170,23 @@ async def get_pending_counts(
         statement = select(sqla_func.count()).select_from(model).where(model.tenant_id == tenant, *conditions)
         return statement.scalar_subquery()
 
-    # Members: the waiting work is an offboarding handover that is due (design §12).
-    # Offboarding hands over inside its own transaction and keeps no due record, so
-    # there is nothing to count yet; an open invitation code is not waiting work.
+    # Each count is what its console page lists as waiting for an administrator (design §12).
+    # Members: a deactivated member who still owns colleagues needs a handover; an open
+    # invitation code is not waiting work.
+    handovers = count(
+        User, User.is_active.is_(False), platform_member_user_predicate(User.email),
+        exists(select(Agent.id).where(agent_owned_by_clause(User.id), Agent.tenant_id == tenant)),
+    )
+    # Digital employees: the retirement recovery list (GET /agents/retirement-pending).
+    retirements = count(
+        Agent, Agent.deleted_at.is_(None), Agent.deactivated_at.is_not(None),
+        Agent.deactivation_reason == RETIREMENT_PENDING_REASON, Agent.agent_class != "internal_system",
+    )
     reviews = count(ExternalCapabilityReview, ExternalCapabilityReview.status == "review_required")
-    submissions = count(CompanyKnowledgeProposal, CompanyKnowledgeProposal.status.in_(("submitted", "in_review")))
+    # Knowledge: queue items the administrator acts on next (review, publish, retry a failed
+    # publish); changes_requested waits for the submitter.
+    submissions = count(CompanyKnowledgeProposal, CompanyKnowledgeProposal.status.in_(
+        ("submitted", "in_review", "approved", "publish_failed")))
     approvals = count(
         ApprovalRequest, ApprovalRequest.status == "pending", ApprovalRequest.consumed_at.is_(None),
         enterprise_visible_approval_filter(ApprovalRequest),
@@ -180,17 +194,15 @@ async def get_pending_counts(
         ApprovalRequest.created_at >= sqla_func.now() - MAX_APPROVAL_AGE,
         or_(ApprovalRequest.expires_at.is_(None), ApprovalRequest.expires_at > sqla_func.now()),
     )
-    hooks = count(
-        ExternalExtensionHookRegistration, ExternalExtensionHookRegistration.status == "pending_approval",
-        ExternalExtensionHookRegistration.snapshot_id.in_(select(ExternalCapabilitySnapshot.id).where(
-            ExternalCapabilitySnapshot.tenant_id == tenant, ExternalCapabilitySnapshot.status == "approved",
-        )),
-    )
-    row = (await db.execute(select(
-        literal(0).label("members"), literal(0).label("digital_employees"), reviews.label("connections"),
-        submissions.label("knowledge"), (approvals + hooks).label("rules"),
-    ))).mappings().one()
-    return dict(row)
+    row = dict((await db.execute(select(
+        handovers.label("members"), retirements.label("digital_employees"), reviews.label("connections"),
+        submissions.label("knowledge"), approvals.label("rules"),
+    ))).mappings().one())
+    # Automatic checks: the same rows the 规则 page lists, so the badge cannot count a
+    # command or managed hook the page never shows.
+    checks = await db.execute(_automatic_checks(tenant))
+    row["rules"] += sum(1 for r in checks if (view := _automatic_check_view(r)) and view["status"] == "pending_approval")
+    return row
 
 
 @router.get("/companies", response_model=list[CompanyStats])

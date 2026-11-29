@@ -36,8 +36,9 @@ afterEach(() => {
 });
 
 it.each([
-  { language: 'zh', running: '运行中…', waiting: '等你决定', failed: '失败', yesterday: '昨天' },
-  { language: 'en', running: 'Working…', waiting: 'Needs you', failed: 'Failed', yesterday: 'Yesterday' },
+  // v3: a row's state words follow the design (在办 / 等你决定 / 没做完 in the sidebar), not the old "运行中…" / "失败".
+  { language: 'zh', running: '在办', waiting: '等你决定', failed: '没做完', yesterday: '昨天' },
+  { language: 'en', running: 'Working', waiting: 'Needs your decision', failed: 'Not finished', yesterday: 'Yesterday' },
 ])('renders the member’s previews, run states and local dates in $language', async labels => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(2026, 10, 18, 12));
@@ -74,7 +75,7 @@ it.each([
   expect(screen.getByText('11-14')).toBeTruthy();
   expect(screen.queryByText('Old line')).toBeNull();
   const fresh = screen.getByText('Fresh bot').closest('a')!;
-  expect(fresh.querySelector('.sidebar-agent-preview, time')).toBeNull();
+  expect(fresh.querySelector('.v3-roster-sub, time')).toBeNull(); // v3: preview line class is .v3-roster-sub
   expect(fetchSidebar).toHaveBeenCalledTimes(1);
   expect(fetchSidebar.mock.calls[0][0]).toBe('/api/agents/sessions/sidebar');
 

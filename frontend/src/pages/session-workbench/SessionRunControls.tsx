@@ -1,9 +1,9 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  IconCircleDashedCheck,
+  IconArrowUp,
+  IconPaperclip,
   IconPlus,
-  IconSend2,
   IconShieldCheck,
   IconSquare,
   IconX,
@@ -32,9 +32,13 @@ export interface SessionRunControlsProps {
   intentLabel?: string | null;
   modelLabel: string;
   modelTitle?: string;
+  /** Kept for callers; v3 no longer shows the context percentage in the composer. */
   runtimeUsageLabel?: string;
   uploading: boolean;
   uploadProgress: number;
+  /** Direct attach (the paperclip). Omit it and the paperclip is not shown. */
+  onAttach?: () => void;
+  attachDisabled?: boolean;
   onToggleComposerMenu: () => void;
   onTogglePermissionMenu: () => void;
   onPermissionModeChange: (mode: SessionPermissionMode) => void;
@@ -58,9 +62,10 @@ export function SessionRunControls({
   intentLabel,
   modelLabel,
   modelTitle,
-  runtimeUsageLabel,
   uploading,
   uploadProgress,
+  onAttach,
+  attachDisabled,
   onToggleComposerMenu,
   onTogglePermissionMenu,
   onPermissionModeChange,
@@ -72,6 +77,19 @@ export function SessionRunControls({
   const { t } = useTranslation();
   return (
     <div className="session-composer-controls">
+      {onAttach && (
+        <button
+          type="button"
+          data-testid="session-composer-attach"
+          className="session-composer-icon-button"
+          onClick={onAttach}
+          aria-label={t('v3Shell.composer.attach', 'Add a file')}
+          title={t('v3Shell.composer.attach', 'Add a file')}
+          disabled={attachDisabled ?? disabled}
+        >
+          <IconPaperclip size={18} stroke={1.75} aria-hidden="true" />
+        </button>
+      )}
       <button
         type="button"
         className="session-composer-icon-button"
@@ -81,7 +99,7 @@ export function SessionRunControls({
         aria-controls="session-composer-actions"
         disabled={plusButtonDisabled ?? disabled}
       >
-        <IconPlus size={20} stroke={1.7} aria-hidden="true" />
+        <IconPlus size={18} stroke={1.75} aria-hidden="true" />
       </button>
       {permissionModeVisible && (
         <button
@@ -150,36 +168,37 @@ export function SessionRunControls({
         </div>
       )}
       <span className="session-composer-spacer" />
+      {/* v3: the model is a small label. Switching stays where it is today (company console, for administrators). The context percentage is gone from here. */}
       <span data-testid="session-composer-model-badge" className="session-composer-model" title={modelTitle || t('agent.chat.composer.modelTitle', 'Model information')}>
-        <IconCircleDashedCheck size={17} stroke={1.9} aria-hidden="true" />
         <span>{modelLabel}</span>
-        {runtimeUsageLabel && <small>{runtimeUsageLabel}</small>}
       </span>
+      {/* v3: sending turns into stopping while a run is going; a typed follow-up still gets its send button beside it. */}
       {running && (
         <button
           type="button"
           data-testid="session-composer-stop"
-          className="btn btn-stop-generation session-composer-stop"
+          className="btn-stop-generation session-composer-stop"
           onClick={onStop}
           disabled={!canStop}
           aria-label={t('chat.stop', 'Stop')}
           title={t('chat.stop', 'Stop')}
         >
           <IconSquare size={13} fill="currentColor" aria-hidden="true" />
-          <span>{t('chat.stop', 'Stop')}</span>
         </button>
       )}
-      <button
-        type="button"
-        data-testid="session-composer-send"
-        className="btn btn-primary session-composer-send"
-        onClick={onSubmit}
-        disabled={!canSend}
-        aria-label={t('chat.send')}
-        title={t('chat.send')}
-      >
-        <IconSend2 size={18} aria-hidden="true" />
-      </button>
+      {(!running || canSend) && (
+        <button
+          type="button"
+          data-testid="session-composer-send"
+          className={`session-composer-send${canSend ? '' : ' is-idle'}`}
+          onClick={onSubmit}
+          disabled={!canSend}
+          aria-label={t('chat.send')}
+          title={t('chat.send')}
+        >
+          <IconArrowUp size={17} stroke={2.2} aria-hidden="true" />
+        </button>
+      )}
     </div>
   );
 }

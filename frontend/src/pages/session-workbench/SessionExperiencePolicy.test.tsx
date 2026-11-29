@@ -57,8 +57,12 @@ describe('session experience information policy', () => {
 
     expect(markup).toContain('Quarterly research');
     expect(markup).toContain('Waiting for you');
-    expect(markup).toContain('GPT Test');
-    expect(markup).toContain('Review the request below');
+    // v3: the model is a small label in the composer (SessionComposer test), no longer in the header; the generic
+    // "Review the request below" line is gone (the waiting state is the pill, the approval card carries the ask).
+    expect(markup).not.toContain('GPT Test');
+    expect(markup).not.toContain('Review the request below');
+    const guided = renderToStaticMarkup(<SessionWorkbenchHeader model={{ ...model, status: 'failed', guidance: 'Reconnect the sheet and ask again.' }} />);
+    expect(guided).toContain('Reconnect the sheet and ask again.');
     expect(markup).not.toContain('00000000');
     expect(markup).not.toContain('openai');
     expect(markup).not.toContain('healthy');
@@ -90,7 +94,9 @@ describe('session experience information policy', () => {
     const localMarkup = renderToStaticMarkup(
       <MemoryRouter><SessionWorkbenchHeader model={localIdle} /></MemoryRouter>,
     );
-    expect(localMarkup).toContain('Local');
+    // v3: the Local badge is the composer's model label now; the header shows who and no run status.
+    expect(localMarkup).toContain('Desk assistant');
+    expect(localMarkup).not.toContain('Local');
     expect(localMarkup).not.toContain('>Done<');
 
     // Control: a conversation with a completed run keeps its five-state label.

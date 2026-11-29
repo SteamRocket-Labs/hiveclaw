@@ -7297,5 +7297,53 @@
       "sectionExtras": "通知与外观",
       "sectionDanger": "注销公司"
     }
+  },
+  "v3Shell": {
+    "rosterLabel": "同事",
+    "closeRoster": "关闭",
+    "library": "资料",
+    "newColleague": "新同事",
+    "newColleagueTitle": "新建一位同事",
+    "backToList": "返回同事列表",
+    "openMenu": "打开侧栏",
+    "colleagueSettings": "{{name}}的设置",
+    "state": {
+      "running": "在办",
+      "waiting": "等你决定",
+      "failed": "没做完"
+    },
+    "inflight": {
+      "title": "在办清单",
+      "popTitle": "所有同事手上的事",
+      "running": "在办 {{count}}",
+      "waiting": "等你 {{count}}"
+    },
+    "composer": {
+      "attach": "添加文件",
+      "upload": "上传",
+      "uploadDesc": "把文件或截图加到这一条消息里",
+      "fromLibrary": "从资料里选",
+      "fromLibraryDesc": "在下一条消息里引用资料里的文件",
+      "plan": "先给我看计划",
+      "planDesc": "先说打算怎么做，你点头再动手",
+      "planOnDesc": "下一条消息会先给你看计划",
+      "goal": "一直做到完成",
+      "goalDesc": "把下一件事当作目标，中途不用你盯着",
+      "goalOnDesc": "下一条消息会作为一个目标，做到完成为止",
+      "permission": "这次怎么办事",
+      "permissionDesc": "看看或改改这段对话里它可以不问你就做什么",
+      "placeholder": "交给{{name}}…",
+      "placeholderEmpty": "交给我任何事，也可以直接把文件拖进来"
+    },
+    "hello": {
+      "assistantTitle": "你好，我是你的助理。",
+      "assistantBody": "要做的事直接交给我就行：读文件、写报告、查资料、发通知都可以。做完我会告诉你结果，需要你拿主意时会先问你。",
+      "example1": "把这份销售表整理成一页总结",
+      "example2": "帮我写本周周报",
+      "example3": "查一下竞品最近一个月的动态",
+      "colleagueTitle": "你好，我是{{name}}。",
+      "colleagueBody": "{{role}}。有事直接交给我，做完我会告诉你结果，需要你拿主意时会先问你。",
+      "colleagueBodyBare": "有事直接交给我，做完我会告诉你结果，需要你拿主意时会先问你。"
+    }
   }
 }

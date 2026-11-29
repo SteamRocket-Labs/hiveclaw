@@ -1,0 +1,38 @@
+import { createContext, useContext } from 'react';
+
+/** One colleague's conversation that is running or waiting for the member (from the sidebar read). */
+export interface InflightItem {
+  agentId: string;
+  agentName: string;
+  isAssistant: boolean;
+  sessionId: string;
+  state: 'running' | 'waiting';
+  preview: string | null;
+  lastMessageAt: string | null;
+}
+
+export interface InflightSummary {
+  running: number;
+  waiting: number;
+  /** Waiting items first, then running ones. */
+  items: InflightItem[];
+}
+
+export interface ShellContextValue {
+  /**
+   * What the leading control of the conversation header does:
+   * - 'list': phones, back to the colleague list;
+   * - 'menu': one colleague and no sidebar, opens the side panel (资料, 新同事, 设置 live there);
+   * - null: nothing to open.
+   */
+  rosterEntry: 'list' | 'menu' | null;
+  openRoster: () => void;
+  inflight: InflightSummary;
+}
+
+/** Provided by Layout. Null when a conversation part is mounted on its own (unit tests). */
+export const ShellContext = createContext<ShellContextValue | null>(null);
+
+export function useShell(): ShellContextValue | null {
+  return useContext(ShellContext);
+}

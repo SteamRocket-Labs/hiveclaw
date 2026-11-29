@@ -37,6 +37,7 @@ import { shouldRenderThreadItemInConversation, ThreadItemRenderer } from '../ses
 import { normalizeThreadItemPayload } from '../session-workbench/threadItemReducer';
 import { SessionComposer, type ComposerActionKey } from '../session-workbench/SessionComposer';
 import { ProjectContextPicker, type SelectedProjectContext } from '../session-workbench/ProjectContextPicker';
+import HelloGreeting from '../assistant/HelloGreeting';
 import { MemberMessageBody } from '../session-workbench/PastedCredentialNotice';
 import {
   SessionAgentTeamCloseControl,
@@ -1200,7 +1201,9 @@ function AgentChatSection({
   const composerPlaceholder =
     attachedFiles.length > 0
         ? t('agent.chat.askAboutFile', { name: attachedFiles.length === 1 ? attachedFiles[0].name : `${attachedFiles.length} files` })
-        : t('chat.placeholder');
+        : visibleChatMessages.length === 0
+          ? t('v3Shell.composer.placeholderEmpty', 'Hand me anything, or drag files in')
+          : t('v3Shell.composer.placeholder', 'Hand it to {{name}}…', { name: agentDisplayName });
 
 	  const startBranchAction = React.useCallback(
 	    async (message: AgentChatMessage) => {
@@ -2145,11 +2148,17 @@ function AgentChatSection({
                   ) : activeSessionHydrating ? (
                     <SessionHydratingState label={t('agent.chat.transport.initializing', 'Loading durable session history...')} />
                   ) : visibleChatMessages.length === 0 && (
+                    <HelloGreeting
+                      inputValue={chatInput}
+                      onPickExample={(text) => { onSetChatInput(text); focusChatInput(); }}
+                      fallback={(
                     <div style={{ textAlign: 'center', padding: '60px 20px', color: 'var(--text-tertiary)' }}>
                       <div style={{ fontSize: '13px', marginBottom: '4px' }}>{sessionTitleForUser(activeSession, t('agent.chat.startChat'), t('agent.chat.delegation', 'Delegation'), t('assistant.title', 'My Assistant'))}</div>
                       <div style={{ fontSize: '12px' }}>{t('agent.chat.startConversation', { name: agentDisplayName })}</div>
                       <div style={{ fontSize: '11px', marginTop: '4px', opacity: 0.7 }}>{t('agent.chat.fileSupport')}</div>
                     </div>
+                      )}
+                    />
                   )}
                   {(!focusedWorkflow || !operatorReadEnabled) && renderConversationMessages(visibleChatMessages, (message) => message.role === 'assistant', threadTimelineModel)}
                   <div ref={chatEndRef} />

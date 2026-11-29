@@ -3,33 +3,29 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import {
+  IconAdjustmentsHorizontal,
   IconBell,
+  IconBooks,
   IconBuilding,
-  IconChevronUp,
-  IconChevronsLeft,
-  IconChevronsRight,
-  IconDatabase,
+  IconChevronDown,
   IconDeviceDesktop,
+  IconHexagonFilled,
   IconLogout,
   IconMoon,
-  IconPlus,
-  IconSettings,
   IconSun,
   IconUser,
+  IconUsers,
   IconWorld,
+  IconSettings,
+  IconX,
 } from '@tabler/icons-react';
 import { type HrAgentInfo } from '../../api/domains/agents';
 import { isActiveCompany } from '../../api/domains/admin';
-import { chatApi } from '../../api/domains/chat';
+import { Avatar } from '../../components/ui';
 import { isManagedEmployeeAgent } from '../../roles';
 import { assistantBindingQuery, assistantNameForDisplay, sidebarAgentLink, sortSidebarAgents } from '../assistant/assistantScope';
-import { SIDEBAR_CONVERSATIONS_QUERY_KEY } from './sidebarConversationQuery';
-
-const sidebarIcons = {
-  user: <IconUser size={16} stroke={1.5} />,
-  collapse: <IconChevronsLeft size={16} stroke={1.5} />,
-  expand: <IconChevronsRight size={16} stroke={1.5} />,
-};
+import { useSidebarConversations } from './useSidebarConversations';
+import './AppSidebar.css';
 
 const isLocalAgentRuntimeType = (agent: any): boolean => agent?.agent_type === 'local_agent';
 
@@ -57,12 +53,23 @@ const getAccountRoleLabel = (user: any, t: any): string => {
   return t('nav.member', 'Member');
 };
 
+/** The colleagues a member sees: the legacy HR system bot stays outside the list. */
+export function visibleSidebarAgents<T extends { agent_class?: string; name?: string }>(agents: T[]): T[] {
+  return agents.filter((agent) => agent.agent_class !== 'internal_system' || agent.name !== '__system_hr__');
+}
+
 interface AppSidebarProps {
   user: any;
   theme: 'dark' | 'light';
+  /** True while the sidebar is a closed panel (phones, or one colleague); false when it is showing. */
   isSidebarCollapsed: boolean;
+  /** Closes the panel. Only offered while `overlay` is set. */
   onToggleSidebar: () => void;
+  /** The sidebar is a panel over the page (phones, or one colleague), so it gets a close button. */
+  overlay?: boolean;
   agents: any[];
+  /** The colleague list is still loading: no "nobody here yet" note. */
+  agentsLoading?: boolean;
   tenants: { id: string; name: string; is_active?: boolean }[];
   companiesLoaded?: boolean;
   currentTenant: string;
@@ -82,7 +89,8 @@ interface AppSidebarProps {
   hrAgent?: HrAgentInfo | null;
 }
 
-export const COMPACT_SIDEBAR_MAX_WIDTH = 900;
+// v3 (design.html "组件"): the colleague list is 248px; on phones it is a separate full-screen view.
+export const COMPACT_SIDEBAR_MAX_WIDTH = 760;
 
 export function isCompactSidebarViewport(width: number): boolean {
   return Number.isFinite(width) && width <= COMPACT_SIDEBAR_MAX_WIDTH;
@@ -112,12 +120,17 @@ function sidebarTime(timestamp: string, yesterday: string): string {
   return messageDate.toDateString() === now.toDateString() ? yesterday : `${messageDate.getMonth() + 1}-${messageDate.getDate()}`;
 }
 
+/** Rows that need the member float to the top, then failed, then running (design.html rosterPane). */
+const STATE_RANK = { waiting: 0, failed: 1, running: 2 } as const;
+
 export default function AppSidebar({
   user,
   theme,
   isSidebarCollapsed,
   onToggleSidebar,
+  overlay = false,
   agents,
+  agentsLoading = false,
   tenants,
   companiesLoaded,
   currentTenant,
@@ -152,27 +165,24 @@ export default function AppSidebar({
 
   // Creation uses an ordinary conversation; the legacy HR system bot stays
   // outside the member's bot list.
-  const sortedAgents = sortSidebarAgents(
-    agents.filter((agent) => agent.agent_class !== 'internal_system' || agent.name !== '__system_hr__'), assistantAgentId,
-  );
-  const sidebarAgentIds = new Set(sortedAgents.map(agent => String(agent.id)));
-  const sidebarTenantId = user?.role === 'platform_admin' ? currentTenant : user?.tenant_id;
-  const { data: conversations } = useQuery({
-    queryKey: [...SIDEBAR_CONVERSATIONS_QUERY_KEY, user?.id, sidebarTenantId],
-    queryFn: ({ signal }) => chatApi.listSidebarConversations({ signal }),
-    enabled: Boolean(user?.id && sidebarTenantId && (!currentTenant || currentTenant === sidebarTenantId) && sortedAgents.length),
-    refetchOnWindowFocus: true,
-    refetchInterval: query => query.state.data?.some(row => sidebarAgentIds.has(row.agent_id)
-      && (row.state === 'running' || row.state === 'waiting')) ? 15000 : false,
-  });
+  const orderedAgents = sortSidebarAgents(visibleSidebarAgents(agents), assistantAgentId);
+  const sidebarAgentIds = new Set(orderedAgents.map(agent => String(agent.id)));
+  const { data: conversations } = useSidebarConversations(user, currentTenant, sidebarAgentIds);
   const conversationByAgent = new Map(conversations?.map(row => [row.agent_id, row]));
+  const rankOf = (agent: any) => {
+    const state = isSidebarCollapsed ? null : conversationByAgent.get(String(agent.id))?.state;
+    return state ? STATE_RANK[state] : 3;
+  };
+  const sortedAgents = orderedAgents
+    .map((agent, index) => ({ agent, index, rank: rankOf(agent) }))
+    .sort((a, b) => a.rank - b.rank || a.index - b.index)
+    .map(({ agent }) => agent);
   const stateLabels = {
-    running: t('layout.sidebarConversation.running', 'Working…'),
-    waiting: t('layout.sidebarConversation.waiting', 'Needs you'),
-    failed: t('agent.runtimeStatus.failed', 'Failed'),
+    running: t('v3Shell.state.running', 'Working'),
+    waiting: t('v3Shell.state.waiting', 'Needs your decision'),
+    failed: t('v3Shell.state.failed', 'Not finished'),
   };
 
-  const canSeeControlPlane = user && ['platform_admin', 'org_admin'].includes(user.role);
   // Only active companies may ever be selected or shown as the current
   // workspace; a disabled selected company is simply not a valid selection.
   const activeTenants = tenants.filter((tenant) => isActiveCompany(tenant));
@@ -186,7 +196,7 @@ export default function AppSidebar({
       : (user as { tenant_name?: string } | null)?.tenant_name
         || t('layout.myCompany', 'My Company'));
 
-  const settingsTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const menuTriggerRef = useRef<HTMLButtonElement | null>(null);
   const onCloseAccountMenuRef = useRef(onCloseAccountMenu);
   useEffect(() => {
     onCloseAccountMenuRef.current = onCloseAccountMenu;
@@ -194,7 +204,7 @@ export default function AppSidebar({
   const accountMenuLocationRef = useRef<string | null>(null);
   const accountMenuLocationKey = `${location.pathname}${location.search}${location.hash}`;
 
-  // Opening the Settings menu moves focus to its first action so keyboard users
+  // Opening the account menu moves focus to its first action so keyboard users
   // Tab straight through it; Escape closes and returns focus to the trigger.
   useEffect(() => {
     if (!showAccountMenu || !onCloseAccountMenuRef.current) return;
@@ -204,7 +214,7 @@ export default function AppSidebar({
       if (event.key !== 'Escape') return;
       event.preventDefault();
       onCloseAccountMenuRef.current?.();
-      settingsTriggerRef.current?.focus();
+      menuTriggerRef.current?.focus();
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
@@ -222,218 +232,215 @@ export default function AppSidebar({
     if (showAccountMenu) onCloseAccountMenuRef.current?.();
   }, [accountMenuLocationKey, showAccountMenu]);
 
+  const footLink = ({ isActive }: { isActive: boolean }) => `v3-roster-foot-item${isActive ? ' active' : ''}`;
+
   return (
-    <nav className={`sidebar ${isSidebarCollapsed ? 'collapsed' : ''}`}>
-      <div className="sidebar-top">
-        <div className="sidebar-logo">
-          <span className="sidebar-logo-text">HiveClaw</span>
+    <nav
+      className={`v3-roster${isSidebarCollapsed ? ' collapsed' : ''}${overlay ? ' is-overlay' : ''}`}
+      aria-label={t('v3Shell.rosterLabel', 'Colleagues')}
+    >
+      <div className="v3-roster-top">
+        <div ref={accountMenuRef} className="v3-roster-brand-wrap">
+          {showAccountMenu && (
+            <div className="account-dropdown v3-roster-menu">
+              <div className="account-dropdown-identity">
+                <div className="v3-roster-menu-avatar"><IconUser size={16} stroke={1.75} /></div>
+                <div className="account-dropdown-identity-copy">
+                  <div className="account-dropdown-name">{user?.display_name || user?.email || t('nav.account', 'Account')}</div>
+                  <div className="account-dropdown-role">{getAccountRoleLabel(user, t)}</div>
+                </div>
+              </div>
+              <div className="account-dropdown-separator" />
+              <button className="account-dropdown-item" onClick={onOpenAccountSettings}>
+                <IconUser size={15} stroke={1.75} />
+                <span>{isChinese ? '账户设置' : 'Account Settings'}</span>
+              </button>
+              {/* Kept where they are today until 我的设置 (settings slice) hosts them; the footer stays 资料, 新同事, 设置. */}
+              <NavLink to="/local-agents" className="account-dropdown-item">
+                <IconDeviceDesktop size={15} stroke={1.75} />
+                <span>{t('nav.bridge', 'Local connection')}</span>
+              </NavLink>
+              <NavLink to="/connections" className="account-dropdown-item">
+                <IconWorld size={15} stroke={1.75} />
+                <span>{t('vault.title')}</span>
+              </NavLink>
+              <NavLink to="/scheduled-work" className="account-dropdown-item">
+                <IconBell size={15} stroke={1.75} />
+                <span>{t('memberSettings.schedules')}</span>
+              </NavLink>
+              {user && ['platform_admin', 'org_admin'].includes(user.role) && (
+                <NavLink to="/enterprise/users" className="account-dropdown-item">
+                  <IconBuilding size={15} stroke={1.75} />
+                  <span>{t('nav.enterprise', 'Company Admin')}</span>
+                </NavLink>
+              )}
+              {user?.role === 'platform_admin' && (
+                <NavLink to="/admin/platform-settings" className="account-dropdown-item">
+                  <IconSettings size={15} stroke={1.75} />
+                  <span>{t('nav.platformSettings', 'Platform Settings')}</span>
+                </NavLink>
+              )}
+              <button className="account-dropdown-item" onClick={onOpenNotifications}>
+                <IconBell size={15} stroke={1.75} />
+                <span>{t('nav.notifications', 'Notifications')}</span>
+                {unreadCount > 0 && <span className="account-dropdown-count">{unreadCount > 99 ? '99+' : unreadCount}</span>}
+              </button>
+              <button className="account-dropdown-item" onClick={onToggleLang}>
+                <IconWorld size={15} stroke={1.75} />
+                <span>{isChinese ? 'English' : '中文'}</span>
+              </button>
+              {/* Stays here until 我的设置 › 显示 (settings slice) offers the theme choice. */}
+              <button className="account-dropdown-item" onClick={onToggleTheme}>
+                {theme === 'dark' ? <IconSun size={15} stroke={1.75} /> : <IconMoon size={15} stroke={1.75} />}
+                <span>{t('nav.theme', 'Theme')}</span>
+              </button>
+              <div className="account-dropdown-separator" />
+              <button className="account-dropdown-item account-dropdown-danger" onClick={onLogout}>
+                <IconLogout size={15} stroke={1.75} />
+                <span>{t('layout.logout', 'Logout')}</span>
+              </button>
+              {versionDisplay && (
+                <>
+                  <div className="account-dropdown-separator" />
+                  <div className="account-dropdown-version">{versionDisplay}</div>
+                </>
+              )}
+            </div>
+          )}
           <button
-            className="btn btn-ghost sidebar-collapse-btn"
-            onClick={onToggleSidebar}
-            title={isSidebarCollapsed ? t('layout.expandSidebar', 'Expand Sidebar') : t('layout.collapseSidebar', 'Collapse Sidebar')}
+            type="button"
+            className="v3-roster-brand"
+            onClick={onToggleAccountMenu}
+            ref={menuTriggerRef}
+            aria-expanded={showAccountMenu}
+            aria-haspopup="menu"
+            title={t('nav.account', 'Account')}
           >
-            {isSidebarCollapsed ? sidebarIcons.expand : sidebarIcons.collapse}
+            <span className="v3-roster-mark" aria-hidden="true"><IconHexagonFilled size={14} /></span>
+            <span className="v3-roster-brand-name">HiveClaw</span>
+            {unreadCount > 0 && <span className="v3-roster-unread" aria-hidden="true" />}
+            <IconChevronDown size={14} stroke={1.75} className="v3-roster-brand-chevron" aria-hidden="true" />
           </button>
         </div>
-        {!isSidebarCollapsed && (
-          <div className="sidebar-workspace-card">
-            <span className="sidebar-workspace-eyebrow">{t('nav.currentWorkspace', 'Workspace')}</span>
-            {user?.role === 'platform_admin' && activeTenants.length === 0 && (tenants.length > 0 || companiesLoaded) ? (
-              // The inventory answered and nothing is active — zero companies
-              // returned, or every known company disabled: say so plainly. The
-              // Settings menu's Platform Settings entry stays reachable for
-              // reactivation.
-              <span className="sidebar-workspace-name">{t('layout.noActiveCompany', 'No active company available')}</span>
-            ) : user?.role === 'platform_admin' && (activeTenants.length > 1 || !hasSelectedCompany) && activeTenants.length > 0 ? (
-              <select
-                value={hasSelectedCompany ? currentTenant : ''}
-                onChange={e => onSwitchTenant(e.target.value)}
-                aria-label={t('layout.switchTenant', 'Switch company')}
-                className="sidebar-workspace-select"
-              >
-                {!hasSelectedCompany && (
-                  <option value="" disabled>{t('layout.selectCompanyPlaceholder', 'Select a company…')}</option>
-                )}
-                {activeTenants.map(tn => (
-                  <option key={tn.id} value={tn.id}>{tn.name}</option>
-                ))}
-              </select>
-            ) : (
-              <span className="sidebar-workspace-name">{activeTenantName}</span>
+        {overlay && (
+          <button
+            type="button"
+            className="ui-icon-btn v3-roster-close"
+            onClick={onToggleSidebar}
+            aria-label={t('v3Shell.closeRoster', 'Close')}
+          >
+            <IconX size={17} stroke={1.75} aria-hidden="true" />
+          </button>
+        )}
+      </div>
+      <div className="v3-roster-workspace">
+        <span className="v3-sr-only">{t('nav.currentWorkspace', 'Workspace')}</span>
+        {user?.role === 'platform_admin' && activeTenants.length === 0 && (tenants.length > 0 || companiesLoaded) ? (
+          // The inventory answered and nothing is active — zero companies
+          // returned, or every known company disabled: say so plainly. The
+          // account menu's Platform Settings entry stays reachable for
+          // reactivation.
+          <span className="v3-roster-workspace-name">{t('layout.noActiveCompany', 'No active company available')}</span>
+        ) : user?.role === 'platform_admin' && (activeTenants.length > 1 || !hasSelectedCompany) && activeTenants.length > 0 ? (
+          <select
+            value={hasSelectedCompany ? currentTenant : ''}
+            onChange={e => onSwitchTenant(e.target.value)}
+            aria-label={t('layout.switchTenant', 'Switch company')}
+            className="sidebar-workspace-select v3-roster-workspace-select"
+          >
+            {!hasSelectedCompany && (
+              <option value="" disabled>{t('layout.selectCompanyPlaceholder', 'Select a company…')}</option>
             )}
-          </div>
+            {activeTenants.map(tn => (
+              <option key={tn.id} value={tn.id}>{tn.name}</option>
+            ))}
+          </select>
+        ) : (
+          <span className="v3-roster-workspace-name">{activeTenantName}</span>
         )}
       </div>
 
-      <div className="sidebar-scrollable">
-        <div className="sidebar-section sidebar-nav-section">
-          {sortedAgents.map((agent) => {
-            const badge = getAgentBadgeStatus(agent);
-            const sourceBadge = getAgentSourceBadge(agent, t, user);
-            const conversation = isSidebarCollapsed ? undefined : conversationByAgent.get(String(agent.id));
-            const state = conversation?.state;
-            const secondLine = state ? stateLabels[state] : conversation?.preview;
-            const time = conversation?.last_message_at
-              ? sidebarTime(conversation.last_message_at, t('layout.sidebarConversation.yesterday', 'Yesterday')) : '';
-            const previewId = secondLine ? `sidebar-agent-preview-${agent.id}` : undefined;
-            const name = String(agent.id) === assistantAgentId
-              ? assistantNameForDisplay(agent.name, t('assistant.title')) || t('assistant.title')
-              : assistantNameForDisplay(agent.name, t('assistant.title', 'My Assistant'));
-            const avatarChar = (name.replace(/^(?:\s*\[[^\]]*\])+/, '').match(/[\p{L}\p{N}]/u)?.[0] || '?').toUpperCase();
-            const isAgentRowActive = String(activeAgentId || '') === String(agent.id);
-            // B5: opening a bot opens its conversation (#chat is the workbench),
-            // or a fresh one when it has none. Operator-only bots keep their
-            // managed entry; local-runtime bots keep the management landing
-            // (their channel does not use chat sessions).
-            const botEntry = sidebarAgentLink(agent);
-            // A single row cannot change order; hold a larger list until its binding settles.
-            return (
-              <NavLink
-                key={agent.id}
-                to={botEntry}
-                className={() => `sidebar-item sidebar-agent-link ${isAgentRowActive ? 'active' : ''}`}
-                title={name}
-                aria-label={t('layout.openNamed', 'Open {{name}}', { name })}
-                aria-describedby={previewId}
-                style={{ visibility: isAssistantLoading && sortedAgents.length > 1 ? 'hidden' : undefined }}
-              >
-                <span className="sidebar-item-icon" style={{ position: 'relative' }}>
-                  <span className={`agent-avatar${isLocalAgentRuntimeType(agent) ? ' local-runtime' : ''}`}>{avatarChar}</span>
-                  {isLocalAgentRuntimeType(agent) && (
-                    <span className="agent-avatar-link" style={{ display: 'flex' }}>
-                      <IconDeviceDesktop size={10} stroke={2.5} />
-                    </span>
-                  )}
-                  {badge && <span className={`agent-avatar-badge ${badge}`} />}
+      <div className="v3-roster-label">{t('v3Shell.rosterLabel', 'Colleagues')}</div>
+      <div className="v3-roster-list">
+        {sortedAgents.map((agent) => {
+          const badge = getAgentBadgeStatus(agent);
+          const sourceBadge = getAgentSourceBadge(agent, t, user);
+          const conversation = isSidebarCollapsed ? undefined : conversationByAgent.get(String(agent.id));
+          const state = conversation?.state;
+          const secondLine = state ? stateLabels[state] : conversation?.preview;
+          const time = conversation?.last_message_at
+            ? sidebarTime(conversation.last_message_at, t('layout.sidebarConversation.yesterday', 'Yesterday')) : '';
+          const previewId = secondLine ? `sidebar-agent-preview-${agent.id}` : undefined;
+          const isAssistant = String(agent.id) === assistantAgentId;
+          const name = isAssistant
+            ? assistantNameForDisplay(agent.name, t('assistant.title')) || t('assistant.title')
+            : assistantNameForDisplay(agent.name, t('assistant.title', 'My Assistant'));
+          const avatarChar = (name.replace(/^(?:\s*\[[^\]]*\])+/, '').match(/[\p{L}\p{N}]/u)?.[0] || '?').toUpperCase();
+          const isAgentRowActive = String(activeAgentId || '') === String(agent.id);
+          // B5: opening a bot opens its conversation (#chat is the workbench),
+          // or a fresh one when it has none. Operator-only bots keep their
+          // managed entry; local-runtime bots keep the management landing
+          // (their channel does not use chat sessions).
+          const botEntry = sidebarAgentLink(agent);
+          // A single row cannot change order; hold a larger list until its binding settles.
+          return (
+            <NavLink
+              key={agent.id}
+              to={botEntry}
+              className={() => `v3-roster-row${isAgentRowActive ? ' on' : ''}`}
+              title={name}
+              aria-label={t('layout.openNamed', 'Open {{name}}', { name })}
+              aria-describedby={previewId}
+              style={{ visibility: isAssistantLoading && orderedAgents.length > 1 ? 'hidden' : undefined }}
+            >
+              <span className="v3-roster-avatar">
+                <Avatar id={String(agent.id)} name={avatarChar} tone={isAssistant ? 'ink' : undefined} />
+                {badge && <span className={`v3-roster-avatar-badge ${badge}`} />}
+              </span>
+              <span className="v3-roster-main">
+                <span className="v3-roster-top-line">
+                  <span className="v3-roster-name">{name}</span>
+                  {sourceBadge && <span className="v3-roster-source">{sourceBadge}</span>}
+                  {time && <time className="v3-roster-time" dateTime={conversation?.last_message_at ?? undefined}>{time}</time>}
                 </span>
-                <span className="sidebar-agent-content">
-                  <span className="sidebar-agent-heading">
-                    <span className="sidebar-item-text">{name}</span>
-                    {sourceBadge && !isSidebarCollapsed && <span className="sidebar-agent-source-badge">{sourceBadge}</span>}
-                    {time && <time className="sidebar-agent-time" dateTime={conversation?.last_message_at ?? undefined}>{time}</time>}
+                {secondLine && (
+                  <span id={previewId} className="v3-roster-sub" data-state={state ?? undefined}>
+                    {state === 'running' && <i className="v3-dot is-run ui-breathe" aria-hidden="true" />}
+                    {state === 'waiting' && <i className="v3-dot is-honey" aria-hidden="true" />}
+                    {secondLine}
                   </span>
-                  {secondLine && (
-                    <span id={previewId} className="sidebar-agent-preview" data-state={state ?? undefined}>
-                      {secondLine}
-                    </span>
-                  )}
-                </span>
-              </NavLink>
-            );
-          })}
-          {agents.length === 0 && (
-            <div className="sidebar-empty-note">{t('nav.noEmployees', 'No digital employees yet')}</div>
-          )}
-          {user && (
-            <div className="sidebar-create-agent-block" data-testid="sidebar-create-agent-block">
-              <button
-                type="button"
-                className="sidebar-item sidebar-create-agent-link"
-                title={t('nav.newDigitalEmployee', 'New digital employee')}
-                onClick={() => navigate('/')}
-              >
-                <span className="sidebar-item-icon sidebar-item-icon-centered">
-                  <IconPlus size={15} stroke={1.8} />
-                </span>
-                <span className="sidebar-item-text">{t('nav.newDigitalEmployee', 'New digital employee')}</span>
-              </button>
-            </div>
-          )}
-        </div>
+                )}
+              </span>
+            </NavLink>
+          );
+        })}
+        {agents.length === 0 && !agentsLoading && (
+          <div className="v3-roster-empty">{t('nav.noEmployees', 'No digital employees yet')}</div>
+        )}
       </div>
 
-      <div className="sidebar-bottom">
-        <div className="sidebar-footer">
-          <div ref={accountMenuRef} className="sidebar-settings-menu-wrap">
-            {showAccountMenu && (
-              <div className="account-dropdown sidebar-settings-dropdown">
-                <div className="account-dropdown-identity">
-                  <div className="sidebar-account-avatar">{sidebarIcons.user}</div>
-                  <div className="account-dropdown-identity-copy">
-                    <div className="account-dropdown-name">{user?.display_name || user?.email || t('nav.account', 'Account')}</div>
-                    <div className="account-dropdown-role">{getAccountRoleLabel(user, t)}</div>
-                  </div>
-                </div>
-                <div className="account-dropdown-separator" />
-                <button className="account-dropdown-item" onClick={onOpenAccountSettings}>
-                  <IconUser size={15} stroke={1.5} />
-                  <span>{isChinese ? '账户设置' : 'Account Settings'}</span>
-                </button>
-                <NavLink to="/knowledge" className="account-dropdown-item">
-                  <IconDatabase size={15} stroke={1.5} />
-                  <span>{t('nav.knowledge', 'Knowledge')}</span>
-                </NavLink>
-                <NavLink to="/local-agents" className="account-dropdown-item">
-                  <IconDeviceDesktop size={15} stroke={1.5} />
-                  <span>{t('nav.bridge', 'Local connection')}</span>
-                </NavLink>
-                <NavLink to="/connections" className="account-dropdown-item">
-                  <IconWorld size={15} stroke={1.5} />
-                  <span>{t('vault.title')}</span>
-                </NavLink>
-                <NavLink to="/scheduled-work" className="account-dropdown-item">
-                  <IconBell size={15} stroke={1.5} />
-                  <span>{t('memberSettings.schedules')}</span>
-                </NavLink>
-                {canSeeControlPlane && (
-                  <NavLink to="/enterprise/users" className="account-dropdown-item">
-                    <IconBuilding size={15} stroke={1.5} />
-                    <span>{t('nav.enterprise', 'Company Admin')}</span>
-                  </NavLink>
-                )}
-                {user?.role === 'platform_admin' && (
-                  <NavLink to="/admin/platform-settings" className="account-dropdown-item">
-                    <IconSettings size={15} stroke={1.5} />
-                    <span>{t('nav.platformSettings', 'Platform Settings')}</span>
-                  </NavLink>
-                )}
-                <div className="account-dropdown-separator" />
-                <button className="account-dropdown-item" onClick={onToggleTheme}>
-                  {theme === 'dark' ? <IconSun size={15} stroke={1.5} /> : <IconMoon size={15} stroke={1.5} />}
-                  <span>{t('nav.theme', 'Theme')}</span>
-                </button>
-                <button className="account-dropdown-item" onClick={onOpenNotifications}>
-                  <IconBell size={15} stroke={1.5} />
-                  <span>{t('nav.notifications', 'Notifications')}</span>
-                  {unreadCount > 0 && <span className="account-dropdown-count">{unreadCount > 99 ? '99+' : unreadCount}</span>}
-                </button>
-                <div className="account-dropdown-separator" />
-                <button className="account-dropdown-item" onClick={onToggleLang}>
-                  <IconWorld size={15} stroke={1.5} />
-                  <span>{isChinese ? 'English' : '中文'}</span>
-                </button>
-                <div className="account-dropdown-separator" />
-                <button className="account-dropdown-item account-dropdown-danger" onClick={onLogout}>
-                  <IconLogout size={15} stroke={1.5} />
-                  <span>{t('layout.logout', 'Logout')}</span>
-                </button>
-                {versionDisplay && (
-                  <>
-                    <div className="account-dropdown-separator" />
-                    <div className="account-dropdown-version">{versionDisplay}</div>
-                  </>
-                )}
-              </div>
-            )}
+      <div className="v3-roster-foot">
+        <NavLink to="/knowledge" className={footLink}>
+          <IconBooks size={16} stroke={1.75} aria-hidden="true" />
+          <span>{t('v3Shell.library', 'Library')}</span>
+        </NavLink>
+        {user && (
+          <div data-testid="sidebar-create-agent-block" className="v3-roster-foot-block">
             <button
-              className="sidebar-settings-row"
-              onClick={onToggleAccountMenu}
               type="button"
-              ref={settingsTriggerRef}
-              aria-expanded={showAccountMenu}
-              title={t('nav.settings', 'Settings')}
+              className="v3-roster-foot-item"
+              title={t('v3Shell.newColleagueTitle', 'Create a new colleague')}
+              onClick={() => navigate('/')}
             >
-              <IconSettings size={17} stroke={1.7} />
-              <span>{t('nav.settings', 'Settings')}</span>
-              <IconChevronUp
-                size={14}
-                stroke={1.5}
-                className="sidebar-account-chevron"
-                style={{ transform: showAccountMenu ? 'rotate(0deg)' : 'rotate(180deg)' }}
-              />
+              <IconUsers size={16} stroke={1.75} aria-hidden="true" />
+              <span>{t('v3Shell.newColleague', 'New colleague')}</span>
             </button>
           </div>
-        </div>
+        )}
+        <NavLink to="/settings" className={footLink}>
+          <IconAdjustmentsHorizontal size={16} stroke={1.75} aria-hidden="true" />
+          <span>{t('nav.settings', 'Settings')}</span>
+        </NavLink>
       </div>
     </nav>
   );

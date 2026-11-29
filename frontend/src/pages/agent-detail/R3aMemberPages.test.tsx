@@ -124,8 +124,9 @@ it('renders the assistant name, avatar and default role in Chinese before bindin
       onError={vi.fn()} statusKey="idle" />
   </>);
   expect.soft(container.textContent).not.toMatch(/My Assistant|The user's assistant/);
-  expect.soft(container.querySelector('.sidebar-item-text')?.textContent).toBe('我的助理');
-  expect.soft(container.querySelector('.agent-avatar')?.textContent).toBe('我');
+  // v3: roster row classes are .v3-roster-name / .ui-avatar (were .sidebar-item-text / .agent-avatar)
+  expect.soft(container.querySelector('.v3-roster-name')?.textContent).toBe('我的助理');
+  expect.soft(container.querySelector('.ui-avatar')?.textContent).toBe('我');
   expect(container.querySelector('.agent-detail-avatar')?.textContent).toBe('我');
 });
 
@@ -162,14 +163,15 @@ it.each(ownAssistantNames)('F1 page title preserves the own assistant name from 
 it.each(ownAssistantNames)('F1 sidebar preserves the own assistant name and first position from $state through rename', ({ name, label }) => {
   const agent = { id: 'bot', name, last_active_at: '2026-01-01T00:00:00Z' };
   const { container, rerender } = mount(assistantSidebar(agent), 'bot');
-  const links = () => Array.from(container.querySelectorAll('.sidebar-agent-link'));
+  // v3: roster rows are .v3-roster-row, their name .v3-roster-name (were .sidebar-agent-link / .sidebar-item-text)
+  const links = () => Array.from(container.querySelectorAll('.v3-roster-row'));
   expect(links().map(link => link.getAttribute('href'))).toEqual(['/agents/bot#chat', '/agents/newer#chat']);
-  expect(links()[0].querySelector('.sidebar-item-text')?.textContent).toBe(label);
+  expect(links()[0].querySelector('.v3-roster-name')?.textContent).toBe(label);
   expect(links()[0].getAttribute('title')).toBe(label);
   expect(links()[0].getAttribute('aria-label')).toBe(translateFromCatalog(zh, 'layout.openNamed', { name: label }));
   rerender(assistantSidebar({ ...agent, name: '小周' }));
   expect(links().map(link => link.getAttribute('href'))).toEqual(['/agents/bot#chat', '/agents/newer#chat']);
-  expect(links()[0].querySelector('.sidebar-item-text')?.textContent).toBe('小周');
+  expect(links()[0].querySelector('.v3-roster-name')?.textContent).toBe('小周');
   expect(links()[0].getAttribute('title')).toBe('小周');
   expect(links()[0].getAttribute('aria-label')).toBe(translateFromCatalog(zh, 'layout.openNamed', { name: '小周' }));
 });

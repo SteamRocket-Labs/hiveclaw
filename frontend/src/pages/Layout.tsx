@@ -1,5 +1,5 @@
-import { useState, useEffect, useRef } from 'react';
-import { Outlet, useNavigate } from 'react-router-dom';
+import { useState, useEffect, useMemo, useRef } from 'react';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '../stores';
@@ -12,8 +12,12 @@ import { isChineseLanguage, nextInterfaceLanguage } from '../i18n/language';
 import AppSidebar, {
     COMPACT_SIDEBAR_MAX_WIDTH,
     isCompactSidebarViewport,
+    visibleSidebarAgents,
 } from './layout/AppSidebar';
 import NotificationCenter from './layout/NotificationCenter';
+import { ShellContext, type InflightItem, type ShellContextValue } from './layout/shellContext';
+import { useSidebarConversations } from './layout/useSidebarConversations';
+import { assistantNameForDisplay, useAssistantAgentId } from './assistant/assistantScope';
 import { TenantFeishuIdentity } from '../components/TenantFeishuSettings';
 import TenantCompanyIdentity from '../components/TenantCompanyIdentity';
 import {
@@ -256,20 +260,20 @@ export default function Layout() {
         setThemePreference(next);
     };
 
-    // Sidebar collapse state
-    const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => {
-        return localStorage.getItem('sidebar_collapsed') === 'true';
-    });
+    // The colleague list (v3). Desktop with two or more colleagues: a fixed 248px column.
+    // One colleague: no sidebar; its content (资料, 新同事, 设置) opens as a panel from the header.
+    // Phones: the list is its own full-screen view, reached by the header's back control.
+    const location = useLocation();
     const [isCompactSidebar, setIsCompactSidebar] = useState(() => (
         typeof window !== 'undefined' && isCompactSidebarViewport(window.innerWidth)
     ));
-    const [isCompactSidebarOpen, setIsCompactSidebarOpen] = useState(false);
+    const [isPanelOpen, setIsPanelOpen] = useState(false);
 
     useEffect(() => {
         const media = window.matchMedia(`(max-width: ${COMPACT_SIDEBAR_MAX_WIDTH}px)`);
         const syncViewport = (matches: boolean) => {
             setIsCompactSidebar(matches);
-            setIsCompactSidebarOpen(false);
+            setIsPanelOpen(false);
         };
         const handleChange = (event: MediaQueryListEvent) => syncViewport(event.matches);
         syncViewport(media.matches);
@@ -277,19 +281,10 @@ export default function Layout() {
         return () => media.removeEventListener('change', handleChange);
     }, []);
 
-    const effectiveSidebarCollapsed = isCompactSidebar ? !isCompactSidebarOpen : isSidebarCollapsed;
-
-    const toggleSidebar = () => {
-        if (isCompactSidebar) {
-            setIsCompactSidebarOpen(prev => !prev);
-            return;
-        }
-        setIsSidebarCollapsed(prev => {
-            const newState = !prev;
-            localStorage.setItem('sidebar_collapsed', String(newState));
-            return newState;
-        });
-    };
+    // Choosing something in the panel (a colleague, 资料, 设置…) closes it.
+    useEffect(() => {
+        setIsPanelOpen(false);
+    }, [location.pathname, location.search, location.hash]);
 
     // Tenant switching (platform_admin)
     const isPlatformAdmin = user?.role === 'platform_admin';
@@ -346,12 +341,54 @@ export default function Layout() {
         return () => window.removeEventListener('storage', handler);
     }, [isPlatformAdmin, user?.tenant_id]);
 
-    const { data: agents = [] } = useQuery({
+    const { data: agents = [], isPending: agentsPending } = useQuery({
         queryKey: ['agents', currentTenant],
         queryFn: () => agentApi.list(currentTenant || undefined),
         staleTime: 30000,
         refetchInterval: 120000,
     });
+
+    const visibleAgents = useMemo(() => visibleSidebarAgents(agents), [agents]);
+    // Until the colleague list has loaded, assume the usual case (a list) so the page does not jump from "no sidebar" to 248px.
+    const hasRoster = agentsPending || visibleAgents.length > 1;
+    const panelIsOverlay = isCompactSidebar || !hasRoster;
+    // "Collapsed" = the panel is not showing. A permanent desktop column never is.
+    const isPanelCollapsed = panelIsOverlay && !isPanelOpen;
+
+    // "在办 N · 等你 M": the colleagues whose latest conversation is running or waiting for the member.
+    const visibleAgentIds = useMemo(() => new Set(visibleAgents.map((agent) => String(agent.id))), [visibleAgents]);
+    const { data: sidebarConversations } = useSidebarConversations(user, currentTenant, visibleAgentIds);
+    const assistantAgentId = useAssistantAgentId(user, currentTenant || undefined);
+    const inflight = useMemo<ShellContextValue['inflight']>(() => {
+        const items: InflightItem[] = [];
+        for (const row of sidebarConversations ?? []) {
+            if (!visibleAgentIds.has(row.agent_id) || (row.state !== 'running' && row.state !== 'waiting')) continue;
+            const agent = visibleAgents.find((candidate) => String(candidate.id) === row.agent_id);
+            const isAssistant = row.agent_id === assistantAgentId;
+            items.push({
+                agentId: row.agent_id,
+                agentName: isAssistant
+                    ? assistantNameForDisplay(agent?.name || '', t('assistant.title')) || t('assistant.title')
+                    : assistantNameForDisplay(agent?.name || '', t('assistant.title', 'My Assistant')),
+                isAssistant,
+                sessionId: row.session_id,
+                state: row.state,
+                preview: row.preview,
+                lastMessageAt: row.last_message_at,
+            });
+        }
+        items.sort((a, b) => Number(b.state === 'waiting') - Number(a.state === 'waiting'));
+        return {
+            running: items.filter((item) => item.state === 'running').length,
+            waiting: items.filter((item) => item.state === 'waiting').length,
+            items,
+        };
+    }, [sidebarConversations, visibleAgentIds, visibleAgents, assistantAgentId, t]);
+    const shell = useMemo<ShellContextValue>(() => ({
+        rosterEntry: isCompactSidebar ? (hasRoster ? 'list' : 'menu') : (hasRoster ? null : 'menu'),
+        openRoster: () => setIsPanelOpen(true),
+        inflight,
+    }), [isCompactSidebar, hasRoster, inflight]);
 
     const handleLogout = () => {
         logout();
@@ -373,13 +410,19 @@ export default function Layout() {
     }, [showAccountMenu]);
 
     return (
-        <div className={`app-layout${effectiveSidebarCollapsed ? ' sidebar-collapsed' : ''}`}>
+        <ShellContext.Provider value={shell}>
+        <div className={`app-layout v3-shell${hasRoster ? '' : ' no-roster'}`}>
+            {!isPanelCollapsed && panelIsOverlay && (
+                <div className="v3-roster-scrim" onClick={() => setIsPanelOpen(false)} aria-hidden="true" />
+            )}
             <AppSidebar
                 user={user}
                 theme={theme}
-                isSidebarCollapsed={effectiveSidebarCollapsed}
-                onToggleSidebar={toggleSidebar}
+                isSidebarCollapsed={isPanelCollapsed}
+                onToggleSidebar={() => setIsPanelOpen(false)}
+                overlay={panelIsOverlay}
                 agents={agents}
+                agentsLoading={agentsPending}
                 tenants={tenants}
                 companiesLoaded={companiesLoaded}
                 currentTenant={currentTenant}
@@ -435,5 +478,6 @@ export default function Layout() {
                 />
             )}
         </div>
+        </ShellContext.Provider>
     );
 }

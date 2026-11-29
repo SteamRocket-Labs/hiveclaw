@@ -72,8 +72,9 @@ const baseProps = {
 
 describe('Layout extracted sections', () => {
   it('reserves the narrow viewport for the workbench by default-collapsing the app sidebar', () => {
-    expect(isCompactSidebarViewport(900)).toBe(true);
-    expect(isCompactSidebarViewport(901)).toBe(false);
+    // v3: phones (<= 760px) show the colleague list as its own view; the old breakpoint was 900px.
+    expect(isCompactSidebarViewport(760)).toBe(true);
+    expect(isCompactSidebarViewport(761)).toBe(false);
   });
 
   it('binds main content width to the collapsed sidebar state at the app layout scope', async () => {
@@ -114,7 +115,7 @@ describe('Layout extracted sections', () => {
     expect(markup).toContain('href="/agents/agent-5"');
     expect(markup).toContain('Codex on Mac');
     expect(markup).toContain('Local');
-    expect(markup).toContain('New digital employee');
+    expect(markup).toContain('New colleague'); // v3: was "New digital employee"
     expect(markup).not.toContain('aria-label="New conversation with');
     expect(markup).not.toContain('aria-label="Expand sessions"');
     expect(markup).not.toContain('sidebar-session-row');
@@ -137,11 +138,14 @@ describe('Layout extracted sections', () => {
 
     expect(markup).not.toContain('Workspace search');
     expect(markup).toContain('Research Lead');
-    expect(markup).toContain('New digital employee');
+    // v3: the hiring entry is the footer item New colleague (was "New digital employee", class sidebar-create-agent-link).
+    expect(markup).toContain('New colleague');
     expect(markup).toContain('data-testid="sidebar-create-agent-block"');
-    expect(markup).toContain('class="sidebar-item sidebar-create-agent-link');
+    expect(markup).toContain('class="v3-roster-foot-item"');
   });
 
+  // v3: 资料 moves to the footer link; the local bridge and the company admin entry stay in the brand menu
+  // (account menu) until 我的设置 (settings slice) hosts them. The assertions below are the original ones.
   it('moves knowledge and the local bridge behind the Settings menu', () => {
     const markup = renderSidebar(<AppSidebar
         {...baseProps}
@@ -157,6 +161,9 @@ describe('Layout extracted sections', () => {
     // The company admin entry lands on Members & Login, not the dashboard.
     expect(markup).toContain('href="/enterprise/users"');
     expect(markup).not.toContain('href="/enterprise/dashboard"');
+    // v3 additions: the footer links to 我的设置, and the account actions are still in the menu.
+    expect(markup).toContain('href="/settings"');
+    expect(markup).toContain('Account Settings');
   });
 
   it('keeps the user identity hidden until Settings is opened', () => {

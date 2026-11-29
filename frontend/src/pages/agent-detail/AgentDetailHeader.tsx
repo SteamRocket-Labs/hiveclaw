@@ -8,6 +8,7 @@ import { AGENT_TAB_LABELS, AGENT_WORKBENCH_AREAS, isLocalAgentRuntimeType, type 
 import EmployeeRoleEditor from '../../components/EmployeeRoleEditor';
 import { useAuthStore } from '../../stores';
 import { assistantNameForDisplay, assistantRoleForDisplay, useAssistantAgentId } from '../assistant/assistantScope';
+import { AgentIdentityContext } from '../session-workbench/SessionWorkbenchChrome';
 
 interface AgentDetailHeaderProps {
   agent: any;
@@ -27,6 +28,20 @@ export function AgentDetailSectionFallback() {
       {t('common.loading', 'Loading')}
     </div>
   );
+}
+
+/** Tells the conversation header who it is talking to, without a request of its own (v3 header). */
+export function AgentIdentityProvider({ agent, agentId, children }: { agent: any; agentId: string; children: React.ReactNode }) {
+  const { t } = useTranslation();
+  const user = useAuthStore((state) => state.user);
+  const assistantAgentId = useAssistantAgentId(user);
+  const isAssistant = agentId === assistantAgentId;
+  const name = isAssistant
+    ? assistantNameForDisplay(agent.name, t('assistant.title')) || t('assistant.title')
+    : assistantNameForDisplay(agent.name, t('assistant.title', 'My Assistant'));
+  const role = assistantRoleForDisplay(agent.role_description || '', t('assistant.role', "The user's assistant"));
+  const identity = React.useMemo(() => ({ id: agentId, name, role, isAssistant }), [agentId, name, role, isAssistant]);
+  return <AgentIdentityContext.Provider value={identity}>{children}</AgentIdentityContext.Provider>;
 }
 
 export function agentStatusKey(agent: { status?: string }): string {

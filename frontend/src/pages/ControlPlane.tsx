@@ -189,6 +189,16 @@ function readCurrentTenantId() {
   }
 }
 
+const V3_NATIVE_TABS = new Set<ControlPlaneTab>([
+  'users',
+  'digital_employees',
+  'llm',
+  'extensions',
+  'approvals',
+  'audit',
+  'info',
+]);
+
 export default function ControlPlane({ tab }: ControlPlaneProps) {
   const { t } = useTranslation();
   const role = useAuthStore((state) => state.user?.role);
@@ -203,6 +213,14 @@ export default function ControlPlane({ tab }: ControlPlaneProps) {
 
   if (tab && !canRoleAccessWorkspaceSection(role, tab)) {
     return <Navigate to={WORKSPACE_DEFAULT_PATH} replace />;
+  }
+
+  if (tab && V3_NATIVE_TABS.has(tab)) {
+    return (
+      <div className="v3a-section-host">
+        <EnterpriseSettings forcedTab={tab} hideTabs chrome="embedded" />
+      </div>
+    );
   }
 
   if (tab && section) {

@@ -225,6 +225,10 @@ export default function App() {
                         <Route path="tools" element={<Navigate to="extensions" replace />} />
                         <Route path="skills" element={<Navigate to="extensions" replace />} />
                         <Route path="subagents" element={<Navigate to="extensions" replace />} />
+                        {/* v3-admin routes start */}
+                        <Route path="connections" element={<Navigate to="extensions" replace />} />
+                        <Route path="rules" element={<Navigate to="approvals" replace />} />
+                        {/* v3-admin routes end */}
                     </Route>
                     <Route
                         path="/invitations"

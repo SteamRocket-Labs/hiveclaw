@@ -50,25 +50,31 @@ export const WORKSPACE_SETTINGS_SECTIONS = WORKSPACE_SECTIONS.filter(
     section.tab !== 'dashboard' && section.tab !== 'knowledge',
 );
 
-// The company admin navigation shows six product areas (G3). Every other
-// section keeps its route and stays reachable by URL; the full section list
-// above remains the routing and access model.
-export type WorkspaceNavTab = Extract<WorkspaceSectionTab, 'users' | 'digital_employees' | 'llm' | 'info' | 'approvals' | 'audit'>;
+// v3 company console navigation (RESULT.md §12–13): seven main areas plus
+// 公司信息 pinned at the bottom. Every other section stays reachable by URL or
+// as a sub-tab inside its parent area.
+export type WorkspaceNavTab = Extract<
+  WorkspaceSectionTab,
+  'users' | 'digital_employees' | 'llm' | 'extensions' | 'knowledge' | 'approvals' | 'audit' | 'info'
+>;
 
 export interface WorkspaceNavItem {
   tab: WorkspaceNavTab;
   to: string;
   labelKey: string;
   fallbackLabel: string;
+  bottom?: boolean;
 }
 
 const WORKSPACE_NAV_ITEMS: WorkspaceNavItem[] = [
-  { tab: 'users', to: '/enterprise/users', labelKey: 'enterprise.nav.membersAndLogin', fallbackLabel: 'Members & Login' },
-  { tab: 'digital_employees', to: '/enterprise/digital-employees', labelKey: 'enterprise.tabs.digitalEmployees', fallbackLabel: 'Digital Employees' },
-  { tab: 'llm', to: '/enterprise/llm', labelKey: 'enterprise.nav.modelsAndBudget', fallbackLabel: 'Models & Budget' },
-  { tab: 'info', to: '/enterprise/info', labelKey: 'enterprise.nav.companyConnections', fallbackLabel: 'Company Connections' },
-  { tab: 'approvals', to: '/enterprise/approvals', labelKey: 'enterprise.nav.approvalRules', fallbackLabel: 'Approval Rules' },
-  { tab: 'audit', to: '/enterprise/audit', labelKey: 'enterprise.nav.auditLog', fallbackLabel: 'Audit Log' },
+  { tab: 'users', to: '/enterprise/users', labelKey: 'v3Admin.nav.users', fallbackLabel: 'Members & Login' },
+  { tab: 'digital_employees', to: '/enterprise/digital-employees', labelKey: 'v3Admin.nav.digitalEmployees', fallbackLabel: 'Digital Employees' },
+  { tab: 'llm', to: '/enterprise/llm', labelKey: 'v3Admin.nav.modelsAndBudget', fallbackLabel: 'Models & Budget' },
+  { tab: 'extensions', to: '/enterprise/extensions', labelKey: 'v3Admin.nav.connections', fallbackLabel: 'Company Connections' },
+  { tab: 'knowledge', to: '/enterprise/knowledge', labelKey: 'v3Admin.nav.knowledge', fallbackLabel: 'Company Knowledge' },
+  { tab: 'approvals', to: '/enterprise/approvals', labelKey: 'v3Admin.nav.rules', fallbackLabel: 'Rules' },
+  { tab: 'audit', to: '/enterprise/audit', labelKey: 'v3Admin.nav.audit', fallbackLabel: 'Audit Log' },
+  { tab: 'info', to: '/enterprise/info', labelKey: 'v3Admin.nav.companyInfo', fallbackLabel: 'Company Info', bottom: true },
 ];
 
 export function workspaceNavItemsForRole(role: string | undefined): WorkspaceNavItem[] {
@@ -98,4 +104,6 @@ export const WORKSPACE_LEGACY_REDIRECTS = [
   { from: '/enterprise/tools', to: '/enterprise/extensions' },
   { from: '/enterprise/skills', to: '/enterprise/extensions' },
   { from: '/enterprise/subagents', to: '/enterprise/extensions' },
+  { from: '/enterprise/connections', to: '/enterprise/extensions' },
+  { from: '/enterprise/rules', to: '/enterprise/approvals' },
 ] as const;

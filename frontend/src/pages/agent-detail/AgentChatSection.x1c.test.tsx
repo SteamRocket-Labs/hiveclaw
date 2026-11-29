@@ -12,6 +12,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import zh from '../../i18n/zh.json';
 import { translateFromCatalog } from '../../test/i18nMock';
 import AgentChatSection from './AgentChatSection';
+import { openRun } from './runDisclosureTestHelpers';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string, fallback?: string, values?: Record<string, unknown>) =>
@@ -116,8 +117,9 @@ function renderChat({ audienceKind, operatorView = false, roster = [{ id: 'agent
   const block = container.querySelector('[data-testid="run-disclosure-block"]');
   expect(block).toBeTruthy();
   // The block folds a finished run; the step folds behind the block.
-  fireEvent.click(block!.querySelector('.run-disclosure-header') as HTMLButtonElement);
-  fireEvent.click(block!.querySelector('.run-step-toggle') as HTMLButtonElement);
+  // v3: the activity line opens the rows and a row with more to say opens its own body.
+  openRun(block as HTMLElement);
+  fireEvent.click(block!.querySelector('.v3-step-toggle') as HTMLButtonElement);
   return container;
 }
 

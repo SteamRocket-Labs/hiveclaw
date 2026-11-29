@@ -14,6 +14,7 @@ import { hydrateSessionTranscriptEvents } from './sessionEventConsumer';
 import { applyTranscriptToSessionRuntime, type SessionTranscriptApplierDeps } from './sessionTranscriptApplier';
 import type { ChatTranscriptEventPayload } from './chatRuntime';
 import { buildThreadTimeline } from '../session-workbench/timelineModel';
+import { openRun, stepSentences } from './runDisclosureTestHelpers';
 
 const locale = vi.hoisted(() => ({ language: 'zh' as 'zh' | 'en' }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({
@@ -25,7 +26,8 @@ vi.mock('./AgentWorkspaceSection', () => ({ default: () => null }));
 afterEach(() => { cleanup(); locale.language = 'zh'; window.localStorage.clear(); });
 
 function expand(container: HTMLElement) {
-  for (const button of container.querySelectorAll<HTMLButtonElement>('button[aria-expanded="false"]')) fireEvent.click(button);
+  // v3: the run's line opens the flat rows; a row with more to say opens on its own toggle.
+  openRun(container);
   for (const button of container.querySelectorAll<HTMLButtonElement>('button[aria-expanded="false"]')) fireEvent.click(button);
 }
 
@@ -124,9 +126,10 @@ it('counts only successful file reads, including reloaded content_source_changed
   }));
   const timeline = buildRunTimelineFromMessages(hydrateSessionTranscriptEvents(events as never, 0).messages);
   expect(timeline.summary?.files).toBe(2);
-  const { container } = render(<RunDisclosureBlock timeline={{ ...timeline, status: 'running' }} />);
+  // v3: the aggregate is on the activity line of a finished run, in colleague words.
+  const { container } = render(<RunDisclosureBlock timeline={{ ...timeline, status: 'done' }} />);
   expand(container);
-  expect(container.querySelector('.run-disclosure-header')?.textContent).toContain('读取 2 个文件');
+  expect(container.querySelector('.v3-act-parts')?.textContent).toContain('看了 2 份文件');
   safe(container.textContent || '');
 });
 
@@ -201,13 +204,15 @@ it('x3br2 keeps all 75 collapsed KB queries distinguishable', () => {
     toolName: 'search_personal_kb', toolStatus: 'done', toolArgs: { query: `2026 SaaS research ${index}` },
     toolMemberSummary: { kind: 'personal_kb_search', state: 'done', found: false } }));
   const { container } = render(<RunDisclosureBlock timeline={{ ...buildRunTimelineFromMessages(messages as never), status: 'running' }} />);
-  fireEvent.click(container.querySelector('.run-tool-group-toggle')!);
-  const buttons = [...container.querySelectorAll('.run-tool-history-toggle')];
-  expect(buttons).toHaveLength(75);
-  expect(new Set(buttons.map(button => button.textContent)).size).toBe(75);
-  buttons.forEach((button, index) => {
-    expect(button.textContent).toContain(`2026 SaaS research ${index}`);
-    expect(button.getAttribute('aria-expanded')).toBe('false');
+  // v3: the run's line opens its flat rows; there is no per-step or tool-group toggle, so each
+  // row is one sentence that keeps its query and stays a plain, closed row.
+  openRun(container);
+  const rows = [...container.querySelectorAll('[data-testid="run-disclosure-step"]')];
+  expect(rows).toHaveLength(75);
+  expect(new Set(rows.map(row => row.textContent)).size).toBe(75);
+  rows.forEach((row, index) => {
+    expect(row.textContent).toContain(`2026 SaaS research ${index}`);
+    expect(row.querySelector('[aria-expanded]')).toBeNull();
   });
 });
 
@@ -218,8 +223,11 @@ it('x3br2 keeps typed file and memory details on collapsed rows', () => {
     { toolName: 'read_file', toolArgs: { path: 'workspace/uploads/sales-run18.csv' }, toolMemberSummary: { kind: 'file_read', state: 'done' } },
   ].map((message, index) => ({ ...message, id: `typed-${index}`, role: 'tool_call', content: '', toolStatus: 'done' }));
   const { container } = render(<RunDisclosureBlock timeline={{ ...buildRunTimelineFromMessages(messages as never), status: 'running' }} />);
-  const summaries = [...container.querySelectorAll('.run-tool-history-summary')].map(node => node.textContent);
-  expect(summaries).toEqual(['2026 SaaS', 'weekly report format', 'sales-run18.csv']);
+  // v3: the typed detail is part of each row's sentence (there is no separate summary span).
+  openRun(container);
+  const rows = stepSentences(container);
+  expect(rows).toHaveLength(3);
+  ['2026 SaaS', 'weekly report format', 'sales-run18.csv'].forEach((detail, index) => expect(rows[index]).toContain(detail));
   safe(container.textContent || '');
 });
 
@@ -236,7 +244,8 @@ it('x3br2 preserves the backend call host on native reload', () => {
     native(2, 'tool_result', { tool_name: 'web_fetch', outcome: 'success', content: '', member_summary: { kind: 'web_fetch', state: 'done' } })];
   const { container } = renderSteps(buildRunTimelineFromMessages(hydrateSessionTranscriptEvents(events as never).messages).steps);
   expect(container.querySelector('p')?.textContent).toBe('打开了网页 xn--fsqu00a.xn--0zwm56d');
-  expect(container.querySelector('.run-tool-history-summary')?.textContent).toBe('xn--fsqu00a.xn--0zwm56d');
+  // v3: the host is part of the row's sentence, shown once (there is no separate summary span).
+  expect(container.querySelector('.v3-step-text')?.textContent).toBe('打开了网页 xn--fsqu00a.xn--0zwm56d');
 });
 
 it('x3br2 distinguishes a delegation that was never sent', () => {
@@ -255,7 +264,8 @@ it.each(['zh', 'en'] as const)('x3br2 makes an unknown outcome accessible as unc
     const label = language === 'zh' ? '结果尚未确认。' : 'The outcome is unconfirmed.';
     expect(container.querySelector(`[role="img"][aria-label="${label}"]`)).toBeTruthy();
     expect(container.querySelector('[role="img"][aria-label="未完成"], [role="img"][aria-label="Not completed"]')).toBeNull();
-    if (presentation === 'tool_history') expect(container.querySelector('.run-tool-group-toggle')?.getAttribute('aria-label')).toContain(label);
+    // v3: there is no tool group; the row itself carries the accessible unconfirmed marker for both presentations.
+    expect(container.querySelector(`[data-testid="run-disclosure-step"] [role="img"][aria-label="${label}"]`)).toBeTruthy();
     unmount();
   }
 });
@@ -263,7 +273,8 @@ it.each(['zh', 'en'] as const)('x3br2 makes an unknown outcome accessible as unc
 it.each(['failed', 'cancelled', 'blocked'] as const)('x3br2 includes %s status in the group accessible name', status => {
   const { container } = renderSteps([step(status)]);
   const label = status === 'failed' ? '未完成' : status === 'cancelled' ? '已停止' : '等待处理';
-  expect(container.querySelector('.run-tool-group-toggle')?.getAttribute('aria-label')).toContain(label);
+  // v3: there is no tool group; the row's own marker carries the status in its accessible name.
+  expect(container.querySelector('[data-testid="run-disclosure-step"] [role="img"]')?.getAttribute('aria-label')).toContain(label);
 });
 
 function stopEvents() {
@@ -310,6 +321,7 @@ it('x3br2 keeps a generic memory receipt without a structural success signal', (
   // Controller ruling X3b r3 item 1: typed content alone cannot attest a saved memory.
   expect(container.querySelector('p')?.textContent).toBe('保存记忆。已返回结果');
   expect(container.textContent).not.toContain('已记住');
+  expect(container.querySelector('[data-testid="run-memory-note"]')).toBeNull();
   expect(container.textContent).not.toMatch(/Provenance|PRIVATE_RAW/);
 });
 
@@ -328,7 +340,11 @@ it.each([
     const before = JSON.stringify(messages);
     const { container, unmount } = renderSteps(buildRunTimelineFromMessages(messages).steps);
     expect(container.querySelector('p')?.textContent).toBe('保存记忆。已返回结果');
-    expect(container.textContent).not.toContain('已记住');
+    // v3: the step row never claims a save. Only the backend's own success receipt ("已记住：…") adds the
+    // separate quiet memory line; held, rejected and errored saves add nothing.
+    expect(container.querySelector('[data-testid="run-disclosure-step"]')?.textContent).not.toContain('已记住');
+    if (_case === 'success') expect(container.querySelector('[data-testid="run-memory-note"]')?.textContent).toContain('已记住：X');
+    else expect(container.textContent).not.toContain('已记住');
     expect(container.textContent).not.toMatch(/\[Held\]|\[Rejected\]|\[Error\]|Saved memory/);
     expect(JSON.stringify(messages)).toBe(before);
     unmount();

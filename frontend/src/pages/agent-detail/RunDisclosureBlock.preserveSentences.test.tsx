@@ -79,7 +79,8 @@ it('keeps the recorded child-session title and original result prose', () => {
   expect(children).toHaveLength(1);
   const row = mount(children).querySelector('[data-testid="run-disclosure-step"]')!;
   // X1: a completed delegation receipt titles the direction it traveled.
-  expect(row.querySelector('.run-step-title')?.textContent).toBe('同事交回的结果');
+  // v3: the row's own text starts with the receipt's title; there is no separate title span.
+  expect(row.querySelector('.v3-step-label, .v3-step-text')?.textContent).toMatch(/^同事交回的结果/);
   expect(row.textContent).toContain(children[0].content);
 });
 

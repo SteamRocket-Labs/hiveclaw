@@ -739,7 +739,8 @@ function composerTurn(text: string) {
   return {
     own: Boolean(own),
     status: block?.getAttribute('data-status'),
-    title: block?.querySelector('.run-disclosure-title')?.textContent,
+    // v3: a running block is one live line (its words are the title); a settled one titles its activity line.
+    title: (block?.querySelector('.v3-live-text') ?? block?.querySelector('.run-disclosure-title'))?.textContent,
   };
 }
 
@@ -758,7 +759,7 @@ it.each(['draft', 'existing'] as const)('X9c shows the main composer message and
   await act(async () => { enterComposerText(text); });
 
   expect(submit).toHaveBeenCalledOnce();
-  expect(composerTurn(text)).toEqual({ own: true, status: 'running', title: expect.stringMatching(/^(思考中|运行中)$/) });
+  expect(composerTurn(text)).toEqual({ own: true, status: 'running', title: expect.stringMatching(/^(思考中…|运行中)$/) });
 });
 
 it('X9c keeps the main composer turn visible across the created route, loading reads and first live events', async () => {
@@ -875,11 +876,12 @@ it.each(['continuation', 'answer', 'plan'] as const)('X9a.1 shows an inline %s a
     && message.content === content && message.sendState === 'sending')).toBe(true));
   expect(screen.getByText(content.replace(/\s+/g, ' '), { exact: false })).toBeTruthy();
   expect(screen.getByTestId('session-workbench-header').querySelector('.swb-header-status')?.textContent).toBe('运行中');
-  expect(screen.getAllByText('思考中').length).toBeGreaterThan(0);
+  // v3: the first line reads 思考中… (with the ellipsis the design gives it).
+  expect(screen.getAllByText('思考中…').length).toBeGreaterThan(0);
   const firstInput = entry === 'answer' ? api.mock.calls[0][4] : api.mock.calls[0][2].input_id;
   await act(async () => { request.reject(new Error('Connection lost')); });
   await waitFor(() => expect(mocks.chatProps.chatMessages.find((message: any) => message.id === firstInput)?.sendState).toBe('failed'));
-  expect(screen.queryByText('思考中')).toBeNull();
+  expect(screen.queryByText('思考中…')).toBeNull();
   expect(Boolean(screen.queryByTestId('session-composer-stop'))).toBe(entry === 'answer');
   expect(Boolean(screen.queryByRole('button', { name: zh.common.retry }))).toBe(entry === 'plan');
   if (entry !== 'plan') expect(screen.getByRole('alert').textContent).toBe('Connection lost');
@@ -1098,11 +1100,11 @@ it.each(['continuation', 'answer'] as const)('X9a.1 clears thinking after an inl
   let sending!: Promise<unknown>;
   act(() => { sending = (entry === 'answer' ? mocks.chatProps.onAnswerQuestion('question', 'Audience: Team')
     : mocks.chatProps.onSendMessage('Revise saved file')).catch((error: Error) => error); });
-  await screen.findByText('思考中');
+  await screen.findByText('思考中…');
   await act(async () => { request.resolve({ schema: 'hive.human_input_receipt', admission_state: 'rejected', status: 'rejected', run: null });
     expect(await sending).toBeInstanceOf(Error); });
   expect(mocks.chatProps.chatMessages.find((message: any) => message.role === 'user')?.sendState).toBe('failed');
-  expect(screen.queryByText('思考中')).toBeNull();
+  expect(screen.queryByText('思考中…')).toBeNull();
 });
 
 it.each(['network', 'refused', 'goal'] as const)('X9a.2 clears text and attachments while pending and restores them after %s failure', async failure => {
@@ -1520,7 +1522,8 @@ it.each(['deferred', 'successor'])('R13a keeps finished blocks finished and a %s
   await act(async () => { mocks.chatProps.onSetChatInput('Next draft'); });
   expect.soft(disclosureStates()).toEqual(['done', 'done', 'running']);
   expectMemberRunState('排队中');
-  expect(screen.getAllByTestId('run-disclosure-block').at(-1)?.querySelector('.run-disclosure-title')?.textContent).toBe('排队中');
+  // v3: a queued run is a live line that says 排队中 (there is no block title while running).
+  expect(screen.getAllByTestId('run-disclosure-block').at(-1)?.querySelector('.v3-live-text')?.textContent).toBe('排队中');
   expect(screen.getByTestId('message-send-status').textContent).toBe('排队中');
   history.push(activeRunEvent(12, 'run', 'queued', 'queued-run', { input_id: inputId }));
   await receiveRunEvents(history, terminalRead.promise);
@@ -1597,7 +1600,8 @@ it('R13a keeps a queued resend after stop visible when its deferred receipt has 
   expect(mocks.chatProps.activeRunId).toBeNull();
   expect.soft(disclosureStates()).toEqual(['cancelled', 'running']);
   expectMemberRunState('排队中');
-  expect(screen.getAllByTestId('run-disclosure-block').at(-1)?.querySelector('.run-disclosure-title')?.textContent).toBe('排队中');
+  // v3: a queued run is a live line that says 排队中 (there is no block title while running).
+  expect(screen.getAllByTestId('run-disclosure-block').at(-1)?.querySelector('.v3-live-text')?.textContent).toBe('排队中');
   expect(screen.queryByText(zh.agent.chat.stopRecorded)).toBeNull();
 });
 
@@ -2424,8 +2428,9 @@ async function mountColleagueHandoff(mode: 'live' | 'reload') {
 it.each(['live', 'reload'] as const)('X8 stops the polled handoff through the real page cancel handler (%s)', async mode => {
   const { parentRunId, waiting } = await mountColleagueHandoff(mode);
   expectMemberRunState('运行中');
+  // v3: the working parent is the block that shows the live line (a running block has no title).
   const parentBlock = () => screen.getAllByTestId('run-disclosure-block').find(block =>
-    block.querySelector('.run-disclosure-title')?.textContent === '运行中')!;
+    block.querySelector('[data-testid="run-live-line"]'))!;
   expect(parentBlock()).toBeTruthy();
   expect(parentBlock().querySelector('.run-disclosure-duration')?.textContent).toBeTruthy();
   fireEvent.click(await screen.findByTestId('session-composer-stop'));

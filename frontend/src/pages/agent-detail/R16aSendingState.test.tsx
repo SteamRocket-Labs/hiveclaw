@@ -61,7 +61,17 @@ function expectSurfaces(label: string) {
     fireEvent.click(screen.getByTestId('session-runtime-collapse-toggle'));
   }
   expect.soft(screen.getByTestId('session-runtime-run-status').querySelector('.session-runtime-status')?.textContent).toBe(label);
-  expect.soft(screen.queryAllByTestId('run-disclosure-block').at(-1)?.querySelector('.run-disclosure-title')?.textContent).toBe(label);
+  // v3: the block no longer repeats the status word while it runs: it shows one live line (which says
+  // 排队中 when queued), and once settled one activity line that says 完成 / 没做完 / 已停止.
+  const block = screen.queryAllByTestId('run-disclosure-block').at(-1);
+  if (label === '运行中' || label === '排队中') {
+    expect.soft(block?.getAttribute('data-status')).toBe('running');
+    const live = block?.querySelector('[data-testid="run-live-line"]');
+    expect.soft(live).not.toBeNull();
+    if (label === '排队中') expect.soft(live?.textContent).toContain('排队中');
+  } else {
+    expect.soft(block?.querySelector('.run-disclosure-title')?.textContent).toBe(label === '失败' ? '没做完' : label);
+  }
 }
 
 it.each(['cancelled', 'completed', 'failed'])('R16a.3 round2 keeps sending surfaces when a late previous-run %s boundary arrives', lifecycle => {

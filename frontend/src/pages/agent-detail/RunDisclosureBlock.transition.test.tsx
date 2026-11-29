@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import RunDisclosureBlock from './RunDisclosureBlock';
+import { openRun } from './runDisclosureTestHelpers';
 import type { RunTimelineSnapshot } from './chatDisclosureReducer';
 
 vi.mock('react-i18next', () => ({
@@ -32,6 +33,8 @@ describe('RunDisclosureBlock live-to-terminal presentation', () => {
       id: 'goal-step', kind: 'event', title: 'Goal updated', status: 'done', summary: 'Budget updated',
       details, visibility: 'collapsed',
     }] }} />);
+    // v3: the live line opens the rows; the row that has more to say opens its own details.
+    openRun(container);
     fireEvent.click(screen.getByRole('button', { name: /Goal updated/ }));
     const expanded = container.querySelector('.run-detail-pre');
     expect(expanded?.textContent).toBe('Goal updated: Use Hidden key safely');

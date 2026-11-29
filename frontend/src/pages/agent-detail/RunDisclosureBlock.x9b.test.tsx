@@ -240,13 +240,16 @@ it('X9b-5: ask_user_question never adds a transient generic row or changes the s
     vi.setSystemTime(new Date(start + 32_000));
     const before = mount(model(events, mode, { isWaiting: true }));
     expect(before.container.textContent).not.toContain('处理请求');
-    const count = before.container.querySelector('.run-disclosure-count')?.textContent;
-    expect(count).toBe('1 个步骤');
+    // v3: the line states no step count; the question never adds a row, so the one earlier read stays the
+    // only row, before and after the question resolves.
+    const rowCount = () => before.container.querySelectorAll('[data-testid="run-disclosure-step"]').length;
+    expect(before.container.querySelector('.run-disclosure-count')).toBeNull();
+    expect(rowCount()).toBe(1);
     expect(before.container.querySelector('.run-disclosure-duration')?.textContent).toBe('32 秒');
     act(() => { vi.advanceTimersByTime(7_000); });
     expect(before.container.querySelector('.run-disclosure-duration')?.textContent).toBe('39 秒');
     before.update(model([...events, completed, result], mode, { isWaiting: true }));
-    expect(before.container.querySelector('.run-disclosure-count')?.textContent).toBe(count);
+    expect(rowCount()).toBe(1);
     expect(before.container.querySelector('.run-disclosure-duration')?.textContent).toBe('39 秒');
     expect(before.container.querySelector('.ask-question-card')?.textContent).toContain('Which scope?');
     act(() => { vi.advanceTimersByTime(1_000); });
@@ -312,7 +315,17 @@ it.each(['zh', 'en'] as const)('X9b-6: %s first rendered finished block uses its
   result.scope.run_id = 'continuation'; result.payload = { tool_name: 'ask_user_question', content: JSON.stringify({
     status: 'awaiting_user_clarification', blocking: true, questions: [{ header: 'Scope', question: 'Which scope?', options: [] }],
   }) };
-  events.push(call, result);
+  // v3: a run with nothing to list draws no line, so the continuation also read a file (one real row).
+  const read = structuredClone(events[2]);
+  Object.assign(read, { event_id: 'continuation-read', item_id: 'continuation-read', sequence: 12,
+    invocation_id: 'continuation-read', occurred_at: questionStart, persisted_at: questionStart });
+  read.scope.run_id = 'continuation'; read.payload = { tool_name: 'read_file', args: { path: 'workspace/a.md' } };
+  const readDone = structuredClone(events[5]);
+  Object.assign(readDone, { event_id: 'continuation-read-result', item_id: 'continuation-read-result', sequence: 13,
+    invocation_id: 'continuation-read', parent_item_id: read.item_id, occurred_at: questionStart, persisted_at: questionStart });
+  readDone.scope.run_id = 'continuation'; readDone.payload = { tool_name: 'read_file', content: 'ok', member_summary: { kind: 'file_read', state: 'done' } };
+  call.sequence = 14; result.sequence = 15;
+  events.push(read, readDone, call, result);
   const messages = project(events, 'reload');
   const base = { messages, activeSession: { id: 'session' } as never, isWaiting: false, isStreaming: false };
   const pending = buildThreadTimeline({ ...base, sessionWorkbench: null, sessionWorkbenchLoading: true });

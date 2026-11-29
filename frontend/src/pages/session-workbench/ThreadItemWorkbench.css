@@ -264,3 +264,512 @@
     box-shadow: none;
   }
 }
+
+/* ───────────────────────────────────────────────────────────────────────────
+   v3 messages and process (slice "messages"). Values come from design.html:
+   .u-row .u-bubble .turn .say .live .act .steps .stuck .mem-note.
+   The old .session-tui-message-* and .run-disclosure-* rules in index.css are
+   shared and stay; the rules below out-rank them where both apply.
+   ─────────────────────────────────────────────────────────────────────────── */
+
+/* The conversation column: user and colleague sides are both 44rem wide. */
+.session-tui-message-row.v3-msg,
+.v3-turn {
+  width: 100%;
+  max-width: 44rem;
+  margin-inline: auto;
+}
+
+/* User message: a quiet grey bubble on the right, the time under it. */
+.session-tui-message-row.v3-msg {
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 0;
+}
+
+.session-tui-message-row-user.v3-msg {
+  align-items: flex-end;
+}
+
+.session-tui-message-row-user.v3-msg .session-tui-message-bubble {
+  display: grid;
+  gap: 8px;
+  max-width: min(80%, 34rem);
+  padding: 10px 16px;
+  border-radius: var(--r-bubble) var(--r-bubble) 6px var(--r-bubble);
+  background: var(--bubble);
+  color: var(--ink);
+  font-size: var(--fs-body);
+  line-height: 1.7;
+}
+
+.session-tui-message-row.v3-msg > .session-tui-message-meta,
+.session-tui-message-row.v3-msg-in-turn > .session-tui-message-meta {
+  margin-top: 0;
+  padding-inline: 6px;
+  font-size: var(--fs-meta);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The user's own time is always there, as in the prototype. */
+.session-tui-message-row-user.v3-msg > .session-tui-message-meta {
+  opacity: 1;
+}
+
+/* Colleague turn: face, name and time once, then everything said this turn. */
+.v3-turn {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  gap: 14px;
+}
+
+.v3-turn > .ui-avatar {
+  width: 30px;
+  height: 30px;
+  font-size: 14px;
+}
+
+.v3-turn-body {
+  display: grid;
+  /* An implicit auto column grows to its widest unbreakable child and pushes the turn past a phone's edge. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+  align-content: start;
+}
+
+.v3-turn-body > :empty {
+  display: none;
+}
+
+.v3-turn-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  height: 30px;
+  margin-bottom: -6px;
+  font-size: var(--fs-name);
+  line-height: 30px;
+}
+
+.v3-turn-head > b {
+  margin: 0;
+  color: var(--ink);
+  font-size: inherit;
+  font-weight: 500;
+  line-height: inherit;
+}
+
+.v3-turn-time {
+  font-size: var(--fs-meta);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The colleague's words: no frame, 15px on 1.8. */
+.session-tui-message-row.v3-msg-in-turn {
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 0;
+}
+
+.session-tui-message-row-assistant.v3-msg-in-turn .session-tui-message-bubble {
+  max-width: 100%;
+  padding: 0;
+  color: var(--ink);
+  font-size: var(--fs-body);
+  line-height: 1.8;
+}
+
+.session-tui-message-row.v3-msg-in-turn > .session-tui-message-meta {
+  padding-inline: 0;
+}
+
+/* ── process: live line, activity summary, steps ── */
+
+.v3-process {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  min-width: 0;
+}
+
+.v3-dot {
+  display: inline-block;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--run);
+  box-shadow: 0 0 0 3px var(--run-tint);
+}
+
+.v3-dot.is-honey {
+  background: var(--honey-soft);
+  box-shadow: 0 0 0 3px var(--honey-tint);
+}
+
+.v3-time {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.v3-nw {
+  white-space: nowrap;
+}
+
+.v3-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.v3-live-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  color: var(--ink-2);
+  font-size: var(--fs-name);
+  line-height: 1.6;
+}
+
+.v3-live-text {
+  flex: 1;
+  min-width: 0;
+}
+
+button.v3-live-line {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: var(--fs-name);
+  text-align: left;
+  cursor: pointer;
+}
+
+button.v3-live-line:hover .v3-live-text {
+  color: var(--ink);
+}
+
+.v3-live-line[aria-expanded='true'] .v3-act-chev {
+  transform: rotate(90deg);
+}
+
+.v3-act-line {
+  display: inline-block;
+  max-width: 100%;
+  padding: 3px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--sunken);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--fs-ui);
+  line-height: 1.6;
+  text-align: left;
+  text-decoration: none;
+  transition: background-color var(--t-fast), color var(--t-fast);
+}
+
+/* run-disclosure-header / -title / -duration stay on the activity line as stable
+   hooks (many tests select them); the rules below out-rank their old look. */
+button.v3-act-line {
+  width: auto;
+  align-items: normal;
+  gap: 0;
+  cursor: pointer;
+}
+
+.v3-act-st .run-disclosure-title {
+  color: inherit;
+  font: inherit;
+}
+
+.v3-time.run-disclosure-duration {
+  font-size: inherit;
+}
+
+button.v3-act-line:hover {
+  background: var(--active);
+  color: var(--ink);
+}
+
+.v3-act-line > * + * {
+  margin-left: 8px;
+}
+
+.v3-act-st {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+  color: var(--ink-2);
+  vertical-align: top;
+}
+
+.v3-act-st.is-ok > svg { color: var(--ok); }
+.v3-act-st.is-honey { color: var(--honey); }
+.v3-act-st.is-bad { color: var(--bad); }
+.v3-act-st.is-stop { color: var(--stop); }
+
+.v3-act-st .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.v3-act-tail {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.v3-act-chev {
+  color: var(--faint);
+  transition: transform var(--t-open) var(--ease);
+}
+
+.v3-act-line[aria-expanded='true'] .v3-act-chev {
+  transform: rotate(90deg);
+}
+
+.v3-act-hint {
+  color: var(--muted);
+}
+
+.v3-steps {
+  display: grid;
+  width: 100%;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-2);
+  font-size: var(--fs-ui);
+}
+
+.v3-step {
+  position: relative;
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 5px 0 5px 20px;
+  line-height: 1.6;
+}
+
+.v3-step::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 14px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+
+.v3-step::after {
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: 23px;
+  bottom: -6px;
+  width: 1px;
+  background: var(--rule-strong);
+}
+
+.v3-step:last-child::after {
+  display: none;
+}
+
+.v3-step.has-mark::before {
+  display: none;
+}
+
+.v3-step-mark {
+  position: absolute;
+  left: 0;
+  top: 7px;
+  display: inline-flex;
+  color: var(--muted);
+}
+
+.v3-step.is-bad,
+.v3-step.is-bad .v3-step-mark {
+  color: var(--bad);
+}
+
+.v3-step.is-bad::before {
+  background: var(--bad);
+}
+
+.v3-step-main {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.v3-step-text,
+.v3-step-toggle {
+  overflow-wrap: anywhere;
+}
+
+.v3-step-text {
+  margin: 0;
+}
+
+/* A long preview (a colleague's returned result) is clipped to three lines. */
+.v3-step-text,
+.v3-step-label {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
+.v3-step-toggle {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.v3-step-toggle[aria-expanded='true'] .v3-step-chev {
+  transform: rotate(90deg);
+}
+
+.v3-step-chev {
+  flex: none;
+  color: var(--faint);
+}
+
+.v3-step-prose .run-commentary {
+  padding: 0;
+  color: var(--ink-2);
+  font-size: inherit;
+}
+
+.v3-step-body {
+  color: var(--muted);
+  font-size: var(--fs-ui);
+}
+
+.v3-step-body p {
+  margin: 0;
+}
+
+.v3-step-tech {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+
+.v3-step-tech code {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--sunken);
+  font: 12px/1.5 var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+/* Stuck: the one place a running turn asks for you. Honey is "needs you". */
+.v3-stuck {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  padding: 13px 15px;
+  /* A real border, not a box-shadow ring: the message column clips a ring that sits outside a full-width card. */
+  border: 1px solid var(--honey-line);
+  border-radius: 16px;
+  background: linear-gradient(180deg, var(--honey-tint), var(--surface) 80%);
+  box-shadow: var(--shadow-xs);
+}
+
+.v3-stuck-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--honey);
+  font-size: var(--fs-name);
+  line-height: 1.5;
+}
+
+.v3-stuck-head > b {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.v3-stuck-head .v3-time {
+  flex: none;
+  white-space: nowrap;
+}
+
+.v3-stuck-sub {
+  margin: -6px 0 0;
+  padding-left: 17px;
+  color: var(--ink-2);
+  font-size: var(--fs-ui);
+}
+
+/* "已记住…改": one quiet line, not a card. */
+.v3-mem {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--muted);
+  font-size: var(--fs-ui);
+  line-height: 1.5;
+}
+
+.v3-mem > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--muted);
+}
+
+/* The edit link flows with the text, so a narrow screen wraps both together under the icon. */
+.v3-mem > span {
+  min-width: 0;
+}
+
+.v3-mem a {
+  margin-left: 8px;
+}
+
+.v3-mem b {
+  color: var(--ink-2);
+  font-weight: 500;
+}
+
+.v3-mem a {
+  color: var(--ink-2);
+  font-size: var(--fs-meta);
+  text-decoration: underline;
+  text-decoration-color: var(--rule-strong);
+  text-underline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v3-act-line,
+  .v3-act-chev {
+    transition: none;
+  }
+}

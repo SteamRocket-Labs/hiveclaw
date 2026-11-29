@@ -2233,6 +2233,18 @@ function excludeMemberApprovalWait(cell: ThreadTimelineCell, messages: AgentChat
 }
 
 
+/** A stored `run_cancelled` frame (the backend keeps it as a boundary item) ends the run it follows
+ * before it answered. When the stop lands between tools no step is marked stopped, so the steps alone
+ * would read "done"; the run's own terminal fact makes it read stopped. */
+function applyLegacyStopEvidence(cells: ThreadTimelineCell[]): ThreadTimelineCell[] {
+  return cells.map((cell, index) => {
+    const next = cells[index + 1];
+    if (cell.kind !== 'active_run' || cell.timeline.status !== 'done' || cell.timeline.answerMessageId
+      || next?.kind !== 'boundary' || next.message.eventType !== 'run_cancelled') return cell;
+    return { ...cell, timeline: { ...cell.timeline, status: 'cancelled' } };
+  });
+}
+
 function applyCanonicalRunTerminalEvidence(
   cells: ThreadTimelineCell[],
   messages: AgentChatMessage[],
@@ -2478,7 +2490,7 @@ export function buildThreadTimeline(input: BuildThreadTimelineInput): ThreadTime
     && !input.messages.some(message => messageRunId(message))
     ? readString(input.activeSession ?? {}, ['runtime_task_id'], '') : null;
   const cells = applyCanonicalRunTerminalEvidence(
-    coalesceProcessCellsByUserTurn(buildCells(input.messages, delegationReceiptExpected), input.messages, delegationReceiptExpected),
+    applyLegacyStopEvidence(coalesceProcessCellsByUserTurn(buildCells(input.messages, delegationReceiptExpected), input.messages, delegationReceiptExpected)),
     input.messages,
     null, null, input.sessionWorkbench?.runtime_tasks, sessionRunId,
     Boolean(input.sessionWorkbenchLoading) && !input.isWaiting && !input.isStreaming && !input.activeRunStatus,

@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { cleanup, render } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import zh from '../../i18n/zh.json';
 import { translateFromCatalog } from '../../test/i18nMock';
 import RunDisclosureBlock from './RunDisclosureBlock';
+import { openRun } from './runDisclosureTestHelpers';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string, fallback?: string, values?: Record<string, unknown>) =>
@@ -13,16 +14,14 @@ vi.mock('react-i18next', () => ({
 
 afterEach(cleanup);
 
-function toolGroupToggle(container: HTMLElement) {
-  return container.querySelector('[data-testid="run-disclosure-tool-group-toggle"]') as HTMLElement;
-}
-
 it('a step preview never shows raw markdown markers', () => {
   const { container } = render(<RunDisclosureBlock timeline={{ id: 'run', status: 'running', steps: [{
     id: 'receipt', kind: 'subagent', title: 'Delegation update', status: 'done', visibility: 'visible',
     summary: '## 一、三条销售要点 **1.（规模与结构）本周合计 63,845 元**',
     systemEvent: { type: 'child_session', metadata: {} },
   }] }} />);
+  // v3: the preview is a row of the opened list.
+  openRun(container);
   expect(container.textContent).toContain('三条销售要点');
   expect(container.textContent).not.toContain('##');
   expect(container.textContent).not.toContain('**');
@@ -40,8 +39,8 @@ it('a long raw provider dump is replaced by a sentence (X3b item 2)', () => {
     id: 'fetch', kind: 'search', title: 'Fetch web page', status: 'done', visibility: 'visible',
     summary: '', details: dump,
   }] }} />);
-  fireEvent.click(toolGroupToggle(container));
-  fireEvent.click(container.querySelector('.run-tool-history-toggle') as HTMLButtonElement);
+  // v3: the run's line opens the flat rows; there is no tool group or per-row toggle.
+  openRun(container);
   expect(container.querySelector('.run-detail-summary')).toBeNull();
   // X3b item 2 supersedes raw-output display even when no summary is available.
   expect(container.querySelector('p')?.textContent).toBe('读取网页。已返回结果');
@@ -54,8 +53,8 @@ it('a short plain tool result is replaced by a sentence (X3b item 2)', () => {
     id: 'fetch', kind: 'search', title: 'Fetch web page', status: 'done', visibility: 'visible',
     summary: '', details: '第一行结果\n第二行结果',
   }] }} />);
-  fireEvent.click(toolGroupToggle(container));
-  fireEvent.click(container.querySelector('.run-tool-history-toggle') as HTMLButtonElement);
+  // v3: the run's line opens the flat rows; there is no tool group or per-row toggle.
+  openRun(container);
   // X3b item 2 applies to short raw results too.
   expect(container.querySelector('p')?.textContent).toBe('读取网页。已返回结果');
   expect(container.textContent).not.toContain('第一行结果');

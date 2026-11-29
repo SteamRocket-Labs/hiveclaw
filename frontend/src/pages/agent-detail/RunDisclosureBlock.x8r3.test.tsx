@@ -5,6 +5,7 @@ import en from '../../i18n/en.json';
 import zh from '../../i18n/zh.json';
 import { translateFromCatalog } from '../../test/i18nMock';
 import RunDisclosureBlock from './RunDisclosureBlock';
+import { openRun } from './runDisclosureTestHelpers';
 import { buildRunTimelineFromMessages } from './chatDisclosureReducer';
 import { hydrateSessionTranscriptEvents } from './sessionEventConsumer';
 
@@ -16,6 +17,8 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({
 afterEach(() => { cleanup(); locale.language = 'zh'; });
 
 function expand(container: HTMLElement) {
+  // v3: the run's line opens the flat rows; a row with more to say opens on its own toggle.
+  openRun(container);
   for (let level = 0; level < 3; level++) {
     for (const button of container.querySelectorAll<HTMLButtonElement>('button[aria-expanded="false"]')) fireEvent.click(button);
     for (const details of container.querySelectorAll('details')) details.open = true;

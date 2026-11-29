@@ -17,6 +17,8 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import MarkdownRenderer from '../../components/MarkdownRenderer';
 import AuthenticatedImage from '../../components/AuthenticatedImage';
 import ThinkingDisclosure from './ThinkingDisclosure';
+import { ConversationTurn, formatMessageTime } from './ConversationTurn';
+import { useShowProcessDetail } from '../../utils/processDetailPreference';
 import type { AgentPermissions } from '../../api/domains/agents';
 import { assistantNameForDisplay, useAssistantAgentId } from '../assistant/assistantScope';
 import AskUserQuestionCard from './AskUserQuestionCard';
@@ -687,6 +689,8 @@ interface ChatMessageItemProps {
   t: Translate;
   operatorView?: boolean; operatorReason?: string;
   collapseAssistantContent?: boolean;
+  /** The row sits inside a ConversationTurn, which owns the face, name and time. */
+  inTurn?: boolean;
 }
 
 export function sessionAuthorizedInlineImageUrl(
@@ -721,7 +725,9 @@ const ChatMessageItem = React.memo(function ChatMessageItem({
   operatorReason,
   collapseAssistantContent = false,
   viewerUserId,
+  inTurn = false,
 }: ChatMessageItemProps) {
+  const showProcessDetail = useShowProcessDetail();
   const senderName = assistantNameForDisplay(msg.sender_name || '', t('assistant.title', 'My Assistant'));
   const extension = msg.fileName?.split('.').pop()?.toLowerCase() ?? '';
   const fileIcon =
@@ -739,49 +745,38 @@ const ChatMessageItem = React.memo(function ChatMessageItem({
     agentId: effectiveAgentId, onOpenArtifact, onDownloadArtifact, operatorView, operatorReason,
   };
 
-  const timestampHtml = (() => {
-    let timeStr = '';
-    if (msg.timestamp) {
-      const date = new Date(msg.timestamp);
-      const now = new Date();
-      const diffMs = now.getTime() - date.getTime();
-      const isToday = date.toDateString() === now.toDateString();
-      if (isToday) timeStr = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      else if (diffMs < 7 * 86400000) {
-        timeStr = `${date.toLocaleDateString([], { weekday: 'short' })} ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-      } else {
-        timeStr = `${date.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-      }
-    }
-    return (
-      <div
-        className={`session-tui-message-meta ${isLeft ? 'align-left' : 'align-right'}`}
-      >
-        {timeStr}
-        {msg.content && <CopyMessageButton text={msg.role === 'assistant' ? assistantReplyForDisplay(msg.content) : msg.content} />}
-        <MessageBranchActions
-          message={msg}
-          checkpointMessage={checkpointMessage}
-          isLeft={isLeft}
-          onBranchMessage={onBranchMessage}
-          onFeedbackMessage={onFeedbackMessage}
-          onRewindMessage={onRewindMessage}
-        />
-      </div>
-    );
-  })();
+  // The colleague's time sits in the turn head; the user's sits under the bubble.
+  const timeStr = inTurn ? '' : formatMessageTime(msg.timestamp);
+  const timestampHtml = (
+    <div
+      className={`session-tui-message-meta ${isLeft ? 'align-left' : 'align-right'}`}
+    >
+      {timeStr}
+      {msg.content && <CopyMessageButton text={msg.role === 'assistant' ? assistantReplyForDisplay(msg.content) : msg.content} />}
+      <MessageBranchActions
+        message={msg}
+        checkpointMessage={checkpointMessage}
+        isLeft={isLeft}
+        onBranchMessage={onBranchMessage}
+        onFeedbackMessage={onFeedbackMessage}
+        onRewindMessage={onRewindMessage}
+      />
+    </div>
+  );
 
   return (
     <div
       data-session-message-id={msg.transcriptEventId || msg.id || undefined}
       data-session-message-index={i}
-      className={`session-tui-render-cell session-tui-message-row ${isLeft ? 'session-tui-message-row-assistant' : 'session-tui-message-row-user'}`}
+      className={`session-tui-render-cell session-tui-message-row ${isLeft ? 'session-tui-message-row-assistant' : 'session-tui-message-row-user'}${inTurn ? ' v3-msg-in-turn' : ' v3-msg'}`}
     >
-      <div className="session-tui-message-avatar">
-        {isLeft ? (senderName ? senderName[0] : 'A') : 'U'}
-      </div>
+      {!inTurn && (
+        <div className="session-tui-message-avatar">
+          {isLeft ? (senderName ? senderName[0] : 'A') : 'U'}
+        </div>
+      )}
       <div className="session-tui-message-bubble">
-        {isLeft && msg.sender_name && (
+        {!inTurn && isLeft && msg.sender_name && (
           <div className="session-tui-message-sender">
             {senderName}
           </div>
@@ -818,7 +813,8 @@ const ChatMessageItem = React.memo(function ChatMessageItem({
             </div>
           )
         )}
-        {msg.thinking && (
+        {/* v3: reasoning is not part of the reply; it shows only in the detailed-process view. */}
+        {msg.thinking && showProcessDetail && (
           <ThinkingDisclosure thinking={msg.thinking} streaming={Boolean((msg as any)._streaming)} />
         )}
         {msg.role === 'assistant' ? (
@@ -861,8 +857,8 @@ const ChatMessageItem = React.memo(function ChatMessageItem({
             <InlinePlanCard agentId={effectiveAgentId} planId={inlinePlanId} />
           </div>
         )}
-        {timestampHtml}
       </div>
+      {timestampHtml}
     </div>
   );
 });
@@ -1429,6 +1425,7 @@ function AgentChatSection({
           t={t}
           operatorView={operatorView} operatorReason={normalizedOperatorReason}
           collapseAssistantContent={shouldCollapseAssistantSupplement(visibleTimeline, index)}
+          inTurn={isLeft}
 	      />
 	    );
 	  };
@@ -1451,22 +1448,56 @@ function AgentChatSection({
     });
     const boundaryMessageIndexes = new Set(model.cells.filter(cell => cell.kind === 'boundary').map(cell => cell.index));
 
+    // v3: everything one colleague says in a row (the process line, the answer,
+    // the cards) sits in one turn with one face, one name and one time.
+    const colleagueName = assistantNameForDisplay(agent?.name || '', t('assistant.title', 'My Assistant'));
+    const colleagueTone = effectiveAgentId && effectiveAgentId === assistantAgentId ? 'ink' as const : undefined;
+    let turn: { key: string; time: string; children: React.ReactNode[]; person?: { id: string; name: string } } | null = null;
+    const flushTurn = () => {
+      if (turn && turn.children.some(Boolean)) {
+        nodes.push(
+          <ConversationTurn
+            key={turn.key}
+            id={turn.person?.id || effectiveAgentId || colleagueName}
+            name={turn.person?.name || colleagueName}
+            tone={turn.person ? undefined : colleagueTone}
+            person={Boolean(turn.person)}
+            time={turn.time}
+          >
+            {turn.children}
+          </ConversationTurn>,
+        );
+      }
+      turn = null;
+    };
+    const joinTurn = (key: string, child: React.ReactNode, message?: AgentChatMessage) => {
+      const peer = message && message.role !== 'assistant'
+        ? { id: String(message.sender_name || message.id || key), name: String(message.sender_name || '') } : undefined;
+      if (turn && Boolean(turn.person) !== Boolean(peer)) flushTurn();
+      if (!turn) turn = { key: `turn:${key}`, time: '', children: [], person: peer };
+      turn.children.push(child);
+      if (message?.timestamp) turn.time = formatMessageTime(message.timestamp);
+    };
+
     model.cells.forEach((cell) => {
-      if (cell.kind === 'user_turn') {
-	        nodes.push(renderConversationMessage(cell.message, cell.index, resolveIsLeft(cell.message, cell.index), checkpointByIndex));
-	        return;
-	      }
-	      if (cell.kind === 'assistant_final') {
-	        nodes.push(renderConversationMessage(cell.message, cell.index, resolveIsLeft(cell.message, cell.index), checkpointByIndex));
+      if (cell.kind === 'user_turn' || cell.kind === 'assistant_final') {
+        const isLeft = resolveIsLeft(cell.message, cell.index);
+        const node = renderConversationMessage(cell.message, cell.index, isLeft, checkpointByIndex);
+        if (isLeft && node && cell.message.role !== 'event' && cell.message.role !== 'tool_call') {
+          joinTurn(String(cell.index), node, cell.message);
+          return;
+        }
+        flushTurn();
+        nodes.push(node);
         return;
       }
       if (cell.kind === 'active_run') {
-        nodes.push(
+        joinTurn(
+          cell.id,
           <div
             key={cell.id}
-            className="session-tui-render-cell session-tui-active-run-cell"
+            className="session-tui-render-cell session-tui-active-run-cell v3-run-cell"
             data-testid="active-run-cell"
-            style={{ marginBottom: '8px' }}
           >
             <RunDisclosureBlock
               timeline={cell.timeline}
@@ -1475,6 +1506,8 @@ function AgentChatSection({
                 : null}
               viewerOwnsSession={!operatorView && activeSession?.audience_kind !== 'group'
                 && Boolean(currentUser?.id) && String(activeSession?.user_id ?? '') === String(currentUser.id)}
+              agentId={effectiveAgentId}
+              onStop={canAbortGeneration ? onAbortGeneration : undefined}
             />
             {cell.sourceMessages.filter(entry => !boundaryMessageIndexes.has(entry.index)).map((entry) => (
               entry.message.role === 'event'
@@ -1487,9 +1520,11 @@ function AgentChatSection({
         );
         return;
       }
+      flushTurn();
       nodes.push(renderConversationMessage(cell.message, cell.index, resolveIsLeft(cell.message, cell.index), checkpointByIndex)
         ?? renderEventMessage(cell.message, cell.index));
     });
+    flushTurn();
 
     return nodes;
   };

@@ -263,7 +263,10 @@ it('uses Chinese navigation labels for the member overview', () => {
 });
 
 it.each(['done', 'cancelled'] as const)('keeps the %s run label on one line at phone width', (status) => {
-  const { container } = mount(<RunDisclosureBlock timeline={{ id: 'run', status, steps: [] }} />);
+  // v3: a settled run with nothing to report draws no line, so give it one step to summarize.
+  const { container } = mount(<RunDisclosureBlock timeline={{ id: 'run', status, steps: [
+    { id: 'read', kind: 'file', title: 'Read file', status: 'done', visibility: 'visible', details: { toolName: 'read_file', args: { path: 'a.md' } } },
+  ] }} />);
   const className = container.querySelector('.run-disclosure-title')!.className;
   const css = readFileSync('src/index.css', 'utf8');
   const rule = css.match(/\.run-disclosure-title\s*\{([^}]+)\}/)?.[1] || '';
@@ -401,7 +404,8 @@ it.each([false, true])('localizes the assistant bubble name and avatar in %s his
   const { container } = mount(chat({ activeSession: session, sessions: [session],
     chatMessages: [message], historyMsgs: [message] }));
   expect.soft(container.querySelector('.session-tui-message-sender')?.textContent).toBe('我的助理');
-  expect.soft(container.querySelector('.session-tui-message-avatar')?.textContent).toBe('我');
+  // v3: the face is the shared round Avatar (it shows the first character of the localized name).
+  expect.soft(container.querySelector('.v3-turn .ui-avatar')?.textContent).toBe('我');
   expect.soft(message.sender_name).toBe('My Assistant');
   expect(container.textContent).not.toMatch(untranslatedMemberText);
 });

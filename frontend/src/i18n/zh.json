@@ -7309,5 +7309,49 @@
       "colleagueBody": "{{role}}。有事直接交给我，做完我会告诉你结果，需要你拿主意时会先问你。",
       "colleagueBodyBare": "有事直接交给我，做完我会告诉你结果，需要你拿主意时会先问你。"
     }
+  },
+  "v3Messages": {
+    "activity": {
+      "done": "完成",
+      "waiting": "等你决定",
+      "stopped": "已停止",
+      "notDone": "没做完",
+      "files": "看了 {{count}} 份文件",
+      "files_one": "看了 {{count}} 份文件",
+      "files_other": "看了 {{count}} 份文件",
+      "writes": "写了 {{count}} 份文件",
+      "writes_one": "写了 {{count}} 份文件",
+      "writes_other": "写了 {{count}} 份文件",
+      "edits": "改了 {{count}} 份文件",
+      "edits_one": "改了 {{count}} 份文件",
+      "edits_other": "改了 {{count}} 份文件",
+      "searches": "搜了 {{count}} 次网页",
+      "searches_one": "搜了 {{count}} 次网页",
+      "searches_other": "搜了 {{count}} 次网页",
+      "commands": "跑了 {{count}} 条命令",
+      "commands_one": "跑了 {{count}} 条命令",
+      "commands_other": "跑了 {{count}} 条命令"
+    },
+    "live": {
+      "doing": "正在{{what}}",
+      "thinking": "思考中…"
+    },
+    "memory": {
+      "saved": "已记住：",
+      "edit": "改"
+    },
+    "process": {
+      "stepsLabel": "做了什么",
+      "tool": "工具",
+      "arguments": "参数",
+      "duration": "用时",
+      "stepSeconds": "{{seconds}} 秒"
+    },
+    "stuck": {
+      "title": "还在{{what}}，已经 {{elapsed}} 没有进展",
+      "sub": "可以继续等，也可以先停下。已经做完的会留着。",
+      "wait": "继续等",
+      "stop": "先停下"
+    }
   }
 }

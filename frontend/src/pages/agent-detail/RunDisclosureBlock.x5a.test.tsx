@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs';
 import zh from '../../i18n/zh.json';
 import { translateFromCatalog } from '../../test/i18nMock';
 import RunDisclosureBlock from './RunDisclosureBlock';
+import { openRun } from './runDisclosureTestHelpers';
 import { hydrateSessionTranscriptEvents } from './sessionEventConsumer';
 import { applyTranscriptToSessionRuntime, type SessionTranscriptApplierDeps } from './sessionTranscriptApplier';
 import { buildThreadTimeline } from '../session-workbench/timelineModel';
@@ -286,10 +287,16 @@ it('X5a-r3-4: a genuine blocked tool takes precedence over a colleague wait in t
       details: { tool: 'read_file', args: { path: 'report.md' } } },
   ] };
   const { container } = render(<RunDisclosureBlock timeline={timeline} />);
-  const group = container.querySelector('[data-testid="run-disclosure-tool-group-toggle"]');
-  expect(group?.getAttribute('aria-label')).toContain('等待处理');
-  expect(group?.querySelector('[aria-label="等待处理"] .tabler-icon-alert-circle')).toBeTruthy();
-  expect(group?.querySelector('[aria-label="等待同事"]')).toBeNull();
+  // v3: there is no tool group marker to take precedence; the blocked run reads as one "waiting for you"
+  // activity line, and each row keeps its own marker: the genuine blocked tool is 等待处理 (alert), the
+  // passive colleague wait is 等待同事 (clock).
+  openRun(container);
+  expect(container.querySelector('.v3-act-st.is-honey')).toBeTruthy();
+  const rows = container.querySelectorAll('[data-testid="run-disclosure-step"]');
+  expect(rows).toHaveLength(2);
+  expect(rows[0].querySelector('[aria-label="等待同事"] .tabler-icon-clock')).toBeTruthy();
+  expect(rows[1].querySelector('[aria-label="等待处理"] .tabler-icon-alert-circle')).toBeTruthy();
+  expect(rows[1].querySelector('[aria-label="等待同事"]')).toBeNull();
 });
 
 it('X5a-r2-3: a refused runtime result read definitely did not read; unknown stays unconfirmed', () => {

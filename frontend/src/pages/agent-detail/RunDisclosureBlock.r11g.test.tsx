@@ -8,6 +8,7 @@ import { MemberMessageBody } from '../session-workbench/PastedCredentialNotice';
 import { buildRunTimelineFromMessages } from './chatDisclosureReducer';
 import type { AgentChatMessage } from './chatRuntime';
 import RunDisclosureBlock from './RunDisclosureBlock';
+import { openRun } from './runDisclosureTestHelpers';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({
   t: (key: string, fallback?: string, values?: Record<string, unknown>) => translateFromCatalog(zh, key, fallback, values),
@@ -15,9 +16,10 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({
 afterEach(cleanup);
 
 function expand(container: HTMLElement) {
-  for (const selector of ['.run-disclosure-header', '.run-tool-group-toggle', '.run-step-toggle', '.run-tool-history-toggle']) {
-    for (const toggle of container.querySelectorAll<HTMLElement>(selector)) fireEvent.click(toggle);
-  }
+  // v3: the run's line opens one flat row per step; there is no tool group or per-step toggle.
+  openRun(container);
+  // A row that has more to say than its sentence (a system notice) still opens on its own toggle.
+  for (const toggle of container.querySelectorAll<HTMLElement>('.v3-step-toggle')) fireEvent.click(toggle);
 }
 
 // Run 8 output snippets plus a None stdout counterexample from the brief.
@@ -70,7 +72,12 @@ it.each([
   expand(container);
   // Controller ruling X3b r3 item 1: typed memory arguments alone cannot prove success.
   expect(container.querySelector('p')?.textContent).toBe(toolName === 'write_file' ? text : '保存记忆。已返回结果');
-  if (toolName === 'save_memory') expect(container.textContent).not.toContain('已记住');
+  // v3: the step row still states no success; the backend's own receipt is the separate quiet
+  // "已记住" line under the run, which is the only place the word appears.
+  if (toolName === 'save_memory') {
+    expect(container.querySelector('[data-testid="run-disclosure-step"]')?.textContent).not.toContain('已记住');
+    expect(container.querySelector('[data-testid="run-memory-note"]')?.textContent).toContain('已记住：用户的 E2E 测试代号是 白鹭-8。');
+  }
   expect(container.textContent).not.toMatch(/Written to|Saved memory|workspace|106|model_visible_text/);
   expect(JSON.stringify(message)).toBe(before);
   expect((timeline.steps[0].details as { rawResult: string }).rawResult).toBe(JSON.stringify(envelope));

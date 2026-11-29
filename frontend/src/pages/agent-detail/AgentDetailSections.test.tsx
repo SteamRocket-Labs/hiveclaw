@@ -2023,12 +2023,12 @@ describe('AgentDetail extracted sections', () => {
     expect(markup).toContain('session-tui-message-row session-tui-message-row-user');
     expect(markup).toContain('session-tui-message-row session-tui-message-row-assistant');
     expect(markup).toContain('session-tui-message-bubble');
-    expect(markup).toContain('data-testid="run-disclosure-block"');
-    expect(markup).toContain('Done');
+    // v3: a run whose only content is private reasoning draws no "Done" line (no empty process block);
+    // the reasoning itself stays out of the default view.
+    expect(markup).not.toContain('data-testid="run-disclosure-block"');
     expect(markup).toContain('Checkpoint trail updated.');
     expect(markup).not.toContain('Thinking');
     expect(markup).not.toContain('I checked the current branch state.');
-    expect(markup).toContain('aria-expanded="false"');
     expect(markup).not.toContain('rgba(16,185,129');
     expect(markup).not.toContain('147, 130, 220');
   });

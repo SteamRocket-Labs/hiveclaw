@@ -86,12 +86,18 @@ it.each(['zh', 'en'] as const)('X5e-4 includes successful writes and edits along
       if (event.payload.member_summary?.kind === 'file_write') event.payload.member_summary.kind = tool === 'write_file' ? 'file_write' : 'file_edit';
     }
     for (const messages of both(events)) {
-      const { container, unmount } = mount(messages);
-      const summary = container.querySelector('.run-disclosure-summary')?.textContent;
-      expect(summary).toContain(language === 'zh' ? '读取 1 个文件' : 'Read 1 file');
-      expect(summary).toContain(language === 'zh' ? tool === 'write_file' ? '写入 1 个文件' : '编辑 1 个文件'
-        : tool === 'write_file' ? 'Wrote 1 file' : 'Edited 1 file');
+      const { container, model, unmount } = mount(messages);
+      // v3: the aggregate is on the activity line of a settled run (a running run shows its live line only), in
+      // colleague words. The fixture ends mid-run, so settle its own timeline and render that.
+      const run = model.cells.find(cell => cell.kind === 'active_run');
+      if (run?.kind !== 'active_run') throw new Error('Missing run');
       unmount();
+      const settled = render(<RunDisclosureBlock timeline={{ ...run.timeline, status: 'done' }} viewerOwnsSession />);
+      const summary = settled.container.querySelector('.v3-act-parts')?.textContent;
+      expect(summary).toContain(language === 'zh' ? '看了 1 份文件' : 'Read 1 file');
+      expect(summary).toContain(language === 'zh' ? tool === 'write_file' ? '写了 1 份文件' : '改了 1 份文件'
+        : tool === 'write_file' ? 'Wrote 1 file' : 'Edited 1 file');
+      settled.unmount();
     }
   }
 });

@@ -1,0 +1,54 @@
+/* Greeting in an empty conversation · design.html .turn 310–317, .chips/.chip-btn 423–425, .win.solo 238–243 */
+
+.v3-hello {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  gap: 14px;
+  width: 100%;
+  max-width: 44rem;
+  margin-inline: auto;
+  text-align: left;
+  color: var(--ink);
+}
+.v3-hello .ui-avatar { width: 30px; height: 30px; font-size: 14px; }
+.v3-hello-body { display: grid; gap: 12px; min-width: 0; align-content: start; }
+.v3-hello-name {
+  height: 30px;
+  margin-bottom: -6px;
+  font-size: var(--fs-name);
+  font-weight: 500;
+  line-height: 30px;
+}
+.v3-hello-body p {
+  margin: 0;
+  font-size: var(--fs-body);
+  line-height: 1.8;
+}
+.v3-hello-body p.v3-hello-title {
+  font-size: 17px;
+  font-weight: 600;
+}
+.v3-hello-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.v3-chip-btn {
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--rule-strong), var(--shadow-xs);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-ui);
+  line-height: 1.5;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--t-fast), box-shadow var(--t-fast);
+}
+.v3-chip-btn:hover { background: var(--sunken); }
+.v3-chip-btn[aria-pressed='true'] { box-shadow: 0 0 0 1.5px var(--ink); }
+
+/* An empty conversation: the greeting and the input sit together in the middle of the page
+   (design.html .win.solo). Header stays on top; the composer follows the greeting. */
+.session-tui-center:has(.v3-hello) { justify-content: center; }
+.session-tui-center:has(.v3-hello) > .swb-header { margin-bottom: auto; }
+.session-tui-center:has(.v3-hello) .session-tui-history { flex: 0 1 auto; }
+.session-tui-center:has(.v3-hello) > .session-tui-composer { margin-bottom: auto; padding-bottom: 48px; }

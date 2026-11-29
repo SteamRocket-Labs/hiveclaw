@@ -21,7 +21,7 @@ WITH bounds AS (SELECT CURRENT_TIMESTAMP - make_interval(days => :'days') AS cut
 SELECT 'session_event_outbox' AS table_name, 'prune_published' AS policy, summary.*,
        CASE WHEN eligible_rows = 0 THEN 0
             WHEN c.reltuples > 0 THEN
-                round(eligible_rows * pg_relation_size(c.oid)::numeric / c.reltuples::numeric)::bigint
+                round(eligible_rows * pg_total_relation_size(c.oid)::numeric / c.reltuples::numeric)::bigint
        END AS estimated_bytes
 FROM summary, pg_catalog.pg_class AS c
 WHERE c.oid = 'public.session_event_outbox'::regclass

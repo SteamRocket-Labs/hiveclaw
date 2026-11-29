@@ -246,7 +246,7 @@ async def test_retention_command_and_operator_sql(owner_sessionmaker, app_user_e
         await db.execute(text("ANALYZE public.session_event_outbox"))
         unit_size = await db.scalar(
             text(
-                "SELECT pg_relation_size(oid)::numeric / reltuples::numeric "
+                "SELECT pg_total_relation_size(oid)::numeric / reltuples::numeric "
                 "FROM pg_class WHERE oid = 'public.session_event_outbox'::regclass"
             )
         )
@@ -292,7 +292,7 @@ async def test_preview_runs_in_read_only_maintenance_transaction(app_user_engine
 
     @event.listens_for(app_user_engine.sync_engine, "after_cursor_execute")
     def inspect_preview(conn, _cursor, statement, *_):
-        if "pg_relation_size" in statement:
+        if "pg_total_relation_size" in statement:
             probe = conn.connection.dbapi_connection.cursor()
             try:
                 probe.execute(

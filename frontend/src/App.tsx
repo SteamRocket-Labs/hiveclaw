@@ -14,6 +14,7 @@ import { get, ApiError } from './api/core';
 import { ProtectedRoute, WorkspaceGuard, ScopedAdminGuard, CompanyBusinessGuard, AdminGuard } from './guards';
 import { WORKSPACE_SETTINGS_SECTIONS } from './surfaces/workspace/sections';
 import AppDialogs from './components/AppDialogs';
+import { applyThemePreference, readThemePreference } from './utils/themeMode';
 
 const Login = lazy(() => import('./pages/Login'));
 const OidcCallback = lazy(() => import('./pages/OidcCallback'));
@@ -100,8 +101,7 @@ export default function App() {
     const revalidationInFlightRef = useRef(false);
 
     useEffect(() => {
-        const savedTheme = localStorage.getItem('theme') || 'light';
-        document.documentElement.setAttribute('data-theme', savedTheme);
+        applyThemePreference(readThemePreference());
 
         // Cold-start revalidation pins the member/org-admin home tenant exactly
         // like setAuth does, but never writes a company for a platform

@@ -25,10 +25,12 @@ from app.services.workspace_resource_authority import (
     authorize_workspace_tool_path,
     delete_workspace_path,
     is_recovery_manifest_storage_path,
+    open_readable_workspace_file,
     resolve_workspace_storage_path,
     open_workspace_file,
     write_workspace_file,
     workspace_glob_read_observation,
+    workspace_read_backing_path,
 )
 from app.skills import SkillRegistry, WorkspaceSkillLoader
 from app.runtime.ccplus_contracts import permission_profile_snapshot
@@ -424,7 +426,7 @@ def _list_files(
 
 
 def _read_receipted_workspace_bytes(read_root: Path, read_path: str, authority_scope, authority_path: str, *, snapshot=None):
-    with open_workspace_file(read_root, read_path) as source:
+    with open_readable_workspace_file(read_root, read_path) as source:
         if snapshot is None:
             raw = source.read()
             digest = hashlib.sha256(raw).hexdigest()
@@ -504,7 +506,7 @@ def _read_file(
     authority_path = file_path.relative_to(ws.resolve()).as_posix() if _is_within_path(file_path, ws) else rel_path
     if _authority_known_foreign_path(authority_scope, authority_path):
         return _failure(tool_name, "auth_or_permission", "Access denied for this resource owner.")
-    if not file_path.exists():
+    if not workspace_read_backing_path(file_path, read_path).exists():
         return _failure(
             tool_name,
             "not_found",

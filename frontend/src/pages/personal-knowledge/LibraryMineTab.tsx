@@ -12,10 +12,7 @@ import {
   IconWorld,
 } from '@tabler/icons-react';
 
-import type {
-  CompanyKnowledgeIntake,
-  CompanyLibraryDocument,
-} from '../../api/domains/companyKnowledge';
+import type { CompanyKnowledgeIntake } from '../../api/domains/companyKnowledge';
 import type {
   PersonalKnowledgeDocumentSummary,
   PersonalKnowledgeJobSummary,
@@ -24,7 +21,6 @@ import type {
 import PersonalKnowledgeQueryState from '../../components/PersonalKnowledgeQueryState';
 import {
   companyAreaLabel,
-  extractCitationCount,
   formatLibraryDate,
   groupPersonalDocuments,
   matchDocumentPromotion,
@@ -172,7 +168,6 @@ function RowMenu({
 export default function LibraryMineTab({
   documents,
   intakes,
-  companyDocuments,
   recentSubmissions,
   freshDocumentIds,
   submittedNotice,
@@ -192,7 +187,6 @@ export default function LibraryMineTab({
 }: {
   documents: PersonalKnowledgeDocumentSummary[];
   intakes: CompanyKnowledgeIntake[];
-  companyDocuments: CompanyLibraryDocument[];
   recentSubmissions: Record<string, { title: string; area: string }>;
   freshDocumentIds: Set<string>;
   submittedNotice: boolean;
@@ -221,10 +215,9 @@ export default function LibraryMineTab({
   );
 
   const renderDocRow = (doc: PersonalKnowledgeDocumentSummary) => {
-    const promo = matchDocumentPromotion(doc, intakes, companyDocuments, recentSubmissions);
+    const promo = matchDocumentPromotion(doc, intakes, recentSubmissions);
     const isFresh = freshDocumentIds.has(doc.document_id) && !promo;
     const canPromote = doc.status === 'ready' && promo?.state !== 'in_review';
-    const citedCount = promo?.state === 'published' ? extractCitationCount(doc.metadata) : null;
     const extraStatus = statusCue(doc.status, t);
     const subParts = [
       sourceText(doc.source_kind, t),
@@ -254,24 +247,42 @@ export default function LibraryMineTab({
         </button>
         <div className="v3-lib-row-end">
           {promo?.state === 'published' && (
-            <>
-              <span className="v3-lib-pill ok">
-                {t('v3Library.mine.published', 'Published · {{area}}', {
-                  area: companyAreaLabel(promo.area, t),
-                })}
-              </span>
-              {citedCount !== null && (
-                <span className="v3-lib-meta">
-                  {t('v3Library.mine.citedCount', 'Cited {{count}} times', { count: citedCount })}
-                </span>
-              )}
-            </>
+            <span className="v3-lib-pill ok">
+              {t('v3Library.mine.published', 'Published · {{area}}', {
+                area: companyAreaLabel(promo.area, t),
+              })}
+            </span>
           )}
           {promo?.state === 'in_review' && (
             <span className="v3-lib-pill line">
               {t('v3Library.mine.inReview', 'In review · {{area}}', {
                 area: companyAreaLabel(promo.area, t),
               })}
+            </span>
+          )}
+          {promo?.state === 'changes_requested' && (
+            <span className="v3-lib-pill warn">
+              {t('v3Library.mine.promotionStatus.changes_requested', 'Changes requested')}
+            </span>
+          )}
+          {promo?.state === 'rejected' && (
+            <span className="v3-lib-pill bad">
+              {t('v3Library.mine.promotionStatus.rejected', 'Not approved')}
+            </span>
+          )}
+          {promo?.state === 'publish_failed' && (
+            <span className="v3-lib-pill bad">
+              {t('v3Library.mine.promotionStatus.publish_failed', 'Publish failed; admin will retry')}
+            </span>
+          )}
+          {promo?.state === 'withdrawn' && (
+            <span className="v3-lib-pill line">
+              {t('v3Library.mine.promotionStatus.withdrawn', 'Withdrawn')}
+            </span>
+          )}
+          {promo?.state === 'retired' && (
+            <span className="v3-lib-pill line">
+              {t('v3Library.mine.promotionStatus.retired', 'Retired')}
             </span>
           )}
           {promo?.state === 'retry_required' && promo.intakeKey && (

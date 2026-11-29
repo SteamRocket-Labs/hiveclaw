@@ -5,16 +5,13 @@ import { IconBook2, IconRefresh, IconX } from '@tabler/icons-react';
 
 import {
   companyKnowledgeApi,
-  type CompanyKnowledgeIntake,
   type CompanyLibraryDocument,
   type CompanyLibrarySearchHit,
 } from '../../api/domains/companyKnowledge';
-import type { PersonalKnowledgeDocumentSummary } from '../../api/domains/knowledge';
 import MarkdownRenderer from '../../components/MarkdownRenderer';
 import { libraryResultKey } from '../CompanyKnowledgeLibrary';
 import {
   companyAreaLabel,
-  extractCitationCount,
   formatLibraryDate,
   groupCompanyDocumentsByArea,
 } from './libraryHelpers';
@@ -31,41 +28,14 @@ export default function LibraryCompanyTab({
   isLoading,
   error,
   onRetry,
-  intakes,
-  personalDocuments,
 }: {
   documents: CompanyItem[];
   isLoading: boolean;
   error: unknown;
   onRetry: () => void;
-  intakes: CompanyKnowledgeIntake[];
-  personalDocuments: PersonalKnowledgeDocumentSummary[];
 }) {
   const { t } = useTranslation();
   const [selected, setSelected] = useState<CompanyItem | null>(null);
-
-  const submittedTitles = useMemo(() => {
-    const set = new Set<string>();
-    for (const intake of intakes) {
-      if (intake.kind === 'personal' && intake.reviewStatus === 'published') {
-        set.add(intake.title.trim().toLowerCase());
-      }
-    }
-    return set;
-  }, [intakes]);
-
-  // Cross-reference real citation metadata when a published company document
-  // came from the user's personal knowledge metadata (never fabricated).
-  const citationCountByTitle = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const doc of personalDocuments) {
-      const count = extractCitationCount(doc.metadata);
-      if (count !== null) {
-        map.set(doc.title.trim().toLowerCase(), count);
-      }
-    }
-    return map;
-  }, [personalDocuments]);
 
   const readQuery = useQuery({
     queryKey: ['v3-library-company-read', selected?.publicationKey, selected?.documentKey],
@@ -120,28 +90,20 @@ export default function LibraryCompanyTab({
       ) : (
         groups.map(({ area, items }) => {
           const areaTitle = companyAreaLabel(area, t);
-          const areaIntro =
-            area === 'team_notes'
-              ? t('v3Library.company.areaIntro.team_notes', 'Available to team members and their colleagues.')
-              : null;
 
           return (
             <section key={area} className="v3-lib-sec">
               <div className="v3-lib-sec-head">
                 <h3>{areaTitle}</h3>
-                {areaIntro && <p>{areaIntro}</p>}
               </div>
               <div className="v3-lib-list">
                 {items.map((doc) => {
-                  const normalized = doc.title.trim().toLowerCase();
-                  const submittedByYou = submittedTitles.has(normalized);
-                  const citedCount = citationCountByTitle.get(normalized) ?? null;
                   const versionText = t('v3Library.company.version', 'Version {{version}}', {
                     version: doc.version,
                   });
-                  const sourceText = submittedByYou
-                    ? t('v3Library.company.submittedByYou', 'Submitted by you')
-                    : t('v3Library.company.publishedScope', 'Published under {{area}}', { area: areaTitle });
+                  const sourceText = t('v3Library.company.publishedScope', 'Published under {{area}}', {
+                    area: areaTitle,
+                  });
                   const dateLabel = formatLibraryDate(doc.validFrom);
                   const hit = isSearchHit(doc) ? doc : null;
 
@@ -165,15 +127,6 @@ export default function LibraryCompanyTab({
                         )}
                         {dateLabel && <span className="v3-lib-meta">{dateLabel}</span>}
                       </span>
-                      {citedCount !== null && (
-                        <span className="v3-lib-row-end">
-                          <span className="v3-lib-meta">
-                            {t('v3Library.company.citedCount', 'Cited {{count}} times', {
-                              count: citedCount,
-                            })}
-                          </span>
-                        </span>
-                      )}
                     </button>
                   );
                 })}
@@ -220,23 +173,6 @@ export default function LibraryCompanyTab({
             </div>
 
             <div className="v3-lib-drawer-body">
-              <div className="v3-lib-cite-row">
-                <span className="v3-lib-cite">
-                  <IconBook2 size={13} stroke={1.75} aria-hidden="true" />
-                  {t('v3Library.company.citedBadge', 'Company knowledge · {{title}} v{{version}}', {
-                    title: selected.title,
-                    version: selected.version,
-                  })}
-                </span>
-                {citationCountByTitle.get(selected.title.trim().toLowerCase()) !== undefined && (
-                  <span className="v3-lib-meta">
-                    {t('v3Library.company.citedCount', 'Cited {{count}} times', {
-                      count: citationCountByTitle.get(selected.title.trim().toLowerCase()),
-                    })}
-                  </span>
-                )}
-              </div>
-
               {readQuery.isLoading ? (
                 <p className="v3-lib-empty-text">
                   {t('companyKnowledge.reading', 'Opening the authorized publication...')}

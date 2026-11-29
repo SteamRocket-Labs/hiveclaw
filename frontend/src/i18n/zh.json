@@ -6692,7 +6692,13 @@
       "submitToCompany": "提交到公司知识库",
       "inReview": "审核中 · {{area}}",
       "published": "已发布 · {{area}}",
-      "citedCount": "被引用 {{count}} 次",
+      "promotionStatus": {
+        "changes_requested": "要你修改",
+        "rejected": "没通过",
+        "publish_failed": "发布没成功，管理员会重试",
+        "withdrawn": "已撤回",
+        "retired": "已下线"
+      },
       "submittedNotice": "已提交。管理员审核通过后会在对话里告诉你。",
       "retrySubmission": "重试提交",
       "open": "打开",
@@ -6730,7 +6736,7 @@
       "title": "提交到公司知识库",
       "intro": "《{{title}}》审核通过后发布。发布的是一份副本，你资料里的原件不变。",
       "docTitleLabel": "发布标题",
-      "scopeLabel": "给谁看 / 放进哪个分类",
+      "scopeLabel": "放进哪个分类",
       "reasonLabel": "为什么要放进公司知识库",
       "reasonPlaceholder": "写一句给审核人的理由，例如：新人报销老出错，按这份做能少走弯路",
       "attestLabel": "我确认这份资料可以提交公司审核（审核通过前不会公开给其他人）",
@@ -6740,16 +6746,13 @@
       "submitting": "正在提交…",
       "error": "提交失败，你资料里的原件没有变动，请稍后重试。",
       "areas": {
+        "general": "通用",
+        "general_desc": "公司通用资料与常见参考（可见范围由公司管理员设置）",
         "team_notes": "团队整理",
-        "team_notes_desc": "部门或团队常用的流程与整理，方便同组同事引用",
-        "general": "全公司",
-        "general_desc": "全公司成员和他们的同事都能引用",
+        "team_notes_desc": "部门或团队整理的流程、经验与工作记录",
         "policies": "制度规范",
-        "policies_desc": "公司制度、报销与合规规范",
         "playbooks": "操作手册",
-        "playbooks_desc": "标准做法与业务指南",
-        "operations": "日常运营",
-        "operations_desc": "运营流程与协作资料"
+        "operations": "日常运营"
       }
     },
     "pending": {
@@ -6768,23 +6771,17 @@
       "title": "公司知识",
       "intro": "公司审核后发布的知识。同事在发布范围内会自动引用，回答里标出处，不用你管。",
       "version": "第 {{version}} 版",
-      "submittedByYou": "你提交的",
       "publishedScope": "{{area}}发布",
-      "citedCount": "被引用 {{count}} 次",
-      "citedBadge": "公司知识 · {{title}} 第 {{version}} 版",
       "footnote": "想把自己的资料放进来？在「我的资料」里点「提交到公司知识库」，管理员审核后发布。",
       "searchPlaceholder": "搜公司制度、手册和流程…",
       "openControlPlane": "管理公司知识",
       "backToLibrary": "回到资料",
       "areas": {
-        "general": "全公司",
+        "general": "通用",
         "policies": "制度规范",
         "team_notes": "团队整理",
         "playbooks": "操作手册",
         "operations": "日常运营"
-      },
-      "areaIntro": {
-        "team_notes": "供团队成员和他们的同事引用。"
       }
     },
     "hub": {

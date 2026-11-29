@@ -6692,7 +6692,13 @@
       "submitToCompany": "Submit to company knowledge",
       "inReview": "In review · {{area}}",
       "published": "Published · {{area}}",
-      "citedCount": "Cited {{count}} times",
+      "promotionStatus": {
+        "changes_requested": "Changes requested",
+        "rejected": "Not approved",
+        "publish_failed": "Publish failed; admin will retry",
+        "withdrawn": "Withdrawn",
+        "retired": "Retired"
+      },
       "submittedNotice": "Submitted. You will be notified in chat once an administrator reviews it.",
       "retrySubmission": "Retry submission",
       "open": "Open",
@@ -6730,7 +6736,7 @@
       "title": "Submit to company knowledge",
       "intro": "\"{{title}}\" will be published after review. A copy is published while your original stays in My files.",
       "docTitleLabel": "Title",
-      "scopeLabel": "Audience / category",
+      "scopeLabel": "Category",
       "reasonLabel": "Why add this to company knowledge?",
       "reasonPlaceholder": "Explain briefly why this helps the team",
       "attestLabel": "I confirm this item may enter company review (nothing is published before approval)",
@@ -6740,16 +6746,13 @@
       "submitting": "Submitting…",
       "error": "Could not submit for review. Your original file was not changed.",
       "areas": {
+        "general": "General",
+        "general_desc": "General company references and guides (visibility is set by administrators)",
         "team_notes": "Team notes",
-        "team_notes_desc": "Shared processes and notes for your team",
-        "general": "Company-wide",
-        "general_desc": "Available to everyone and their colleagues",
+        "team_notes_desc": "Processes, notes, and working records organized by a team",
         "policies": "Policies",
-        "policies_desc": "Company policies and compliance rules",
         "playbooks": "Playbooks",
-        "playbooks_desc": "Standard procedures and guides",
-        "operations": "Operations",
-        "operations_desc": "Operational workflows and references"
+        "operations": "Operations"
       }
     },
     "pending": {
@@ -6768,23 +6771,17 @@
       "title": "Company knowledge",
       "intro": "Reviewed and published company knowledge. Colleagues cite it automatically within its published scope.",
       "version": "Version {{version}}",
-      "submittedByYou": "Submitted by you",
       "publishedScope": "Published under {{area}}",
-      "citedCount": "Cited {{count}} times",
-      "citedBadge": "Company knowledge · {{title}} v{{version}}",
       "footnote": "Want to share one of your files? Open My files and choose \"Submit to company knowledge\".",
       "searchPlaceholder": "Search company policies, playbooks, and guides…",
       "openControlPlane": "Manage company knowledge",
       "backToLibrary": "Back to Library",
       "areas": {
-        "general": "Company-wide",
+        "general": "General",
         "policies": "Policies",
         "team_notes": "Team notes",
         "playbooks": "Playbooks",
         "operations": "Operations"
-      },
-      "areaIntro": {
-        "team_notes": "Available to team members and their colleagues."
       }
     },
     "hub": {

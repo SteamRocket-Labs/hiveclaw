@@ -1,8 +1,5 @@
 import type { TFunction } from 'i18next';
-import type {
-  CompanyKnowledgeIntake,
-  CompanyLibraryDocument,
-} from '../../api/domains/companyKnowledge';
+import type { CompanyKnowledgeIntake } from '../../api/domains/companyKnowledge';
 import type { PersonalKnowledgeDocumentSummary } from '../../api/domains/knowledge';
 import type { Agent } from '../../types';
 
@@ -87,7 +84,7 @@ export function formatLibraryFileSize(size: number | null | undefined): string {
 export function companyAreaLabel(area: string, t: TFunction): string {
   switch (area) {
     case 'general':
-      return t('v3Library.company.areas.general', 'Company-wide');
+      return t('v3Library.company.areas.general', 'General');
     case 'policies':
       return t('v3Library.company.areas.policies', 'Policies');
     case 'team_notes':
@@ -101,31 +98,73 @@ export function companyAreaLabel(area: string, t: TFunction): string {
   }
 }
 
-export function extractCitationCount(metadata: Record<string, unknown> | undefined | null): number | null {
-  if (!metadata || typeof metadata !== 'object') return null;
-  for (const key of ['citation_count', 'usage_count', 'reference_count']) {
-    const raw = metadata[key];
-    const num = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw) : NaN;
-    if (Number.isFinite(num) && num > 0) return Math.floor(num);
-  }
-  return null;
-}
+export type DocumentPromotionStatus =
+  | 'in_review'
+  | 'changes_requested'
+  | 'published'
+  | 'rejected'
+  | 'publish_failed'
+  | 'withdrawn'
+  | 'retired'
+  | 'retry_required';
 
 export interface DocumentPromotionState {
-  state: 'published' | 'in_review' | 'retry_required';
+  state: DocumentPromotionStatus;
   area: string;
   intakeKey?: string;
+}
+
+export function mapIntakePromotionStatus(
+  intake: Pick<CompanyKnowledgeIntake, 'status' | 'recovery' | 'reviewStatus'>,
+): DocumentPromotionStatus | null {
+  switch (intake.reviewStatus) {
+    case 'draft':
+    case 'submitted':
+    case 'in_review':
+    case 'approved':
+    case 'publishing':
+      return 'in_review';
+    case 'changes_requested':
+      return 'changes_requested';
+    case 'published':
+    case 'restored':
+      return 'published';
+    case 'rejected':
+      return 'rejected';
+    case 'publish_failed':
+      return 'publish_failed';
+    case 'withdrawn':
+      return 'withdrawn';
+    case 'retired':
+    case 'superseded':
+      return 'retired';
+    default:
+      break;
+  }
+
+  if (intake.status === 'retry_required' && intake.recovery === 'manual') {
+    return 'retry_required';
+  }
+  if (
+    intake.status === 'held'
+    || intake.status === 'queued'
+    || intake.status === 'processing'
+    || intake.status === 'retry_scheduled'
+    || intake.status === 'ready_for_review'
+  ) {
+    return 'in_review';
+  }
+  return null;
 }
 
 export function matchDocumentPromotion(
   doc: PersonalKnowledgeDocumentSummary,
   intakes: CompanyKnowledgeIntake[],
-  companyDocs: CompanyLibraryDocument[],
   recentSubmissions: Record<string, { title: string; area: string }>,
 ): DocumentPromotionState | null {
   const normalizedTitle = doc.title.trim().toLowerCase();
 
-  // 1. Check live personal intakes first (most specific to this member's submissions)
+  // 1. Check live personal intakes first (intakes carry no document_id, so title/sourceLabel match is used)
   const matchingIntake = intakes.find(
     (intake) =>
       intake.kind === 'personal'
@@ -133,14 +172,9 @@ export function matchDocumentPromotion(
         || intake.sourceLabel.trim().toLowerCase() === normalizedTitle),
   );
   if (matchingIntake) {
-    if (matchingIntake.reviewStatus === 'published') {
-      return { state: 'published', area: matchingIntake.area, intakeKey: matchingIntake.intakeKey };
-    }
-    if (matchingIntake.status === 'retry_required' && matchingIntake.recovery === 'manual') {
-      return { state: 'retry_required', area: matchingIntake.area, intakeKey: matchingIntake.intakeKey };
-    }
-    if (matchingIntake.reviewStatus !== 'rejected') {
-      return { state: 'in_review', area: matchingIntake.area, intakeKey: matchingIntake.intakeKey };
+    const mapped = mapIntakePromotionStatus(matchingIntake);
+    if (mapped) {
+      return { state: mapped, area: matchingIntake.area, intakeKey: matchingIntake.intakeKey };
     }
   }
 
@@ -148,12 +182,6 @@ export function matchDocumentPromotion(
   const recent = recentSubmissions[doc.document_id];
   if (recent) {
     return { state: 'in_review', area: recent.area };
-  }
-
-  // 3. Check if an identical title is published in company library
-  const publishedMatch = companyDocs.find((item) => item.title.trim().toLowerCase() === normalizedTitle);
-  if (publishedMatch) {
-    return { state: 'published', area: publishedMatch.area };
   }
 
   return null;

@@ -1095,7 +1095,7 @@ export default function PersonalKnowledge() {
   const intakesQuery = useQuery({
     queryKey: ['company-knowledge-promotion-intakes'],
     queryFn: () => companyKnowledgeApi.listIntakes(),
-    enabled: activeTab === 'mine' || activeTab === 'company',
+    enabled: activeTab === 'mine',
     retry: false,
   });
   const intakes = intakesQuery.data ?? [];
@@ -1103,7 +1103,7 @@ export default function PersonalKnowledge() {
   const companyLibraryQuery = useQuery({
     queryKey: ['company-knowledge-library'],
     queryFn: () => companyKnowledgeApi.listLibrary(),
-    enabled: activeTab === 'company' || activeTab === 'mine',
+    enabled: activeTab === 'company',
     retry: false,
   });
 
@@ -1531,7 +1531,6 @@ export default function PersonalKnowledge() {
               <LibraryMineTab
                 documents={documents}
                 intakes={intakes}
-                companyDocuments={companyLibraryQuery.data?.documents ?? []}
                 recentSubmissions={recentSubmissions}
                 freshDocumentIds={freshDocumentIds}
                 submittedNotice={submittedNotice}
@@ -1576,8 +1575,6 @@ export default function PersonalKnowledge() {
               isLoading={companyActiveQuery.isLoading}
               error={companyActiveQuery.isError ? companyActiveQuery.error : null}
               onRetry={() => void companyActiveQuery.refetch()}
-              intakes={intakes}
-              personalDocuments={documents}
             />
           )}
         </div>

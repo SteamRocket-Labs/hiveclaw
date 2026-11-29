@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { enterpriseApi } from '../../api/domains/enterprise';
 import { showAppToast } from '../../components/AppDialogs';
+import { Button, Select } from '../../components/ui';
 import type { MemoryConfig, LLMModel } from '../../api/domains/enterprise';
 import './WorkspaceMemorySection.css';
 
@@ -70,7 +71,8 @@ export default function WorkspaceMemorySection({ selectedTenantId }: Props) {
           <p className="ws-memory-hint">
             {t('enterprise.memory.summaryModelDesc', 'Used for session summaries, memory fact extraction, and conversation compression. Choose a fast, cheap model.')}
           </p>
-          <select
+          <Select
+            size="md"
             className="ws-memory-select"
             value={form.summary_model_id || ''}
             onChange={(e) => setForm({ ...form, summary_model_id: e.target.value || null })}
@@ -79,7 +81,7 @@ export default function WorkspaceMemorySection({ selectedTenantId }: Props) {
             {enabledModels.map((m: LLMModel) => (
               <option key={m.id} value={m.id}>{m.label || m.model} ({m.provider})</option>
             ))}
-          </select>
+          </Select>
         </div>
 
         {/* Rerank Model */}
@@ -90,7 +92,8 @@ export default function WorkspaceMemorySection({ selectedTenantId }: Props) {
           <p className="ws-memory-hint">
             {t('enterprise.memory.rerankModelDesc', 'Optional. Re-scores semantic memories by relevance before injection. Only triggers when candidates > 5.')}
           </p>
-          <select
+          <Select
+            size="md"
             className="ws-memory-select"
             value={form.rerank_model_id || ''}
             onChange={(e) => setForm({ ...form, rerank_model_id: e.target.value || null })}
@@ -99,7 +102,7 @@ export default function WorkspaceMemorySection({ selectedTenantId }: Props) {
             {enabledModels.map((m: LLMModel) => (
               <option key={m.id} value={m.id}>{m.label || m.model} ({m.provider})</option>
             ))}
-          </select>
+          </Select>
         </div>
 
         {/* Compress Threshold */}
@@ -143,13 +146,15 @@ export default function WorkspaceMemorySection({ selectedTenantId }: Props) {
 
         {/* Save Button */}
         <div className="ws-memory-actions">
-          <button
-            className={`btn btn-primary ws-memory-save${saved ? ' is-saved' : ''}`}
+          <Button
+            variant="primary"
+            size="sm"
+            className={`ws-memory-save${saved ? ' is-saved' : ''}`}
             onClick={save}
             disabled={saving}
           >
             {saved ? t('common.saved', 'Saved') : saving ? t('common.saving', 'Saving...') : t('common.save', 'Save')}
-          </button>
+          </Button>
         </div>
       </div>
     </div>

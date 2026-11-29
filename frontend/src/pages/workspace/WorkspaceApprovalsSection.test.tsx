@@ -69,3 +69,20 @@ it('lets the owner authorize and remove a reviewer for this exact approval', asy
   expect(await screen.findByRole('combobox', { name: 'Team reviewer' })).toBeTruthy();
   client.clear();
 });
+
+it('v3 fix: uses non-danger secondary v3 Button for Reject and invalidates admin-pending-counts on resolve', async () => {
+  list.mockResolvedValue([pending]);
+  resolve.mockResolvedValue({ status: 'rejected' });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  const invalidateSpy = vi.spyOn(client, 'invalidateQueries');
+  render(<QueryClientProvider client={client}>
+    <WorkspaceApprovalsSection selectedTenantId="company" />
+  </QueryClientProvider>);
+  const rejectBtn = await screen.findByRole('button', { name: 'Reject' });
+  expect(rejectBtn.className).not.toContain('btn-danger');
+  expect(rejectBtn.className).toContain('btn-secondary');
+  fireEvent.click(rejectBtn);
+  await waitFor(() => expect(resolve).toHaveBeenCalledWith('approval', { action: 'reject' }));
+  expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['admin-pending-counts'] });
+  client.clear();
+});

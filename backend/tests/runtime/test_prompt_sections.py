@@ -103,7 +103,11 @@ class TestToneStyleSection:
             "in full in a file or artifact",
             "by title in one short chat line",
             "at most one question and put it last",
-            "Do not recap steps",
+            # Review 11-29: one rule for every channel; the interface-scoped wording left a gap.
+            "Do not retell your process",
+            "unless the user asks for them in chat",
+            "never invent a link",
+            "attachment marker lines the run asks for stay exactly as specified",
             "first person",
             "Give the cause",
             "whether the user needs to act",

@@ -1,22 +1,7 @@
 import { ReactNode, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-
-function AuthHoneycomb({ placement }: { placement: 'top' | 'bottom' }) {
-    return (
-        <div className={`login-honeycomb login-honeycomb-${placement}`} aria-hidden="true">
-            {Array.from({ length: 30 }).map((_, index) => (
-                <span
-                    key={index}
-                    className={`login-honeycomb-cell ${index % 4 === 0 ? 'is-lit' : ''}`}
-                    style={{
-                        left: `${(index % 5) * 39.5}px`,
-                        top: `${Math.floor(index / 5) * 52 + ((index % 5) % 2 ? 26 : 0)}px`,
-                    }}
-                />
-            ))}
-        </div>
-    );
-}
+import { IconHexagonFilled } from '@tabler/icons-react';
+import './auth.css';
 
 type AuthShellProps = {
     children: ReactNode;
@@ -32,14 +17,11 @@ export function AuthShell({ children, languageLabel, onToggleLanguage }: AuthShe
     }, []);
 
     return (
-        <div className="login-page">
+        <div className="login-page v3-auth">
             <aside className="login-brand-panel">
-                <AuthHoneycomb placement="top" />
-                <AuthHoneycomb placement="bottom" />
-
                 <div className="login-brand-lockup">
-                    <span className="login-hex-mark">H</span>
-                    <span>Hive</span>
+                    <span className="login-hex-mark" aria-hidden="true"><IconHexagonFilled size={16} /></span>
+                    <span>HiveClaw</span>
                 </div>
 
                 <div className="login-brand-copy">

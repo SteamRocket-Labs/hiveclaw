@@ -161,4 +161,6 @@ it('G3f round 2 item 2: names asset operations and member logins with the suppli
   expect(labels.assetRevoked).toBe('停用资源');
   expect(labels.assistantCreated).toBe('创建个人助手');
   expect(labels.login).toBe('成员登录');
+  expect(screen.getByRole('button', { name: 'Export current list' })).toBeTruthy();
+  expect((await import('../../i18n/zh.json')).default.v3Admin.audit.exportCsv).toBe('导出当前列表');
 });

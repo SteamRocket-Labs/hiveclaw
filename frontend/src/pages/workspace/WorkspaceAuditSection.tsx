@@ -209,7 +209,7 @@ export default function WorkspaceAuditSection({ selectedTenantId }: WorkspaceAud
             onClick={handleExportCsv}
           >
             <IconDownload size={14} stroke={1.75} />
-            {t('v3Admin.audit.exportCsv', 'Export')}
+            {t('v3Admin.audit.exportCsv', 'Export current list')}
           </button>
         </div>
       </div>

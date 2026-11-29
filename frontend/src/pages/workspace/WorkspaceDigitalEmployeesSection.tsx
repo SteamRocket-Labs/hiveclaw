@@ -390,9 +390,8 @@ export default function WorkspaceDigitalEmployeesSection({ selectedTenantId }: W
                                 const ownerId = agent.owner_user_id || agent.creator_id;
                                 const owner = userById.get(ownerId);
                                 const resolvedName = employeeName(agent);
-                                const modelLabel = agent.primary_model_id
-                                    ? (modelById.get(agent.primary_model_id)?.label || defaultModel?.label || '—')
-                                    : (defaultModel?.label || '—');
+                                const modelLabel = (agent.primary_model_id && modelById.get(agent.primary_model_id)?.label)
+                                    || t('v3Admin.employees.companyDefaultModel', 'Company default');
                                 const isOwnAssistant = String(agent.id) === String(assistantAgentId || '');
                                 return (
                                     <tr key={agent.id}>
@@ -522,7 +521,7 @@ export default function WorkspaceDigitalEmployeesSection({ selectedTenantId }: W
             >
                 <div className="ws-employees-owner-modal">
                     <p className="ws-employees-owner-note">
-                        {t('v3Admin.employees.changeModelDesc', 'Members only see the model name in chat; only admins can switch models.')}
+                        {t('v3Admin.employees.changeModelDesc', 'Choose the model this digital employee uses. Its owner can also change it in colleague settings.')}
                     </p>
                     <div className="form-group">
                         <label className="form-label" htmlFor="agent-model-select">

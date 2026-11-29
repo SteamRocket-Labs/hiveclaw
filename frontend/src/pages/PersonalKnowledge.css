@@ -253,6 +253,22 @@
   align-items: flex-start;
 }
 
+.v3-lib-row.has-row-error {
+  flex-wrap: wrap;
+}
+
+.v3-lib-row-error {
+  flex-basis: 100%;
+  margin-top: 4px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--bad-tint);
+  box-shadow: inset 0 0 0 1px var(--bad-line);
+  color: var(--bad);
+  font-size: var(--fs-meta);
+  line-height: 1.5;
+}
+
 .v3-lib-row.is-muted .v3-lib-row-main b,
 .v3-lib-row.is-muted .v3-lib-row-sub {
   color: var(--muted);
@@ -533,6 +549,11 @@
   color: var(--bad);
 }
 
+.v3-lib-menu-item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 /* Pending proposal inline content preview */
 .v3-lib-pending-toggle-wrap {
   margin-top: 2px;
@@ -669,44 +690,59 @@
 
 /* Upload modal helpers */
 .v3-upload-modal {
-  width: min(34rem, calc(100% - 8px));
+  width: min(36rem, calc(100% - 8px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+}
+
+.v3-upload-body {
+  display: grid;
+  gap: 12px;
 }
 
 .v3-grants-modal {
   width: min(40rem, calc(100% - 8px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
 }
 
-.v3-lib-drop {
+.personal-kb-upload-zone,
+.personal-kb-url-form,
+.personal-kb-intake-form,
+.personal-kb-subsection {
+  display: grid;
+  gap: 8px;
+}
+
+.personal-kb-drop-target {
   position: relative;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px 14px;
-  padding: 20px 16px;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 18px 14px;
   border-radius: var(--r-card);
   border: 1.5px dashed var(--rule-strong);
+  text-align: center;
   cursor: pointer;
   transition: background-color var(--t-fast);
 }
 
-.v3-lib-drop:hover {
+.personal-kb-drop-target:hover {
   background: var(--hover);
 }
 
-.v3-lib-drop-copy {
-  flex: 1 1 12rem;
-  display: grid;
-  gap: 2px;
+.personal-kb-drop-target strong {
   font-size: var(--fs-name);
-}
-
-.v3-lib-drop-copy b {
   font-weight: 500;
   color: var(--ink);
-  overflow-wrap: anywhere;
 }
 
-.v3-lib-file-input {
+.personal-kb-drop-target span {
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}
+
+.personal-kb-drop-target input[type="file"] {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -714,9 +750,43 @@
   overflow: hidden;
 }
 
-.v3-lib-text-input {
+.personal-kb-format-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.personal-kb-format-grid > span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--rule);
+  font-size: var(--fs-meta);
+}
+
+.personal-kb-format-grid small {
+  color: var(--muted);
+}
+
+.personal-kb-url-form > div {
+  display: grid;
+  gap: 2px;
+  font-size: var(--fs-ui);
+}
+
+.personal-kb-url-form > div span {
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}
+
+.personal-kb-url-form input,
+.personal-kb-intake-form input,
+.personal-kb-intake-form textarea {
   font: inherit;
-  font-size: var(--fs-name);
+  font-size: var(--fs-ui);
   line-height: 1.5;
   padding: 8px 12px;
   border: 0;
@@ -727,16 +797,26 @@
   width: 100%;
 }
 
-.v3-lib-text-input:focus {
-  outline: none;
-  box-shadow: 0 0 0 1.5px var(--ink-2);
+.personal-kb-intake-form textarea {
+  min-height: 84px;
+  resize: vertical;
 }
 
-.v3-upload-jobs {
-  display: grid;
-  gap: 8px;
+.personal-kb-panel-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.personal-kb-subsection {
   padding-top: 8px;
   border-top: 1px solid var(--rule);
+}
+
+.personal-kb-subsection h3 {
+  margin: 0;
+  font-size: var(--fs-name);
+  font-weight: 600;
+  color: var(--ink);
 }
 
 /* ── Preserved panel styles (DocumentDetail, ImportJobs, GrantsPanel) ── */

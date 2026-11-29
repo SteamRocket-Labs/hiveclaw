@@ -62,6 +62,7 @@ function statusCue(status: string, t: ReturnType<typeof useTranslation>['t']): s
 function RowMenu({
   doc,
   canPromote,
+  busy,
   onOpen,
   onPromote,
   onRemove,
@@ -69,6 +70,7 @@ function RowMenu({
 }: {
   doc: PersonalKnowledgeDocumentSummary;
   canPromote: boolean;
+  busy: boolean;
   onOpen: () => void;
   onPromote: () => void;
   onRemove: () => void;
@@ -139,7 +141,9 @@ function RowMenu({
               type="button"
               role="menuitem"
               className="v3-lib-menu-item"
+              disabled={busy}
               onClick={() => {
+                if (busy) return;
                 setOpen(false);
                 onRestore();
               }}
@@ -151,7 +155,9 @@ function RowMenu({
               type="button"
               role="menuitem"
               className="v3-lib-menu-item is-danger"
+              disabled={busy}
               onClick={() => {
+                if (busy) return;
                 setOpen(false);
                 onRemove();
               }}
@@ -176,6 +182,9 @@ export default function LibraryMineTab({
   searchResults,
   searchLoading,
   searchError,
+  busyDocumentId,
+  rowErrors,
+  errorLabel,
   onRetrySearch,
   onOpenDocument,
   onPromoteDocument,
@@ -195,6 +204,9 @@ export default function LibraryMineTab({
   searchResults: PersonalKnowledgeSearchResult[];
   searchLoading: boolean;
   searchError: unknown;
+  busyDocumentId?: string | null;
+  rowErrors?: Record<string, string>;
+  errorLabel?: (code: string | null) => string;
   onRetrySearch: () => void;
   onOpenDocument: (documentId: string) => void;
   onPromoteDocument: (doc: PersonalKnowledgeDocumentSummary) => void;
@@ -227,11 +239,14 @@ export default function LibraryMineTab({
       extraStatus,
     ].filter(Boolean);
     const dateLabel = formatLibraryDate(doc.updated_at || doc.created_at);
+    const isBusy = busyDocumentId === doc.document_id;
+    const rowError = rowErrors?.[doc.document_id] ?? null;
 
     return (
       <div
         key={doc.document_id}
-        className={`v3-lib-row${doc.status === 'archived' ? ' is-muted' : ''}`}
+        className={`v3-lib-row${doc.status === 'archived' ? ' is-muted' : ''}${rowError ? ' has-row-error' : ''}`}
+        aria-busy={isBusy || undefined}
       >
         <span className="v3-lib-row-ic" aria-hidden="true">
           {docIcon(doc.source_kind)}
@@ -313,12 +328,18 @@ export default function LibraryMineTab({
           <RowMenu
             doc={doc}
             canPromote={canPromote}
+            busy={isBusy}
             onOpen={() => onOpenDocument(doc.document_id)}
             onPromote={() => onPromoteDocument(doc)}
             onRemove={() => onArchiveDocument(doc.document_id)}
             onRestore={() => onRestoreDocument(doc.document_id)}
           />
         </div>
+        {rowError && (
+          <div className="v3-lib-row-error" role="alert">
+            {errorLabel ? errorLabel(rowError) : rowError}
+          </div>
+        )}
       </div>
     );
   };

@@ -284,14 +284,13 @@ vi.mock('../api/domains/knowledge', () => ({
 
 import PersonalKnowledge, {
   DocumentDetail,
-  GraphPanel,
   GrantsPanel,
   ImportJobs,
   InboxPanel,
-  ProposalReviewPanel,
   RevisionHistory,
   actionErrorCode,
 } from './PersonalKnowledge';
+import LibraryPendingTab from './personal-knowledge/LibraryPendingTab';
 
 describe('PersonalKnowledge', () => {
   beforeEach(() => {
@@ -448,9 +447,12 @@ describe('PersonalKnowledge', () => {
     expect(detailHtml).toContain('112233.png');
   });
 
-  it('renders proposal evidence and reversible document history as owner-consumable control surfaces', () => {
+  // v3 fix: GraphPanel and ProposalReviewPanel were dead code removed in v3 (知识网/画像 removed per RESULT.md line 133).
+  // Proposal review assertions now target the live LibraryPendingTab (等你确认).
+  it('renders live 等你确认 proposals and reversible document history without exposing raw enum jargon', () => {
     const proposalHtml = renderToStaticMarkup(
-      <ProposalReviewPanel
+      <LibraryPendingTab
+        agents={[{ id: 'agent-1', name: '我的助理', role_description: '', status: 'idle' } as never]}
         proposals={[
           {
             proposal_id: 'proposal-1',
@@ -482,8 +484,12 @@ describe('PersonalKnowledge', () => {
             updated_at: null,
           },
         ]}
+        isLoading={false}
+        error={null}
         busyProposalId={null}
+        filterQuery=""
         onDecision={vi.fn()}
+        onRetry={vi.fn()}
       />,
     );
     const revisionHtml = renderToStaticMarkup(
@@ -511,57 +517,17 @@ describe('PersonalKnowledge', () => {
       />,
     );
 
-    expect(proposalHtml).toContain('Escalate SEV-1 incidents immediately.');
-    expect(proposalHtml).toContain('artifact://incident-42');
-    expect(proposalHtml).toContain('批准并写入');
-    expect(proposalHtml).toContain('拒绝');
-    // The proposal's sensitivity renders as plain language, not the raw enum.
-    expect(proposalHtml).toContain('公开');
+    expect(proposalHtml).toContain('想存：Incident response');
+    expect(proposalHtml).toContain('Preserve a verified operating rule.');
+    expect(proposalHtml).toContain('查看内容');
+    expect(proposalHtml).toContain('>存<');
+    expect(proposalHtml).toContain('>不存<');
     expect(proposalHtml).not.toContain('PL1_public');
-    // Destination keeps the exact collection slug behind a plain label;
-    // review state and ruling are localized, raw enum jargon is gone.
-    expect(proposalHtml).toContain('保存到: operations');
-    expect(proposalHtml).toContain('等待你审阅');
-    expect(proposalHtml).toContain('需要你审阅');
     expect(proposalHtml).not.toContain('>ask<');
     expect(proposalHtml).not.toContain('>pending<');
     expect(revisionHtml).toContain('版本 1');
     expect(revisionHtml).toContain('Owner approved proposal');
     expect(revisionHtml).toContain('回滚到此版本');
-  });
-
-  it('renders graph counters and entity details in plain language with exact values kept', () => {
-    const html = renderToStaticMarkup(
-      <GraphPanel
-        graph={{
-          entities: [
-            {
-              entity_id: 'entity-1',
-              canonical_name: 'Crypto x AI',
-              entity_type: 'topic',
-              aliases: ['CryptoAI'],
-              description: 'Intersection of crypto and AI.',
-              confidence: 0.92,
-              source_refs: [{ document_id: 'doc-1', segment_id: 'seg-1' }],
-            },
-          ],
-          links: [],
-          assertions: [],
-        }}
-      />,
-    );
-
-    // Counters use the page's own plain glosses, not schema nouns.
-    expect(html).toContain('1 个人与主题');
-    expect(html).toContain('0 个关联');
-    expect(html).toContain('0 条陈述');
-    // The free-form entity type value stays exact behind a plain label;
-    // extraction confidence reads as a percentage.
-    expect(html).toContain('类型: topic');
-    expect(html).toContain('可信度: 92%');
-    expect(html).not.toContain('entities');
-    expect(html).not.toContain('assertions');
-    expect(html).not.toContain('0.92');
   });
 
   it('renders every authority binding required for an autonomous or cross-principal grant', () => {

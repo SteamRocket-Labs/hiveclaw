@@ -422,7 +422,7 @@ describe('v3 资料 (Library) four-tab page', () => {
     await screen.findByText(/审核中/);
   });
 
-  it('shows pending honey badge and allows accepting or dismissing proposals in 等你确认 (library-s3)', async () => {
+  it('shows pending honey badge and allows viewing content, accepting, or dismissing proposals in 等你确认 (library-s3)', async () => {
     renderLibrary('/knowledge?tab=pending');
 
     await screen.findByText('想存：周会纪要（11-28）');
@@ -430,11 +430,34 @@ describe('v3 资料 (Library) four-tab page', () => {
     const navLink = screen.getByRole('link', { name: /等你确认/ });
     expect(navLink.textContent).toContain('1');
 
+    // Expand content preview
+    fireEvent.click(screen.getByRole('button', { name: '查看内容' }));
+    expect(screen.getByText(/\+本周市场活动复盘要点。/)).toBeTruthy();
+
     fireEvent.click(screen.getByRole('button', { name: '存' }));
     await waitFor(() => {
       expect(mockKnowledge.myPersonalDecideProposal).toHaveBeenCalledWith(
         'prop-1',
         expect.objectContaining({ decision: 'approve' }),
+      );
+    });
+  });
+
+  it('supports dismissing (不存) a proposal in 等你确认 (library-s3)', async () => {
+    mockKnowledge.myPersonalDecideProposal.mockResolvedValue({
+      proposal_id: 'prop-1',
+      status: 'rejected',
+      document_id: null,
+    } as never);
+
+    renderLibrary('/knowledge?tab=pending');
+    await screen.findByText('想存：周会纪要（11-28）');
+
+    fireEvent.click(screen.getByRole('button', { name: '不存' }));
+    await waitFor(() => {
+      expect(mockKnowledge.myPersonalDecideProposal).toHaveBeenCalledWith(
+        'prop-1',
+        expect.objectContaining({ decision: 'reject' }),
       );
     });
   });

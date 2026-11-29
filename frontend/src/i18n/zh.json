@@ -7119,6 +7119,7 @@
       "loginInviteCodeDesc": "关掉后邀请码不能再用来加入；已加入的成员和单点登录不受影响。",
       "loginInviteCodeSaved": "登录设置已更新",
       "loginInviteCodeSaveFailed": "更新登录设置失败",
+      "loginInviteCodeLoadFailed": "没加载出来，稍后再试",
       "offboardTitle": "{{name}} 离职交接",
       "offboardHandoverTitle": "交给 {{name}}",
       "offboardRevokeTitle": "作废，不转给任何人",

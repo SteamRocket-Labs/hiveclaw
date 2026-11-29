@@ -7119,6 +7119,7 @@
       "loginInviteCodeDesc": "When turned off, invitation codes can no longer be used to join; existing members and SSO are not affected.",
       "loginInviteCodeSaved": "Sign-in settings updated",
       "loginInviteCodeSaveFailed": "Failed to update sign-in settings",
+      "loginInviteCodeLoadFailed": "Could not load. Try again later.",
       "offboardTitle": "Offboarding handover for {{name}}",
       "offboardHandoverTitle": "Hand over to {{name}}",
       "offboardRevokeTitle": "Revoked, never transferred",

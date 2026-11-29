@@ -150,4 +150,39 @@ describe('WorkspaceUsersSection (v3 Members & Login)', () => {
     expect(await screen.findByText('SSO enabled · https://id.qinghe.example')).toBeTruthy();
     r2.qc.clear();
   });
+
+  it('v3-fix2 #5 omits invitation-code switch while loading or failed, shows error with retry, and sends no update request', async () => {
+    // 1. Pending load -> no switch rendered yet, no update request sent
+    apiMocks.getLoginSettings.mockReturnValueOnce(new Promise(() => {}));
+    const pendingView = renderSection();
+    fireEvent.click(screen.getByRole('tab', { name: 'Sign-in Methods' }));
+    await waitFor(() => expect(apiMocks.getLoginSettings).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole('switch', { name: 'Allow joining with invitation codes' })).toBeNull();
+    expect(apiMocks.updateLoginSettings).not.toHaveBeenCalled();
+    pendingView.qc.clear();
+    cleanup();
+
+    // 2. Failed load -> shows error + retry, shows no switch, sends no update request; retry recovers switch
+    apiMocks.getLoginSettings
+      .mockRejectedValueOnce(new Error('network error'))
+      .mockResolvedValueOnce({ invite_code_join_enabled: false });
+    const failedView = renderSection();
+    fireEvent.click(screen.getByRole('tab', { name: 'Sign-in Methods' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Could not load. Try again later.');
+    expect(screen.queryByRole('switch', { name: 'Allow joining with invitation codes' })).toBeNull();
+    expect(apiMocks.updateLoginSettings).not.toHaveBeenCalled();
+
+    const retryBtn = screen.getByRole('button', { name: 'Retry' });
+    fireEvent.click(retryBtn);
+
+    const toggle = await screen.findByRole('switch', { name: 'Allow joining with invitation codes' });
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    expect(apiMocks.updateLoginSettings).not.toHaveBeenCalled();
+
+    const zh = (await import('../../i18n/zh.json')).default;
+    expect(zh.v3Admin.users.loginInviteCodeLoadFailed).toBe('没加载出来，稍后再试');
+    failedView.qc.clear();
+  });
 });

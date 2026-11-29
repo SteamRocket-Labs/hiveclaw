@@ -28,7 +28,12 @@ function LoginMethodsPanel({ selectedTenantId }: { selectedTenantId: string }) {
     retry: false,
   });
 
-  const { data: loginSettings, isLoading: loginSettingsLoading } = useQuery({
+  const {
+    data: loginSettings,
+    isLoading: loginSettingsLoading,
+    isError: loginSettingsError,
+    refetch: refetchLoginSettings,
+  } = useQuery({
     queryKey: ['login-settings', selectedTenantId],
     queryFn: () => enterpriseApi.getLoginSettings(selectedTenantId || undefined),
     retry: false,
@@ -125,12 +130,31 @@ function LoginMethodsPanel({ selectedTenantId }: { selectedTenantId: string }) {
             </span>
           </div>
           <div className="v3a-li-end">
-            <Switch
-              checked={Boolean(loginSettings?.invite_code_join_enabled)}
-              disabled={loginSettingsLoading || updateLoginSettings.isPending}
-              onChange={(checked) => updateLoginSettings.mutate(checked)}
-              aria-label={t('v3Admin.users.loginInviteCodeTitle', 'Allow joining with invitation codes')}
-            />
+            {loginSettingsError ? (
+              <>
+                <span className="v3a-meta" role="alert">
+                  {t('v3Admin.users.loginInviteCodeLoadFailed', 'Could not load. Try again later.')}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => void refetchLoginSettings()}
+                >
+                  {t('common.retry', 'Retry')}
+                </button>
+              </>
+            ) : loginSettingsLoading || loginSettings == null ? (
+              <span className="v3a-meta" role="status">
+                {t('common.loading', 'Loading...')}
+              </span>
+            ) : (
+              <Switch
+                checked={Boolean(loginSettings.invite_code_join_enabled)}
+                disabled={updateLoginSettings.isPending}
+                onChange={(checked) => updateLoginSettings.mutate(checked)}
+                aria-label={t('v3Admin.users.loginInviteCodeTitle', 'Allow joining with invitation codes')}
+              />
+            )}
           </div>
         </div>
       </div>

@@ -691,7 +691,7 @@
   top: 2px;
   width: 18px;
   height: 18px;
-  background: #fff;
+  background: var(--surface);
   border-radius: var(--radius-full);
   transition: left var(--transition-default);
 }

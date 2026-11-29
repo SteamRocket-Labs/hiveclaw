@@ -69,5 +69,5 @@
 .ws-memory-save.is-saved,
 .ws-memory-save.is-saved:hover:not(:disabled) {
   background: var(--success);
-  color: #ffffff;
+  color: var(--btn-ink);
 }

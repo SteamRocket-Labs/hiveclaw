@@ -19,7 +19,7 @@
   right: 20px;
   padding: 10px 20px;
   border-radius: var(--radius-lg);
-  color: #fff;
+  color: var(--btn-ink);
   font-size: var(--text-body);
   z-index: 9999;
   box-shadow: var(--shadow-popover);

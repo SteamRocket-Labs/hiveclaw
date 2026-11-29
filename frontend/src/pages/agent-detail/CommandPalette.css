@@ -147,9 +147,6 @@
   cursor: pointer;
   transition: background var(--transition-fast), color var(--transition-fast);
 }
-[data-theme="light"] .command-palette-exec {
-  color: #ffffff;
-}
 .command-palette-exec:hover:not(:disabled) {
   background: var(--accent-hover);
 }

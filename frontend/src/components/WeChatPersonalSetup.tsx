@@ -158,7 +158,7 @@ export default function WeChatPersonalSetup({ agentId, onConnected }: WeChatPers
     const qrContainerStyle: React.CSSProperties = {
         display: 'inline-block',
         padding: '12px',
-        background: '#fff',
+        background: '#fff', // a QR code needs a white quiet zone in both themes
         borderRadius: '12px',
         boxShadow: '0 2px 8px rgba(0,0,0,0.08)',
         margin: '12px 0',
@@ -170,7 +170,7 @@ export default function WeChatPersonalSetup({ agentId, onConnected }: WeChatPers
         borderRadius: '8px',
         border: '1px solid var(--border-default)',
         background: 'var(--accent-primary)',
-        color: '#fff',
+        color: 'var(--btn-ink)',
         cursor: 'pointer',
         marginTop: '8px',
     };

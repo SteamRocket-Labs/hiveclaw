@@ -121,7 +121,7 @@
 /* Header status pills + expiry inline control */
 .agent-detail-expired-badge {
   background: var(--error);
-  color: #fff;
+  color: var(--btn-ink);
   padding: 2px var(--space-2);
   border-radius: var(--radius-sm);
   font-size: var(--text-meta);
@@ -223,7 +223,7 @@
   z-index: 20000;
   padding: var(--space-3) var(--space-5);
   border-radius: var(--radius-lg);
-  color: #fff;
+  color: var(--btn-ink);
   font-size: var(--text-emphasis);
   font-weight: 500;
   box-shadow: var(--shadow-popover);

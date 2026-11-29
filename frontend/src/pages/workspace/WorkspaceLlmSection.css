@@ -147,7 +147,7 @@
   width: 16px;
   height: 16px;
   border-radius: var(--radius-full);
-  background: #fff;
+  background: var(--surface);
   transition: left var(--transition-fast);
 }
 

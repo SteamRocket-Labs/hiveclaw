@@ -777,3 +777,130 @@ def apply_transaction_sweep(
     }
     report["receipt_path"] = _relative(root, _write_receipt(root, report["run_id"], "sweep", report))
     return report
+
+
+_T2_DRAFTS = {
+    "summary.candidate.md": "summary.md",
+    "labels.candidate.md": "labels.md",
+    "review.candidate.md": "review.md",
+}
+
+
+def _staging_json(path: Path) -> dict[str, Any]:
+    if path.resolve() != path:
+        raise ValueError("linked_job_evidence")
+    value = json.loads(path.read_bytes())
+    if not isinstance(value, dict):
+        raise ValueError("invalid_job_evidence")
+    return value
+
+
+def _finished_t2_package(job: Path, cutoff: datetime) -> tuple[Path, dict[str, Any]]:
+    agent = job.parents[3]
+    gate = _staging_json(job / "platform_gate_report.json")
+    if gate.get("schema_version") != "t2.platform-gate-report.v1" or gate.get("status") != "committed":
+        raise ValueError("job_not_committed")
+    stamps = [_parse_timestamp(gate.get("created_at"))]
+    # Direct package builds only have a gate report. Queued jobs also have a
+    # durable status which may now belong to a retry of the same job.
+    job_manifest = job / "job_manifest.json"
+    queued = None
+    if os.path.lexists(job_manifest):
+        queued = _staging_json(job_manifest)
+        if (
+            queued.get("schema_version") != "t2.segment-package-job.v1"
+            or queued.get("status") != "committed"
+            or queued.get("job_id") != job.name
+            or queued.get("agent_id") != agent.name
+            or queued.get("package_dir") != gate.get("package_dir")
+        ):
+            raise ValueError("job_not_committed")
+        stamps.append(_parse_timestamp(queued.get("updated_at")))
+    if any(stamp is None or stamp >= cutoff for stamp in stamps):
+        raise ValueError("job_age_unproven_or_recent")
+
+    relative = Path(str(gate.get("package_dir") or ""))
+    if (
+        relative.parts[:-3] not in {("memory", "t2", "sessions"), ("memory", "sessions")}
+        or relative.parts[-2] != "segments"
+    ):
+        raise ValueError("package_path_mismatch")
+    package = agent / relative
+    manifest = _staging_json(package / "manifest.json")
+    if (
+        manifest.get("schema_version") != "t2.segment-package.manifest.v1"
+        or manifest.get("agent_id") != agent.name
+        or manifest.get("job_id") != job.name
+        or manifest.get("session_id") != relative.parts[-3]
+        or manifest.get("t0_segment_id") != package.name
+        or not manifest.get("package_id")
+        or not isinstance(manifest.get("files"), dict)
+        or (
+            queued is not None
+            and any(queued.get(key) != manifest.get(key) for key in ("package_id", "session_id", "t0_segment_id"))
+        )
+    ):
+        raise ValueError("package_identity_mismatch")
+    return package, manifest
+
+
+def _duplicate_draft(path: Path, published: Path, expected: str) -> bool:
+    return bool(
+        expected
+        and path.resolve() == path
+        and published.resolve() == published
+        and path.is_file()
+        and published.is_file()
+        and path.stat().st_size == published.stat().st_size
+        and _sha256_file(path) == expected
+        and _sha256_file(published) == expected
+    )
+
+
+def _staging_manifest(root, *, mode, cutoff, candidates, holds, quarantine_run_id=None):
+    return _seal_manifest(
+        {
+            "schema_version": MANIFEST_SCHEMA,
+            "mode": mode,
+            "data_root": str(root),
+            "run_id": f"staging-{uuid.uuid4().hex}",
+            "generated_at": _now().isoformat(),
+            "cutoff": cutoff.isoformat(),
+            "quarantine_run_id": quarantine_run_id,
+            "candidates": candidates,
+            "candidate_count": len(candidates),
+            "candidate_bytes": sum(item["candidate_bytes"] for item in candidates),
+            "holds": holds,
+        }
+    )
+
+
+def build_staging_manifest(data_root: Path | str, *, older_than_days: int) -> dict[str, Any]:
+    """Mark byte-identical drafts of finished packages. Manifests and historical inputs stay in place."""
+    if older_than_days < 0:
+        raise ValueError("older_than_days must be nonnegative")
+    root = Path(data_root).resolve()
+    cutoff = _now() - timedelta(days=older_than_days)
+    candidates, holds = [], []
+    for agent in _agent_roots(root):
+        jobs = agent / "memory/.staging/t2_jobs"
+        if jobs.resolve() != jobs or not jobs.is_dir():
+            continue
+        for job in sorted(jobs.iterdir()):
+            identity = {"agent_id": agent.name, "job_id": job.name}
+            try:
+                package, manifest = _finished_t2_package(job, cutoff)
+                for filename, published_name in _T2_DRAFTS.items():
+                    draft = job / filename
+                    if not os.path.lexists(draft):
+                        continue
+                    entry = {**identity, "filename": filename, "package_id": manifest["package_id"]}
+                    info = manifest["files"].get(published_name)
+                    digest = info.get("sha256") if isinstance(info, dict) else None
+                    if not _duplicate_draft(draft, package / published_name, digest):
+                        holds.append({**entry, "reason": "distinct_or_missing_copy"})
+                        continue
+                    candidates.append({**entry, "sha256": digest, "candidate_bytes": draft.stat().st_size})
+            except (OSError, ValueError, RuntimeError) as exc:
+                holds.append({**identity, "reason": str(exc)})
+    return _staging_manifest(root, mode="staging_quarantine", cutoff=cutoff, candidates=candidates, holds=holds)

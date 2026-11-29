@@ -12,6 +12,7 @@ Examples:
     python -m app.scripts.storage_lifecycle sweep --dry-run --json
     python -m app.scripts.storage_lifecycle sweep --apply --manifest <path> \
         --confirm --manifest-sha256 <sha256>
+    python -m app.scripts.storage_lifecycle staging --dry-run --older-than-days 30 --json
 """
 
 from __future__ import annotations
@@ -33,6 +34,7 @@ from app.services.storage_lifecycle import (
     apply_transaction_backfill,
     apply_transaction_quarantine,
     apply_transaction_sweep,
+    build_staging_manifest,
     build_transaction_backfill_manifest,
     build_transaction_gc_manifest,
     build_transaction_sweep_manifest,
@@ -168,6 +170,11 @@ async def _run(args: argparse.Namespace) -> dict[str, Any]:
         payload["artifact_path"] = str(artifact)
         return payload
 
+    if args.command == "staging":
+        if args.older_than_days is None or args.older_than_days < 0:
+            raise SystemExit("staging dry run requires a nonnegative --older-than-days")
+        return build_staging_manifest(data_root, older_than_days=args.older_than_days)
+
     raise SystemExit(f"unsupported command: {args.command}")
 
 
@@ -207,6 +214,10 @@ def build_parser() -> argparse.ArgumentParser:
     sweep = subparsers.add_parser("sweep", help="Physically delete quarantined payload after grace.")
     _add_dry_run_apply_arguments(sweep)
     _add_trailing_json_argument(sweep)
+    staging = subparsers.add_parser("staging", help="Mark or quarantine verified duplicate drafts of finished T2 jobs.")
+    staging.add_argument("--older-than-days", type=int, help="Minimum age since job completion for a dry run.")
+    staging.add_argument("--dry-run", action="store_true", help="Print the selected copies and byte count.")
+    _add_trailing_json_argument(staging)
     return parser
 
 

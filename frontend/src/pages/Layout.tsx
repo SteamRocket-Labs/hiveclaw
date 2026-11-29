@@ -341,7 +341,7 @@ export default function Layout() {
         return () => window.removeEventListener('storage', handler);
     }, [isPlatformAdmin, user?.tenant_id]);
 
-    const { data: agents = [] } = useQuery({
+    const { data: agents = [], isPending: agentsPending } = useQuery({
         queryKey: ['agents', currentTenant],
         queryFn: () => agentApi.list(currentTenant || undefined),
         staleTime: 30000,
@@ -349,7 +349,8 @@ export default function Layout() {
     });
 
     const visibleAgents = useMemo(() => visibleSidebarAgents(agents), [agents]);
-    const hasRoster = visibleAgents.length > 1;
+    // Until the colleague list has loaded, assume the usual case (a list) so the page does not jump from "no sidebar" to 248px.
+    const hasRoster = agentsPending || visibleAgents.length > 1;
     const panelIsOverlay = isCompactSidebar || !hasRoster;
     // "Collapsed" = the panel is not showing. A permanent desktop column never is.
     const isPanelCollapsed = panelIsOverlay && !isPanelOpen;
@@ -421,6 +422,7 @@ export default function Layout() {
                 onToggleSidebar={() => setIsPanelOpen(false)}
                 overlay={panelIsOverlay}
                 agents={agents}
+                agentsLoading={agentsPending}
                 tenants={tenants}
                 companiesLoaded={companiesLoaded}
                 currentTenant={currentTenant}

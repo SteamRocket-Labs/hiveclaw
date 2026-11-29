@@ -135,7 +135,7 @@ for (const viewport of viewports) {
         await expect(foot).toHaveText(['资料', '新同事', '设置']);
         await expect(page.locator('.v3-roster-foot a[href="/knowledge"]')).toHaveCount(1);
         await expect(page.locator('.v3-roster-foot a[href="/settings"]')).toHaveCount(1);
-        await expect(page.locator('.v3-roster a[href^="/enterprise"]')).toHaveCount(0);
+        await expect(page.locator('.v3-roster-foot a[href^="/enterprise"]')).toHaveCount(0);
       } else {
         // Phones: the conversation fills the screen and the header has a way back to the list.
         await expect(page.locator('.v3-roster:visible')).toHaveCount(0);
@@ -201,6 +201,43 @@ test('frame-account-menu desktop', async ({ page }) => {
   await shoot(page, 'frame-account-menu', 'desktop');
   await menu.getByRole('button', { name: '主题' }).click();
   await expect.poll(() => page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe('dark');
+  expect(mock.unmocked).toEqual([]);
+});
+
+// First paint: while the colleague list is still loading the page already reserves the 248px column,
+// so a member with several colleagues does not see the content jump. The checks read the page once,
+// without retrying, while the colleague request is still held back.
+test('roster keeps its column while the colleague list loads', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  const mock = await mockMemberApp(page, { theme: 'light' });
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(/\/api\/agents\/?(\?.*)?$/, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    await held;
+    return route.fallback();
+  });
+  await page.goto(mock.paths.conversation, { waitUntil: 'commit' });
+  const layout = page.locator('.app-layout.v3-shell');
+  await layout.waitFor({ state: 'attached' });
+  const loading = await page.evaluate(() => {
+    const root = document.querySelector('.app-layout.v3-shell');
+    const roster = document.querySelector('.v3-roster');
+    return {
+      className: root?.className ?? '',
+      rosterWidth: roster ? Math.round(roster.getBoundingClientRect().width) : 0,
+      emptyNote: Boolean(document.querySelector('.v3-roster-empty')),
+      rows: document.querySelectorAll('.v3-roster-row').length,
+    };
+  });
+  expect(loading.className).not.toContain('no-roster');
+  expect(loading.rosterWidth).toBe(248);
+  expect(loading.emptyNote).toBe(false);
+  expect(loading.rows).toBe(0); // the list really was still loading
+  release();
+  await expect(page.locator('.v3-roster-row')).toHaveCount(COLLEAGUES.length);
+  await expect(layout).not.toHaveClass(/no-roster/);
   expect(mock.unmocked).toEqual([]);
 });
 

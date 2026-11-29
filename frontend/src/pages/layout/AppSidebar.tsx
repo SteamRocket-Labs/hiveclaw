@@ -6,7 +6,9 @@ import {
   IconAdjustmentsHorizontal,
   IconBell,
   IconBooks,
+  IconBuilding,
   IconChevronDown,
+  IconDeviceDesktop,
   IconHexagonFilled,
   IconLogout,
   IconMoon,
@@ -66,6 +68,8 @@ interface AppSidebarProps {
   /** The sidebar is a panel over the page (phones, or one colleague), so it gets a close button. */
   overlay?: boolean;
   agents: any[];
+  /** The colleague list is still loading: no "nobody here yet" note. */
+  agentsLoading?: boolean;
   tenants: { id: string; name: string; is_active?: boolean }[];
   companiesLoaded?: boolean;
   currentTenant: string;
@@ -126,6 +130,7 @@ export default function AppSidebar({
   onToggleSidebar,
   overlay = false,
   agents,
+  agentsLoading = false,
   tenants,
   companiesLoaded,
   currentTenant,
@@ -250,6 +255,25 @@ export default function AppSidebar({
                 <IconUser size={15} stroke={1.75} />
                 <span>{isChinese ? '账户设置' : 'Account Settings'}</span>
               </button>
+              {/* Kept where they are today until 我的设置 (settings slice) hosts them; the footer stays 资料, 新同事, 设置. */}
+              <NavLink to="/local-agents" className="account-dropdown-item">
+                <IconDeviceDesktop size={15} stroke={1.75} />
+                <span>{t('nav.bridge', 'Local connection')}</span>
+              </NavLink>
+              <NavLink to="/connections" className="account-dropdown-item">
+                <IconWorld size={15} stroke={1.75} />
+                <span>{t('vault.title')}</span>
+              </NavLink>
+              <NavLink to="/scheduled-work" className="account-dropdown-item">
+                <IconBell size={15} stroke={1.75} />
+                <span>{t('memberSettings.schedules')}</span>
+              </NavLink>
+              {user && ['platform_admin', 'org_admin'].includes(user.role) && (
+                <NavLink to="/enterprise/users" className="account-dropdown-item">
+                  <IconBuilding size={15} stroke={1.75} />
+                  <span>{t('nav.enterprise', 'Company Admin')}</span>
+                </NavLink>
+              )}
               {user?.role === 'platform_admin' && (
                 <NavLink to="/admin/platform-settings" className="account-dropdown-item">
                   <IconSettings size={15} stroke={1.75} />
@@ -390,7 +414,7 @@ export default function AppSidebar({
             </NavLink>
           );
         })}
-        {agents.length === 0 && (
+        {agents.length === 0 && !agentsLoading && (
           <div className="v3-roster-empty">{t('nav.noEmployees', 'No digital employees yet')}</div>
         )}
       </div>

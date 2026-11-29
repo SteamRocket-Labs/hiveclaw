@@ -32,14 +32,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function mount(rows: SidebarConversation[], overrides: Partial<typeof props> & { overlay?: boolean } = {}) {
+async function mount(rows: SidebarConversation[], overrides: Partial<typeof props> & { overlay?: boolean; agentsLoading?: boolean; agents?: typeof agents } = {}) {
   vi.stubGlobal('fetch', vi.fn().mockImplementation(() => Promise.resolve(new Response(JSON.stringify(rows)))));
   const i18n = createInstance();
   await i18n.init({ lng: 'zh', resources: { en: { translation: en }, zh: { translation: zh } } });
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <I18nextProvider i18n={i18n}><MemoryRouter><AppSidebar {...props} {...overrides} agents={agents} /></MemoryRouter></I18nextProvider>
+      <I18nextProvider i18n={i18n}><MemoryRouter><AppSidebar {...props} agents={agents} {...overrides} /></MemoryRouter></I18nextProvider>
     </QueryClientProvider>,
   );
 }
@@ -65,7 +65,7 @@ it('ends the list with exactly 资料, 新同事 and 设置, and keeps the compa
   expect(items.map(node => node.textContent)).toEqual(['资料', '新同事', '设置']);
   expect(container.querySelector('.v3-roster-foot a[href="/knowledge"]')).not.toBeNull();
   expect(container.querySelector('.v3-roster-foot a[href="/settings"]')).not.toBeNull();
-  expect(container.querySelector('.v3-roster a[href^="/enterprise"]')).toBeNull();
+  expect(container.querySelector('.v3-roster-foot a[href^="/enterprise"]')).toBeNull();
   expect(container.querySelector('nav')?.getAttribute('aria-label')).toBe('同事');
 });
 
@@ -87,4 +87,21 @@ it('keeps the theme switch, language and logout in the brand menu until 我的�
   fireEvent.click(screen.getByRole('button', { name: '退出登录' }));
   expect(onLogout).toHaveBeenCalledTimes(1);
   expect(screen.getByRole('button', { name: 'English' })).toBeTruthy();
+});
+
+it('keeps the local bridge, connections, scheduled work and the company admin entry in the brand menu until 我的设置 hosts them', async () => {
+  const admin = await mount([], { showAccountMenu: true, user: { id: 'member', tenant_id: 'company', role: 'org_admin' } });
+  const hrefs = () => [...document.querySelectorAll('.v3-roster-menu a')].map(link => link.getAttribute('href'));
+  expect(hrefs()).toEqual(['/local-agents', '/connections', '/scheduled-work', '/enterprise/users']);
+  admin.unmount();
+  await mount([], { showAccountMenu: true });
+  expect(hrefs()).toEqual(['/local-agents', '/connections', '/scheduled-work']);
+});
+
+it('says nobody is here yet only once the colleague list has loaded', async () => {
+  const loading = await mount([], { agents: [], agentsLoading: true });
+  expect(loading.container.querySelector('.v3-roster-empty')).toBeNull();
+  loading.unmount();
+  const loaded = await mount([], { agents: [] });
+  expect(loaded.container.querySelector('.v3-roster-empty')).not.toBeNull();
 });

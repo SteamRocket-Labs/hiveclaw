@@ -144,9 +144,9 @@ describe('Layout extracted sections', () => {
     expect(markup).toContain('class="v3-roster-foot-item"');
   });
 
-  // v3: the footer is exactly Library, New colleague and 设置. Knowledge is the footer link; the local bridge and the
-  // company console are reached from 我的设置 (settings slice), so the account menu no longer lists them.
-  it('keeps knowledge and settings as footer links and the account actions in the brand menu', () => {
+  // v3: 资料 moves to the footer link; the local bridge and the company admin entry stay in the brand menu
+  // (account menu) until 我的设置 (settings slice) hosts them. The assertions below are the original ones.
+  it('moves knowledge and the local bridge behind the Settings menu', () => {
     const markup = renderSidebar(<AppSidebar
         {...baseProps}
         user={{ id: 'user-1', role: 'platform_admin', display_name: 'Example Owner' }}
@@ -157,11 +157,13 @@ describe('Layout extracted sections', () => {
 
     expect(markup).toContain('Settings');
     expect(markup).toContain('href="/knowledge"');
+    expect(markup).toContain('href="/local-agents"');
+    // The company admin entry lands on Members & Login, not the dashboard.
+    expect(markup).toContain('href="/enterprise/users"');
+    expect(markup).not.toContain('href="/enterprise/dashboard"');
+    // v3 additions: the footer links to 我的设置, and the account actions are still in the menu.
     expect(markup).toContain('href="/settings"');
     expect(markup).toContain('Account Settings');
-    expect(markup).not.toContain('href="/local-agents"');
-    expect(markup).not.toContain('href="/enterprise/users"');
-    expect(markup).not.toContain('href="/enterprise/dashboard"');
   });
 
   it('keeps the user identity hidden until Settings is opened', () => {

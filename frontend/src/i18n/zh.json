@@ -6671,7 +6671,7 @@
       "permission": "这次怎么办事",
       "permissionDesc": "看看或改改这段对话里它可以不问你就做什么",
       "placeholder": "交给{{name}}…",
-      "placeholderEmpty": "交给{{name}}任何事，也可以直接把文件拖进来"
+      "placeholderEmpty": "交给我任何事，也可以直接把文件拖进来"
     },
     "hello": {
       "assistantTitle": "你好，我是你的助理。",

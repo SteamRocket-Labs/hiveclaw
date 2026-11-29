@@ -1202,7 +1202,7 @@ function AgentChatSection({
     attachedFiles.length > 0
         ? t('agent.chat.askAboutFile', { name: attachedFiles.length === 1 ? attachedFiles[0].name : `${attachedFiles.length} files` })
         : visibleChatMessages.length === 0
-          ? t('v3Shell.composer.placeholderEmpty', 'Hand anything to {{name}}, or drag files in', { name: agentDisplayName })
+          ? t('v3Shell.composer.placeholderEmpty', 'Hand me anything, or drag files in')
           : t('v3Shell.composer.placeholder', 'Hand it to {{name}}…', { name: agentDisplayName });
 
 	  const startBranchAction = React.useCallback(

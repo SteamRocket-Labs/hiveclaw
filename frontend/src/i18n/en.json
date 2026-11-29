@@ -6671,7 +6671,7 @@
       "permission": "How to work this time",
       "permissionDesc": "See or change what it may do in this conversation without asking you",
       "placeholder": "Hand it to {{name}}…",
-      "placeholderEmpty": "Hand anything to {{name}}, or drag files in"
+      "placeholderEmpty": "Hand me anything, or drag files in"
     },
     "hello": {
       "assistantTitle": "Hi, I am your assistant.",

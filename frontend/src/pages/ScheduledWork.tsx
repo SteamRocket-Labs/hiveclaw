@@ -8,6 +8,7 @@ import { useAssistantTenant } from './assistant/assistantScope';
 import { triggerScheduleLabel } from './agent-detail/wakePolicyForm';
 import { SettingsIcon } from './my-settings/settingsIcons';
 import './my-settings/settingsPlace.css';
+import './Connections.css';
 
 export interface ScheduledWorkProps {
   agentId?: string;

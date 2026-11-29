@@ -6635,5 +6635,39 @@
       "companyMultiple": "After removal, these digital employees will use company or system defaults."
     },
     "removeOwnCredential": "Remove this digital employee’s own credential. Future use will follow available company or system defaults or ask you to configure it again."
+  },
+  "v3Messages": {
+    "activity": {
+      "done": "Done",
+      "waiting": "Waiting for you",
+      "stopped": "Stopped",
+      "notDone": "Not finished",
+      "files": "Read {{count}} files",
+      "writes": "Wrote {{count}} files",
+      "edits": "Edited {{count}} files",
+      "searches": "Searched the web {{count}} times",
+      "commands": "Ran {{count}} commands"
+    },
+    "live": {
+      "doing": "Working on: {{what}}",
+      "thinking": "Thinking…"
+    },
+    "memory": {
+      "saved": "Remembered: ",
+      "edit": "Edit"
+    },
+    "process": {
+      "stepsLabel": "What I did",
+      "tool": "Tool",
+      "arguments": "Arguments",
+      "duration": "Duration",
+      "stepSeconds": "{{seconds}} s"
+    },
+    "stuck": {
+      "title": "Still {{what}}; no progress for {{elapsed}}",
+      "sub": "You can keep waiting or stop here. What is already done stays.",
+      "wait": "Keep waiting",
+      "stop": "Stop for now"
+    }
   }
 }

@@ -260,6 +260,14 @@ describe('WorkspaceFeatureHub', () => {
     expect(markup).toContain('Skill candidates');
     expect(markup).toContain('href="/agents/agent-1#knowledge"');
     expect(markup).toContain('href="/enterprise/memory"');
+    expect(markup).toContain('href="/knowledge?tab=mine"');
+  });
+
+  it('bridges the documents hub into v3 资料 成果 while keeping workspace file links intact', () => {
+    const markup = renderToStaticMarkup(<WorkspaceFeatureHub kind="documents" />);
+
+    expect(markup).toContain('href="/knowledge?tab=results"');
+    expect(markup).toContain('href="/agents/agent-1#office"');
   });
 
   it('renders a cross-agent plan queue instead of only routing users away', () => {

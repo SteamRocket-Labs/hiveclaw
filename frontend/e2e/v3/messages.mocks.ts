@@ -1,0 +1,256 @@
+/**
+ * Slice ② (messages and process): one transcript per prototype state, served on top of
+ * mockMemberApp. Only the transcript, the active-run read and the workbench read change;
+ * everything else keeps answering from e2e/v3/mockApi.ts (routes registered later win,
+ * `route.fallback()` hands the rest back).
+ *
+ * Fixtures live here and in the spec only; the app code reads the same canonical
+ * thread items the backend sends.
+ */
+
+import type { Page } from '@playwright/test';
+import { COLLEAGUES, SESSION_ID } from './mockApi';
+
+export type MessageState =
+  | 'report-s1'
+  | 'report-s2'
+  | 'report-s3'
+  | 'report-s4'
+  | 'stop-s1'
+  | 'stop-s2'
+  | 'fail-s1'
+  | 'memory-s1';
+
+const RUN_ID = '9e57a9e7-0000-4000-8000-000000000031';
+const AGENT_ID = COLLEAGUES[0].id;
+
+interface ItemOptions {
+  sequence: number;
+  /** Minutes and seconds after the state's start time. */
+  at: string;
+  type: 'user_message' | 'agent_message';
+  content?: string;
+  status?: 'running' | 'succeeded' | 'failed' | 'cancelled';
+  data?: Record<string, unknown>;
+  parts?: unknown[];
+}
+
+function item(day: string, o: ItemOptions) {
+  const user = o.type === 'user_message';
+  const eventType = user ? 'user_message' : o.type === 'agent_message' ? 'assistant_message' : o.type;
+  const status = o.status ?? 'succeeded';
+  return {
+    schema: 'hive.thread_item.v1',
+    schema_version: 1,
+    id: `00000000-0000-4000-8000-${String(o.sequence).padStart(12, '0')}`,
+    sequence: o.sequence,
+    thread_id: SESSION_ID,
+    session_id: SESSION_ID,
+    run_id: RUN_ID,
+    turn_id: user ? `turn-${o.sequence}` : 'turn-1',
+    correlation_id: RUN_ID,
+    item_type: o.type,
+    item_status: status,
+    actor_type: user ? 'user' : o.type === 'agent_message' ? 'agent' : 'tool',
+    event_type: eventType,
+    type: eventType,
+    role: user ? 'user' : o.type === 'agent_message' ? 'assistant' : 'system',
+    visibility_scope: 'direct_user',
+    listed_surface: 'chat',
+    content: o.content ?? '',
+    parts: o.parts ?? [],
+    metadata: { status },
+    evidence_refs: [],
+    created_at: `${day}T${o.at}Z`,
+    item_data: o.data ?? {},
+    audience: 'user',
+    user_summary: o.content ?? '',
+    user_action: null,
+    operator_details: null,
+  };
+}
+
+/** A tool call as the transcript stores it: one event whose content is the call's JSON. */
+function toolEvent(day: string, seq: number, at: string, eventType: 'tool_call' | 'tool_result', payload: Record<string, unknown>) {
+  return {
+    id: `00000000-0000-4000-8000-${String(seq).padStart(12, '0')}`,
+    sequence: seq,
+    session_id: SESSION_ID,
+    run_id: RUN_ID,
+    event_type: eventType,
+    role: 'tool_call',
+    created_at: `${day}T${at}Z`,
+    content: JSON.stringify(payload),
+  };
+}
+
+/** A tool call that has finished and returned a result. */
+function toolDone(day: string, seq: number, at: string, name: string, args: Record<string, unknown>, result: string, extra: Record<string, unknown> = {}) {
+  return [toolEvent(day, seq, at, 'tool_result', { name, args, status: 'done', result, ...extra })];
+}
+
+/** A tool call that has started and not returned. */
+function toolRunning(day: string, seq: number, at: string, name: string, args: Record<string, unknown>) {
+  return [toolEvent(day, seq, at, 'tool_call', { name, args, status: 'running' })];
+}
+
+const DAY = '2026-11-29';
+const REPORT_ARTIFACT = {
+  type: 'artifact',
+  id: 'artifact-sales',
+  artifact_id: 'artifact-sales',
+  name: '销售分析报告.md',
+  filename: '销售分析报告.md',
+  path: 'workspace/reports/销售分析报告.md',
+  mime_type: 'text/markdown',
+  preview_kind: 'markdown',
+  size: 5120,
+  source: 'artifact_delivery',
+  snapshot_hash: 'sha256-sales',
+  source_agent_name: '我的助理',
+};
+
+const ASK_SALES = '读这个文件，写一份简短的销售分析报告给我';
+
+function reportDone() {
+  return [
+    item(DAY, { sequence: 1, at: '01:18:00', type: 'user_message', content: ASK_SALES }),
+    ...toolDone(DAY, 2, '01:18:05', 'read_file', { path: 'workspace/uploads/sales.csv' }, '订单 20 行，7 天，4 个区域，3 条产品线'),
+    ...toolDone(DAY, 4, '01:18:20', 'read_file', { path: 'workspace/uploads/产品价目表.csv' }, '3 条产品线的单价'),
+    ...toolDone(DAY, 6, '01:18:30', 'read_file', { path: 'workspace/uploads/区域对照.csv' }, '4 个区域'),
+    ...toolDone(DAY, 8, '01:18:45', 'write_file', { path: 'workspace/reports/销售分析报告.md' }, 'ok'),
+    item(DAY, {
+      sequence: 10, at: '01:19:05', type: 'agent_message',
+      content: '报告写好了：20 单，总营收 261,290 元。\n\n最值得注意的一点：企业版只有 4 单，却贡献了 37.7% 的营收。',
+      parts: [REPORT_ARTIFACT],
+    }),
+  ];
+}
+
+interface StateData {
+  transcript: unknown[];
+  /** The run is still going (the active-run read answers). */
+  active: boolean;
+  /** The browser clock is fixed here, so times and "for 12 s" read the same on every run. */
+  now: string;
+}
+
+export function messageState(state: MessageState): StateData {
+  switch (state) {
+    case 'report-s1':
+      return {
+        transcript: [item(DAY, { sequence: 1, at: '01:18:00', type: 'user_message', content: ASK_SALES })],
+        active: true,
+        now: `${DAY}T01:18:03Z`,
+      };
+    case 'report-s2':
+    case 'stop-s1':
+      return {
+        transcript: [
+          item(DAY, { sequence: 1, at: '01:18:00', type: 'user_message', content: ASK_SALES }),
+          ...toolDone(DAY, 2, '01:18:03', 'read_file', { path: 'workspace/uploads/sales.csv' }, '订单 20 行，7 天，4 个区域，3 条产品线'),
+          ...toolRunning(DAY, 4, '01:18:06', 'execute_code', { code: 'group revenue by product line' }),
+        ],
+        active: true,
+        now: `${DAY}T01:18:12Z`,
+      };
+    case 'report-s3':
+    case 'report-s4':
+      return { transcript: reportDone(), active: false, now: `${DAY}T01:20:00Z` };
+    case 'stop-s2':
+      return {
+        transcript: [
+          item(DAY, { sequence: 1, at: '01:18:00', type: 'user_message', content: ASK_SALES }),
+          ...toolDone(DAY, 2, '01:18:03', 'read_file', { path: 'workspace/uploads/sales.csv' }, '订单 20 行，7 天，4 个区域，3 条产品线'),
+          ...toolDone(DAY, 4, '01:18:06', 'execute_code', { code: 'group revenue by product line' }, '', { status: 'cancelled', tool_call_id: 'call-4' }),
+          { id: '00000000-0000-4000-8000-000000000009', sequence: 9, session_id: SESSION_ID, run_id: RUN_ID, event_type: 'run_cancelled',
+            created_at: `${DAY}T01:18:20Z`, content: '已停止' },
+        ],
+        active: false,
+        now: `${DAY}T01:18:30Z`,
+      };
+    case 'fail-s1':
+      return {
+        transcript: [
+          item(DAY, { sequence: 1, at: '02:00:00', type: 'user_message', content: '把在线表格「华东回款」里本月的回款汇总一下' }),
+          ...toolRunning(DAY, 2, '02:00:02', 'read_file', { path: 'workspace/uploads/华东回款.xlsx' }),
+        ],
+        active: true,
+        now: `${DAY}T02:02:07Z`,
+      };
+    case 'memory-s1':
+      return {
+        transcript: [
+          item(DAY, { sequence: 1, at: '02:02:00', type: 'user_message', content: '我们部门报销老出错，你把报销流程整理一份，以后新人照着做' }),
+          ...toolDone(DAY, 2, '02:02:10', 'read_file', { path: 'workspace/uploads/报销制度2026.pdf' }, '报销制度共 12 页'),
+          ...toolDone(DAY, 4, '02:02:40', 'save_memory', { content: '你在市场部，报销走部门预算' }, '已记住：你在市场部，报销走部门预算'),
+          ...toolDone(DAY, 6, '02:03:30', 'write_file', { path: 'workspace/reports/报销流程（市场部）.md' }, 'ok'),
+          item(DAY, {
+            sequence: 8, at: '02:04:05', type: 'agent_message',
+            content: '整理好了：市场部报销分 4 步，最常出错的是发票抬头和预算科目。',
+            parts: [{ ...REPORT_ARTIFACT, id: 'artifact-flow', artifact_id: 'artifact-flow', name: '报销流程（市场部）.md', filename: '报销流程（市场部）.md', path: 'workspace/reports/报销流程（市场部）.md', size: 3072 }],
+          }),
+        ],
+        active: false,
+        now: `${DAY}T02:05:00Z`,
+      };
+  }
+}
+
+/** Serves one state's conversation. Call it after mockMemberApp and before page.goto. */
+export async function mockMessageState(page: Page, state: MessageState): Promise<StateData> {
+  const data = messageState(state);
+  await page.clock.setFixedTime(new Date(data.now));
+  // The chat socket must agree with this transcript's last sequence (mockApi answers for its own four items).
+  const lastSequence = data.transcript.length ? (data.transcript[data.transcript.length - 1] as { sequence: number }).sequence : 0;
+  await page.routeWebSocket('**/ws/**', (socket) => {
+    socket.onMessage((message) => {
+      let payload: Record<string, unknown> | null = null;
+      try {
+        payload = JSON.parse(String(message)) as Record<string, unknown>;
+      } catch {
+        payload = null;
+      }
+      if (payload?.type === 'ping') socket.send(JSON.stringify({ type: 'pong' }));
+      if (payload?.type === 'session.subscribe') {
+        socket.send(JSON.stringify({
+          type: 'session.ready',
+          schema_version: 2,
+          session_id: SESSION_ID,
+          subscription_id: 'v3-messages-subscription',
+          accepted_after_sequence: payload.cursor_mode === 'live_tail' ? lastSequence : Number(payload.after_sequence || 0),
+          last_committed_sequence: lastSequence,
+          connection_attempt_id: payload.connection_attempt_id,
+        }));
+      }
+    });
+  });
+  await page.route(/\/api\/agents\/[^/]+\/sessions\/[^/]+\/(transcript|runs\/active|workbench)(\?.*)?$/, async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (route.request().method() !== 'GET') return route.fallback();
+    if (path.endsWith('/transcript')) return route.fulfill({ json: data.transcript });
+    if (path.endsWith('/runs/active')) {
+      return route.fulfill({
+        json: data.active ? { run_id: RUN_ID, status: 'running', created_at: `${DAY}T01:18:00Z`, started_at: `${DAY}T01:18:01Z` } : null,
+      });
+    }
+    // workbench: the same shape mockApi answers, with a run going when the state has one.
+    return route.fulfill({
+      json: {
+        schema: 'hive.ccplus.session_workbench.v1',
+        audience: 'user',
+        operator_details_available: false,
+        agent_id: AGENT_ID,
+        session: { id: SESSION_ID, title: '销售周报', agent_id: AGENT_ID, source_channel: 'web', created_at: `${DAY}T01:00:00Z`, updated_at: data.now, last_message_at: data.now, message_count: data.transcript.length },
+        active_run: data.active ? { id: RUN_ID, task_type: 'web_chat_turn', status: 'running' } : null,
+        runtime_tasks: data.active ? [{ id: RUN_ID, task_type: 'web_chat_turn', status: 'running', user_status: 'Working' }] : [],
+        runtime_sections: {},
+        goals: [],
+        teams: [],
+        controls: {},
+        turn: { truth_source: 'chat_transcript_events', event_count: data.transcript.length, checkpoint_count: 0 },
+      },
+    });
+  });
+  return data;
+}

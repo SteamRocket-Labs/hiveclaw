@@ -332,6 +332,8 @@
 
 .v3-turn-body {
   display: grid;
+  /* An implicit auto column grows to its widest unbreakable child and pushes the turn past a phone's edge. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   min-width: 0;
   align-content: start;
@@ -691,10 +693,12 @@ button.v3-act-line:hover {
   display: grid;
   gap: 12px;
   width: 100%;
-  padding: 14px 16px;
+  padding: 13px 15px;
+  /* A real border, not a box-shadow ring: the message column clips a ring that sits outside a full-width card. */
+  border: 1px solid var(--honey-line);
   border-radius: 16px;
   background: linear-gradient(180deg, var(--honey-tint), var(--surface) 80%);
-  box-shadow: 0 0 0 1px var(--honey-line), var(--shadow-xs);
+  box-shadow: var(--shadow-xs);
 }
 
 .v3-stuck-head {
@@ -727,16 +731,27 @@ button.v3-act-line:hover {
 
 /* "已记住…改": one quiet line, not a card. */
 .v3-mem {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
   color: var(--muted);
   font-size: var(--fs-ui);
+  line-height: 1.5;
 }
 
 .v3-mem > svg {
+  flex: none;
+  margin-top: 2px;
   color: var(--muted);
+}
+
+/* The edit link flows with the text, so a narrow screen wraps both together under the icon. */
+.v3-mem > span {
+  min-width: 0;
+}
+
+.v3-mem a {
+  margin-left: 8px;
 }
 
 .v3-mem b {

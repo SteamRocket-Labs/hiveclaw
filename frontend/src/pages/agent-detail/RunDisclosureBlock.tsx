@@ -757,8 +757,10 @@ function MemoryNote({ text, agentId }: { text: string; agentId?: string | null }
   return (
     <div className="v3-mem" data-testid="run-memory-note">
       <IconBookmark size={15} stroke={1.75} aria-hidden="true" />
-      <span>{t('v3Messages.memory.saved', 'Remembered: ')}<b>{text}</b></span>
-      {agentId && <Link to={`/agents/${agentId}/settings/rules`}>{t('v3Messages.memory.edit', 'Edit')}</Link>}
+      <span>
+        {t('v3Messages.memory.saved', 'Remembered: ')}<b>{text}</b>
+        {agentId && <Link to={`/agents/${agentId}/settings/rules`}>{t('v3Messages.memory.edit', 'Edit')}</Link>}
+      </span>
     </div>
   );
 }

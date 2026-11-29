@@ -483,7 +483,7 @@ export default function UserManagement() {
                         </button>
                         <button
                             type="button"
-                            className="btn btn-primary btn-sm"
+                            className="btn btn-danger btn-sm"
                             onClick={() => void submitOffboarding()}
                             disabled={
                                 offboardingBusy
@@ -614,6 +614,8 @@ export default function UserManagement() {
                                     <span>{t('userManagement.handoverCredentials', 'Personal connections and tool keys are revoked and are not passed to the receiving member.')}</span>
                                     <span className="v3a-meta">
                                         {offboardingPreview.revocations.agent_permissions + offboardingPreview.revocations.resource_permissions} {t('userManagement.directPermissions', 'direct permissions')}
+                                        {' · '}
+                                        {offboardingPreview.revocations.knowledge_grants} {t('userManagement.knowledgeGrants', 'knowledge grants')}
                                         {' · '}
                                         {offboardingPreview.revocations.refresh_tokens} {t('userManagement.loginSessions', 'refresh tokens')}
                                         {' · '}

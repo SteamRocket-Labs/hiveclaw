@@ -27,7 +27,7 @@ import { assistantReplyForDisplay } from './CanonicalCardAssistantSupplement';
 import { toolStepLabel as localizedToolName } from './toolStepLabel';
 import { fileReadFailureForDisplay, toolFailureForDisplay, toolOutputForDisplay } from './toolFailurePresentation';
 import { memberFilename, memberToolSummaryFromRecord, memberToolSummarySentence, memberSummaryWithArgs } from './memberToolSummary';
-import { commandExecutionOutcome, stepDelegationStillInProgress } from './chatDisclosureReducer';
+import { buildRunAggregateSummary, commandExecutionOutcome, stepDelegationStillInProgress } from './chatDisclosureReducer';
 import { useAuthStore } from '../../stores';
 import { useShowProcessDetail } from '../../utils/processDetailPreference';
 import { PastedCredentialText } from '../session-workbench/PastedCredentialNotice';
@@ -916,7 +916,10 @@ function RunDisclosureBlockInner({
     const text = savedMemoryText(step);
     return text ? [{ id: step.id, text }] : [];
   });
-  const visibleSteps = dedupeSteps(processedSteps).filter((step) => stepShownAsRow(step, detail));
+  const dedupedSteps = dedupeSteps(processedSteps);
+  const visibleSteps = dedupedSteps.filter((step) => stepShownAsRow(step, detail));
+  // The counts must agree with the rows: when the same call was folded into one row, count the folded steps.
+  const summary = dedupedSteps.length < processedSteps.length ? buildRunAggregateSummary(dedupedSteps) : timeline.summary;
 
   const live = running || Boolean(handoffInFlight);
   const showRows = choice && choice.runId === timeline.id ? choice.open : timeline.status === 'failed' || (live && detail);
@@ -962,7 +965,7 @@ function RunDisclosureBlockInner({
     );
   }
 
-  const parts = activityParts(timeline.summary, t);
+  const parts = activityParts(summary, t);
   const hasRows = visibleSteps.length > 0;
   // A finished run with nothing to open or summarize adds no empty "done" line.
   if (timeline.status === 'idle') return null;

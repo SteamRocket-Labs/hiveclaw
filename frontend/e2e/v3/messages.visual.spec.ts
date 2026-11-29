@@ -98,6 +98,7 @@ const scenarios: Scenario[] = [
       const line = block(page).locator('.v3-act-line');
       await expect(line).toHaveCount(1);
       await expect(line).toContainText('已停止');
+      await expect(line).toContainText('看了 2 份文件');
       await expect(line.locator('.v3-act-st')).toHaveClass(/is-stop/);
       // One "已停止" line, and what was done stays visible behind it.
       await expect(page.locator('[data-testid="run-disclosure-block"]').getByText('已停止')).toHaveCount(1);

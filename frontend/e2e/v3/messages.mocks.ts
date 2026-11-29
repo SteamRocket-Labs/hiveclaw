@@ -70,23 +70,61 @@ function item(day: string, o: ItemOptions) {
   };
 }
 
-/** A tool call as the transcript stores it: one event whose content is the call's JSON. */
-function toolEvent(day: string, seq: number, at: string, eventType: 'tool_call' | 'tool_result', payload: Record<string, unknown>) {
+/**
+ * The wire shape GET /transcript sends (backend/app/services/thread_items.py): a stored event wrapped as a
+ * canonical thread item. A tool event's `content` is the persisted envelope JSON, and `metadata` carries the
+ * tool name and call id that pair a call with its result.
+ */
+function wireItem(day: string, seq: number, at: string, itemType: string, eventType: string, o: {
+  content: string;
+  status?: 'running' | 'succeeded' | 'cancelled';
+  metadata?: Record<string, unknown>;
+  itemData?: Record<string, unknown>;
+}) {
   return {
+    schema: 'hive.thread_item.v1',
+    schema_version: 1,
     id: `00000000-0000-4000-8000-${String(seq).padStart(12, '0')}`,
     sequence: seq,
+    thread_id: SESSION_ID,
     session_id: SESSION_ID,
     run_id: RUN_ID,
+    turn_id: 'turn-1',
+    correlation_id: RUN_ID,
+    item_type: itemType,
+    item_status: o.status ?? 'succeeded',
+    actor_type: 'tool',
     event_type: eventType,
-    role: 'tool_call',
+    type: eventType,
+    role: 'system',
+    visibility_scope: 'direct_user',
+    listed_surface: 'chat',
+    content: o.content,
+    parts: [],
+    metadata: o.metadata ?? {},
+    evidence_refs: [],
     created_at: `${day}T${at}Z`,
-    content: JSON.stringify(payload),
+    item_data: o.itemData ?? {},
+    audience: 'user',
+    user_summary: '',
+    user_action: null,
+    operator_details: null,
   };
 }
 
+function toolEvent(day: string, seq: number, at: string, eventType: 'tool_call' | 'tool_result', payload: { name: string; args: Record<string, unknown>; status: 'running' | 'done'; result?: string }) {
+  const callId = `call-${seq}`;
+  return wireItem(day, seq, at, eventType, eventType, {
+    content: JSON.stringify({ ...payload, tool_call_id: callId }),
+    status: payload.status === 'running' ? 'running' : 'succeeded',
+    metadata: { tool_name: payload.name, tool_call_id: callId },
+    itemData: { tool_name: payload.name, tool_call_id: callId, arguments: payload.args, success: true },
+  });
+}
+
 /** A tool call that has finished and returned a result. */
-function toolDone(day: string, seq: number, at: string, name: string, args: Record<string, unknown>, result: string, extra: Record<string, unknown> = {}) {
-  return [toolEvent(day, seq, at, 'tool_result', { name, args, status: 'done', result, ...extra })];
+function toolDone(day: string, seq: number, at: string, name: string, args: Record<string, unknown>, result: string) {
+  return [toolEvent(day, seq, at, 'tool_result', { name, args, status: 'done', result })];
 }
 
 /** A tool call that has started and not returned. */
@@ -158,13 +196,14 @@ export function messageState(state: MessageState): StateData {
     case 'report-s4':
       return { transcript: reportDone(), active: false, now: `${DAY}T01:20:00Z` };
     case 'stop-s2':
+      // A stop that lands between two tools: nothing is running, so no step is marked stopped; the stored
+      // run_cancelled boundary is what ends the run.
       return {
         transcript: [
           item(DAY, { sequence: 1, at: '01:18:00', type: 'user_message', content: ASK_SALES }),
           ...toolDone(DAY, 2, '01:18:03', 'read_file', { path: 'workspace/uploads/sales.csv' }, '订单 20 行，7 天，4 个区域，3 条产品线'),
-          ...toolDone(DAY, 4, '01:18:06', 'execute_code', { code: 'group revenue by product line' }, '', { status: 'cancelled', tool_call_id: 'call-4' }),
-          { id: '00000000-0000-4000-8000-000000000009', sequence: 9, session_id: SESSION_ID, run_id: RUN_ID, event_type: 'run_cancelled',
-            created_at: `${DAY}T01:18:20Z`, content: '已停止' },
+          ...toolDone(DAY, 4, '01:18:08', 'read_file', { path: 'workspace/uploads/产品价目表.csv' }, '3 条产品线的单价'),
+          wireItem(DAY, 6, '01:18:20', 'boundary', 'run_cancelled', { content: '任务已取消。', status: 'cancelled' }),
         ],
         active: false,
         now: `${DAY}T01:18:30Z`,

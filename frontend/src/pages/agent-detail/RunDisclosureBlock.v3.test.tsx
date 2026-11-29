@@ -78,6 +78,15 @@ it('shows the same step once, and a retry that worked leaves no failed twin', ()
   expect(container.querySelector('[data-status="failed"]')).toBeNull();
 });
 
+it('counts a repeated read once, so the numbers agree with the rows', () => {
+  // The same file read three times, another file once: two rows, so "看了 2 份文件", not 4.
+  const { container } = view(run([READ_A, { ...READ_A, id: 'read-a-2' }, { ...READ_A, id: 'read-a-3' }, READ_B],
+    { summary: { files: 4, searches: 0, commands: 0 } }));
+  expect(container.querySelector('.v3-act-parts')?.textContent).toBe('看了 2 份文件');
+  openRun(container);
+  expect(stepRows(container)).toHaveLength(2);
+});
+
 it('does not merge two calls that have no arguments to tell them apart', () => {
   const { container } = view(run([
     tool('c1', 'run_command', {}, { kind: 'command', title: 'Run command' }),

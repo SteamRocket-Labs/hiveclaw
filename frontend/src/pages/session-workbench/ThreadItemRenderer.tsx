@@ -8,6 +8,7 @@ import {
   IconBraces,
   IconChevronRight,
   IconClock,
+  IconHandStop,
   IconLoader2,
 } from '@tabler/icons-react';
 
@@ -15,6 +16,8 @@ import type { ThreadItem, ThreadItemStatus, ThreadItemType } from '../../api/dom
 import { runtimeFailurePresentation, type RuntimeFailurePresentation } from './runtimeFailurePresentation';
 import { approvalActionLabel, isSimpleWorkspaceRead } from './approvalActionPresentation';
 import './ThreadItemWorkbench.css';
+import { formatClock, ReceiptFold } from '../agent-detail/ReceiptFold';
+import { useAuthStore } from '../../stores';
 
 type Detail = { label: string; value: React.ReactNode };
 
@@ -87,7 +90,8 @@ function assertNever(value: never): never {
 
 function statusIcon(status: ThreadItemStatus, itemType: ThreadItemType): React.ReactNode {
   if (status === 'running') return <IconLoader2 className="thread-item-spinner" size={14} aria-hidden="true" />;
-  if (status === 'waiting_user') return <IconClock size={14} aria-hidden="true" />;
+  // v3-cards: a request that waits for the member's decision shows a hand (design .ask), other waits a clock.
+  if (status === 'waiting_user') return itemType === 'approval_request' ? <IconHandStop size={14} aria-hidden="true" /> : <IconClock size={14} aria-hidden="true" />;
   if (status === 'failed' || itemType === 'warning') return <IconAlertTriangle size={14} aria-hidden="true" />;
   if (status === 'cancelled') return <IconBan size={14} aria-hidden="true" />;
   return <IconCheck size={14} aria-hidden="true" />;
@@ -334,10 +338,13 @@ export function ThreadItemRenderer({
   actions,
 }: ThreadItemRendererProps) {
   const { t, i18n } = useTranslation();
+  const viewerId = useAuthStore((state) => state.user?.id);
   const [showArguments, setShowArguments] = React.useState(false);
   const sourceNotice = item.event_type === 'source_access_notice';
   const details = sourceNotice ? [] : detailsFor(item, t, i18n.language, approvalArguments).filter((detail) => detail.value !== null && detail.value !== undefined && detail.value !== '');
+  // v3: a runtime failure reads "didn't finish", not "runtime error" (design .fail).
   const title = sourceNotice ? t('agent.chat.sourceAccess', 'Source access')
+    : item.item_type === 'error' && item.event_type === 'runtime_failure' ? t('v3Cards.failure.title', 'This did not finish')
     : t(`sessionWorkbench.threadItem.type.${item.item_type}`, TITLES[item.item_type]);
   const status = sourceNotice ? t('agent.chat.sourceUnavailable', 'Unavailable')
     : t(`sessionWorkbench.threadItem.status.${item.item_status}`, item.item_status);
@@ -387,15 +394,29 @@ export function ThreadItemRenderer({
 
   if (item.item_type === 'approval_decision' && item.event_type === 'permission_resolved') {
     // A settled permission decision collapses to one plain line (product
-    // definition P3) instead of a full decision card.
+    // definition P3) instead of a full decision card. v3: the line is a
+    // past-tense receipt that opens to what was decided and when.
     const action = item.item_data.action;
-    return <p>
-      <IconCheck size={14} aria-hidden="true" /> {action === 'allow_once'
-        ? t('sessionWorkbench.threadItem.permissionDecision.allowOnce', 'Allowed · this time')
-        : action === 'allow_session'
-          ? t('sessionWorkbench.threadItem.permissionDecision.allowSession', 'Allowed · for this session')
-          : t('sessionWorkbench.threadItem.permissionDecision.deny', 'Declined')}
-    </p>;
+    const label = action === 'allow_once'
+      ? t('sessionWorkbench.threadItem.permissionDecision.allowOnce', 'Allowed · this time')
+      : action === 'allow_session'
+        ? t('sessionWorkbench.threadItem.permissionDecision.allowSession', 'Allowed · for this session')
+        : t('sessionWorkbench.threadItem.permissionDecision.deny', 'Declined');
+    const clock = formatClock(item.created_at, i18n.language);
+    const byOther = Boolean(item.item_data.approver_id && viewerId && item.item_data.approver_id !== viewerId);
+    const when = clock ? (action === 'deny'
+      ? t(byOther ? 'v3Cards.approval.declinedAt' : 'v3Cards.approval.youDeclinedAt', byOther ? 'Declined at {{time}}' : 'You declined at {{time}}', { time: clock })
+      : t(byOther ? 'v3Cards.approval.approvedAt' : 'v3Cards.approval.youApprovedAt', byOther ? 'Approved at {{time}}' : 'You approved at {{time}}', { time: clock })) : '';
+    const scope = action === 'allow_session'
+      ? t('v3Cards.approval.scopeSession', 'Allowed for this conversation; the same kind of step will not ask again.')
+      : action === 'allow_once'
+        ? t('v3Cards.approval.scopeOnce', 'Allowed once; the next one asks again.')
+        : t('v3Cards.approval.scopeDeny', 'Not done. Nothing was changed.');
+    const reason = typeof item.item_data.decision_reason === 'string' ? item.item_data.decision_reason.trim() : '';
+    return <ReceiptFold tone={action === 'deny' ? 'no' : 'ok'} label={label} time={when}>
+      <p>{scope}</p>
+      {reason && <p>{reason}</p>}
+    </ReceiptFold>;
   }
 
   if (runtimeFailure?.kind === 'running_task_read') {

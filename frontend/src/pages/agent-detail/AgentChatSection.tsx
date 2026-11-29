@@ -17,7 +17,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import MarkdownRenderer from '../../components/MarkdownRenderer';
 import AuthenticatedImage from '../../components/AuthenticatedImage';
 import ThinkingDisclosure from './ThinkingDisclosure';
-import { ConversationTurn, formatMessageTime } from './ConversationTurn';
+import { createTurnGrouper, formatMessageTime } from './ConversationTurn';
 import { useShowProcessDetail } from '../../utils/processDetailPreference';
 import type { AgentPermissions } from '../../api/domains/agents';
 import { assistantNameForDisplay, useAssistantAgentId } from '../assistant/assistantScope';
@@ -114,6 +114,10 @@ import {
   isUserFacingDeliveryArtifact,
 } from './ArtifactSurface';
 import { useArtifactPreview } from './useArtifactPreview';
+import { rememberCanvasClosed, useAutoOpenResult } from './useAutoOpenResult';
+import DetailedRecordDrawer from './DetailedRecordDrawer';
+import FailureFollowUp, { isFailureCard, stepsDoneBefore } from './FailureFollowUp';
+import { DelegationCards } from './DelegationCard';
 import type { SessionMessageOptions } from './ArtifactContinuation';
 import {
   isRuntimeRecord,
@@ -676,6 +680,8 @@ function SessionHydratingState({ label }: { label: string }) {
 
 interface ChatMessageItemProps {
   viewerUserId?: string;
+  /** v3-cards: the viewer owns the colleague this conversation is with (files they send are saved in their materials). */
+  ownsColleague?: boolean;
   msg: AgentChatMessage;
   i: number;
   isLeft: boolean;
@@ -726,6 +732,7 @@ const ChatMessageItem = React.memo(function ChatMessageItem({
   collapseAssistantContent = false,
   viewerUserId,
   inTurn = false,
+  ownsColleague = false,
 }: ChatMessageItemProps) {
   const showProcessDetail = useShowProcessDetail();
   const senderName = assistantNameForDisplay(msg.sender_name || '', t('assistant.title', 'My Assistant'));
@@ -846,6 +853,7 @@ const ChatMessageItem = React.memo(function ChatMessageItem({
           {...artifactCardProps}
           artifacts={msg.inputAttachments}
           viewerUserId={viewerUserId}
+          ownsColleague={ownsColleague}
         />}
         <ArtifactCards
           {...artifactCardProps}
@@ -1086,6 +1094,8 @@ function AgentChatSection({
     operatorView,
     resourceOperatorOptions,
   });
+  // v3-cards: the canvas opens by itself on desktop when a result appears.
+  useAutoOpenResult({ enabled: operatorReadEnabled && !operatorView && !isDraftSession, sessionId: activeSessionId, messages: visibleTimeline, openArtifact, authorityKey: childAuthorityIdentity });
   const previousChildAuthorityIdentityRef = React.useRef(childAuthorityIdentity);
   const checkpointAutoFocusBlockedIdentityRef = React.useRef<string | null>(null);
   React.useEffect(() => {
@@ -1312,7 +1322,7 @@ function AgentChatSection({
       const recoveryActions = canMutateSession && retryAnchor && onBranchMessage ? (
         <button
           type="button"
-          className="btn btn-secondary"
+          className={isFailureCard(item) ? 'btn btn-primary' : 'btn btn-secondary'}
           data-testid="thread-item-retry-turn"
           onClick={() => void onBranchMessage(retryAnchor, 'edit', retryAnchor.content)}
         >
@@ -1337,7 +1347,7 @@ function AgentChatSection({
             approvalArguments={item.item_type === 'approval_request' && !permissionReadOnly
               ? permissionRequest?.arguments
               : undefined}
-            actions={recoveryActions}
+            actions={recoveryActions || isFailureCard(item) ? <>{recoveryActions}<FailureFollowUp item={item} stepsDone={stepsDoneBefore(visibleTimeline, index)} /></> : undefined}
           />
         </div>
       );
@@ -1416,6 +1426,7 @@ function AgentChatSection({
 	        isLeft={isLeft}
 	        checkpointMessage={message.role === 'assistant' ? checkpointByIndex.get(index) || null : null}
           viewerUserId={currentUser?.id}
+          ownsColleague={viewerOwnsColleague}
           effectiveAgentId={effectiveAgentId}
           onOpenArtifact={openArtifact}
           onDownloadArtifact={downloadArtifactFile}
@@ -1429,6 +1440,15 @@ function AgentChatSection({
 	      />
 	    );
 	  };
+
+  // v3-cards: ask a colleague that did not finish to look again (design .dele).
+  const retryDelegation = canMutateSession && onSendMessage
+    ? (name: string) => void onSendMessage(t('v3Cards.delegation.retryMessage', 'Please ask {{name}} to look at it once more.', { name }))
+    : undefined;
+
+  // Mirrors the upload endpoint: the colleague's owner (owner_user_id, else creator_id) is who the saved material belongs to.
+  const colleagueOwnerId = [agent?.owner_user_id, agent?.creator_id].find((value) => value);
+  const viewerOwnsColleague = Boolean(currentUser?.id && colleagueOwnerId && String(colleagueOwnerId) === String(currentUser.id));
 
   const renderConversationMessages = (
     messages: AgentChatMessage[],
@@ -1452,43 +1472,23 @@ function AgentChatSection({
     // the cards) sits in one turn with one face, one name and one time.
     const colleagueName = assistantNameForDisplay(agent?.name || '', t('assistant.title', 'My Assistant'));
     const colleagueTone = effectiveAgentId && effectiveAgentId === assistantAgentId ? 'ink' as const : undefined;
-    let turn: { key: string; time: string; children: React.ReactNode[]; person?: { id: string; name: string } } | null = null;
-    const flushTurn = () => {
-      if (turn && turn.children.some(Boolean)) {
-        nodes.push(
-          <ConversationTurn
-            key={turn.key}
-            id={turn.person?.id || effectiveAgentId || colleagueName}
-            name={turn.person?.name || colleagueName}
-            tone={turn.person ? undefined : colleagueTone}
-            person={Boolean(turn.person)}
-            time={turn.time}
-          >
-            {turn.children}
-          </ConversationTurn>,
-        );
-      }
-      turn = null;
-    };
-    const joinTurn = (key: string, child: React.ReactNode, message?: AgentChatMessage) => {
-      const peer = message && message.role !== 'assistant'
-        ? { id: String(message.sender_name || message.id || key), name: String(message.sender_name || '') } : undefined;
-      if (turn && Boolean(turn.person) !== Boolean(peer)) flushTurn();
-      if (!turn) turn = { key: `turn:${key}`, time: '', children: [], person: peer };
-      turn.children.push(child);
-      if (message?.timestamp) turn.time = formatMessageTime(message.timestamp);
-    };
+    const { join: joinTurn, flush: flushTurn } = createTurnGrouper(nodes, { id: effectiveAgentId || colleagueName, name: colleagueName, tone: colleagueTone });
 
     model.cells.forEach((cell) => {
       if (cell.kind === 'user_turn' || cell.kind === 'assistant_final') {
         const isLeft = resolveIsLeft(cell.message, cell.index);
         const node = renderConversationMessage(cell.message, cell.index, isLeft, checkpointByIndex);
+        // Delegation cards follow the final reply they belong to, inside the same turn.
+        const delegationCards = cell.kind === 'assistant_final' ? (
+          <DelegationCards key={`final-${cell.index}-dele`} source={cell.message.runSourceMessages || []} onRetry={retryDelegation} />
+        ) : null;
         if (isLeft && node && cell.message.role !== 'event' && cell.message.role !== 'tool_call') {
           joinTurn(String(cell.index), node, cell.message);
+          if (delegationCards) joinTurn(`${cell.index}:delegation`, delegationCards);
           return;
         }
         flushTurn();
-        nodes.push(node);
+        nodes.push(node, delegationCards);
         return;
       }
       if (cell.kind === 'active_run') {
@@ -1516,6 +1516,7 @@ function AgentChatSection({
                   ? renderInlinePlanToolCall(entry.message, entry.index)
                   : null
             ))}
+            <DelegationCards source={cell.sourceMessages.map((entry) => entry.message)} onRetry={retryDelegation} />
           </div>,
         );
         return;
@@ -2124,22 +2125,6 @@ function AgentChatSection({
                 </>,
               )}
             </div>
-            {operatorReadEnabled && artifactPreview && (
-              <ArtifactPreviewPanel
-                key={`artifact-preview:${childAuthorityIdentity}`}
-                preview={artifactPreview}
-                messages={visibleTimeline}
-                agentId={effectiveAgentId || undefined}
-                workspaceAuthority={resourceOperatorOptions}
-                onWorkspaceAuthorityDenied={onOperatorAuthorityDenied}
-                onClose={closeArtifactPreview}
-                onRetry={() => void openArtifact(artifactPreview.artifact)}
-                onDownload={() => void downloadArtifactFile(artifactPreview.artifact)}
-                continuation={canUseComposer && !operatorView && !isDraftSession && activeSessionId && onSendMessage
-                  ? { sessionId: activeSessionId, send: onSendMessage } : undefined}
-                t={t}
-              />
-            )}
             {showHistoryScrollBtn && (
               <button
                 onClick={onScrollHistoryToBottom}
@@ -2282,22 +2267,6 @@ function AgentChatSection({
                   operatorView={Boolean(activeSession.operator_view)} operatorReason={operatorReason}
                 />
               )}
-              {operatorReadEnabled && artifactPreview && (
-                <ArtifactPreviewPanel
-                  key={`artifact-preview:${childAuthorityIdentity}`}
-                  preview={artifactPreview}
-                  messages={visibleTimeline}
-                  agentId={effectiveAgentId || undefined}
-                  workspaceAuthority={resourceOperatorOptions}
-                  onWorkspaceAuthorityDenied={onOperatorAuthorityDenied}
-                  onClose={closeArtifactPreview}
-                  onRetry={() => void openArtifact(artifactPreview.artifact)}
-                  onDownload={() => void downloadArtifactFile(artifactPreview.artifact)}
-                  continuation={canUseComposer && !operatorView && !isDraftSession && activeSessionId && onSendMessage
-                    ? { sessionId: activeSessionId, send: onSendMessage } : undefined}
-                  t={t}
-                />
-              )}
               {effectiveAgentId && activeSession?.id && !isDraftSession && (
                 <SlashCommandMenu
                   agentId={effectiveAgentId}
@@ -2371,6 +2340,28 @@ function AgentChatSection({
           </>
         )}
       </div>
+      {/* v3-cards canvas start: a 380 px panel beside the conversation (it floats over it on narrow windows). */}
+      {operatorReadEnabled && artifactPreview && (
+        <ArtifactPreviewPanel
+          key={`artifact-preview:${childAuthorityIdentity}`}
+          preview={artifactPreview}
+          messages={visibleTimeline}
+          agentId={effectiveAgentId || undefined}
+          workspaceAuthority={resourceOperatorOptions}
+          onWorkspaceAuthorityDenied={onOperatorAuthorityDenied}
+          onClose={closeArtifactPreview}
+          onDismiss={() => { rememberCanvasClosed(activeSessionId, artifactPreview.artifact); closeArtifactPreview(); }}
+          onRetry={() => void openArtifact(artifactPreview.artifact)}
+          onDownload={() => void downloadArtifactFile(artifactPreview.artifact)}
+          continuation={canUseComposer && !operatorView && !isDraftSession && activeSessionId && onSendMessage
+            ? { sessionId: activeSessionId, send: onSendMessage } : undefined}
+          viewerUserId={currentUser?.id}
+          t={t}
+        />
+      )}
+      {/* v3-cards canvas end */}
+      {/* v3-cards: 详细记录 drawer, opened by openDetailedRecord() from the message list or the failure card */}
+      <DetailedRecordDrawer messages={visibleTimeline} sessionId={activeSessionId} />
       {activeSession && operatorReadEnabled ? (
         <SessionRuntimePanel
           messages={visibleTimeline}

@@ -7353,5 +7353,67 @@
       "wait": "Keep waiting",
       "stop": "Stop for now"
     }
+  },
+  "v3Cards": {
+    "canvas": {
+      "version": "Version",
+      "versionLabel": "Version {{number}} · {{time}}",
+      "delivered": "This delivery",
+      "original": "Original",
+      "versionFailed": "This version could not be opened."
+    },
+    "approval": {
+      "why": "Why we ask: your permission settings need your yes before this step.",
+      "whyCompany": "Why we ask: this step needs the responsible approver before it runs.",
+      "youApprovedAt": "You approved at {{time}}",
+      "youDeclinedAt": "You declined at {{time}}",
+      "approvedAt": "Approved at {{time}}",
+      "declinedAt": "Declined at {{time}}",
+      "scopeOnce": "Allowed once; the next one asks again.",
+      "scopeSession": "Allowed for this conversation; the same kind of step will not ask again.",
+      "scopeDeny": "Not done. Nothing was changed."
+    },
+    "record": {
+      "title": "Detailed record",
+      "hint": "For engineers and administrators. You do not need to open this in daily use.",
+      "steps": "{{count}} steps",
+      "spent": "{{time}} in total",
+      "copy": "Copy diagnostics",
+      "copied": "Diagnostics copied.",
+      "copyFailed": "Could not copy. Select the rows and copy them by hand.",
+      "failed": "Failed",
+      "running": "Running",
+      "ok": "Done",
+      "empty": "This conversation has no recorded steps yet."
+    },
+    "failure": {
+      "title": "This did not finish",
+      "done": "{{count}} steps were finished; the rest was not done.",
+      "noneDone": "No step was finished before it stopped.",
+      "record": "See the detailed record",
+      "act": {
+        "retry": "You do not need to do anything; you can try again.",
+        "admin": "Needs you: ask an administrator to check the settings.",
+        "ask": "You do not need to do anything; tell me if you want to go on.",
+        "unsure": "Do not send it again yet: it is not certain the other side got it."
+      }
+    },
+    "delegation": {
+      "colleague": "A colleague",
+      "working": "Working",
+      "done": "Done",
+      "retry": "Ask it to look again",
+      "retryMessage": "Please ask {{name}} to look at it once more."
+    },
+    "memory": {
+      "saved": "Saved in your materials",
+      "remove": "Remove",
+      "removed": "Removed from your materials; the file here can still be downloaded.",
+      "putBack": "Put it back",
+      "failed": "That did not work. Try again in a moment."
+    },
+    "longTask": {
+      "leave": "This takes a few minutes. You can go and do something else; I will tell you when it is done."
+    }
   }
 }

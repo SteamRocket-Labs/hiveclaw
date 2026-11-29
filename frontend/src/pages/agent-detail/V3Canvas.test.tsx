@@ -1,0 +1,151 @@
+// @vitest-environment jsdom
+import React from 'react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { fileApi } from '../../api/domains/files';
+import { ArtifactCards, ArtifactPreviewPanel } from './ArtifactSurface';
+import { latestResultArtifact, rememberCanvasClosed, useAutoOpenResult } from './useAutoOpenResult';
+import type { AgentChatMessage, ChatArtifactPart } from './chatRuntime';
+
+const translate = (_key: string, fallback?: string | Record<string, unknown>, options?: Record<string, unknown>) => {
+  const values = (typeof fallback === 'object' ? fallback : options) || {};
+  return (typeof fallback === 'string' ? fallback : _key).replace(/\{\{\s*(\w+)\s*\}\}/g, (_, name) => String(values[name] ?? ''));
+};
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: translate, i18n: { language: 'en' } }) }));
+
+const report: ChatArtifactPart = { id: 'a1', name: 'report.md', path: 'workspace/report.md', previewKind: 'markdown', source: 'artifact_delivery', size: 5120, contentHash: 'h2' };
+const answer = (artifacts: ChatArtifactPart[]) => ({ role: 'assistant', id: 'm', content: 'done', artifacts }) as unknown as AgentChatMessage;
+const upload = { id: 'u1', name: 'sales.csv', path: 'workspace/uploads/sales.csv', source: 'human_input' } as ChatArtifactPart;
+
+function stubViewport(desktop: boolean) {
+  vi.stubGlobal('matchMedia', vi.fn().mockImplementation((query: string) => ({
+    matches: desktop && query.includes('761px'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+  })));
+}
+
+beforeEach(() => sessionStorage.clear());
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+describe('v3 result card', () => {
+  it('shows one card per result with Open and Download, and the whole card opens the canvas', () => {
+    const open = vi.fn();
+    render(<ArtifactCards agentId="bot" artifacts={[report]} onOpenArtifact={open} />);
+    expect(screen.getAllByTestId('chat-artifacts-card')).toHaveLength(1);
+    expect(document.querySelectorAll('.v3c-art')).toHaveLength(1);
+    fireEvent.click(screen.getByTestId('chat-artifact-row-open'));
+    fireEvent.click(screen.getByTestId('chat-artifact-open'));
+    expect(open).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('button', { name: 'Download' })).toBeTruthy();
+  });
+});
+
+describe('v3 canvas opens by itself', () => {
+  it('picks the newest delivered result and ignores uploads', () => {
+    expect(latestResultArtifact([answer([report]), answer([upload])])).toBe(report);
+    expect(latestResultArtifact([answer([upload])])).toBeNull();
+  });
+
+  it('opens once on desktop when a result appears', () => {
+    stubViewport(true);
+    const open = vi.fn();
+    const { rerender } = renderHook((props: { messages: AgentChatMessage[] }) => useAutoOpenResult({ enabled: true, sessionId: 's1', openArtifact: open, ...props }),
+      { initialProps: { messages: [] as AgentChatMessage[] } });
+    expect(open).not.toHaveBeenCalled();
+    rerender({ messages: [answer([report])] });
+    expect(open).toHaveBeenCalledWith(report);
+    rerender({ messages: [answer([report]), answer([])] });
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it('never opens by itself on a phone', () => {
+    stubViewport(false);
+    const open = vi.fn();
+    renderHook(() => useAutoOpenResult({ enabled: true, sessionId: 's1', messages: [answer([report])], openArtifact: open }));
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('never opens by itself for a file that has no preview, which would start a download', () => {
+    stubViewport(true);
+    const open = vi.fn();
+    const archive = { id: 'z1', name: 'export.zip', path: 'workspace/export.zip', previewKind: 'binary', source: 'artifact_delivery' } as ChatArtifactPart;
+    renderHook(() => useAutoOpenResult({ enabled: true, sessionId: 's1', messages: [answer([archive])], openArtifact: open }));
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('stays quiet while it is disabled (operator view, draft session)', () => {
+    stubViewport(true);
+    const open = vi.fn();
+    renderHook(() => useAutoOpenResult({ enabled: false, sessionId: 's1', messages: [answer([report])], openArtifact: open }));
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('stays closed for a result the member closed before', () => {
+    stubViewport(true);
+    rememberCanvasClosed('s1', report);
+    const open = vi.fn();
+    renderHook(() => useAutoOpenResult({ enabled: true, sessionId: 's1', messages: [answer([report])], openArtifact: open }));
+    expect(open).not.toHaveBeenCalled();
+  });
+});
+
+describe('v3 canvas close', () => {
+  it('reports the member pressing close through onDismiss, not onClose', () => {
+    const onClose = vi.fn();
+    const onDismiss = vi.fn();
+    render(<ArtifactPreviewPanel preview={{ artifact: report, content: 'BODY' }} agentId="bot" onClose={onClose} onDismiss={onDismiss} t={translate as never} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('falls back to onClose when the caller does not tell the two apart', () => {
+    const onClose = vi.fn();
+    render(<ArtifactPreviewPanel preview={{ artifact: report, content: 'BODY' }} agentId="bot" onClose={onClose} t={translate as never} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('v3 canvas versions', () => {
+  it('lists the stored versions and shows the one the member picks', async () => {
+    vi.spyOn(fileApi, 'versions').mockResolvedValue({
+      path: report.path, total: 2, offset: 0, limit: 20, has_more: false, coverage_complete: true,
+      current: { exists: true, content_hash: 'h2', size: 5120 } as never,
+      versions: [
+        { version_id: 'v2', created_at: '2026-11-29T09:33:00Z', state: 'available', size: 5120, content_hash: 'h2', restorable: true },
+        { version_id: 'v1', created_at: '2026-11-17T09:00:00Z', state: 'available', size: 4000, content_hash: 'h1', restorable: true },
+      ],
+    });
+    const read = vi.spyOn(fileApi, 'readVersion').mockResolvedValue({ path: report.path, version_id: 'v1', state: 'available', content: 'OLD BODY', content_hash: 'h1', size: 8, is_binary: false });
+    render(<ArtifactPreviewPanel preview={{ artifact: report, content: 'NEW BODY', usingSnapshot: true }} agentId="bot" onClose={vi.fn()} onDownload={vi.fn()}
+      t={translate as never} />);
+    expect(screen.getByText('NEW BODY')).toBeTruthy();
+    const select = await screen.findByRole('combobox', { name: 'Version' });
+    expect(Array.from((select as HTMLSelectElement).options).map((option) => option.textContent)).toEqual([
+      expect.stringMatching(/^Version 2 · /), expect.stringMatching(/^Version 1 · /)]);
+    fireEvent.change(select, { target: { value: 'v1' } });
+    await waitFor(() => expect(screen.getByText('OLD BODY')).toBeTruthy());
+    expect(read).toHaveBeenCalledWith('bot', report.path, 'v1', undefined);
+    await act(async () => { fireEvent.change(select, { target: { value: '' } }); });
+    expect(screen.getByText('NEW BODY')).toBeTruthy();
+  });
+
+  // v3: the design shows "Version 1 · time" even for a lone version, so the card's delivery is always named.
+  it('names the delivered version even when it is the only one', async () => {
+    vi.spyOn(fileApi, 'versions').mockResolvedValue({ path: report.path, total: 1, offset: 0, limit: 20, has_more: false, coverage_complete: true,
+      current: { exists: true } as never, versions: [{ version_id: 'v1', created_at: '2026-11-29T09:33:00Z', state: 'available', size: 1, content_hash: report.contentHash ?? 'h2', restorable: true }] });
+    render(<ArtifactPreviewPanel preview={{ artifact: report, content: 'BODY' }} agentId="bot" onClose={vi.fn()} t={translate as never} />);
+    const select = await screen.findByRole('combobox', { name: 'Version' }) as HTMLSelectElement;
+    expect(select.options).toHaveLength(1);
+    expect(select.options[0].textContent).toContain('Version 1');
+  });
+
+  it('shows no version select when the only entry is an unnumbered delivery', async () => {
+    vi.spyOn(fileApi, 'versions').mockResolvedValue({ path: report.path, total: 1, offset: 0, limit: 20, has_more: false, coverage_complete: true,
+      current: { exists: true } as never, versions: [] });
+    render(<ArtifactPreviewPanel preview={{ artifact: report, content: 'BODY' }} agentId="bot" onClose={vi.fn()} t={translate as never} />);
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.queryByRole('combobox', { name: 'Version' })).toBeNull();
+  });
+});

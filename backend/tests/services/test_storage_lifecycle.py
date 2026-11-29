@@ -196,6 +196,40 @@ def test_sweep_keeps_journal_and_is_idempotent_after_grace(tmp_path: Path) -> No
     assert not (data_root / ".storage_lifecycle" / "quarantine" / quarantined["run_id"]).exists()
 
 
+def test_finalized_native_transaction_can_bind_owner_without_refinalizing(tmp_path: Path) -> None:
+    from app.services import storage_lifecycle as lifecycle
+    from app.services.agent_asset_transaction import AgentAssetTransaction
+
+    agent_id = "11111111-1111-4111-8111-111111111111"
+    tenants = {agent_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"}
+    with AgentAssetTransaction(tmp_path / agent_id, operation="memory_update") as tx:
+        tx.stage_text("memory/example.md", "keep this memory")
+        receipt = tx.commit()
+    before = json.loads(receipt.journal_path.read_bytes())
+    deadline = datetime.fromisoformat(before["rollback_deadline"])
+    assert before["lifecycle_state"] == "finalized" and not before.get("tenant_id")
+    assert (
+        lifecycle.build_transaction_gc_manifest(tmp_path, now=deadline)["holds"][0]["reason"]
+        == "tenant_authority_missing"
+    )
+    assert not lifecycle.build_transaction_backfill_manifest(tmp_path, agent_tenants={})["candidates"]
+    manifest = lifecycle.build_transaction_backfill_manifest(tmp_path, agent_tenants=tenants)
+    assert [row["transaction_id"] for row in manifest["candidates"]] == [receipt.transaction_id]
+    kwargs = {"expected_manifest_sha256": manifest["manifest_sha256"]}
+    assert lifecycle.apply_transaction_backfill(tmp_path, manifest, agent_tenants={}, **kwargs)["processed_count"] == 0
+    assert json.loads(receipt.journal_path.read_bytes()) == before
+    assert (
+        lifecycle.apply_transaction_backfill(tmp_path, manifest, agent_tenants=tenants, **kwargs)["processed_count"]
+        == 1
+    )
+    after = json.loads(receipt.journal_path.read_bytes())
+    assert after["tenant_id"] == tenants[agent_id]
+    assert {k: after[k] for k in before if k != "updated_at"} == {k: v for k, v in before.items() if k != "updated_at"}
+    assert not lifecycle.build_transaction_gc_manifest(tmp_path, now=deadline - timedelta(seconds=1))["candidates"]
+    assert lifecycle.build_transaction_gc_manifest(tmp_path, now=deadline)["candidate_count"] == 1
+    assert not lifecycle.build_transaction_backfill_manifest(tmp_path, agent_tenants=tenants)["candidates"]
+
+
 @pytest.mark.parametrize("recorded_path", [None, "unrelated-directory"])
 def test_sweep_requires_its_own_quarantine_directory(tmp_path: Path, recorded_path: str | None) -> None:
     from app.services import storage_lifecycle as lifecycle
@@ -289,6 +323,33 @@ def test_sweep_counts_and_removes_only_transaction_payloads(tmp_path: Path) -> N
         == 1
     )
     assert note.read_text() == "restore drill results"
+
+
+def test_backfill_keeps_recoverable_transactions_and_existing_retention(tmp_path: Path) -> None:
+    from app.services import storage_lifecycle as lifecycle
+    from app.services.agent_asset_transaction import AgentAssetTransaction
+
+    agent_id = "11111111-1111-4111-8111-111111111111"
+    legacy = _create_legacy_transaction(tmp_path, agent_id=agent_id)
+    journal = json.loads(legacy.journal_path.read_bytes())
+    later = datetime(2027, 1, 1, tzinfo=UTC)
+    journal.update(rollback_deadline=later.isoformat(), payload_gc_at=(later + timedelta(days=1)).isoformat())
+    legacy.journal_path.write_text(json.dumps(journal))
+    with AgentAssetTransaction(
+        tmp_path / agent_id, operation="active_skill_package_install", requires_projection=True
+    ) as tx:
+        tx.stage_text("skills/pending/SKILL.md", "pending projection")
+        pending = tx.commit()
+    mark = lifecycle.build_transaction_backfill_manifest(tmp_path, agent_tenants={agent_id: "tenant"})
+    assert [item["transaction_id"] for item in mark["candidates"]] == [legacy.transaction_id]
+    assert [item["transaction_id"] for item in mark["holds"]] == [pending.transaction_id]
+    lifecycle.apply_transaction_backfill(tmp_path, mark, expected_manifest_sha256=mark["manifest_sha256"])
+    after = json.loads(legacy.journal_path.read_bytes())
+    assert (
+        after["rollback_deadline"] == journal["rollback_deadline"]
+        and after["payload_gc_at"] == journal["payload_gc_at"]
+    )
+    assert json.loads(pending.journal_path.read_bytes())["lifecycle_state"] == "committed_recoverable"
 
 
 @pytest.mark.parametrize("state", ["hot", "quarantined"])

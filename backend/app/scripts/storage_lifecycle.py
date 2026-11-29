@@ -121,10 +121,12 @@ async def _run(args: argparse.Namespace) -> dict[str, Any]:
         if args.apply:
             _require_apply_confirmation(args)
             manifest = _load_manifest(args.manifest)
+            binds_tenant = any(row.get("classification") == "finalized_tenant_binding" for row in manifest["candidates"])
             return apply_transaction_backfill(
                 data_root,
                 manifest,
                 expected_manifest_sha256=args.manifest_sha256,
+                agent_tenants=await _authoritative_agent_tenants() if binds_tenant else None,
             )
         tenants = await _authoritative_agent_tenants()
         payload = build_transaction_backfill_manifest(data_root, agent_tenants=tenants)

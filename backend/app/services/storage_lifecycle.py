@@ -263,27 +263,42 @@ def build_transaction_backfill_manifest(
             holds.append(_hold(agent_id=agent_id, journal_path=journal_path, data_root=root, reason="journal_corrupt"))
             continue
         lifecycle = str(journal.get("lifecycle_state") or "legacy_unclassified")
-        if lifecycle in {"finalized", "compensated"}:
+        bind_tenant = lifecycle == "finalized" and not journal.get("tenant_id") and journal.get("payload_state") == "hot"
+        if lifecycle in {"finalized", "compensated"} and not bind_tenant:
+            continue
+        if not bind_tenant and lifecycle != "legacy_unclassified":
+            holds.append(_hold(agent_id=agent_id, journal_path=journal_path, data_root=root, reason="transaction_not_finalized"))
             continue
         if journal.get("status") != "committed":
             holds.append(_hold(agent_id=agent_id, journal_path=journal_path, data_root=root, reason="transaction_not_committed"))
             continue
         operation = str(journal.get("operation") or "unknown")
-        if operation not in SAFE_LEGACY_FINALIZE_OPERATIONS:
-            holds.append(_hold(agent_id=agent_id, journal_path=journal_path, data_root=root, reason="operation_requires_manual_review"))
+        if bind_tenant and (journal.get("schema_version") != asset_tx.SCHEMA_VERSION
+                            or journal.get("transaction_id") != journal_path.parent.name):
+            holds.append(_hold(agent_id=agent_id, journal_path=journal_path, data_root=root, reason="journal_identity_mismatch"))
             continue
-        try:
-            current_revision = asset_tx.read_agent_asset_revision(agent_root)
-            transaction_revision = int(journal["next_revision"])
-        except (KeyError, TypeError, ValueError, asset_tx.AssetTransactionError):
-            holds.append(_hold(agent_id=agent_id, journal_path=journal_path, data_root=root, reason="revision_evidence_invalid"))
-            continue
-        if transaction_revision > current_revision:
-            holds.append(_hold(agent_id=agent_id, journal_path=journal_path, data_root=root, reason="transaction_revision_ahead"))
-            continue
-        if transaction_revision == current_revision and not _operation_matches_current(agent_root, journal):
-            holds.append(_hold(agent_id=agent_id, journal_path=journal_path, data_root=root, reason="current_projection_mismatch"))
-            continue
+        classification = {"classification": "finalized_tenant_binding"}
+        if not bind_tenant:
+            if operation not in SAFE_LEGACY_FINALIZE_OPERATIONS:
+                holds.append(_hold(agent_id=agent_id, journal_path=journal_path, data_root=root, reason="operation_requires_manual_review"))
+                continue
+            try:
+                current_revision = asset_tx.read_agent_asset_revision(agent_root)
+                transaction_revision = int(journal["next_revision"])
+            except (KeyError, TypeError, ValueError, asset_tx.AssetTransactionError):
+                holds.append(_hold(agent_id=agent_id, journal_path=journal_path, data_root=root, reason="revision_evidence_invalid"))
+                continue
+            if transaction_revision > current_revision:
+                holds.append(_hold(agent_id=agent_id, journal_path=journal_path, data_root=root, reason="transaction_revision_ahead"))
+                continue
+            if transaction_revision == current_revision and not _operation_matches_current(agent_root, journal):
+                holds.append(_hold(agent_id=agent_id, journal_path=journal_path, data_root=root, reason="current_projection_mismatch"))
+                continue
+            classification = {
+                "classification": "current_projection_verified" if transaction_revision == current_revision else "superseded_revision",
+                "current_revision": current_revision,
+                "transaction_revision": transaction_revision,
+            }
         transaction_dir = journal_path.parent
         bytes_count = _payload_bytes(transaction_dir)
         if bytes_count <= 0:
@@ -294,9 +309,7 @@ def build_transaction_backfill_manifest(
                 "tenant_id": tenant_id,
                 "transaction_id": str(journal.get("transaction_id") or transaction_dir.name),
                 "operation": operation,
-                "classification": "current_projection_verified" if transaction_revision == current_revision else "superseded_revision",
-                "transaction_revision": transaction_revision,
-                "current_revision": current_revision,
+                **classification,
                 "journal_path": _relative(root, journal_path),
                 "journal_sha256": _sha256_file(journal_path),
                 "candidate_bytes": bytes_count,
@@ -332,6 +345,7 @@ def apply_transaction_backfill(
     manifest: dict[str, Any],
     *,
     expected_manifest_sha256: str,
+    agent_tenants: dict[str, str] | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     root = Path(data_root).resolve()
@@ -351,22 +365,41 @@ def apply_transaction_backfill(
             if journal.get("status") != "committed" or str(journal.get("operation")) != candidate.get("operation"):
                 skipped.append({**candidate, "reason": "candidate_changed"})
                 continue
+            tenant_binding = {
+                "tenant_id": str(candidate["tenant_id"]),
+                "tenant_authority_receipt": {
+                    "source": "agents.tenant_id",
+                    "agent_id": str(candidate["agent_id"]),
+                    "tenant_id": str(candidate["tenant_id"]),
+                    "manifest_sha256": manifest_hash,
+                },
+                "updated_at": current.isoformat(),
+            }
+            if candidate.get("classification") == "finalized_tenant_binding":
+                if journal.get("lifecycle_state") != "finalized" or journal.get("tenant_id") or (
+                    (agent_tenants or {}).get(agent_root.name) != candidate["tenant_id"]
+                ):
+                    skipped.append({**candidate, "reason": "tenant_authority_changed"})
+                    continue
+                asset_tx._atomic_write_json(journal_path, {**journal, **tenant_binding})
+                processed.append(candidate)
+                continue
+            if str(journal.get("lifecycle_state") or "legacy_unclassified") != "legacy_unclassified":
+                skipped.append({**candidate, "reason": "transaction_not_legacy"})
+                continue
             committed_at = _parse_timestamp(journal.get("committed_at")) or current
             rollback_deadline = committed_at + DEFAULT_TRANSACTION_ROLLBACK_WINDOW
+            recorded_deadline = _parse_timestamp(journal.get("rollback_deadline"))
+            if recorded_deadline:
+                rollback_deadline = max(rollback_deadline, recorded_deadline)
             pin_deadline = _parse_timestamp(journal.get("pinned_until"))
             # Legacy payloads retain their original commit-based rollback
             # window. Backfill must not invent a fresh 24-hour delay, and it
             # must not shorten an active pin.
-            payload_gc_at = max(item for item in (rollback_deadline, pin_deadline) if item is not None)
+            payload_gc_at = max(item for item in (rollback_deadline, pin_deadline, _parse_timestamp(journal.get("payload_gc_at"))) if item is not None)
             journal.update(
                 {
-                    "tenant_id": str(candidate["tenant_id"]),
-                    "tenant_authority_receipt": {
-                        "source": "agents.tenant_id",
-                        "agent_id": str(candidate["agent_id"]),
-                        "tenant_id": str(candidate["tenant_id"]),
-                        "manifest_sha256": manifest_hash,
-                    },
+                    **tenant_binding,
                     "retention_class": str(journal.get("retention_class") or "rollback_payload"),
                     "lifecycle_state": "finalized",
                     "finalized_at": current.isoformat(),
@@ -374,7 +407,6 @@ def apply_transaction_backfill(
                     "payload_gc_at": payload_gc_at.isoformat(),
                     "payload_state": str(journal.get("payload_state") or "hot"),
                     "projection_ref": f"storage-backfill:{manifest_hash}",
-                    "updated_at": current.isoformat(),
                 }
             )
             asset_tx._atomic_write_json(journal_path, journal)

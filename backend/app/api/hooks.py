@@ -1,4 +1,4 @@
-"""Employee-safe runtime health and platform-only hook diagnostics."""
+"""Company automatic checks, employee runtime health and platform diagnostics."""
 
 from __future__ import annotations
 
@@ -7,12 +7,20 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.policy import write_audit_event
 from app.core.permissions import check_agent_access
-from app.core.security import get_current_user
+from app.core.security import get_current_admin, get_current_user
+from app.core.tenant_scope import resolve_and_pin_tenant_scope
 from app.database import get_db
+from app.models.external_capability import (
+    ExternalCapabilityReview,
+    ExternalCapabilitySnapshot,
+    ExternalExtensionComponent,
+    ExternalExtensionHookRegistration,
+)
 from app.models.invocation_span import InvocationSpan
 from app.models.user import User
 from app.runtime.hooks import configure_hook_runtime, describe_hook_runtime_config, hook_registry
@@ -20,10 +28,80 @@ from app.services.hook_runtime_config import (
     persist_agent_hook_runtime_config,
     registered_extension_hook_keys,
 )
+from app.tools.hook_governance import PRE_TOOL_USE_EVENTS, parse_registration_rule
 
 router = APIRouter(tags=["runtime-health", "platform-runtime-diagnostics"])
 
 _FAILED_HOOK_STATUSES = {"error", "failed", "timeout"}
+
+
+def _automatic_checks(tenant_id: uuid.UUID):
+    hook = ExternalExtensionHookRegistration
+    snapshot = ExternalCapabilitySnapshot
+    review = ExternalCapabilityReview
+    component = ExternalExtensionComponent
+    return (
+        select(hook, component.component_name, review.created_by_user_id, User.display_name)
+        .join(snapshot, snapshot.id == hook.snapshot_id)
+        .join(review, review.id == snapshot.review_id)
+        .outerjoin(component, and_(component.id == hook.component_id, component.snapshot_id == snapshot.id,
+                                   component.tenant_id == tenant_id))
+        .outerjoin(User, and_(User.id == review.created_by_user_id, User.tenant_id == tenant_id))
+        .where(hook.tenant_id == tenant_id, snapshot.tenant_id == tenant_id, review.tenant_id == tenant_id,
+               snapshot.status == "approved", hook.event.in_(PRE_TOOL_USE_EVENTS))
+    )
+
+
+def _automatic_check_view(row) -> dict | None:
+    hook, name, creator_id, creator_name = row
+    rule = parse_registration_rule(hook)
+    if rule is None or rule.kind != "declarative" or rule.layer != "company":
+        return None
+    action = {"deny": "拦下操作", "ask": "请求确认", "allow": "继续按现有权限处理"}[rule.decision]
+    target = rule.matcher if rule.matcher and rule.matcher != "*" else "任意操作"
+    description = f"{target} 命中规则时{action}。{hook.matcher_json.get('reason') or ''}"
+    return {
+        "id": hook.id, "name": name or hook.qualified_name, "event": hook.event,
+        "description": " ".join(description.split()), "status": hook.status,
+        "created_by": {"id": creator_id, "name": creator_name} if creator_id else None,
+        "created_at": hook.created_at,
+    }
+
+
+@router.get("/enterprise/automatic-checks", tags=["automatic-checks"])
+async def list_automatic_checks(
+    tenant_id: uuid.UUID | None = None, current_user: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    tenant = await resolve_and_pin_tenant_scope(db, current_user, tenant_id)
+    hook = ExternalExtensionHookRegistration
+    rows = await db.execute(_automatic_checks(tenant).order_by(hook.created_at.desc(), hook.id))
+    return [check for row in rows if (check := _automatic_check_view(row)) is not None]
+
+
+@router.post("/enterprise/automatic-checks/{hook_id}/{action}", tags=["automatic-checks"])
+async def change_automatic_check(
+    hook_id: uuid.UUID, action: Literal["approve", "disable"], tenant_id: uuid.UUID | None = None,
+    current_user: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db),
+):
+    tenant = await resolve_and_pin_tenant_scope(db, current_user, tenant_id)
+    hook = ExternalExtensionHookRegistration
+    row = (await db.execute(_automatic_checks(tenant).where(hook.id == hook_id)
+                            .with_for_update(of=(ExternalCapabilitySnapshot, hook)))).one_or_none()
+    view = _automatic_check_view(row) if row is not None else None
+    if view is None:
+        raise HTTPException(404, "Automatic check not found")
+    registration = row[0]
+    status = "approved" if action == "approve" else "disabled"
+    if registration.status != status:
+        registration.status = status
+        registration.approval_json = {"status": status, "actor_user_id": str(current_user.id)}
+        await write_audit_event(db, event_type="automatic_check." + status, actor_type="user",
+                                actor_id=current_user.id, tenant_id=tenant, action=action,
+                                resource_type="hook_registration", resource_id=hook_id,
+                                details={"previous_status": view["status"], "status": status})
+        await db.commit()
+    return {**view, "status": status}
 
 
 class HookRuntimeConfigIn(BaseModel):

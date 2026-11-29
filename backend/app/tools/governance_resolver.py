@@ -343,18 +343,23 @@ class ToolGovernanceResolver:
             agent_id: uuid.UUID,
             _tool_name: str,
         ) -> list[GovernanceHookSpec]:
-            # §1.5 fast/slow-lane hook specs. Loading is tenant-scoped and TTL
-            # cached; matcher filtering happens inside the governance pipeline.
+            from app.models.external_capability import ExternalCapabilitySnapshot, ExternalExtensionHookRegistration
+
             if self._governance_hooks_disabled() or not tenant_id:
                 return []
 
+            # Tenant-scoped and TTL cached per worker: an approval, disable or snapshot
+            # revoke applies to new tool calls within the lookup TTL (15 s).
             async def _load() -> list[GovernanceHookSpec]:
-                from app.models.external_capability import ExternalExtensionHookRegistration
-
                 tenant_uuid = uuid.UUID(str(tenant_id))
                 async with tenant_scoped_session(tenant_uuid) as db:
                     result = await db.execute(
-                        select(ExternalExtensionHookRegistration).where(
+                        select(ExternalExtensionHookRegistration)
+                        .join(ExternalCapabilitySnapshot,
+                              ExternalCapabilitySnapshot.id == ExternalExtensionHookRegistration.snapshot_id)
+                        .where(
+                            ExternalCapabilitySnapshot.tenant_id == tenant_uuid,
+                            ExternalCapabilitySnapshot.status == "approved",
                             ExternalExtensionHookRegistration.tenant_id == tenant_uuid,
                             ExternalExtensionHookRegistration.status == "approved",
                             ExternalExtensionHookRegistration.event.in_(tuple(PRE_TOOL_USE_EVENTS)),

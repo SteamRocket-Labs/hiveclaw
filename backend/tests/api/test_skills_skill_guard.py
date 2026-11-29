@@ -182,3 +182,18 @@ async def test_install_from_clawhub_stages_remote_materializer_review(monkeypatc
     assert result["status"] == "review_required"
     assert result["review_id"] == "review-clawhub"
     assert result["name"] == "Market Research"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path", ["../escape/SKILL.md", ".git/config", "./SKILL.md/x"])
+async def test_browse_write_rejects_a_folder_the_installer_would_refuse(path):
+    from fastapi import HTTPException
+
+    from app.api import skills as skills_api
+
+    with pytest.raises(HTTPException) as rejected:
+        await skills_api.browse_write(
+            skills_api.BrowseWriteIn(path=path, content="hi"),
+            current_user=SimpleNamespace(tenant_id=uuid4(), role="org_admin"),
+        )
+    assert rejected.value.status_code == 400

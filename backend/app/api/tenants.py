@@ -24,6 +24,7 @@ from app.models.audit import AuditLog
 from app.models.local_bridge import LocalAgentBridgePairingSession
 from app.models.tenant import Tenant
 from app.models.user import User
+from app.services.tenant_login_settings import invite_code_join_enabled
 from app.services.user_offboarding_service import (
     publish_user_authority_runtime_cancellations,
     revoke_user_authority,
@@ -316,6 +317,11 @@ async def join_company(
         await bypass_db.flush()
 
     target_tenant_id = await _scope_session_to_tenant(db, code_obj.tenant_id)
+    # The pause switch is company data, so read it under the company's own RLS scope rather than
+    # widening the bypass; a paused company undoes the membership and the code use above.
+    if not await invite_code_join_enabled(db, target_tenant_id):
+        await db.rollback()
+        raise HTTPException(status_code=403, detail="This company has paused invitation-code joining")
     await db.commit()
 
     return JoinResponse(

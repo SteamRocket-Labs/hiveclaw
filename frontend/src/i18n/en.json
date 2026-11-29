@@ -7198,6 +7198,9 @@
       "tabSkills": "Skills",
       "tabChat": "Chat Apps",
       "tabMore": "More",
+      "moreAssets": "AI Assets",
+      "moreSubagents": "Sub-agents",
+      "moreFactors": "Factor Intake",
       "pendingIntro": "Member connection requests and imported skills/extensions require your approval before use.",
       "chatIntro": "Configure Feishu and other chat integrations so members can reach digital employees there.",
       "statusOk": "Active"

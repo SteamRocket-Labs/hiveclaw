@@ -7198,6 +7198,9 @@
       "tabSkills": "技能",
       "tabChat": "聊天软件",
       "tabMore": "更多",
+      "moreAssets": "AI 资产",
+      "moreSubagents": "子代理",
+      "moreFactors": "因子接入",
       "pendingIntro": "成员申请的连接、从外面导入的技能和扩展包，你批了才能用。",
       "chatIntro": "配置企业飞书等聊天软件，让成员在聊天软件里也能找数字员工。",
       "statusOk": "正常"

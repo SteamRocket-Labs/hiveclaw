@@ -78,9 +78,9 @@ export default function WorkspaceExtensionsSection({ selectedTenantId }: Workspa
   ];
 
   const moreTabs: Array<{ value: MoreSubview; label: string }> = [
-    { value: 'assets', label: t('enterprise.extensions.aiAssets', 'AI Assets') },
-    { value: 'subagents', label: t('enterprise.extensions.subagents', 'Sub-agents') },
-    { value: 'factors', label: t('enterprise.extensions.factors', 'Factor Intake') },
+    { value: 'assets', label: t('v3Admin.connections.moreAssets', 'AI Assets') },
+    { value: 'subagents', label: t('v3Admin.connections.moreSubagents', 'Sub-agents') },
+    { value: 'factors', label: t('v3Admin.connections.moreFactors', 'Factor Intake') },
   ];
 
   const showingMore = isMoreSubview(activeSubview);

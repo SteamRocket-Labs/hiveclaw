@@ -74,7 +74,7 @@ def _seal_manifest(payload: dict[str, Any]) -> dict[str, Any]:
     return sealed
 
 
-def _validate_manifest(payload: dict[str, Any], expected_manifest_sha256: str) -> str:
+def _validate_manifest(payload: dict[str, Any], expected_manifest_sha256: str, *, mode: str) -> str:
     declared = str(payload.get("manifest_sha256") or "")
     actual = manifest_sha256(payload)
     expected = str(expected_manifest_sha256 or "")
@@ -82,6 +82,8 @@ def _validate_manifest(payload: dict[str, Any], expected_manifest_sha256: str) -
         raise StorageManifestMismatchError(
             f"storage lifecycle manifest mismatch: expected={expected or '<empty>'} declared={declared or '<empty>'} actual={actual}"
         )
+    if payload.get("schema_version") != MANIFEST_SCHEMA or payload.get("mode") != mode:
+        raise StorageManifestMismatchError(f"expected a {mode} manifest")
     return actual
 
 
@@ -134,7 +136,7 @@ def _journal_paths(data_root: Path) -> Iterable[tuple[Path, Path]]:
 def _read_journal(journal_path: Path) -> dict[str, Any]:
     try:
         payload = json.loads(journal_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise StorageLifecycleError(f"invalid transaction journal: {journal_path}") from exc
     if not isinstance(payload, dict):
         raise StorageLifecycleError(f"transaction journal is not an object: {journal_path}")
@@ -333,7 +335,7 @@ def apply_transaction_backfill(
     now: datetime | None = None,
 ) -> dict[str, Any]:
     root = Path(data_root).resolve()
-    manifest_hash = _validate_manifest(manifest, expected_manifest_sha256)
+    manifest_hash = _validate_manifest(manifest, expected_manifest_sha256, mode="transaction_backfill")
     current = _now(now)
     processed: list[dict[str, Any]] = []
     skipped: list[dict[str, Any]] = []
@@ -393,20 +395,25 @@ def apply_transaction_backfill(
     return report
 
 
-def _gc_eligibility(journal: dict[str, Any], *, now: datetime) -> str | None:
+def _gc_eligibility(journal: dict[str, Any], *, now: datetime, payload_state: str = "hot") -> str | None:
     if journal.get("status") != "committed" or str(journal.get("lifecycle_state") or "") != "finalized":
         return "transaction_not_finalized"
-    if str(journal.get("payload_state") or "hot") != "hot":
-        return "payload_not_hot"
+    if str(journal.get("payload_state") or "hot") != payload_state:
+        return "payload_not_" + payload_state
     if not str(journal.get("tenant_id") or ""):
         return "tenant_authority_missing"
     if bool(journal.get("legal_hold")):
         return "legal_hold"
     pinned_until = _parse_timestamp(journal.get("pinned_until"))
+    if journal.get("pinned_until") is not None and pinned_until is None:
+        return "pin_invalid"
     if pinned_until is not None and pinned_until > now:
         return "pinned"
     payload_gc_at = _parse_timestamp(journal.get("payload_gc_at"))
-    if payload_gc_at is None or payload_gc_at > now:
+    rollback_deadline = _parse_timestamp(journal.get("rollback_deadline"))
+    if payload_gc_at is None or rollback_deadline is None:
+        return "retention_deadline_unverified"
+    if max(payload_gc_at, rollback_deadline) > now:
         return "retention_active"
     return None
 
@@ -473,6 +480,16 @@ def _remove_empty_parents(path: Path, *, stop: Path) -> None:
         current = current.parent
 
 
+def _transaction_quarantine_dir(root: Path, agent_root: Path, journal_path: Path, journal: dict[str, Any]) -> Path | None:
+    run_id = journal.get("quarantine_run_id")
+    if not isinstance(run_id, str) or not run_id or Path(run_id).name != run_id or run_id == "..":
+        return None
+    path = root / ".storage_lifecycle" / "quarantine" / run_id / agent_root.name / journal_path.parent.name
+    if journal.get("quarantine_path") != path.relative_to(root).as_posix() or path.resolve() != path:
+        return None
+    return path
+
+
 def apply_transaction_quarantine(
     data_root: Path | str,
     manifest: dict[str, Any],
@@ -482,7 +499,7 @@ def apply_transaction_quarantine(
     grace: timedelta = DEFAULT_QUARANTINE_GRACE,
 ) -> dict[str, Any]:
     root = Path(data_root).resolve()
-    manifest_hash = _validate_manifest(manifest, expected_manifest_sha256)
+    manifest_hash = _validate_manifest(manifest, expected_manifest_sha256, mode="transaction_gc_dry_run")
     current = _now(now)
     run_id = str(manifest["run_id"])
     processed: list[dict[str, Any]] = []
@@ -501,31 +518,36 @@ def apply_transaction_quarantine(
                 continue
             transaction_dir = journal_path.parent
             payload_paths = _payload_paths(transaction_dir)
-            if not payload_paths:
+            quarantine_dir = root / ".storage_lifecycle" / "quarantine" / run_id / agent_root.name / transaction_dir.name
+            if quarantine_dir.resolve() != quarantine_dir:
+                skipped.append({**candidate, "reason": "quarantine_path_mismatch"})
+                continue
+            # A crash can leave either or both reviewed names at the destination
+            # before the journal update. Resume only this exact manifest's moves.
+            archived = _payload_paths(quarantine_dir)
+            present = {path.name for path in (*payload_paths, *archived)}
+            if not present or {str((transaction_dir / name).relative_to(root)) for name in present} != set(candidate["payload_paths"]):
                 skipped.append({**candidate, "reason": "payload_missing"})
                 continue
-            quarantine_dir = root / ".storage_lifecycle" / "quarantine" / run_id / agent_root.name / transaction_dir.name
+            if any(os.path.lexists(quarantine_dir / source.name) for source in payload_paths):
+                skipped.append({**candidate, "reason": "quarantine_destination_exists"})
+                continue
             quarantine_dir.mkdir(parents=True, exist_ok=True)
             for source in payload_paths:
-                destination = quarantine_dir / source.name
-                if destination.exists():
-                    skipped.append({**candidate, "reason": "quarantine_destination_exists"})
-                    break
-                os.replace(source, destination)
-            else:
-                journal.update(
-                    {
-                        "payload_state": "quarantined",
-                        "quarantine_run_id": run_id,
-                        "quarantine_path": _relative(root, quarantine_dir),
-                        "quarantined_at": current.isoformat(),
-                        "quarantine_delete_after": (current + max(grace, timedelta(0))).isoformat(),
-                        "gc_manifest_sha256": manifest_hash,
-                        "updated_at": current.isoformat(),
-                    }
-                )
-                asset_tx._atomic_write_json(journal_path, journal)
-                processed.append(candidate)
+                os.replace(source, quarantine_dir / source.name)
+            journal.update(
+                {
+                    "payload_state": "quarantined",
+                    "quarantine_run_id": run_id,
+                    "quarantine_path": _relative(root, quarantine_dir),
+                    "quarantined_at": current.isoformat(),
+                    "quarantine_delete_after": (current + max(grace, timedelta(0))).isoformat(),
+                    "gc_manifest_sha256": manifest_hash,
+                    "updated_at": current.isoformat(),
+                }
+            )
+            asset_tx._atomic_write_json(journal_path, journal)
+            processed.append(candidate)
         finally:
             asset_tx._unlock(handle)
     report = {
@@ -556,7 +578,12 @@ def restore_transaction_quarantine(data_root: Path | str, *, run_id: str) -> dic
         handle = asset_tx._lock(agent_root)
         try:
             journal = _read_journal(journal_path)
-            quarantine_dir = (root / str(journal.get("quarantine_path") or "")).resolve()
+            if journal.get("payload_state") != "quarantined" or journal.get("quarantine_run_id") != run_id:
+                continue
+            quarantine_dir = _transaction_quarantine_dir(root, agent_root, journal_path, journal)
+            if quarantine_dir is None:
+                skipped.append({"agent_id": agent_root.name, "transaction_id": journal_path.parent.name, "reason": "quarantine_path_mismatch"})
+                continue
             if not quarantine_dir.is_dir():
                 skipped.append({"agent_id": agent_root.name, "transaction_id": journal_path.parent.name, "reason": "quarantine_missing"})
                 continue
@@ -608,17 +635,17 @@ def build_transaction_sweep_manifest(
             continue
         if str(journal.get("payload_state") or "") != "quarantined":
             continue
-        if bool(journal.get("legal_hold")):
-            holds.append(_hold(agent_id=agent_root.name, journal_path=journal_path, data_root=root, reason="legal_hold"))
+        reason = _gc_eligibility(journal, now=current, payload_state="quarantined")
+        if reason:
+            holds.append(_hold(agent_id=agent_root.name, journal_path=journal_path, data_root=root, reason=reason))
             continue
-        pinned_until = _parse_timestamp(journal.get("pinned_until"))
         delete_after = _parse_timestamp(journal.get("quarantine_delete_after"))
-        if pinned_until is not None and pinned_until > current:
-            holds.append(_hold(agent_id=agent_root.name, journal_path=journal_path, data_root=root, reason="pinned"))
-            continue
         if delete_after is None or delete_after > current:
             continue
-        quarantine_dir = (root / str(journal.get("quarantine_path") or "")).resolve()
+        quarantine_dir = _transaction_quarantine_dir(root, agent_root, journal_path, journal)
+        if quarantine_dir is None:
+            holds.append(_hold(agent_id=agent_root.name, journal_path=journal_path, data_root=root, reason="quarantine_path_mismatch"))
+            continue
         if not quarantine_dir.is_dir():
             holds.append(_hold(agent_id=agent_root.name, journal_path=journal_path, data_root=root, reason="quarantine_missing"))
             continue
@@ -630,7 +657,7 @@ def build_transaction_sweep_manifest(
                 "journal_path": _relative(root, journal_path),
                 "journal_sha256": _sha256_file(journal_path),
                 "quarantine_path": _relative(root, quarantine_dir),
-                "candidate_bytes": _tree_bytes(quarantine_dir),
+                "candidate_bytes": _payload_bytes(quarantine_dir),
                 "reason": "quarantine_grace_elapsed",
             }
         )
@@ -659,7 +686,7 @@ def apply_transaction_sweep(
     now: datetime | None = None,
 ) -> dict[str, Any]:
     root = Path(data_root).resolve()
-    manifest_hash = _validate_manifest(manifest, expected_manifest_sha256)
+    manifest_hash = _validate_manifest(manifest, expected_manifest_sha256, mode="transaction_sweep_dry_run")
     current = _now(now)
     processed: list[dict[str, Any]] = []
     skipped: list[dict[str, Any]] = []
@@ -673,21 +700,25 @@ def apply_transaction_sweep(
                 continue
             journal = _read_journal(journal_path)
             delete_after = _parse_timestamp(journal.get("quarantine_delete_after"))
-            pinned_until = _parse_timestamp(journal.get("pinned_until"))
             if (
-                str(journal.get("payload_state") or "") != "quarantined"
-                or bool(journal.get("legal_hold"))
+                _gc_eligibility(journal, now=current, payload_state="quarantined")
                 or delete_after is None
                 or delete_after > current
-                or (pinned_until is not None and pinned_until > current)
             ):
                 skipped.append({**candidate, "reason": "candidate_changed"})
                 continue
-            quarantine_dir = (root / str(journal.get("quarantine_path") or "")).resolve()
+            quarantine_dir = _transaction_quarantine_dir(root, agent_root, journal_path, journal)
+            if quarantine_dir is None:
+                skipped.append({**candidate, "reason": "quarantine_path_mismatch"})
+                continue
             if not quarantine_dir.is_dir():
                 skipped.append({**candidate, "reason": "quarantine_missing"})
                 continue
-            shutil.rmtree(quarantine_dir)
+            for payload in _payload_paths(quarantine_dir):
+                if payload.is_dir() and not payload.is_symlink():
+                    shutil.rmtree(payload)
+                else:
+                    payload.unlink()
             journal.update(
                 {
                     "payload_state": "deleted",
@@ -698,7 +729,7 @@ def apply_transaction_sweep(
                 }
             )
             asset_tx._atomic_write_json(journal_path, journal)
-            _remove_empty_parents(quarantine_dir.parent, stop=root / ".storage_lifecycle" / "quarantine")
+            _remove_empty_parents(quarantine_dir, stop=root / ".storage_lifecycle" / "quarantine")
             processed.append(candidate)
         finally:
             asset_tx._unlock(handle)

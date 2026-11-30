@@ -160,3 +160,21 @@ async def test_projection_sweep_waits_for_the_quarantine_grace(tmp_path, monkeyp
     with _after_grace(monkeypatch):
         swept = await _run(root, "t0-projection-sweep", "--apply", *_reviewed(tmp_path, due), "--confirm")
     assert swept["processed_count"] == 1 and not archived.exists()
+
+
+@pytest.mark.asyncio
+async def test_legacy_import_segment_is_kept_whatever_its_index_entry_says(tmp_path):
+    root = tmp_path / "agents"
+    log = tmp_path / "old.log"
+    log.write_text("same legacy log")
+    first = ledger.import_legacy_t0_file(agent_id=uuid4(), session_id=uuid4(), data_root=root, legacy_path=log)
+    assert first.segment_id.startswith("legacy-")
+    # import_legacy_t0_file reuses this segment by its id alone, so an index entry that lost the
+    # import markers is still appendable.
+    index_path = first.path.parents[2] / "index.json"
+    index = json.loads(index_path.read_bytes())
+    index["segments"][0].pop("origin")
+    index["segments"][0]["seal_reason"] = "complete"
+    index_path.write_text(json.dumps(index))
+    mark = await _run(root, "t0-projection", "--dry-run")
+    assert mark["candidate_count"] == 0 and mark["kept_active_count"] == 1

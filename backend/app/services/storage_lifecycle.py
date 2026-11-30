@@ -987,8 +987,10 @@ def _projection_digest(path: Path, physical_copy: Path, index, segments) -> str:
                                            or not events.exists()):
         raise _ProjectionHold("legacy", "markdown_primary")
     if (segment.get("state") == "open" or index.get("active_segment_id") == segment_id
-        or segment.get("origin") == "legacy_t0_log" or segment.get("seal_reason") == "legacy_import"):
+        or segment.get("origin") == "legacy_t0_log" or segment.get("seal_reason") == "legacy_import"
+        or segment_id.startswith("legacy-")):
         # Imports of identical content from different paths append to the same "sealed" segment.
+        # import_legacy_t0_file finds that segment by its legacy-<digest> id alone, whatever the entry says.
         raise _ProjectionHold("active", "segment_still_appendable")
     session = path.parents[2]
     if (segment.get("state") != "sealed" or segment.get("path") != path.relative_to(session).as_posix()

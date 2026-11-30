@@ -3,8 +3,11 @@ import { useEffect, useRef } from 'react';
 import type { AgentChatMessage, ChatArtifactPart } from './chatRuntime';
 import { getArtifactOpenMode, isUserFacingDeliveryArtifact } from './artifactPresentation';
 
-/** Desktop only: on a phone the canvas never opens by itself, tapping the result card opens it (design RESULT §7). */
-const DESKTOP_QUERY = '(min-width: 761px)';
+/**
+ * Only where the canvas docks beside the conversation (v3Cards.css floats it over the conversation at 1180 px and
+ * below): on a phone or a narrow window it never opens by itself, tapping the result card opens it (design RESULT §7).
+ */
+export const DESKTOP_QUERY = '(min-width: 1181px)';
 
 export function artifactKey(artifact: Pick<ChatArtifactPart, 'id' | 'path' | 'snapshotHash'>): string {
   return `${artifact.id || artifact.path}:${artifact.snapshotHash || ''}`;

@@ -4394,7 +4394,7 @@
         "subagent": "协作助手",
         "hook": "自动检查",
         "mcp_server": "外部服务连接",
-        "other": "外部扩展"
+        "other": "其他扩展"
       },
       "marketplaceSourceUriPlaceholder": "来源地址",
       "marketplaceSourceConfigPlaceholder": "来源清单内容（高级）",

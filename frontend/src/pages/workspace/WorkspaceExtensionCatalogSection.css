@@ -140,10 +140,6 @@
 }
 
 .workspace-extension-catalog-sub {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 4px;
   margin-top: 3px;
   color: var(--text-secondary);
   font-size: 13px;
@@ -165,11 +161,7 @@
 }
 
 .workspace-extension-uri-wrap {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 6px;
-  max-width: 100%;
+  display: inline;
 }
 
 .workspace-extension-uri-host {
@@ -177,6 +169,7 @@
 }
 
 .workspace-extension-uri-toggle {
+  margin-left: 6px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -193,7 +186,8 @@
 }
 
 .workspace-extension-uri-full {
-  flex-basis: 100%;
+  display: block;
+  margin-top: 2px;
   color: var(--text-tertiary);
   font-size: 12px;
   overflow-wrap: anywhere;

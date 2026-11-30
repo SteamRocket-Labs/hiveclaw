@@ -4365,7 +4365,7 @@
         "subagent": "Helper",
         "hook": "Automatic check",
         "mcp_server": "Service connection",
-        "other": "External extension"
+        "other": "Other extension"
       },
       "marketplaceSourceUriPlaceholder": "Source address",
       "marketplaceSourceConfigPlaceholder": "Source manifest (advanced)",

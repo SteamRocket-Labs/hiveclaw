@@ -737,7 +737,7 @@ export default function WorkspaceExtensionCatalogSection({
                 <div className="workspace-extension-catalog-tags">
                   <span>{localizeExtensionFormat(entry.source_format, t)}</span>
                   <span>
-                    {entry.status !== 'review_required' && entry.review_id
+                    {entry.review_id
                       ? t('enterprise.extensions.reviewLinked', 'Submitted for review')
                       : localizeExtensionStatus(entry.status, t)}
                   </span>

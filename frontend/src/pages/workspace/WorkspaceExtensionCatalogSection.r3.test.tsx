@@ -137,3 +137,35 @@ describe('V3W3-TIDY Round 3 Item A: never shorten addresses, handle git+https/ht
     qc.clear();
   });
 });
+
+describe('V3W3-TIDY Round 3 Item B: imported entry with review_id shows 已提交审核, not 待审核', () => {
+  it('shows 已提交审核 and never 待审核 when an imported entry has review_id and status review_required', async () => {
+    extensionsMocks.listExternalExtensionCatalog.mockResolvedValue([]);
+    extensionsMocks.listMarketplaceSources.mockResolvedValue([]);
+    extensionsMocks.listMarketplaceEntries.mockResolvedValue([
+      {
+        id: 'ent-1',
+        source_id: 'src-1',
+        external_key: 'wrc-context7',
+        display_name: 'WRC Context7',
+        source_format: 'mcp_server',
+        source_uri: 'https://mcp.context7.com/mcp',
+        status: 'review_required',
+        review_id: 'rev-1',
+      },
+    ]);
+    extensionsMocks.dryRunLegacyPackMigration.mockResolvedValue({
+      migration_only: true,
+      blocks_new_entrypoint: true,
+      runtime_writes: [],
+      counts: { plugins: 0, assignments: 0, enabled_assignments: 0 },
+    });
+
+    const { container, qc } = renderCatalog('sources');
+    expect(await screen.findByText('WRC Context7')).toBeTruthy();
+    const row = container.querySelector('.workspace-extension-catalog-row') as HTMLElement;
+    expect(row.textContent).toContain('已提交审核');
+    expect(row.textContent).not.toContain('待审核');
+    qc.clear();
+  });
+});

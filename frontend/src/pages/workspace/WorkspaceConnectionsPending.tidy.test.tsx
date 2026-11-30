@@ -257,9 +257,9 @@ describe('V3W3-TIDY Item 1: Company Connections 待审核 and 更多 › 外部�
     expect(sourcesView.textContent).not.toContain('已关联审核');
     expect(sourcesView.textContent).not.toContain('待改动的运行配置');
     expect(sourcesView.textContent).not.toContain('旧插件迁移演练');
-    // v3 w3: submitted entry shows one status (待审核), not both 待审核 and 已提交审核.
-    expect(sourcesView.textContent).toContain('待审核');
-    expect(sourcesView.textContent).not.toContain('已提交审核');
+    // v3 w3: backend never clears entry.status='review_required' after approve/reject; an entry with review_id shows 已提交审核, not 待审核.
+    expect(sourcesView.textContent).toContain('已提交审核');
+    expect(sourcesView.textContent).not.toContain('待审核');
 
     // Legacy migration collapses to one line with action behind a disclosure when all counts are 0 and new entries are stopped.
     const migrationPanel = screen.getByTestId('legacy-pack-migration-panel');

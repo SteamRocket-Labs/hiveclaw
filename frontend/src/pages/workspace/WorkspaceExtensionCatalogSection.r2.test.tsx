@@ -527,8 +527,9 @@ describe('V3W3-TIDY Round 2 Item E: CSS scoping, en wording/plurals, dedicated c
     const sources = renderCatalog('sources');
     expect(await screen.findByText('WRC Context7')).toBeTruthy();
     const row = sources.container.querySelector('.workspace-extension-catalog-row') as HTMLElement;
-    expect(row.textContent).toContain('待审核');
-    expect(row.textContent).not.toContain('已提交审核');
+    // v3 w3: backend leaves entry.status='review_required' after approve/reject; submitted rows show 已提交审核, not 待审核.
+    expect(row.textContent).toContain('已提交审核');
+    expect(row.textContent).not.toContain('待审核');
     sources.qc.clear();
   });
 });

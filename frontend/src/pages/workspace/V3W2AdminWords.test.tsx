@@ -255,7 +255,8 @@ describe('V3 W2 admin screens plain Chinese copy', () => {
     expect(container.textContent).not.toContain('codex_plugin');
     expect(container.textContent).not.toContain('review_required');
     expect(container.textContent).toContain('外部服务连接');
-    expect(container.textContent).toContain('待审核');
+    // v3 w3: backend sets entry.status='review_required' and review_id on submit and never clears it after approve/reject; submitted rows read 已提交审核.
+    expect(container.textContent).toContain('已提交审核');
 
     // The approved catalog only ever holds 'available' / 'optional' rows, so the row must not claim "still needs submitting"
     // next to its 撤销 button, nor print a policy label that is identical on every row.
@@ -272,7 +273,9 @@ describe('V3 W2 admin screens plain Chinese copy', () => {
     const docsRow = rows.find((row) => row.textContent?.includes('WRC Docs'))!;
     expect(docsRow.textContent).toContain('可提交审核');
     const queuedRow = rows.find((row) => row.textContent?.includes('WRC Context7') && row.textContent?.includes('mcp.context7.com'))!;
-    expect(queuedRow.textContent).toContain('待审核');
+    // v3 w3: once review_id is set, the entry reads 已提交审核 rather than claiming it is still waiting in 待审核.
+    expect(queuedRow.textContent).toContain('已提交审核');
+    expect(queuedRow.textContent).not.toContain('待审核');
 
     // Admin can still expand the source creation form on demand
     fireEvent.click(screen.getByRole('button', { name: '添加来源' }));

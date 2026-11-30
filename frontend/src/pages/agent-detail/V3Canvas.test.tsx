@@ -464,4 +464,36 @@ describe('v3 canvas version that stays shut', () => {
     expect(screen.getAllByRole('button', { name: 'Open current file' })).toHaveLength(1);
     expect(screen.getByText('Continue with this file')).toBeTruthy();
   });
+
+  // The strict review's list of codes the source walk raises: memory, team memory and run-source refusals read as the source.
+  it.each([
+    ['explicit_memory_browser_denied', 403], ['explicit_memory_scoped_audience_unavailable', 503],
+    ['team_memory_audience_changed', 403], ['trigger_read_sources_unavailable', 503],
+    ['native_trigger_input_sources_unavailable', 503],
+  ])('says the source is the problem for the named refusal %s', async (code, status) => {
+    const { failed } = await pickOlderVersion(refusal(status, code, serverEnglish));
+    expect(failed.textContent).toContain('was removed, withdrawn or changed, or you no longer have access to it');
+    expect(failed.textContent).not.toContain('could not be opened');
+    expect(canvasText()).not.toContain(serverEnglish);
+    expect(canvasText()).not.toContain(code);
+  });
+
+  it.each([
+    'team_memory_audience_unavailable', 'project_shared_audience_unavailable', 'explicit_memory_source_cycle',
+    'explicit_memory_source_missing', 'project_source_cycle', 'group_history_sources_unavailable',
+    'learned_skill_review_sources_unavailable', 'skill_review_sources_unavailable', 'learned_skill_source_denied',
+    'trigger_context_sources_incomplete', 'explicit_memory_source_changed', 'team_memory_source_unverified',
+    'explicit_memory_reader_changed', 'team_memory_reader_changed',
+  ])('maps the sibling %s to the source family', (code) => {
+    expect(versionFailure(refusal(403, code, serverEnglish))).toBe('source');
+  });
+
+  it.each([
+    'explicit_memory_approval_required', 'explicit_memory_operation_denied', 'learned_skill_activation_denied',
+    'learned_skill_operation_required', 'project_access_denied', 'project_document_reader_unavailable',
+    'team_task_reader_unavailable', 'workspace_storage_unavailable', 'workspace_input_evidence_invalid',
+    'workspace_resource_changed',
+  ])('keeps %s out of the source family: it is not about a source', (code) => {
+    expect(versionFailure(refusal(403, code, serverEnglish))).toBe('unknown');
+  });
 });

@@ -97,13 +97,15 @@ export function artifactContributorLabel(artifact: ChatArtifactPart, fallbackAge
 }
 
 // What the version routes say when a stored version cannot be opened, by family so a new backend code needs no new line:
-//  source  - a source refusal or problem; the backend names them `<kind>_source_<state>` or `*_unverified`;
+//  source  - a source refusal or problem raised while the source chain is read: a code naming the source (`*_source_*`,
+//            `*_sources_*`), the audience or reader it is read for changing (`*_audience_changed`, `*_reader_changed`), a browser
+//            reader refused (`*_browser_denied`), or `*_unverified`;
 //  gone    - the file itself is no longer there (opening the current file would fail the same way);
 //  access  - a refusal about access itself (`workspace_resource_forbidden`, or a 403 that gives no code): the current file is
 //            refused the same way;
 //  missing - this version's own saved copy is missing or incomplete (the existing codes, or a bare 404);
 //  unknown - anything else, including a refusal with no reason and a lost connection.
-const VERSION_SOURCE_CODE = /_source_(access_denied|revoked|changed|unavailable|authority_unavailable)$|_unverified$/;
+const VERSION_SOURCE_CODE = /_sources?_|_audience_(changed|unavailable)$|_(browser_denied|reader_changed)$|_unverified$/;
 const VERSION_MISSING_CODES = new Set(['workspace_version_unavailable', 'workspace_file_version_unavailable']);
 export type VersionFailure = 'source' | 'gone' | 'access' | 'missing' | 'unknown';
 

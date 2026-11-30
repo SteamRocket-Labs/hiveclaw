@@ -307,7 +307,7 @@ const plazaLook = (sequence: number) => toolStep(sequence, 'plaza_list_posts', {
 export const LONG_NAME = '[E2E] 第五十轮助手';
 const ONE_LINE_DUTY = '面向销售团队的每周销售数据整理数字员工';
 const longPreview = () => toolStep(3, 'preview_agent_blueprint', {}, { durationMs: 800, result: JSON.stringify({
-  status: 'preview', blueprint_id: DRAFT_ID, blueprint_version: 1, blueprint_hash: 'sha256:draft', draft_status: 'awaiting_confirmation',
+  status: 'preview', blueprint_id: DRAFT_ID, planned_agent_id: NEW_AGENT_ID, blueprint_version: 1, blueprint_hash: 'sha256:draft', draft_status: 'awaiting_confirmation',
   blueprint: {
     name: LONG_NAME, primary_users: ['test123'],
     core_outputs: ['可逐项回溯到原始记录的结构化汇总表', '逻辑连贯、可直接提交的中文周报草稿', '口径不一致与缺数据的清单'],
@@ -392,7 +392,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
       user(1, '帮我建一个同事，以后每周一负责整理销售周报'),
       assistant(2, '好。我替它拟了一张名片，你看看：'),
       toolStep(3, 'preview_agent_blueprint', {}, { durationMs: 800, result: JSON.stringify({
-        status: 'preview', blueprint_id: DRAFT_ID, blueprint_version: 1, blueprint_hash: 'sha256:draft', draft_status: 'awaiting_confirmation',
+        status: 'preview', blueprint_id: DRAFT_ID, planned_agent_id: NEW_AGENT_ID, blueprint_version: 1, blueprint_hash: 'sha256:draft', draft_status: 'awaiting_confirmation',
         blueprint: {
           name: '周报助手', primary_users: ['你'], core_outputs: ['读销售台账', '按你的格式写周报', '对比上周和去年同期'],
           boundaries: '对外发送、改动共享文件前先问你。', permission_scope: 'self', first_task_autostart: false,
@@ -408,7 +408,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
       user(1, '帮我建一个同事，以后每周一负责整理销售周报'),
       assistant(2, '好。我替它拟了一张名片，你看看：'),
       toolStep(3, 'preview_agent_blueprint', {}, { durationMs: 800, result: JSON.stringify({
-        status: 'preview', blueprint_id: DRAFT_ID, blueprint_version: 1, blueprint_hash: 'sha256:draft', draft_status: 'awaiting_confirmation',
+        status: 'preview', blueprint_id: DRAFT_ID, planned_agent_id: NEW_AGENT_ID, blueprint_version: 1, blueprint_hash: 'sha256:draft', draft_status: 'awaiting_confirmation',
         blueprint: {
           name: '周报助手', primary_users: ['你'], core_outputs: ['读销售台账', '按你的格式写周报', '对比上周和去年同期'],
           boundaries: '对外发送、改动共享文件前先问你。', permission_scope: 'self', first_task_autostart: false,
@@ -525,7 +525,7 @@ export async function mockCards(page: Page, scenario: Scenario): Promise<CardsHa
     if (method === 'GET' && /\/hr-creation-drafts\//.test(path) && scenario.draft) {
       const done = scenario.draft === 'completed';
       return fulfillJson(route, {
-        blueprint_id: DRAFT_ID, blueprint_version: 1, draft_status: scenario.draft, creation_state: done ? 'created' : undefined,
+        blueprint_id: DRAFT_ID, planned_agent_id: NEW_AGENT_ID, blueprint_version: 1, draft_status: scenario.draft, creation_state: done ? 'created' : undefined,
         created_agent_id: done ? NEW_AGENT_ID : null, blueprint: {}, provisioning_steps: [],
       });
     }

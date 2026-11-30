@@ -47,6 +47,7 @@ class HrCreationDraftOut(BaseModel):
     manual_steps: list[str] = Field(default_factory=list)
     confirmed_by_user_id: str | None = None
     confirmed_at: str | None = None
+    planned_agent_id: str | None = None
     created_agent_id: str | None = None
     provisioning_task_id: str | None = None
     provisioning: dict[str, Any] = Field(default_factory=dict)

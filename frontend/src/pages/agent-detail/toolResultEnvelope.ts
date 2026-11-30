@@ -12,6 +12,7 @@ export interface CreateEmployeeToolResult {
 export interface HrPreviewToolResult {
   kind: 'hr_preview';
   blueprintId: string | null;
+  plannedAgentId?: string | null;
   blueprintVersion: number;
   blueprintHash: string | null;
   status: string;
@@ -270,6 +271,7 @@ export function parsePreviewAgentBlueprintResult(rawResult: unknown): HrPreviewT
   return {
     kind: 'hr_preview',
     blueprintId: typeof parsed.blueprint_id === 'string' ? parsed.blueprint_id : null,
+    ...(typeof parsed.planned_agent_id === 'string' && parsed.planned_agent_id ? { plannedAgentId: parsed.planned_agent_id } : {}),
     blueprintVersion: typeof parsed.blueprint_version === 'number' ? parsed.blueprint_version : 1,
     blueprintHash: typeof parsed.blueprint_hash === 'string' ? parsed.blueprint_hash : null,
     status: typeof parsed.draft_status === 'string' ? parsed.draft_status : 'legacy_preview',

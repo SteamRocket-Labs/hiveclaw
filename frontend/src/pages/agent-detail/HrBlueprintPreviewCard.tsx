@@ -12,7 +12,6 @@ import { useAuthStore } from '../../stores';
 import Avatar, { avatarToneIndex } from '../../components/ui/Avatar';
 import './HrBlueprintPreviewCard.css';
 import { blueprintStatusLabel } from './hrCreationStatus';
-import { predictedHrCreatedAgentId } from './hrCreationIdentity';
 import { buildNewSessionDraftNavigation } from './newSessionNavigation';
 import { agentDuty } from '../../utils/agentDuty';
 
@@ -281,11 +280,12 @@ export function HrBlueprintPreviewCard({ agentId, preview, onSendMessage }: HrBl
   const openEmployee = createdAgentId && durableAction !== 'retry';
   const joined = status === 'completed' && !stopped;
   const pillTone = joined ? 'joined' : status === 'awaiting_confirmation' && !stopped ? 'waiting' : undefined;
-  // v3 w3 (ask, item 3): the roster/header avatar hashes agent.id, and hr_provisioning_runner.py derives agent.id
-  // deterministically as uuid5(NAMESPACE_URL, `hive://hr-creation/${draft.id}`). Predicting it keeps one avatar from the
-  // waiting card to the joined colleague; createdAgentId stays authoritative once the colleague exists.
+  // v3 w3 (ask, r2): the backend exposes the deterministic future agent id as planned_agent_id on both the preview tool
+  // result and the draft payload (hr_creation_service.py planned_hr_agent_id), so the waiting card, joined card, and
+  // roster share one avatar without client-side UUID derivation; older transcripts without it fall back to blueprintId.
+  const plannedAgentId = draft?.planned_agent_id || canonicalPreview.plannedAgentId || preview.plannedAgentId;
   const identityId = createdAgentId
-    || predictedHrCreatedAgentId(draft?.blueprint_id || preview.blueprintId)
+    || plannedAgentId
     || preview.blueprintId
     || canonicalPreview.name
     || 'new';

@@ -169,3 +169,22 @@ def test_a_legacy_segment_is_never_rendered_even_when_the_session_has_events(tmp
     written.path.unlink()
     with pytest.raises(ledger.T0LedgerIntegrityError, match="t0_primary_missing"):
         ledger.read_t0_segment_markdown(written.path)
+
+
+def test_markdown_primary_replay_streams_the_file_instead_of_loading_it(tmp_path, monkeypatch):
+    # v3 fix: _parse_events_from_source only runs when events.jsonl is absent, so the render fallback can
+    # never apply there; it must stream source.md in chunks again rather than load the whole file.
+    written = _sealed_segment(tmp_path)
+    written.jsonl_path.unlink()
+    index_path = written.path.parents[2] / "index.json"
+    index = json.loads(index_path.read_bytes())
+    index["segments"][0].pop("events_path")
+    index_path.write_text(json.dumps(index))
+
+    def whole_file(*args, **kwargs):
+        raise AssertionError("replay must not load the whole projection")
+
+    monkeypatch.setattr(ledger, "read_t0_segment_markdown", whole_file)
+    events = ledger.replay_t0_session_events(agent_id=written.path.parents[6].name,
+        session_id=written.path.parents[2].name, data_root=tmp_path)
+    assert [event.content for event in events] == ["keep this evidence", "complete"]

@@ -1,4 +1,5 @@
 import hashlib
+import io
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -116,3 +117,21 @@ async def test_browser_spellings_read_the_same_file_before_and_after_quarantine(
     response = await files.download_file(agent, path, credentials=SimpleNamespace(credentials="local"), db=None)
     with response._snapshot_dir:
         assert Path(response.path).read_bytes() == original
+
+
+def test_a_present_projection_is_streamed_and_only_a_missing_one_is_built_in_memory(tmp_path):
+    from app.services.workspace_resource_authority import open_readable_workspace_file
+
+    agent = uuid4()
+    event = ledger.append_t0_session_event(agent_id=agent, session_id=uuid4(), role="user",
+        event_type="user_message", content="stream me", data_root=tmp_path)
+    ws = tmp_path / str(agent)
+    path = event.path.relative_to(ws).as_posix()
+    original = event.path.read_bytes()
+    with open_readable_workspace_file(ws, path) as source:
+        assert not isinstance(source, io.BytesIO) and source.fileno() >= 0
+        assert source.read(16) == original[:16]
+        assert source.read() == original[16:]
+    event.path.unlink()
+    with open_readable_workspace_file(ws, path) as rendered:
+        assert isinstance(rendered, io.BytesIO) and rendered.read() == original

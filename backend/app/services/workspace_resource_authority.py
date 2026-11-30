@@ -10,7 +10,7 @@ import os
 import shutil
 import stat
 import uuid
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
@@ -525,13 +525,7 @@ def workspace_read_backing_path(target: Path, path: str) -> Path:
     return target
 
 
-@contextmanager
-def open_readable_workspace_file(workspace: Path, path: str):
-    if not is_t0_segment_markdown(path):
-        with open_workspace_file(workspace, path) as stream:
-            yield stream
-        return
-
+def _render_t0_segment_markdown(workspace: Path, path: str) -> bytes:
     from app.memory.t0.ledger import T0LedgerIntegrityError, read_t0_segment_markdown
 
     @contextmanager
@@ -545,11 +539,22 @@ def open_readable_workspace_file(workspace: Path, path: str):
             raise
 
     try:
-        data = read_t0_segment_markdown(workspace / normalize_workspace_resource_path(path), open_file=open_segment_file)
+        return read_t0_segment_markdown(workspace / normalize_workspace_resource_path(path), open_file=open_segment_file)
     except (T0LedgerIntegrityError, OSError) as exc:
         raise WorkspaceAuthorityError("workspace_storage_unavailable", "The session evidence is unavailable.") from exc
-    with io.BytesIO(data) as projection:
-        yield projection
+
+
+@contextmanager
+def open_readable_workspace_file(workspace: Path, path: str):
+    """Open for reading. Only a T0 source.md that is absent is built (in memory) from its events."""
+    with ExitStack() as stack:
+        try:
+            source = stack.enter_context(open_workspace_file(workspace, path))
+        except WorkspaceAuthorityError as exc:
+            if not (is_t0_segment_markdown(path) and isinstance(exc.__cause__, FileNotFoundError)):
+                raise
+            source = stack.enter_context(io.BytesIO(_render_t0_segment_markdown(workspace, path)))
+        yield source
 
 
 def snapshot_workspace_file(

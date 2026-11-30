@@ -25,7 +25,6 @@ from app.services.workspace_resource_authority import (
     authorize_workspace_tool_path,
     delete_workspace_path,
     is_recovery_manifest_storage_path,
-    is_t0_segment_markdown,
     open_readable_workspace_file,
     resolve_workspace_storage_path,
     open_workspace_file,
@@ -427,8 +426,7 @@ def _list_files(
 
 
 def _read_receipted_workspace_bytes(read_root: Path, read_path: str, authority_scope, authority_path: str, *, snapshot=None):
-    reader = open_readable_workspace_file if is_t0_segment_markdown(read_path) else open_workspace_file
-    with reader(read_root, read_path) as source:
+    with open_readable_workspace_file(read_root, read_path) as source:
         if snapshot is None:
             raw = source.read()
             digest = hashlib.sha256(raw).hexdigest()

@@ -1344,42 +1344,42 @@ def _source_event_blocks(stream):
 
 def _parse_events_from_source(*, path: Path, segment_id: str) -> list[T0SessionEvent]:
     parsed: list[T0SessionEvent] = []
-    markdown = t0_markdown_text(read_t0_segment_markdown(path, check_blocks=True))
-    for match in _EVENT_BLOCK_RE.finditer(markdown):
-        try:
-            node = ET.fromstring(match.group())
-        except ET.ParseError:
-            continue
-        attrs = dict(node.attrib)
-        raw_metadata = node.findtext("metadata") or "{}"
-        try:
-            metadata = json.loads(raw_metadata)
-        except json.JSONDecodeError:
-            metadata = {"raw_metadata": raw_metadata}
-        if not isinstance(metadata, dict):
-            metadata = {"value": metadata}
-        parsed.append(
-            T0SessionEvent(
-                event_id=attrs.get("id", ""),
-                sequence=_safe_int(attrs.get("seq")),
-                event_type=attrs.get("event_type", ""),
-                role=attrs.get("role") or None,
-                content=node.findtext("content") or "",
-                created_at=attrs.get("created_at", ""),
-                message_id=attrs.get("message_id") or None,
-                actor_id=attrs.get("actor_id") or None,
-                runtime_task_id=attrs.get("runtime_task_id") or None,
-                turn_id=attrs.get("turn_id") or None,
-                intent_id=attrs.get("intent_id") or None,
-                source=attrs.get("source", ""),
-                sensitivity=attrs.get("sensitivity", ""),
-                metadata=metadata,
-                path=path,
-                segment_id=segment_id,
-                truth_path=path,
-                record_schema_version=MARKDOWN_PROJECTION_SCHEMA_VERSION,
+    with path.open(encoding="utf-8", errors="replace") as stream:
+        for block in _source_event_blocks(stream):
+            try:
+                node = ET.fromstring(block)
+            except ET.ParseError:
+                continue
+            attrs = dict(node.attrib)
+            raw_metadata = node.findtext("metadata") or "{}"
+            try:
+                metadata = json.loads(raw_metadata)
+            except json.JSONDecodeError:
+                metadata = {"raw_metadata": raw_metadata}
+            if not isinstance(metadata, dict):
+                metadata = {"value": metadata}
+            parsed.append(
+                T0SessionEvent(
+                    event_id=attrs.get("id", ""),
+                    sequence=_safe_int(attrs.get("seq")),
+                    event_type=attrs.get("event_type", ""),
+                    role=attrs.get("role") or None,
+                    content=node.findtext("content") or "",
+                    created_at=attrs.get("created_at", ""),
+                    message_id=attrs.get("message_id") or None,
+                    actor_id=attrs.get("actor_id") or None,
+                    runtime_task_id=attrs.get("runtime_task_id") or None,
+                    turn_id=attrs.get("turn_id") or None,
+                    intent_id=attrs.get("intent_id") or None,
+                    source=attrs.get("source", ""),
+                    sensitivity=attrs.get("sensitivity", ""),
+                    metadata=metadata,
+                    path=path,
+                    segment_id=segment_id,
+                    truth_path=path,
+                    record_schema_version=MARKDOWN_PROJECTION_SCHEMA_VERSION,
+                )
             )
-        )
     return parsed
 
 
@@ -1391,8 +1391,6 @@ def read_t0_evidence_file(path: Path) -> str:
                 while line := stream.readline(_MAX_EVENT_RECORD_BYTES + 1):
                     if len(line) > _MAX_EVENT_RECORD_BYTES:
                         raise T0LedgerIntegrityError("t0_record_too_large")
-        else:
-            return t0_markdown_text(read_t0_segment_markdown(path, check_blocks=True))
         return path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return ""

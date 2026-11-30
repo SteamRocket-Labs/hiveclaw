@@ -1175,11 +1175,3 @@ def apply_copy_cleanup(data_root, manifest, *, expected_manifest_sha256, family,
     }
     report["receipt_path"] = _relative(root, _write_receipt(root, report["run_id"], f"{family}-{action}", report))
     return report
-
-
-def build_staging_sweep_manifest(data_root, manifest, *, expected_manifest_sha256):
-    return build_copy_sweep_manifest(data_root, manifest, expected_manifest_sha256=expected_manifest_sha256, family="staging")
-
-
-def apply_staging_cleanup(data_root, manifest, *, expected_manifest_sha256, action):
-    return apply_copy_cleanup(data_root, manifest, expected_manifest_sha256=expected_manifest_sha256, family="staging", action=action)

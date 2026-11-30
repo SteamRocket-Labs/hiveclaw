@@ -15,3 +15,11 @@
 .artifact-continuation p[role="alert"] { color: var(--danger-text); }
 .artifact-continuation textarea { min-height: 60px; max-height: 140px; resize: vertical; }
 .artifact-continuation button { justify-self: end; }
+
+/* Phones: one button in place of the form, so the footer no longer pins a third of the screen over the document. */
+.v3c-canvas .artifact-continuation.is-folded {
+  display: flex;
+  justify-content: flex-end;
+  padding: 8px 14px;
+  overflow: visible;
+}

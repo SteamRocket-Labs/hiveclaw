@@ -15,6 +15,11 @@ export interface ArtifactContinuationContext {
   send: (text: string, options?: SessionMessageOptions) => void | Promise<unknown>;
 }
 
+/** Where the canvas goes full screen (v3Cards.css): the form there waits behind one button instead of pinning
+ * a third of the screen over the document. A phone does not become a desktop, so this is read once. */
+const PHONE_QUERY = '(max-width: 760px)';
+const onPhone = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(PHONE_QUERY).matches;
+
 export default function ArtifactContinuation({ artifact, workspaceAgentId, context, blocked, lastSavedHash }: {
   artifact: ChatArtifactPart;
   workspaceAgentId: string;
@@ -28,6 +33,7 @@ export default function ArtifactContinuation({ artifact, workspaceAgentId, conte
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [recorded, setRecorded] = useState(false);
+  const [folded, setFolded] = useState(onPhone);
   const draftRef = useRef('');
   const submitting = useRef(false);
   const mounted = useRef(true);
@@ -61,6 +67,13 @@ export default function ArtifactContinuation({ artifact, workspaceAgentId, conte
       if (mounted.current) setPending(false);
     }
   };
+  if (folded) {
+    return <div className="artifact-continuation is-folded">
+      <button type="button" className="btn btn-secondary" aria-expanded="false" onClick={() => setFolded(false)}>
+        {t('agent.chat.artifacts.continueEdit', 'Keep editing')}
+      </button>
+    </div>;
+  }
   return <form className="artifact-continuation" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
     <label htmlFor={inputId}>{t('agent.chat.artifacts.continueLabel', 'Continue with this file')}</label>
     <p>{blocked

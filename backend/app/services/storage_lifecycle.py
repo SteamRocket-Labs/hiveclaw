@@ -1143,10 +1143,10 @@ def apply_copy_cleanup(data_root, manifest, *, expected_manifest_sha256, family,
                     archived.parent.mkdir(parents=True, exist_ok=True)
                     os.replace(draft, archived)
                     try:
-                        if family == "t0_projection":
-                            _check_copy(family, item, draft, archived, cutoff)
-                        elif _sha256_file(archived) != item["sha256"]:
+                        if family == "staging" and _sha256_file(archived) != item["sha256"]:
                             raise ValueError("draft_changed_during_quarantine")
+                        # The job and package can change while the file moves: repeat the full check.
+                        _check_copy(family, item, draft, archived, cutoff)
                     except (ValueError, RuntimeError, OSError):
                         _restore_draft(archived, draft)
                         raise

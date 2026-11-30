@@ -221,3 +221,28 @@ async def test_staging_sweep_waits_for_the_quarantine_grace(tmp_path, committed_
     with _after_grace(monkeypatch):
         swept = await _run(root, "staging-sweep", "--apply", *_reviewed(tmp_path, due), "--confirm")
     assert swept["processed_count"] == 3 and not any(path.exists() for path in quarantined)
+
+
+@pytest.mark.asyncio
+async def test_staging_quarantine_rechecks_the_whole_package_after_the_move(tmp_path, committed_job, monkeypatch):
+    import os
+
+    # v3 fix: the move used to re-check only the moved bytes. The job and package can change while the
+    # draft is moving, so the same full check that runs before the move runs again afterwards.
+    root, job, package = committed_job
+    mark = await _run(root, "staging", "--dry-run", "--older-than-days", "30")
+    draft = job / "summary.candidate.md"
+    original = draft.read_bytes()
+    move = os.replace
+
+    def replace(source, destination):
+        if source == draft:
+            (package / "summary.md").write_text("republished while the draft moves")
+        move(source, destination)
+
+    monkeypatch.setattr(os, "replace", replace)
+    report = await _run(root, "staging", "--apply", *_reviewed(tmp_path, mark), "--confirm")
+    assert report["processed_count"] == 2
+    assert [item["reason"] for item in report["skipped"]] == ["distinct_or_missing_copy"]
+    assert draft.read_bytes() == original
+    assert not list((root / ".storage_lifecycle/quarantine").rglob("summary.candidate.md"))

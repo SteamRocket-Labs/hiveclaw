@@ -21,6 +21,7 @@ from app.models.external_capability import (
     ExternalExtensionComponent,
     ExternalExtensionHookRegistration,
 )
+from app.models.guard_policy import GuardPolicy
 from app.models.invocation_span import InvocationSpan
 from app.models.user import User
 from app.runtime.hooks import configure_hook_runtime, describe_hook_runtime_config, hook_registry
@@ -234,6 +235,72 @@ async def get_agent_runtime_health(
         "retry_available": any(bool(item.get("retryable")) for item in interrupted),
         "last_issue_at": max(issue_times) if issue_times else None,
     }
+
+
+# Written by the company console's action guardrails (WorkspaceGuardPolicySection).
+_CONTROL_PLANE_RULE_ID = "control_plane_default"
+_GUARD_BUILT_IN = {
+    "zone_guard": ("所有操作", {"deny": "公司规定一律不让同事执行。", "require_approval": "每一步都要先经过公司批准。"}),
+    "egress_guard": (
+        "对外发送的操作",
+        {"deny": "发到公司以外的消息、文件和命令一律拦下。", "require_approval": "发到公司以外的消息、文件和命令要先经过批准。"},
+    ),
+}
+_GUARD_EXTRA_EFFECT = {"deny": "命中时会拦下操作。", "require_approval": "命中时要先经过批准。"}
+_CHECK_EFFECT = {"deny": "命中时会拦下操作。", "ask": "命中时要先经过确认。"}
+
+
+def _member_line(value: object, limit: int = 120) -> str:
+    """One line of rule author text for members; empty when it carries a link."""
+    text = " ".join(str(value or "").split())
+    return "" if "://" in text else text[:limit]
+
+
+def _guard_policy_lines(policy: GuardPolicy | None) -> list[dict[str, str]]:
+    lines: list[dict[str, str]] = []
+    for lane, (built_in_name, built_in_text) in _GUARD_BUILT_IN.items():
+        rules = (getattr(policy, lane, None) or {}).get("tool_rules")
+        for rule in rules if isinstance(rules, list) else []:
+            decision = rule.get("decision") if isinstance(rule, dict) else None
+            if decision not in _GUARD_EXTRA_EFFECT:
+                continue  # an explicit allow stops and requires nothing
+            if rule.get("rule_id") == _CONTROL_PLANE_RULE_ID:
+                lines.append({"name": built_in_name, "description": built_in_text[decision]})
+            else:
+                lines.append({"name": _member_line(rule.get("reason")) or "公司附加规定",
+                              "description": _GUARD_EXTRA_EFFECT[decision]})
+    return lines
+
+
+@router.get("/agents/{agent_id}/company-rules")
+async def list_agent_company_rules(
+    agent_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> list[dict[str, str]]:
+    """Read-only names and one-line effects of the company rules that bind this colleague.
+
+    Same sources the company console edits under Rules: the action guardrails and the approved
+    company-layer automatic checks. Tool names, matchers, commands and ids stay out of the payload.
+    """
+
+    agent, _access_level = await check_agent_access(db, current_user, agent_id)
+    policy = await db.scalar(select(GuardPolicy).where(GuardPolicy.tenant_id == agent.tenant_id))
+    lines = _guard_policy_lines(policy)
+    hook = ExternalExtensionHookRegistration
+    rows = await db.execute(
+        _automatic_checks(agent.tenant_id).where(hook.status == "approved").order_by(hook.created_at, hook.id)
+    )
+    for registration, component_name, _creator_id, _creator_name in rows:
+        rule = parse_registration_rule(registration)
+        if rule is None or rule.kind != "declarative" or rule.layer != "company" or rule.decision not in _CHECK_EFFECT:
+            continue
+        reason = _member_line(registration.matcher_json.get("reason"))
+        lines.append({
+            "name": _member_line(component_name) or reason or "公司自动检查",
+            "description": f"{_CHECK_EFFECT[rule.decision]}{reason}".strip(),
+        })
+    return lines
 
 
 @router.get("/admin/agents/{agent_id}/runtime-hooks")

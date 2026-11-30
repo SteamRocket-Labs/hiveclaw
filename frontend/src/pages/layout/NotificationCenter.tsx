@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { assistantNameForDisplay } from '../assistant/assistantScope';
 import './NotificationCenter.css';
 import OffboardingNotice from './OffboardingNotice';
 
@@ -112,7 +113,7 @@ export default function NotificationCenter({
             <div className="notification-center-detail-footer">
               <span>
                 {selectedNotification.sender_name
-                  ? t('notifications.from', { name: selectedNotification.sender_name })
+                  ? t('notifications.from', { name: assistantNameForDisplay(selectedNotification.sender_name, t('assistant.title', 'My Assistant')) })
                   : ''}
               </span>
               <span>{selectedNotification.created_at ? new Date(selectedNotification.created_at).toLocaleString() : ''}</span>

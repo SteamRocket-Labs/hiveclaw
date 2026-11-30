@@ -17,6 +17,8 @@ import type { SessionWorkbenchHeaderModel } from './timelineModel';
 import { sessionTitleForUser } from './sessionTitlePresentation';
 import { PastedCredentialText } from './PastedCredentialNotice';
 import { buildNewSessionDraftNavigation } from '../agent-detail/newSessionNavigation';
+import { useOpenConversationLiveStatus } from '../agent-detail/useSidebarConversationRefresh';
+import type { OpenConversation } from '../../stores/openConversationWaiting';
 import './SessionWorkbenchChrome.css';
 
 /** Who the conversation is with. AgentDetail provides it; the header reads it so it needs no request of its own. */
@@ -69,6 +71,8 @@ export interface SessionHistoryMenuProps {
   onRemoveSession?: (sessionId: string) => void;
   /** Starts the draft in place (switches the active conversation at once); without it the menu navigates there. */
   onNewSession?: () => void;
+  /** The conversation on screen when it is the member's own: the header publishes the status it shows for it to the sidebar. */
+  openConversation?: OpenConversation | null;
 }
 
 /** The menu routes between conversations, so it needs a Router; mounted
@@ -209,6 +213,8 @@ export function SessionWorkbenchHeader({ model, history, manageHref }: {
   );
   const runIsGoing = model.status === 'running' || model.status === 'streaming' || model.phase === 'queued';
   const status = cardWaiting && !runIsGoing ? 'waiting' : model.status;
+  // The sidebar row, the in-flight bar and the in-flight list say what this header says, at the same moment.
+  useOpenConversationLiveStatus(client ?? undefined, history?.openConversation, status);
   const showRunStatus = status !== 'idle';
   const working = (status === 'running' || status === 'streaming') && model.phase !== 'queued';
   const waiting = status === 'waiting';

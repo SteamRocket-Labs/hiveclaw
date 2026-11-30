@@ -31,6 +31,7 @@ import {
 } from '../api/domains/companyKnowledge';
 import './CompanyKnowledgeControlPlane.css';
 import CompanyKnowledgeProjectionPanel from './CompanyKnowledgeProjectionPanel';
+import { assistantNameForSharedDisplay } from './assistant/assistantScope';
 import { formatLibraryDate } from './personal-knowledge/libraryHelpers';
 
 type ControlLane = 'intake' | 'review' | 'access' | 'lifecycle';
@@ -1716,7 +1717,7 @@ export default function CompanyKnowledgeControlPlane() {
     const agents = (agentsQuery.data ?? []).map((agent) => ({
       kind: 'agent' as const,
       key: agent.id,
-      label: agent.name,
+      label: assistantNameForSharedDisplay({ name: agent.name, isAgent: true, authorAgentId: agent.id, t }),
     }));
     return [...roles, ...users, ...agents];
   }, [agentsQuery.data, identityQuery.data, t]);

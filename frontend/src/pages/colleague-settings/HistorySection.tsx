@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { activityApi } from '../../api/domains/activity';
+import { autonomyApi } from '../../api/domains/autonomy';
 import { chatApi } from '../../api/domains/chat';
 import { taskApi } from '../../api/domains/tasks';
 import { triggerApi } from '../../api/domains/triggers';
@@ -28,6 +29,9 @@ function formatShortDate(value?: string | null): string {
   return `${month}-${day}`;
 }
 
+// GET /agents/{id}/runtime-tasks answers at most this many, over the last 30 days (autonomy_overview.list_agent_runtime_task_views).
+const HANDOFF_READ_LIMIT = 200;
+
 interface HistorySectionProps {
   agent: Agent;
 }
@@ -44,6 +48,14 @@ export default function HistorySection({ agent }: HistorySectionProps) {
     queryKey: ['agent-tasks', agent.id],
     queryFn: () => taskApi.list(agent.id),
     enabled: Boolean(agent.id),
+  });
+
+  // v3 w4: the work this colleague handed to other colleagues in the member's conversations: every delegation RuntimeTask whose parent
+  // is this colleague, a first task given to a colleague it has just created included. Not the business tasks listed below.
+  const handoffsQuery = useQuery({
+    queryKey: ['agent-handoffs', user?.id, agent.id],
+    queryFn: () => autonomyApi.listRuntimeTasks(agent.id, { taskType: 'delegation', limit: HANDOFF_READ_LIMIT }),
+    enabled: Boolean(agent.id && user?.id),
   });
 
   const triggersQuery = useQuery({
@@ -65,6 +77,10 @@ export default function HistorySection({ agent }: HistorySectionProps) {
   });
 
   const tasks = Array.isArray(tasksQuery.data) ? (tasksQuery.data as Task[]) : [];
+  // Until the read has answered (or when it failed) the card shows a dash: a number it does not know would claim more than the system did.
+  const handoffCount = handoffsQuery.isSuccess && Array.isArray(handoffsQuery.data)
+    ? (handoffsQuery.data.length >= HANDOFF_READ_LIMIT ? `${HANDOFF_READ_LIMIT}+` : String(handoffsQuery.data.length))
+    : '–';
   const triggers = Array.isArray(triggersQuery.data) ? triggersQuery.data : [];
   const ownedTriggers = agent.access_level === 'operator'
     ? []
@@ -95,14 +111,15 @@ export default function HistorySection({ agent }: HistorySectionProps) {
     <>
       <div className="v3-pg-title">
         <h2>{t('v3Settings.colleague.history.title', 'What it has done')}</h2>
-        <p>{t('v3Settings.colleague.history.intro', 'Delegated work, scheduled tasks, and usage. Open work log to inspect each step.')}</p>
+        <p>{t('v3Settings.colleague.history.intro', 'Work handed to colleagues, tasks assigned to it, scheduled tasks, and usage. Open work log to inspect each step.')}</p>
       </div>
 
       {/* Stats */}
       <div className="v3-stats">
         <div className="v3-stat">
-          <span className="v3-meta">{t('v3Settings.colleague.history.statTasks', 'Work handed out')}</span>
-          <b>{tasks.length}</b>
+          <span className="v3-meta">{t('v3Settings.colleague.history.statHandoffs', 'Work handed to colleagues')}</span>
+          <b>{handoffCount}</b>
+          <span className="v3-meta">{t('v3Settings.colleague.history.statHandoffsSub', 'Last 30 days, started by you')}</span>
         </div>
         <div className="v3-stat">
           <span className="v3-meta">{t('v3Settings.colleague.history.statUsage', 'Monthly usage')}</span>
@@ -144,10 +161,10 @@ export default function HistorySection({ agent }: HistorySectionProps) {
         <ScheduledWork agentId={agent.id} embedded />
       </section>
 
-      {/* 最近交出去的事 */}
+      {/* 分给它的任务 */}
       <section className="v3-sec">
         <div className="v3-sec-head">
-          <h3>{t('v3Settings.colleague.history.recentTasks', 'Recent work')}</h3>
+          <h3>{t('v3Settings.colleague.history.recentTasks', 'Tasks assigned to it')}</h3>
           <span className="v3-sec-actions">
             <button
               type="button"
@@ -164,7 +181,7 @@ export default function HistorySection({ agent }: HistorySectionProps) {
           {tasksQuery.isLoading ? (
             <p className="v3-li-empty">{t('common.loading', 'Loading...')}</p>
           ) : tasks.length === 0 ? (
-            <p className="v3-li-empty">{t('v3Settings.colleague.history.noTasks', 'No work handed out yet.')}</p>
+            <p className="v3-li-empty">{t('v3Settings.colleague.history.noTasks', 'No tasks assigned to it yet.')}</p>
           ) : (
             tasks.slice(0, 6).map((task) => {
               const badge = taskStatusMeta(task.status);

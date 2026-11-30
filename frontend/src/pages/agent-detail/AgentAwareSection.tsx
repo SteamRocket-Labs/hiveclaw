@@ -8,6 +8,7 @@ import { planApi } from '../../api/domains/plans';
 import { triggerApi } from '../../api/domains/triggers';
 import { autonomyApi } from '../../api/domains/autonomy';
 import { agentApi } from '../../api/domains/agents';
+import { useSharedAssistantName } from '../assistant/assistantScope';
 import { listWorkflowDefinitions } from '../../api/domains/workflows';
 import { requestAppConfirm } from '../../components/AppDialogs';
 import { StructuredToolResultBody } from './StructuredToolResult';
@@ -115,6 +116,7 @@ export default function AgentAwareSection({
   onReviewWakeInPlanMode,
 }: AgentAwareSectionProps) {
   const { t, i18n } = useTranslation();
+  const assistantName = useSharedAssistantName();
   const [artifactView, setArtifactView] = React.useState<any | null>(null);
   const [artifactLoading, setArtifactLoading] = React.useState(false);
   const [showCreateWake, setShowCreateWake] = React.useState(initialShowCreateWake);
@@ -519,7 +521,7 @@ export default function AgentAwareSection({
               >
                 {agents.map((agent: any) => (
                   <option key={agent.id} value={agent.id}>
-                    {agent.name || agent.id}
+                    {agent.name ? assistantName(agent.name, agent.id, agent.creator_username ?? null) : agent.id}
                   </option>
                 ))}
               </select>

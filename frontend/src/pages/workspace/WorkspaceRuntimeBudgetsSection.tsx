@@ -407,7 +407,7 @@ export default function WorkspaceRuntimeBudgetsSection({ agentId }: Props) {
                 'Saving creates a company policy that takes priority over the platform default. It does not turn protection on; protection is already active.',
               )}
             </p>
-            <div className="workspace-runtime-profile-tabs" aria-label={t('runtimeBudgets.profileTabs', 'Runtime budget policy groups')}>
+            <div className="workspace-runtime-profile-tabs" aria-label={t('runtimeBudgets.profileTabs', 'Runtime limit groups')}>
               <button className={profile === 'interactive' ? 'active' : ''} onClick={() => selectProfile('interactive')} type="button">
                 {t('runtimeBudgets.interactiveRuntime', 'Interactive')}
               </button>

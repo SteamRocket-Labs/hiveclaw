@@ -9,6 +9,7 @@ import { planApi } from '../../api/domains/plans';
 import { getWorkflowPreview, previewWorkflowCandidate, startWorkflow } from '../../api/domains/workflows';
 import type { ToolCallMeta, WorkflowPreviewToolMeta } from './toolResultEnvelope';
 import type { SessionMessageOptions } from './ArtifactContinuation';
+import { assistantNameForDisplay } from '../assistant/assistantScope';
 
 const HrCreationHandoffCard = lazy(() => import('./HrCreationHandoffCard'));
 const InlineApprovalCard = lazy(() => import('./InlineApprovalCard'));
@@ -538,7 +539,8 @@ export function StructuredToolResultBody({
         <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{toolMeta.message}</div>
         {toolMeta.agentName && (
           <div style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>
-            <strong>{t('agent.chat.toolResults.agentName', 'Agent')}:</strong> {toolMeta.agentName}
+            <strong>{t('agent.chat.toolResults.agentName', 'Agent')}:</strong>{' '}
+            {assistantNameForDisplay(toolMeta.agentName, t('assistant.title', 'My Assistant'))}
           </div>
         )}
       </div>

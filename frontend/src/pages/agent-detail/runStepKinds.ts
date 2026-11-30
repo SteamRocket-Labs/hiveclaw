@@ -24,8 +24,9 @@ export function toolNameOf(step: RunStepSnapshot): string | null {
   return typeof toolName === 'string' && toolName.trim() ? toolName : null;
 }
 
-/** The platform's own bookkeeping: looking up tools, loading skills or memory.
- * Never shown as a step, never counted. */
+/** The platform's own bookkeeping: looking up tools, loading skills or memory, reading the clock, noting
+ * a finding in the work ledger. None of it is work done for the member, so it is never shown as a step
+ * and never counted (v3 w4: "查看时间。已返回结果" and "处理请求。已返回结果" read as vague work). */
 const INTERNAL_TOOL_NAMES = new Set([
   'load_skill',
   'tool_search',
@@ -36,6 +37,8 @@ const INTERNAL_TOOL_NAMES = new Set([
   'mcp_auth_status',
   'read_ledger',
   'get_goal',
+  'get_current_time',
+  'record_finding',
 ]);
 const INTERNAL_TITLES = new Set(['Load skill', 'Loading tools']);
 

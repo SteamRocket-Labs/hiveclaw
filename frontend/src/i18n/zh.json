@@ -942,7 +942,7 @@
       "writeFile": "写入工作区文件",
       "commandEscalation": "运行一次工作区命令",
       "localAgentDispatch": "向已连接的本地员工派发工作",
-      "planAuthorization": "使用已确认的计划授权",
+      "planAuthorization": "按确认过的方案继续执行",
       "employeeAction": "审核员工操作"
     },
     "fields": {
@@ -2602,8 +2602,8 @@
         },
         "permissionModeDesc": {
           "auto": "低风险自动批准，高风险在会话内请求确认",
-          "default": "敏感会话动作执行前先请求批准",
-          "bypassPermissions": "跳过会话内批准弹窗，但仍遵守企业硬规则"
+          "default": "做重要操作前先问你",
+          "bypassPermissions": "不在这段对话里逐项询问，但仍遵守公司规则"
         },
         "planModeActive": "计划模式",
         "goalModeActive": "目标模式",
@@ -3836,7 +3836,8 @@
       "history": "审批历史",
       "noRecords": "暂无审批记录。",
       "pendingCount": "{{count}} 项待审批",
-      "reject": "拒绝"
+      "reject": "拒绝",
+      "waitingForOthers": "等其他人决定"
     },
     "details": "详情",
     "mcpConnect": {
@@ -4097,7 +4098,7 @@
     "activePolicy": "当前生效策略",
     "noPolicy": "内置默认保护已生效。",
     "overrideNote": "保存后会创建公司策略，并优先于平台默认值生效；这不是开启保护，保护已经默认生效。",
-    "profileTabs": "运行保护策略分组",
+    "profileTabs": "运行上限分组",
     "interactiveRuntime": "真人对话",
     "dailyRuntime": "日常运行",
     "dynamicWorkflow": "Dynamic Workflow",
@@ -5394,6 +5395,7 @@
     "serviceUnavailable": "服务暂时没有响应，请稍后再试。",
     "networkFailed": "网络连接失败，请检查网络后重试。",
     "requestFailed": "操作未能完成，请稍后重试。",
+    "serverUnreachable": "连不上服务器",
     "create": "创建",
     "save": "保存",
     "saving": "保存中...",
@@ -7159,8 +7161,9 @@
       },
       "history": {
         "title": "它做过什么",
-        "intro": "交出去的事、定时任务和用量。想看每一步怎么做的，打开工作记录。",
-        "statTasks": "交出去的事",
+        "intro": "交给同事的事、分给它的任务、定时任务和用量。想看每一步怎么做的，打开工作记录。",
+        "statHandoffs": "交给同事的事",
+        "statHandoffsSub": "近 30 天，你发起的",
         "statUsage": "本月用量",
         "statUsageToday": "今日 {{today}}",
         "usageAmount": "{{value}} 文本单位",
@@ -7168,9 +7171,9 @@
         "usageUnitExplain": "按读写文本量计",
         "statSchedules": "定时任务",
         "schedules": "定时任务",
-        "recentTasks": "最近交出去的事",
+        "recentTasks": "分给它的任务",
         "allTasks": "全部",
-        "noTasks": "还没有交出去的事。",
+        "noTasks": "还没有分给它的任务。",
         "statusDone": "完成",
         "statusRunning": "进行中",
         "statusFailed": "没做完",
@@ -7335,8 +7338,8 @@
       "disabledHint": "没启用",
       "sectionLimits": "上限",
       "sectionLimitsDesc": "到上限时数字员工停下，对话里写「已停止：本月用量到上限」，并告诉负责人。",
-      "limitRuntimeTitle": "运行保护策略",
-      "limitRuntimeSub": "全公司、交互与定时任务运行保护",
+      "limitRuntimeTitle": "运行上限与保护",
+      "limitRuntimeSub": "每次运行最多能做多少",
       "limitQuotasTitle": "默认数字员工用量与定时任务上限",
       "limitQuotasSub": "新员工每日/每月默认上限与定时任务频率",
       "limitMemberTitle": "每位成员 · 每月",
@@ -7351,7 +7354,7 @@
       "tabConnections": "连接",
       "subtabCatalog": "可添加服务",
       "subtabConnected": "已接入服务",
-      "subtabCustomApi": "自定义接口",
+      "subtabCustomApi": "自建连接",
       "tabPending": "待审核",
       "tabSkills": "技能",
       "tabChat": "聊天软件",
@@ -7511,6 +7514,10 @@
       "plazaPosts": "发了 {{count}} 条帖子",
       "plazaPosts_one": "发了 {{count}} 条帖子",
       "plazaPosts_other": "发了 {{count}} 条帖子",
+      "remember": "记住了 {{count}} 条",
+      "remember_one": "记住了 {{count}} 条",
+      "remember_other": "记住了 {{count}} 条",
+      "app": "用了 {{names}}",
       "steps": "做了 {{count}} 步",
       "steps_one": "做了 {{count}} 步",
       "steps_other": "做了 {{count}} 步"
@@ -7521,7 +7528,11 @@
     },
     "memory": {
       "saved": "已记住：",
-      "edit": "改"
+      "edit": "改",
+      "forget": "忘掉",
+      "forgotten": "已忘掉：",
+      "alreadyGone": "这条已经改过或删掉了。",
+      "forgetFailed": "暂时没能忘掉，请重试。"
     },
     "process": {
       "stepsLabel": "做了什么",

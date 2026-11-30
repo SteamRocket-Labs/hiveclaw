@@ -76,7 +76,9 @@ it.each([
   expand(container);
   // Controller ruling X3b r3 item 1: typed memory arguments alone cannot prove success.
   // v3 w2: the finished write reads as the grouped row "写了 <file>"; the receipt text still never shows.
-  expect(container.querySelector('p')?.textContent).toBe(toolName === 'write_file' ? '写了 run8-count.md' : '保存记忆。已返回结果');
+  // v3 w4: a save the backend proved with its typed `remembered` field is counted, "记住了 1 条"; a save without that
+  // proof (the first test above) keeps "保存记忆。已返回结果".
+  expect(container.querySelector('p')?.textContent).toBe(toolName === 'write_file' ? '写了 run8-count.md' : '记住了 1 条');
   // v3: the step row still states no success; the backend's own receipt is the separate quiet
   // "已记住" line under the run, which is the only place the word appears.
   if (toolName === 'save_memory') {

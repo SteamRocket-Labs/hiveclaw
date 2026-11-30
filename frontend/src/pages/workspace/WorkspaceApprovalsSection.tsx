@@ -30,6 +30,12 @@ interface WorkspaceApproval extends ApprovalRequestLike {
   team_reviewers?: Array<{ user_id: string; name: string; grant_id: string | null }> | null;
 }
 
+export function pairedComputerShortName(name: string): string {
+  const trimmed = name.trim();
+  const stripped = trimmed.replace(/\.local$/i, '');
+  return stripped || trimmed;
+}
+
 export default function WorkspaceApprovalsSection({
   selectedTenantId,
   businessTeamId,
@@ -92,8 +98,8 @@ export default function WorkspaceApprovalsSection({
             />
             <div style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>
               {approval.action_type === 'local_agent.execute' && approval.agent_name
-                // For this action the row's employee is the paired computer, named as in 设置 › 你的电脑.
-                ? t('approvalRequest.onComputer', 'Paired computer "{{name}}"', { name: approval.agent_name })
+                // For this action the row's employee is the paired computer, named without any .local host suffix.
+                ? t('approvalRequest.onComputer', 'Paired computer "{{name}}"', { name: pairedComputerShortName(approval.agent_name) })
                 : colleague} · {new Date(approval.created_at).toLocaleString()}
             </div>
             {askAgain ? (

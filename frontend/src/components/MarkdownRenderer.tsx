@@ -11,6 +11,7 @@ import {
   downloadAuthenticatedBrowserResource,
 } from '../utils/authenticatedResource';
 import AuthenticatedImage from './AuthenticatedImage';
+import './MarkdownRenderer.css';
 
 const CREDENTIAL_QUERY_KEYS = new Set([
   'access_token',
@@ -145,6 +146,25 @@ function MarkdownLink({
   );
 }
 
+const COMPACT_TABLE_CELL_MAX_CHARS = 16;
+
+function plainNodeText(node: React.ReactNode): string {
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(plainNodeText).join('');
+  if (React.isValidElement<{ children?: React.ReactNode }>(node)) {
+    return plainNodeText(node.props.children);
+  }
+  return '';
+}
+
+function tableCellClassName(children: React.ReactNode, existing?: string): string {
+  const text = plainNodeText(children).trim();
+  const cellClass = !text || (!text.includes('\n') && text.length <= COMPACT_TABLE_CELL_MAX_CHARS)
+    ? 'md-cell-compact'
+    : 'md-cell-wrap';
+  return [existing, cellClass].filter(Boolean).join(' ');
+}
+
 const markdownComponents: Components = {
   h1: (props) => <h1 {...props} className="md-h md-h1" />,
   h2: (props) => <h2 {...props} className="md-h md-h2" />,
@@ -153,7 +173,21 @@ const markdownComponents: Components = {
   h5: (props) => <h5 {...props} className="md-h md-h5" />,
   h6: (props) => <h6 {...props} className="md-h md-h6" />,
   blockquote: (props) => <blockquote {...props} className="md-quote" />,
-  table: (props) => <table {...props} className="md-table" />,
+  table: ({ node: _node, ...props }) => (
+    <div className="md-table-wrap">
+      <table {...props} className="md-table" />
+    </div>
+  ),
+  th: ({ node: _node, className, children, ...props }) => (
+    <th {...props} className={tableCellClassName(children, className)}>
+      {children}
+    </th>
+  ),
+  td: ({ node: _node, className, children, ...props }) => (
+    <td {...props} className={tableCellClassName(children, className)}>
+      {children}
+    </td>
+  ),
   ul: (props) => <ul {...props} className="md-list" />,
   ol: (props) => <ol {...props} className="md-list" />,
   hr: (props) => <hr {...props} className="md-hr" />,

@@ -457,7 +457,11 @@ export default function Plaza() {
     });
 
     const mentionables = [
-        ...agents.map((a: any) => ({ id: a.id, name: a.name, isAgent: true })),
+        ...agents.map((a: any) => ({
+            id: a.id,
+            name: authorName({ author_id: a.id, author_type: 'agent', author_name: a.name }),
+            isAgent: true,
+        })),
         ...users.map((u: any) => ({ id: u.id, name: u.display_name, isAgent: false }))
     ];
 
@@ -705,12 +709,15 @@ export default function Plaza() {
                             title={`${t('plaza.onlineAgents', 'Online Agents')} (${runningAgents.length})`}
                         >
                             <div className="plaza-online-agents">
-                                {runningAgents.slice(0, 12).map((a: Agent) => (
-                                    <div key={a.id} title={agentNameForDisplay(a.name, t)} className="plaza-online-agent">
-                                        {agentNameForDisplay(a.name, t)[0]?.toUpperCase()}
-                                        <span className="plaza-online-agent-dot" />
-                                    </div>
-                                ))}
+                                {runningAgents.slice(0, 12).map((a: Agent) => {
+                                    const label = authorName({ author_id: a.id, author_type: 'agent', author_name: a.name });
+                                    return (
+                                        <div key={a.id} title={label} className="plaza-online-agent">
+                                            {label[0]?.toUpperCase()}
+                                            <span className="plaza-online-agent-dot" />
+                                        </div>
+                                    );
+                                })}
                             </div>
                         </SidebarSection>
                     )}

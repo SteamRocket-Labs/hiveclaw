@@ -967,7 +967,7 @@
       "writeFile": "Write a workspace file",
       "commandEscalation": "Run one workspace command",
       "localAgentDispatch": "Send work to a connected local employee",
-      "planAuthorization": "Use a confirmed plan authorization",
+      "planAuthorization": "Continue with an approved plan",
       "employeeAction": "Review an employee action"
     },
     "fields": {
@@ -2602,8 +2602,8 @@
         },
         "permissionModeDesc": {
           "auto": "Approve low-risk actions and ask for risky ones",
-          "default": "Ask before sensitive session actions",
-          "bypassPermissions": "Bypass session prompts, still obey enterprise rules"
+          "default": "Ask you before important actions",
+          "bypassPermissions": "Skip per-action prompts in this chat, still follow company rules"
         },
         "planModeActive": "Plan Mode",
         "goalModeActive": "Goal mode",
@@ -3836,7 +3836,8 @@
       "history": "Approval history",
       "noRecords": "No approval records yet.",
       "pendingCount": "{{count}} pending approvals",
-      "reject": "Reject"
+      "reject": "Reject",
+      "waitingForOthers": "Waiting for someone else to decide"
     },
     "details": "Details",
     "mcpConnect": {
@@ -4097,7 +4098,7 @@
     "activePolicy": "Effective policy",
     "noPolicy": "Built-in default protection is active.",
     "overrideNote": "Saving creates a company policy that takes priority over the platform default. It does not turn protection on; protection is already active.",
-    "profileTabs": "Runtime budget policy groups",
+    "profileTabs": "Runtime limit groups",
     "interactiveRuntime": "Interactive",
     "dailyRuntime": "Daily runtime",
     "dynamicWorkflow": "Dynamic Workflow",
@@ -5394,6 +5395,7 @@
     "serviceUnavailable": "The service is not responding. Please try again later.",
     "networkFailed": "Could not connect. Check your network and try again.",
     "requestFailed": "The operation could not be completed. Please try again later.",
+    "serverUnreachable": "Cannot reach the server",
     "create": "Create",
     "save": "Save",
     "saving": "Saving…",
@@ -7159,8 +7161,9 @@
       },
       "history": {
         "title": "What it has done",
-        "intro": "Delegated work, scheduled tasks, and usage. Open work log to inspect each step.",
-        "statTasks": "Work handed out",
+        "intro": "Work handed to colleagues, tasks assigned to it, scheduled tasks, and usage. Open work log to inspect each step.",
+        "statHandoffs": "Work handed to colleagues",
+        "statHandoffsSub": "Last 30 days, started by you",
         "statUsage": "Monthly usage",
         "statUsageToday": "Today {{today}}",
         "usageAmount": "{{value}} text units",
@@ -7168,9 +7171,9 @@
         "usageUnitExplain": "Counted by text read and written",
         "statSchedules": "Scheduled tasks",
         "schedules": "Scheduled tasks",
-        "recentTasks": "Recent work",
+        "recentTasks": "Tasks assigned to it",
         "allTasks": "All",
-        "noTasks": "No work handed out yet.",
+        "noTasks": "No tasks assigned to it yet.",
         "statusDone": "Done",
         "statusRunning": "Running",
         "statusFailed": "Failed",
@@ -7335,8 +7338,8 @@
       "disabledHint": "Disabled",
       "sectionLimits": "Limits",
       "sectionLimitsDesc": "When a limit is reached, the digital employee pauses and notifies its owner.",
-      "limitRuntimeTitle": "Runtime protection policies",
-      "limitRuntimeSub": "Company-wide interactive and scheduled runtime limits",
+      "limitRuntimeTitle": "Runtime limits & safeguards",
+      "limitRuntimeSub": "How much a single run can do",
       "limitQuotasTitle": "Default employee usage & schedule caps",
       "limitQuotasSub": "Default daily/monthly limits and scheduled trigger rates",
       "limitMemberTitle": "Per member · monthly",
@@ -7511,6 +7514,10 @@
       "plazaPosts": "Posted {{count}} posts",
       "plazaPosts_one": "Posted {{count}} post",
       "plazaPosts_other": "Posted {{count}} posts",
+      "remember": "Remembered {{count}} items",
+      "remember_one": "Remembered {{count}} item",
+      "remember_other": "Remembered {{count}} items",
+      "app": "Used {{names}}",
       "steps": "Did {{count}} steps",
       "steps_one": "Did {{count}} step",
       "steps_other": "Did {{count}} steps"
@@ -7521,7 +7528,11 @@
     },
     "memory": {
       "saved": "Remembered: ",
-      "edit": "Edit"
+      "edit": "Edit",
+      "forget": "Forget",
+      "forgotten": "Forgotten: ",
+      "alreadyGone": "This memory was already changed or removed.",
+      "forgetFailed": "Could not forget this memory. Please try again."
     },
     "process": {
       "stepsLabel": "What I did",

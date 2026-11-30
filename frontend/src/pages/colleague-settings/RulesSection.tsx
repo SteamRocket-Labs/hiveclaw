@@ -7,7 +7,7 @@ import { memoryApi } from '../../api/domains/memory';
 import Modal from '../../components/ui/Modal';
 import { useAuthStore } from '../../stores';
 import type { Agent } from '../../types';
-import { useAssistantTenant } from '../assistant/assistantScope';
+import { useAssistantTenant, useSharedAssistantName } from '../assistant/assistantScope';
 import { SettingsIcon } from '../my-settings/settingsIcons';
 
 const AgentActionPolicyCard = lazy(() => import('../agent-detail/AgentActionPolicyCard'));
@@ -33,6 +33,7 @@ export default function RulesSection({
   const queryClient = useQueryClient();
   const user = useAuthStore((state) => state.user);
   const tenant = useAssistantTenant(user?.tenant_id || null);
+  const assistantName = useSharedAssistantName(tenant);
 
   const [deletingMemoryId, setDeletingMemoryId] = useState<string | null>(null);
   const [confirmDeleteMemory, setConfirmDeleteMemory] = useState<{ id: string; content: string } | null>(null);
@@ -73,14 +74,18 @@ export default function RulesSection({
   });
 
   const approvalsQuery = useQuery({
-    queryKey: ['agent-approvals', agent.id],
+    queryKey: ['agent-approvals', user?.id, agent.id],
     queryFn: () => agentApi.getApprovals(agent.id),
-    enabled: Boolean(agent.id) && canManage,
+    enabled: Boolean(agent.id && user?.id) && canManage,
   });
 
   const memories = memoriesQuery.data ?? [];
+  // v3 w4: what this person can still decide, the rule the company console's number and page use: a pending row the server flags
+  // `expired` (past its age cap or its deadline) stays in the list as history and is not counted, nor is one the server says only
+  // someone else can decide (`can_decide: false`, a delegated manager).
   const pendingApprovalCount = useMemo(
-    () => (Array.isArray(approvalsQuery.data) ? approvalsQuery.data.filter((item: any) => item?.status === 'pending').length : 0),
+    () => (Array.isArray(approvalsQuery.data)
+      ? approvalsQuery.data.filter((item: any) => item?.status === 'pending' && !item?.expired && item?.can_decide !== false).length : 0),
     [approvalsQuery.data],
   );
 
@@ -453,7 +458,7 @@ export default function RulesSection({
           <p>
             {t('v3Settings.colleague.rules.accessModalDesc', {
               defaultValue: 'People in the selected scope can find {{name}} in New Colleague. Everyone uses their own identity and accounts.',
-              name: agent.name,
+              name: assistantName(agent.name, agent.id, agent.creator_username ?? null),
             })}
           </p>
           <div className="v3-opts" role="radiogroup" aria-label={t('v3Settings.colleague.rules.whoCanUseTitle', 'Who can use it')}>

@@ -20,6 +20,7 @@ from app.api.skills import _fetch_github_directory, _get_github_token, _parse_gi
 from app.services.capability_reuse_service import reuse_existing_skill_for_agent
 from app.services.external_capabilities.skill_source_adapter import stage_external_skill_package_review_for_tenant
 from app.services import plan_mode_core
+from app.services.plain_words import replace_audit_words
 from app.services.subprocess_env import build_agent_subprocess_env
 from app.services.code_execution.service import execute_agent_command
 from app.services.skill_seeder import DEFAULT_BUILTIN_SKILL_FOLDERS, DEFAULT_PACK_SKILL_FOLDERS
@@ -206,7 +207,7 @@ def _parse_source_attributions(
         entry: dict[str, Any] = {
             "field": field,
             "source_type": source_type,
-            "value_summary": str(item.get("value_summary") or "").strip(),
+            "value_summary": replace_audit_words(str(item.get("value_summary") or "").strip()),
             "source_refs": source_refs,
         }
         normalized.append(entry)
@@ -836,19 +837,23 @@ async def _refine_soul_inputs(
         if isinstance(refined.get("role_description"), str) and len(refined["role_description"]) > max(
             len(role_description), 20
         ):
-            result["role_description"] = _trim_role_description_for_prompt_guard(refined["role_description"])
+            result["role_description"] = replace_audit_words(
+                _trim_role_description_for_prompt_guard(refined["role_description"])
+            )
         if isinstance(refined.get("personality"), str) and len(refined["personality"]) > max(len(personality), 20):
-            result["personality"] = refined["personality"]
+            result["personality"] = replace_audit_words(refined["personality"])
         if isinstance(refined.get("boundaries"), str) and len(refined["boundaries"]) > max(len(boundaries), 20):
-            result["boundaries"] = refined["boundaries"]
+            result["boundaries"] = replace_audit_words(refined["boundaries"])
         if isinstance(refined.get("primary_users"), list) and refined["primary_users"]:
-            result["primary_users"] = [str(u) for u in refined["primary_users"] if str(u).strip()]
+            result["primary_users"] = [replace_audit_words(str(u)) for u in refined["primary_users"] if str(u).strip()]
         if isinstance(refined.get("core_outputs"), list) and refined["core_outputs"]:
-            result["core_outputs"] = [str(o) for o in refined["core_outputs"] if str(o).strip()]
+            result["core_outputs"] = [replace_audit_words(str(o)) for o in refined["core_outputs"] if str(o).strip()]
         if isinstance(refined.get("quality_standards"), list) and refined["quality_standards"]:
-            result["quality_standards"] = [str(q) for q in refined["quality_standards"] if str(q).strip()]
+            result["quality_standards"] = [
+                replace_audit_words(str(q)) for q in refined["quality_standards"] if str(q).strip()
+            ]
         if isinstance(refined.get("first_tasks"), list) and refined["first_tasks"]:
-            result["first_tasks"] = [str(t) for t in refined["first_tasks"] if str(t).strip()]
+            result["first_tasks"] = [replace_audit_words(str(t)) for t in refined["first_tasks"] if str(t).strip()]
 
         logger.info(
             "[HR] Soul refined by LLM: role %d→%d, personality %d→%d, boundaries %d→%d, quality_standards=%d",
@@ -1103,15 +1108,15 @@ def _build_blueprint_preview_payload(
 ) -> dict:
     """Build a structured HR blueprint preview from raw arguments."""
     name = str(arguments.get("name", "")).strip()
-    role_description = _trim_role_description_for_prompt_guard(arguments.get("role_description", ""))
+    role_description = replace_audit_words(_trim_role_description_for_prompt_guard(arguments.get("role_description", "")))
     primary_users = _dedupe_strings(
         [item for item in _parse_list(arguments.get("primary_users")) if isinstance(item, str)]
     )
     core_outputs = _dedupe_strings(
-        [item for item in _parse_list(arguments.get("core_outputs")) if isinstance(item, str)]
+        [replace_audit_words(item) for item in _parse_list(arguments.get("core_outputs")) if isinstance(item, str)]
     )
-    personality = str(arguments.get("personality", "")).strip()
-    boundaries = str(arguments.get("boundaries", "")).strip()
+    personality = replace_audit_words(str(arguments.get("personality", "")).strip())
+    boundaries = replace_audit_words(str(arguments.get("boundaries", "")).strip())
     company_charter = _normalize_charter_payload(
         arguments.get("company_charter"),
         allowed_keys=("goals", "boundaries", "escalation"),
@@ -1149,9 +1154,9 @@ def _build_blueprint_preview_payload(
         [item for item in _parse_list(arguments.get("clawhub_slugs")) if isinstance(item, str)]
     )
     permission_scope = str(arguments.get("permission_scope", "company") or "company").strip() or "company"
-    focus_content = str(arguments.get("focus_content", "")).strip()
-    heartbeat_topics = str(arguments.get("heartbeat_topics", "")).strip()
-    welcome_message = str(arguments.get("welcome_message", "")).strip()
+    focus_content = replace_audit_words(str(arguments.get("focus_content", "")).strip())
+    heartbeat_topics = replace_audit_words(str(arguments.get("heartbeat_topics", "")).strip())
+    welcome_message = replace_audit_words(str(arguments.get("welcome_message", "")).strip())
     raw_triggers = arguments.get("triggers") or []
     if isinstance(raw_triggers, str):
         try:
@@ -1159,7 +1164,11 @@ def _build_blueprint_preview_payload(
             raw_triggers = parsed if isinstance(parsed, list) else []
         except (ValueError, TypeError):
             raw_triggers = []
-    triggers = [item for item in raw_triggers if isinstance(item, dict)]
+    triggers = [
+        {**item, "reason": replace_audit_words(item["reason"])} if isinstance(item.get("reason"), str) else item
+        for item in raw_triggers
+        if isinstance(item, dict)
+    ]
     # Exact versioned contract for the new-employee boot effect: only an
     # explicit boolean False suppresses the first_task_boot trigger. Absent
     # keeps the legacy default (boot); a present non-boolean value can never
@@ -1359,7 +1368,9 @@ def _normalize_charter_payload(value: object, *, allowed_keys: tuple[str, ...]) 
         return {}
     result: dict[str, list[str]] = {}
     for key in allowed_keys:
-        items = _dedupe_strings([item for item in _parse_list(value.get(key)) if isinstance(item, str)])
+        items = _dedupe_strings(
+            [replace_audit_words(item) for item in _parse_list(value.get(key)) if isinstance(item, str)]
+        )
         if items:
             result[key] = items
     return result

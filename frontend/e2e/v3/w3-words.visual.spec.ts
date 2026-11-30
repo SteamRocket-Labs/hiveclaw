@@ -178,8 +178,9 @@ for (const viewport of viewports) {
     await expect(waitingCommand).toContainText('我的助理');
     await expect(waitingCommand).not.toContainText('My Assistant');
     // The paired computer's work names the computer, not the colleague; the two expired rows and the decided one are history.
+    // v3 w4: strip .local suffix from paired computer host name on rules page
     const waitingComputer = page.locator('.card')
-      .filter({ hasText: '已配对的电脑「rocky-MacBook-Pro.local」' })
+      .filter({ hasText: '已配对的电脑「rocky-MacBook-Pro」' })
       .filter({ has: page.getByRole('button', { name: '确认', exact: true }) });
     await expect(waitingComputer).toHaveCount(1);
     await expect(page.getByText('My Assistant')).toHaveCount(0);

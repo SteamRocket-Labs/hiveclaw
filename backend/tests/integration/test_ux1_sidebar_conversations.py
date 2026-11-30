@@ -15,6 +15,7 @@ from app.database import get_db, tenant_scoped_session
 from app.models.agent import Agent, AgentPermission
 from app.models.audit import ApprovalRequest, ChatMessage
 from app.models.chat_session import ChatSession
+from app.models.hr_creation import HrCreationDraft
 from app.models.runtime_task import RuntimeTask
 from app.models.session_v2 import SessionModelResult, SessionToolInvocation
 from app.models.tenant import Tenant
@@ -251,6 +252,76 @@ async def test_sidebar_waits_for_open_decision_even_between_runtime_status_updat
             decision.status = "approved"
         await db.commit()
         assert (await _sidebar(sidebar_client))[str(agent)]["state"] == ("running" if kind == "permission" else None)
+
+
+async def _completed_run(db, tenant, agent, session, member):
+    run = uuid4()
+    db.add(RuntimeTask(id=run, tenant_id=tenant, parent_agent_id=agent, parent_session_id=str(session),
+        task_type="web_chat_turn", status="completed", root_user_id=member))
+    await db.flush()
+    return run
+
+
+@pytest.mark.parametrize(("case", "expected"), [
+    ("fresh", "waiting"),
+    # A tool row past its 30-minute deadline but inside the 7-day cap is still decided (approval_is_waiting), so it still waits.
+    ("tool_past_deadline", "waiting"),
+    # v3 w4 round 3: these stay "pending" for ever, but nobody can decide them any more: the company page and the colleague's
+    # settings do not count them, and the sidebar does not say 等你决定 for them either.
+    ("past_deadline", None),
+    ("past_age_cap", None),
+    ("consumed", None),
+])
+async def test_sidebar_waits_for_an_approval_only_while_it_can_still_be_decided(
+    owner_sessionmaker, members, sidebar_client, case, expected,
+):
+    tenant, member, _other = members
+    now = datetime.now(timezone.utc)
+    fields = {
+        "fresh": dict(expires_at=now + timedelta(minutes=25)),
+        "tool_past_deadline": dict(tool_name="run_command", created_at=now - timedelta(minutes=45), expires_at=now - timedelta(minutes=15)),
+        "past_deadline": dict(created_at=now - timedelta(minutes=45), expires_at=now - timedelta(minutes=15)),
+        "past_age_cap": dict(created_at=now - timedelta(days=8), expires_at=None),
+        "consumed": dict(expires_at=now + timedelta(minutes=25), consumed_at=now),
+    }[case]
+    async with owner_sessionmaker() as db:
+        agent = await _agent(db, tenant, member)
+        session = await _session(db, agent, tenant, member)
+        run = await _completed_run(db, tenant, agent, session, member)
+        db.add(ApprovalRequest(tenant_id=tenant, agent_id=agent, requested_by=member, status="pending", action_type="plaza_create_post",
+            execution_envelope={"runtime_task_id": str(run), "session_id": str(session)}, **fields))
+        await db.commit()
+    assert (await _sidebar(sidebar_client))[str(agent)]["state"] == expected
+
+
+@pytest.mark.parametrize(("case", "expected"), [
+    ("awaiting", "waiting"),
+    ("no_expiry", "waiting"),
+    ("confirmed", None),
+    ("rejected", None),
+    ("expired_status", None),
+    # Still marked awaiting_confirmation, but past its own expiry (the reconciler has not run yet): confirming it is refused.
+    ("past_expiry", None),
+    ("other_user", None),
+])
+async def test_sidebar_waits_for_a_hire_card_that_waits_for_this_member(
+    owner_sessionmaker, members, sidebar_client, case, expected,
+):
+    # v3 w4 round 3: the conversation header says 等你决定 for an HR blueprint preview that waits for the member after the run has
+    # ended (the hire card); the server's read has to say it too, or the sidebar reads done while the header waits.
+    tenant, member, other = members
+    now = datetime.now(timezone.utc)
+    status = {"confirmed": "confirmed", "rejected": "rejected", "expired_status": "expired"}.get(case, "awaiting_confirmation")
+    expires_at = {"no_expiry": None, "past_expiry": now - timedelta(minutes=5)}.get(case, now + timedelta(hours=2))
+    async with owner_sessionmaker() as db:
+        agent = await _agent(db, tenant, member)
+        session = await _session(db, agent, tenant, member)
+        await _completed_run(db, tenant, agent, session, member)
+        db.add(HrCreationDraft(id=uuid4(), tenant_id=tenant, hr_agent_id=agent, session_id=session,
+            requested_by_user_id=other if case == "other_user" else member, status=status, blueprint_hash=f"hash-{case}",
+            expires_at=expires_at))
+        await db.commit()
+    assert (await _sidebar(sidebar_client))[str(agent)]["state"] == expected
 
 
 @pytest.mark.usefixtures("migrated_pg_url")

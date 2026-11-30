@@ -14,6 +14,7 @@ import {
 import { requestAppConfirm, showAppToast } from '../../components/AppDialogs';
 import MachineIdentityControls from '../../components/MachineIdentityControls';
 import RemoteA2AControls from '../../components/RemoteA2AControls';
+import { useSharedAssistantName } from '../assistant/assistantScope';
 import './AgentA2ASection.css';
 
 type AgentA2ASectionProps = {
@@ -87,11 +88,13 @@ function AgentRow({
   badge: string;
   noDescription: string;
 }) {
+  const assistantName = useSharedAssistantName();
+  const displayName = assistantName(agent.name || '', agent.id);
   return (
     <div className="agent-a2a-row">
-      <div className="agent-a2a-avatar">{agent.name?.charAt(0) || 'A'}</div>
+      <div className="agent-a2a-avatar">{displayName.charAt(0) || 'A'}</div>
       <div className="agent-a2a-row-body">
-        <div className="agent-a2a-name">{agent.name}</div>
+        <div className="agent-a2a-name">{displayName}</div>
         <div className="agent-a2a-meta">{agent.role_description || noDescription}</div>
       </div>
       <div className="agent-a2a-badge">{badge}</div>
@@ -133,6 +136,7 @@ function AgentList({
 
 function CallableGroupList({ groups }: { groups: A2ACollaborationGroup[] }) {
   const { t } = useTranslation();
+  const assistantName = useSharedAssistantName();
   if (groups.length === 0) {
     return (
       <div className="agent-a2a-empty">
@@ -156,17 +160,20 @@ function CallableGroupList({ groups }: { groups: A2ACollaborationGroup[] }) {
             </div>
           </div>
           <div className="agent-a2a-members">
-            {(group.members || []).map((member) => (
+            {(group.members || []).map((member) => {
+              const memberName = assistantName(member.name || '', member.agent_id || member.id);
+              return (
               <div key={member.agent_id || member.id} className="agent-a2a-member">
-                <div className="agent-a2a-member-avatar">{member.name?.charAt(0) || 'A'}</div>
+                <div className="agent-a2a-member-avatar">{memberName.charAt(0) || 'A'}</div>
                 <div className="agent-a2a-member-body">
-                  <div className="agent-a2a-member-name">{member.name}</div>
+                  <div className="agent-a2a-member-name">{memberName}</div>
                   <div className="agent-a2a-member-role">
                     {member.role_description || t('agent.a2a.noDescription', 'No description')}
                   </div>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       ))}
@@ -188,6 +195,12 @@ function ManagedMemberRow({
   onReinvite: (input: InviteInput) => void;
 }) {
   const { t } = useTranslation();
+  const assistantName = useSharedAssistantName();
+  const memberDisplayName = assistantName(
+    member.name || '',
+    member.agent_id,
+    member.owner_relation === 'another_owner' ? member.owner_name : null,
+  );
   const [reason, setReason] = useState('');
   const hasModerationAction = member.can_approve || member.can_reject || member.can_revoke;
   const reasonMissing = member.moderation_reason_required && !reason.trim();
@@ -226,9 +239,9 @@ function ManagedMemberRow({
   return (
     <div className="agent-a2a-managed-member">
       <div className="agent-a2a-managed-member-main">
-        <div className="agent-a2a-member-avatar">{member.name?.charAt(0) || 'A'}</div>
+        <div className="agent-a2a-member-avatar">{memberDisplayName.charAt(0) || 'A'}</div>
         <div className="agent-a2a-member-body">
-          <div className="agent-a2a-member-name">{member.name}</div>
+          <div className="agent-a2a-member-name">{memberDisplayName}</div>
           <div className="agent-a2a-member-role">
             {member.role_description || t('agent.a2a.noDescription', 'No description')}
             {' · '}
@@ -332,6 +345,7 @@ function InviteMemberControl({
   onInvite: (input: InviteInput) => void;
 }) {
   const { t } = useTranslation();
+  const assistantName = useSharedAssistantName();
   const [query, setQuery] = useState('');
   const [role, setRole] = useState<A2AGroupMemberRole>('member');
   const [invitationReason, setInvitationReason] = useState('');
@@ -395,7 +409,13 @@ function InviteMemberControl({
             return (
               <div key={candidate.agent_id} className="agent-a2a-candidate">
                 <div>
-                  <div className="agent-a2a-member-name">{candidate.name}</div>
+                  <div className="agent-a2a-member-name">
+                    {assistantName(
+                      candidate.name || '',
+                      candidate.agent_id,
+                      candidate.owner_relation === 'another_owner' ? candidate.owner_name : null,
+                    )}
+                  </div>
                   <div className="agent-a2a-member-role">
                     {candidate.role_description || t('agent.a2a.noDescription', 'No description')}
                     {' · '}

@@ -8,7 +8,7 @@ from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta, timezone
 
 from loguru import logger
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.agent import Agent
@@ -47,6 +47,22 @@ def approval_is_waiting(approval, *, now: datetime | None = None) -> bool:
         and approval.created_at is not None
         and approval.created_at >= now - MAX_APPROVAL_AGE
         and (getattr(approval, "tool_name", None) is not None or approval.expires_at is None or approval.expires_at > now)
+    )
+
+
+def approval_waiting_conditions(model=ApprovalRequest) -> tuple:
+    """The SQL twin of approval_is_waiting, for a query over `model` (ApprovalRequest, or an alias of it).
+
+    One definition for every count and read that says "waiting for a decision": the `rules` number of GET /admin/pending-counts and the
+    member's sidebar read (sidebar_conversations._pending_member_decision) both use it, so they cannot disagree with the row-level rule.
+    """
+    now = func.now()
+    return (
+        model.status == "pending",
+        model.consumed_at.is_(None),
+        model.created_at >= now - MAX_APPROVAL_AGE,
+        # A tool row past its deadline is still decided (see approval_is_waiting), so it still waits.
+        or_(model.tool_name.is_not(None), model.expires_at.is_(None), model.expires_at > now),
     )
 
 

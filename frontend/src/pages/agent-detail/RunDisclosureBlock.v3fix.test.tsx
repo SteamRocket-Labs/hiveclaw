@@ -2,9 +2,12 @@
 // v3 fix slice (messages): repairs found by the independent review. Every case that is about step
 // state, duration or the memory line starts from native Session V2 events, projected the way the real
 // conversation projects them, and not from a hand-built legacy runtime_step.
-import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+import { ApiError } from '../../api/core';
+import { memoryApi } from '../../api/domains/memory';
 
 import zh from '../../i18n/zh.json';
 import { translateFromCatalog } from '../../test/i18nMock';
@@ -15,7 +18,7 @@ import { openDetailedRecord } from './DetailedRecordDrawer';
 import { buildRunTimelineFromMessages } from './chatDisclosureReducer';
 import type { RunTimelineSnapshot } from './chatDisclosureReducer';
 import type { ChatTranscriptEventPayload } from './chatRuntime';
-import { nativeToolPair, projectNative } from './nativeRunTestHelpers';
+import { nativeRunEvent, nativeToolPair, projectNative } from './nativeRunTestHelpers';
 import { hydrateSessionTranscriptEvents } from './sessionEventConsumer';
 import { buildThreadTimeline } from '../session-workbench/timelineModel';
 import RunDisclosureBlock from './RunDisclosureBlock';
@@ -95,6 +98,7 @@ it('shows the memory line from the typed remembered field of a native save_memor
 
 it('claims no memory from the receipt words alone, or from a result without the typed field', () => {
   for (const [tool, content] of [['save_memory', '已记住：X'], ['reconcile_memory_write', '已记住：X'],
+    ['update_memory', 'Updated memory [project]: X'], ['update_memory', '[Held] medium: needs review'],
     ['save_memory', '[Held] medium: needs review'], ['save_memory', '[Rejected] high: cannot store']] as const) {
     const timeline = nativeTimeline(nativeToolPair({
       sequence: 1, callAt: '01:00:05', resultAt: '01:00:06', tool, args: { content: 'X' }, resultPayload: { content },
@@ -105,15 +109,194 @@ it('claims no memory from the receipt words alone, or from a result without the 
   }
 });
 
+it('shows the memory line with 改 and 忘掉 for update_memory and survives reload from stored events', () => {
+  const events = nativeToolPair({
+    sequence: 1,
+    callAt: '01:00:05',
+    resultAt: '01:00:06',
+    tool: 'update_memory',
+    args: { memory_id: 'mem-old', content: '原始参数文本' },
+    resultPayload: {
+      content: 'Updated memory [project]: 周报先放日期区间，再放结论',
+      remembered: { memory_id: 'mem-updated', text: '周报先放日期区间，再放结论', agent_id: 'agent-7' },
+    },
+  });
+  // v3 w4: round 2 gates 忘掉 on viewerOwnsSession so non-owners never see an unusable button.
+  const live = view({ ...nativeTimeline(events), status: 'done' }, { agentId: 'agent-7', viewerOwnsSession: true });
+  const liveNote = live.container.querySelector('[data-testid="run-memory-note"]');
+  expect(liveNote?.textContent).toContain('已记住：周报先放日期区间，再放结论');
+  expect(liveNote?.textContent).not.toContain('原始参数文本');
+  expect(liveNote?.querySelector('a')?.getAttribute('href')).toBe('/agents/agent-7/settings/rules');
+  expect(liveNote?.querySelector('a')?.textContent).toBe('改');
+  expect(liveNote?.querySelector('button')?.textContent).toBe('忘掉');
+  live.unmount();
+
+  // Reload from stored Session V2 transcript events (same projection used on reopen).
+  const storedEvents = [
+    nativeRunEvent(1, '01:00:00', 'running'),
+    ...nativeToolPair({
+      sequence: 2,
+      callAt: '01:00:05',
+      resultAt: '01:00:06',
+      tool: 'update_memory',
+      args: { memory_id: 'mem-old', content: '原始参数文本' },
+      resultPayload: {
+        content: 'Updated memory [project]: 周报先放日期区间，再放结论',
+        remembered: { memory_id: 'mem-updated', text: '周报先放日期区间，再放结论', agent_id: 'agent-7' },
+      },
+    }),
+    nativeRunEvent(4, '01:00:07', 'completed'),
+  ] as unknown as Record<string, unknown>[];
+  // v3 w4: round 2 gates 忘掉 on viewerOwnsSession so non-owners never see an unusable button.
+  const reloaded = renderNativeRuns(storedEvents, { viewerOwnsSession: true });
+  const reloadedNote = reloaded.container.querySelector('[data-testid="run-memory-note"]');
+  expect(reloadedNote?.textContent).toContain('已记住：周报先放日期区间，再放结论');
+  expect(reloadedNote?.querySelector('a')?.getAttribute('href')).toBe('/agents/agent-7/settings/rules');
+  expect(reloadedNote?.querySelector('a')?.textContent).toBe('改');
+  expect(reloadedNote?.querySelector('button')?.textContent).toBe('忘掉');
+});
+
+it('forgetting an updated memory calls deleteOwn with the updated memory id and marks the line forgotten', async () => {
+  const deleteSpy = vi.spyOn(memoryApi, 'deleteOwn').mockResolvedValue(undefined);
+  try {
+    const timeline = nativeTimeline(nativeToolPair({
+      sequence: 1,
+      callAt: '01:00:05',
+      resultAt: '01:00:06',
+      tool: 'update_memory',
+      args: { memory_id: 'mem-old', content: '周报先放日期区间，再放结论' },
+      resultPayload: {
+        content: 'Updated memory [project]: 周报先放日期区间，再放结论',
+        remembered: { memory_id: 'mem-updated', text: '周报先放日期区间，再放结论', agent_id: 'agent-7' },
+      },
+    }));
+    // v3 w4: round 2 gates 忘掉 on viewerOwnsSession.
+    const { container } = view({ ...timeline, status: 'done' }, { agentId: 'agent-7', viewerOwnsSession: true });
+    const forgetBtn = container.querySelector('[data-testid="run-memory-note"] button') as HTMLButtonElement | null;
+    expect(forgetBtn?.textContent).toBe('忘掉');
+    fireEvent.click(forgetBtn!);
+    await waitFor(() => {
+      expect(deleteSpy).toHaveBeenCalledWith('agent-7', 'mem-updated');
+      expect(container.querySelector('[data-testid="run-memory-note"]')?.getAttribute('data-state')).toBe('forgotten');
+    });
+    const note = container.querySelector('[data-testid="run-memory-note"]');
+    expect(note?.textContent).toContain('已忘掉：周报先放日期区间，再放结论');
+    expect(note?.querySelector('button')).toBeNull();
+  } finally {
+    deleteSpy.mockRestore();
+  }
+});
+
+it('keeps the forget button and shows an error when deleting a memory fails', async () => {
+  const deleteSpy = vi.spyOn(memoryApi, 'deleteOwn').mockRejectedValue(new Error('network error'));
+  try {
+    const timeline = nativeTimeline(nativeToolPair({
+      sequence: 1,
+      callAt: '01:00:05',
+      resultAt: '01:00:06',
+      tool: 'update_memory',
+      args: { memory_id: 'mem-old', content: '周报先放日期区间，再放结论' },
+      resultPayload: {
+        content: 'Updated memory [project]: 周报先放日期区间，再放结论',
+        remembered: { memory_id: 'mem-updated', text: '周报先放日期区间，再放结论', agent_id: 'agent-7' },
+      },
+    }));
+    // v3 w4: round 2 gates 忘掉 on viewerOwnsSession.
+    const { container } = view({ ...timeline, status: 'done' }, { agentId: 'agent-7', viewerOwnsSession: true });
+    const forgetBtn = container.querySelector('[data-testid="run-memory-note"] button') as HTMLButtonElement | null;
+    expect(forgetBtn?.textContent).toBe('忘掉');
+    fireEvent.click(forgetBtn!);
+    await waitFor(() => {
+      expect(container.querySelector('[data-testid="run-memory-note"] [role="alert"]')).not.toBeNull();
+    });
+    expect(container.querySelector('[data-testid="run-memory-note"]')?.getAttribute('data-state')).toBeNull();
+    expect(container.querySelector('[data-testid="run-memory-note"] button')?.hasAttribute('disabled')).toBe(false);
+  } finally {
+    deleteSpy.mockRestore();
+  }
+});
+
+it('renders 忘掉 only when viewerOwnsSession is true while keeping the remembered text and 改', () => {
+  const timeline = nativeTimeline(nativeToolPair({
+    sequence: 1,
+    callAt: '01:00:05',
+    resultAt: '01:00:06',
+    tool: 'save_memory',
+    args: { content: '周报先放日期区间，再放结论' },
+    resultPayload: {
+      content: 'Saved memory [user] (user): 周报先放日期区间，再放结论',
+      remembered: { memory_id: 'mem-1', text: '周报先放日期区间，再放结论', agent_id: 'agent-7' },
+    },
+  }));
+  const nonOwner = view({ ...timeline, status: 'done' }, { agentId: 'agent-7', viewerOwnsSession: false });
+  const nonOwnerNote = nonOwner.container.querySelector('[data-testid="run-memory-note"]');
+  expect(nonOwnerNote?.textContent).toContain('已记住：周报先放日期区间，再放结论');
+  expect(nonOwnerNote?.querySelector('a')?.textContent).toBe('改');
+  expect(nonOwnerNote?.querySelector('button')).toBeNull();
+  nonOwner.unmount();
+
+  const owner = view({ ...timeline, status: 'done' }, { agentId: 'agent-7', viewerOwnsSession: true });
+  const ownerNote = owner.container.querySelector('[data-testid="run-memory-note"]');
+  expect(ownerNote?.textContent).toContain('已记住：周报先放日期区间，再放结论');
+  expect(ownerNote?.querySelector('a')?.textContent).toBe('改');
+  expect(ownerNote?.querySelector('button')?.textContent).toBe('忘掉');
+});
+
+it('shows an already-changed-or-removed note without the button on 404, and keeps retry with the button on 500', async () => {
+  const makeTimeline = () => nativeTimeline(nativeToolPair({
+    sequence: 1,
+    callAt: '01:00:05',
+    resultAt: '01:00:06',
+    tool: 'save_memory',
+    args: { content: '旧版本周报顺序' },
+    resultPayload: {
+      content: 'Saved memory [user] (user): 旧版本周报顺序',
+      remembered: { memory_id: 'mem-stale', text: '旧版本周报顺序', agent_id: 'agent-7' },
+    },
+  }));
+
+  const deleteSpy = vi.spyOn(memoryApi, 'deleteOwn').mockRejectedValueOnce(new ApiError(404, 'Not found'));
+  try {
+    const goneView = view({ ...makeTimeline(), status: 'done' }, { agentId: 'agent-7', viewerOwnsSession: true });
+    fireEvent.click(goneView.container.querySelector('[data-testid="run-memory-note"] button')!);
+    await waitFor(() => {
+      const note = goneView.container.querySelector('[data-testid="run-memory-note"]');
+      expect(note?.querySelector('button')).toBeNull();
+      expect(note?.textContent).toContain('这条已经改过或删掉了');
+    });
+    const goneNote = goneView.container.querySelector('[data-testid="run-memory-note"]');
+    expect(goneNote?.textContent).not.toContain('已忘掉');
+    expect(goneNote?.textContent).not.toContain('请重试');
+    expect(goneNote?.getAttribute('data-state')).toBe('gone');
+    goneView.unmount();
+
+    deleteSpy.mockRejectedValueOnce(new ApiError(500, 'Internal Server Error'));
+    const errorView = view({ ...makeTimeline(), status: 'done' }, { agentId: 'agent-7', viewerOwnsSession: true });
+    fireEvent.click(errorView.container.querySelector('[data-testid="run-memory-note"] button')!);
+    await waitFor(() => {
+      const alert = errorView.container.querySelector('[data-testid="run-memory-note"] [role="alert"]');
+      expect(alert?.textContent).toContain('暂时没能忘掉，请重试');
+    });
+    const errorNote = errorView.container.querySelector('[data-testid="run-memory-note"]');
+    expect(errorNote?.querySelector('button')?.textContent).toBe('忘掉');
+    expect(errorNote?.querySelector('button')?.hasAttribute('disabled')).toBe(false);
+  } finally {
+    deleteSpy.mockRestore();
+  }
+});
+
 // ---- item 5 (1.2): the waiting line says so in words --------------------------------------------
 
 /** The run blocks of a conversation, rendered the way the conversation draws them (native events, reload plane). */
-function renderNativeRuns(events: Record<string, unknown>[]) {
+function renderNativeRuns(
+  events: Record<string, unknown>[],
+  props: Partial<React.ComponentProps<typeof RunDisclosureBlock>> = {},
+) {
   const messages = hydrateSessionTranscriptEvents(structuredClone(events) as unknown as ChatTranscriptEventPayload[], 0).messages;
   const model = buildThreadTimeline({ messages, activeSession: { id: 'session' } as never,
     isWaiting: false, isStreaming: false, activeRunStatus: null });
   return render(<MemoryRouter>{model.cells.map((cell) => cell.kind === 'active_run'
-    ? <RunDisclosureBlock key={cell.id} timeline={cell.timeline} /> : null)}</MemoryRouter>);
+    ? <RunDisclosureBlock key={cell.id} timeline={cell.timeline} {...props} /> : null)}</MemoryRouter>);
 }
 
 it('says 等你决定 in visible words when a run stops at its first approval', () => {

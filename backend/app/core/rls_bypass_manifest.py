@@ -1145,7 +1145,12 @@ def fingerprint_rls_bypass_scopes(app_root: Path) -> str:
 # tool row past its deadline), app/services/session_approval.py (the projection keeps
 # reason_code and expires_at) and app/services/local_agent_channel_service.py (the
 # paired-computer row stores reason_code). No new bypass scope or write.
-RLS_BYPASS_SCOPES_SHA256 = "5349a4963b973969086cf8f6a79b9ccb8ec2bb68f80f4a521b0112f3eeda66d5"
+# UI v3 wave 4 (p1-v3w4) on top: 124 callsites and 819 entries unchanged. The only
+# changed hashes are the module source of app/api/admin.py (the rules count reads the
+# shared approval_waiting_conditions) and the module source and complete_tool_invocation
+# of app/services/session_tool_runtime.py (a denied result keeps the decision's reason
+# codes; update/reconcile memory writes carry `remembered`). No new bypass scope or write.
+RLS_BYPASS_SCOPES_SHA256 = "ede2cd8bd467ed69360eda321b4c60ef3ec55807d9823d86d11dc10bd4edfa01"
 
 
 def scan_rls_bypass_callsites(app_root: Path) -> list[RLSBypassCallsite]:

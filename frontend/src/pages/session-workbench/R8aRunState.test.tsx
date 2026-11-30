@@ -123,6 +123,9 @@ it('keeps settled duration independent of another disclosure sharing the same pr
 it('does not merge different runs before a confirmation continuation answer', () => {
   const model = build([user(1), work(2), event(3, 'run', 'completed', 2), work(4, 3, 'run-2'),
     event(5, 'run', 'completed', 4, 'run-2')]);
-  expect(runs(model).map(cell => cell.runId)).toEqual(['run-1', 'run-2']);
-  expect(runs(model).map(cell => cell.timeline.durationMs)).toEqual([120_000, 60_000]);
+  // v3 w4 round 2: with no member message between them the two settled runs are one line (contract §4/§17). Each keeps
+  // its own typed time (120 s and 60 s) and the line shows the sum, 180 s; the runs are not merged into one run, so the
+  // second is not counted from the first one's start.
+  expect(runs(model).map(cell => cell.runId)).toEqual([undefined]);
+  expect(runs(model).map(cell => cell.timeline.durationMs)).toEqual([180_000]);
 });

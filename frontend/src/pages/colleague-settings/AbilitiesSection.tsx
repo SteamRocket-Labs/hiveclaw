@@ -13,7 +13,7 @@ import type { Agent } from '../../types';
 import { localizeBuiltinSkill, localizeBuiltinSubagent, localizeSkillSource } from '../../utils/builtinCatalogDisplay';
 import { SettingsIcon } from '../my-settings/settingsIcons';
 import { agentDuty } from '../../utils/agentDuty';
-import { PLATFORM_ASSISTANT_ROLE } from '../assistant/assistantScope';
+import { assistantNameForDisplay, PLATFORM_ASSISTANT_ROLE } from '../assistant/assistantScope';
 
 const AgentSkillsSection = lazy(() => import('../agent-detail/AgentSkillsSection'));
 const ToolsManager = lazy(() => import('../agent-detail/ToolsManager'));
@@ -36,9 +36,14 @@ export default function AbilitiesSection({ agent, canManage, canChangeModel = fa
   const { t } = useTranslation();
   const queryClient = useQueryClient();
 
+  const displayName = assistantNameForDisplay(agent.name, t('assistant.title', 'My Assistant'));
+  const storedRole = (agent.role_description || '').trim();
+  const isDefaultAssistant = storedRole === PLATFORM_ASSISTANT_ROLE;
+  const displayRole = isDefaultAssistant ? t('assistant.role', "The user's assistant") : (agent.role_description || '');
+
   const [showIdentityModal, setShowIdentityModal] = useState(false);
-  const [nameDraft, setNameDraft] = useState(agent.name);
-  const [roleDraft, setRoleDraft] = useState(agent.role_description || '');
+  const [nameDraft, setNameDraft] = useState(displayName);
+  const [roleDraft, setRoleDraft] = useState(displayRole);
   const [welcomeDraft, setWelcomeDraft] = useState((agent as any).welcome_message || '');
   const [savingIdentity, setSavingIdentity] = useState(false);
   const [identityFeedback, setIdentityFeedback] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
@@ -85,8 +90,8 @@ export default function AbilitiesSection({ agent, canManage, canChangeModel = fa
   const workspaceItems = Array.isArray(workspaceQuery.data) ? workspaceQuery.data : [];
 
   const openIdentityModal = () => {
-    setNameDraft(agent.name);
-    setRoleDraft(agent.role_description || '');
+    setNameDraft(displayName);
+    setRoleDraft(displayRole);
     setWelcomeDraft((agent as any).welcome_message || '');
     setIdentityFeedback(null);
     setShowIdentityModal(true);
@@ -97,11 +102,13 @@ export default function AbilitiesSection({ agent, canManage, canChangeModel = fa
     setSavingIdentity(true);
     setIdentityFeedback(null);
     try {
+      const trimmedName = nameDraft.trim();
+      const nextName = !trimmedName || trimmedName === displayName ? agent.name : trimmedName;
       const payload: Record<string, unknown> = {
-        name: nameDraft.trim() || agent.name,
+        name: nextName,
         welcome_message: welcomeDraft,
       };
-      if (roleDraft !== (agent.role_description || '')) {
+      if (roleDraft !== displayRole) {
         payload.role_description = roleDraft;
         if (agent.role_revision) {
           payload.expected_role_revision = agent.role_revision;
@@ -164,8 +171,6 @@ export default function AbilitiesSection({ agent, canManage, canChangeModel = fa
   const welcomeMessage = (agent as any).welcome_message as string | undefined;
   // One line of duty, the same text the header shows; the stored text behind it stays one tap away unless it is the
   // same sentence with its full stop.
-  const storedRole = (agent.role_description || '').trim();
-  const isDefaultAssistant = storedRole === PLATFORM_ASSISTANT_ROLE;
   const duty = isDefaultAssistant ? t('assistant.role', "The user's assistant") : agentDuty(agent);
 
   return (
@@ -199,7 +204,7 @@ export default function AbilitiesSection({ agent, canManage, canChangeModel = fa
         <dl className="v3-list">
           <div className="v3-kv">
             <dt>{t('v3Settings.colleague.abilities.name', 'Name')}</dt>
-            <dd>{agent.name}</dd>
+            <dd>{displayName}</dd>
           </div>
           <div className="v3-kv">
             <dt>{t('v3Settings.colleague.abilities.role', 'Role')}</dt>

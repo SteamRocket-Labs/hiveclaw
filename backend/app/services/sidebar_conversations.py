@@ -17,10 +17,12 @@ from app.models.agent import Agent
 from app.models.audit import ApprovalRequest, ChatMessage
 from app.models.chat_session import ChatSession
 from app.models.chat_transcript_event import ChatTranscriptEvent
+from app.models.hr_creation import HrCreationDraft
 from app.models.runtime_task import RuntimeTask
 from app.models.session_v2 import SessionModelResult, SessionToolInvocation
 from app.models.user import User
 from app.services.agent_identity_lifecycle import agent_lifecycle_active_clause
+from app.services.approval_service import approval_waiting_conditions
 from app.services.enterprise_approval_visibility import enterprise_visible_approval_filter
 from app.services.source_read_queries import source_reader_statement, source_uuid
 from app.services.web_chat_runtime import (
@@ -179,11 +181,18 @@ def _pending_member_decision(run, user_id):
     approval = ApprovalRequest
     pending_approval = select(1).where(
         approval.tenant_id == run.c.tenant_id, approval.agent_id == run.c.agent_id,
-        approval.requested_by == user_id, approval.status == "pending", enterprise_visible_approval_filter(approval),
+        approval.requested_by == user_id, *approval_waiting_conditions(approval), enterprise_visible_approval_filter(approval),
         approval.execution_envelope["runtime_task_id"].as_string() == cast(run.c.id, String),
         approval.execution_envelope["session_id"].as_string() == cast(run.c.session_id, String),
     ).exists()
-    return or_(_pending_question(run, user_id), pending_permission, pending_approval)
+    # The hire card: an HR blueprint preview the member has been asked to confirm, in this conversation, not past its own expiry
+    # (hr_creation_service refuses a confirmation after it; the reconciler marks the row expired later).
+    draft = HrCreationDraft
+    pending_hire = select(1).where(
+        draft.tenant_id == run.c.tenant_id, draft.session_id == run.c.session_id, draft.requested_by_user_id == user_id,
+        draft.status == "awaiting_confirmation", or_(draft.expires_at.is_(None), draft.expires_at > func.now()),
+    ).exists()
+    return or_(_pending_question(run, user_id), pending_permission, pending_approval, pending_hire)
 
 
 def _running_handoffs(run):

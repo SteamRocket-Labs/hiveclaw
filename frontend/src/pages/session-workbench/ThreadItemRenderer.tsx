@@ -17,6 +17,7 @@ import { runtimeFailurePresentation, storedFailureSentenceForMember, type Runtim
 import { approvalActionLabel, approvalDecisionWords, isSimpleWorkspaceRead } from './approvalActionPresentation';
 import './ThreadItemWorkbench.css';
 import { formatClock, ReceiptFold } from '../agent-detail/ReceiptFold';
+import { assistantNameForDisplay } from '../assistant/assistantScope';
 import { useAuthStore } from '../../stores';
 
 type Detail = { label: string; value: React.ReactNode };
@@ -166,11 +167,13 @@ function detailsFor(item: ThreadItem, t: (key: string, fallback: string) => stri
       ...memberDetails(userAction.details || []),
     ];
   }
+  const localizeAgent = (value: string | null | undefined): string | null | undefined =>
+    typeof value === 'string' && value ? assistantNameForDisplay(value, t('assistant.title', 'My Assistant')) : value;
   switch (item.item_type) {
     case 'user_message':
     case 'agent_message':
       return [
-        { label: 'sender', value: item.item_data.sender_name },
+        { label: 'sender', value: item.item_type === 'agent_message' ? localizeAgent(item.item_data.sender_name) : item.item_data.sender_name },
         { label: 'file', value: item.item_data.file_name },
       ];
     case 'reasoning':
@@ -191,12 +194,12 @@ function detailsFor(item: ThreadItem, t: (key: string, fallback: string) => stri
     case 'workflow_activity':
       return [{ label: 'label', value: item.item_data.label }];
     case 'subagent_activity':
-      return [{ label: 'sub-agent', value: item.item_data.target_agent_name }];
+      return [{ label: 'sub-agent', value: localizeAgent(item.item_data.target_agent_name) }];
     case 'agent_team_activity':
-      return [{ label: 'team member', value: item.item_data.member_name || item.item_data.target_agent_name }];
+      return [{ label: 'team member', value: localizeAgent(item.item_data.member_name || item.item_data.target_agent_name) }];
     case 'peer_a2a_activity':
       return [
-        { label: 'digital employee', value: item.item_data.target_agent_name },
+        { label: 'digital employee', value: localizeAgent(item.item_data.target_agent_name) },
         { label: 'session', value: item.item_data.read_only ? 'read-only' : null },
       ];
     case 'context_compaction':

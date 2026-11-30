@@ -1,4 +1,5 @@
 import type { WorkflowDefinitionRecord } from '../../api/domains/workflows';
+import { assistantNameForDisplay } from '../assistant/assistantScope';
 
 export type WakeSchedulePreset = 'hourly' | 'daily' | 'weekly' | 'custom';
 
@@ -151,7 +152,11 @@ export function triggerScheduleLabel(trigger: any, t: (key: string, fallback: st
     }
     if (trigger.type === 'poll') return t('agent.aware.schedulePoll', 'Poll: {{url}}', { url: trigger.config?.url?.substring(0, 40) || 'URL' });
     if (trigger.type === 'on_message') {
-      const source = trigger.config?.from_agent_name || trigger.config?.from_user_name || t('agent.aware.scheduleUnknownSource', 'unknown');
+      const rawAgentSource = trigger.config?.from_agent_name;
+      const source = (typeof rawAgentSource === 'string' && rawAgentSource
+        ? assistantNameForDisplay(rawAgentSource, t('assistant.title', 'My Assistant'))
+        : trigger.config?.from_user_name)
+        || t('agent.aware.scheduleUnknownSource', 'unknown');
       return t('agent.aware.scheduleOnMessage', 'On message from {{source}}', { source });
     }
     if (trigger.type === 'webhook') return t('agent.aware.scheduleWebhook', 'Webhook');

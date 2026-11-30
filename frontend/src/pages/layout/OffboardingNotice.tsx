@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { taskApi } from '../../api/domains/tasks';
 import { toolStepLabel } from '../agent-detail/toolStepLabel';
 import { agentNameForDisplay } from '../../utils/agentNameForDisplay';
+import { assistantNameForSharedDisplay } from '../assistant/assistantScope';
 
 interface HandoverWork {
   id: string; agent_id: string; task_id: string | null; title: string;
@@ -12,10 +13,12 @@ interface HandoverWork {
 }
 interface HandoverTrigger { id: string; agent_id: string; name: string }
 interface Handover {
-  agents: Array<{ id: string; name: string }>;
+  from_user_name?: string | null;
+  owner_name?: string | null;
+  agents: Array<{ id: string; name: string; owner_name?: string | null }>;
   knowledge: Array<{ id: string; title: string; merged?: boolean }>;
   work: HandoverWork[]; triggers: HandoverTrigger[];
-  tools_needing_credentials?: Array<{ agent_id: string; agent_name: string; name: string }>;
+  tools_needing_credentials?: Array<{ agent_id: string; agent_name: string; name: string; owner_name?: string | null }>;
 }
 
 function WorkDecision({ work, onNavigate }: { work: HandoverWork; onNavigate: () => void }) {
@@ -67,18 +70,26 @@ function WorkDecision({ work, onNavigate }: { work: HandoverWork; onNavigate: ()
 
 export default function OffboardingNotice({ body, onNavigate }: { body: string; onNavigate: () => void }) {
   const { t } = useTranslation();
-  const agentName = (name: string) => agentNameForDisplay(name, t);
   const handover = useMemo((): Handover | null => { try { return JSON.parse(body); } catch { return null; } }, [body]);
   if (!handover) return <p role="alert">{t('handover.unavailable')}</p>;
+  const departingOwner = handover.from_user_name || handover.owner_name || null;
+  const agentName = (name: string, agentId?: string, ownerName?: string | null) =>
+    assistantNameForSharedDisplay({
+      name: agentNameForDisplay(name, t),
+      isAgent: true,
+      authorAgentId: agentId,
+      ownerName: ownerName ?? departingOwner,
+      t,
+    });
   return <div className="offboarding-notice">
     {handover.agents.length > 0 && <><h4>{t('handover.bots')}</h4>
-    <ul>{handover.agents.map(agent => <li key={agent.id}><Link to={`/agents/${agent.id}#chat`} onClick={onNavigate}>{agentName(agent.name)}</Link></li>)}</ul></>}
+    <ul>{handover.agents.map(agent => <li key={agent.id}><Link to={`/agents/${agent.id}#chat`} onClick={onNavigate}>{agentName(agent.name, agent.id, agent.owner_name)}</Link></li>)}</ul></>}
     {handover.knowledge.length > 0 && <><h4>{t('handover.knowledge')}</h4>
     <ul>{handover.knowledge.map(document => <li key={document.id}>{document.title}{document.merged && ` · ${t('handover.merged')}`}</li>)}</ul></>}
     {!!handover.tools_needing_credentials?.length && <><h4>{t('handover.toolsNeedCredentials')}</h4>
     <p>{t('handover.enterCredentialsAgain')}</p>
     <ul>{handover.tools_needing_credentials.map((tool, index) => <li key={index}>
-      <Link to={`/agents/${tool.agent_id}#tools`} onClick={onNavigate}>{agentName(tool.agent_name)} · {tool.name}</Link>
+      <Link to={`/agents/${tool.agent_id}#tools`} onClick={onNavigate}>{agentName(tool.agent_name, tool.agent_id, tool.owner_name)} · {tool.name}</Link>
     </li>)}</ul></>}
     {handover.work.length > 0 && <><h4>{t('handover.work')}</h4>
     <ul>{handover.work.map(work => <WorkDecision key={work.id} work={work} onNavigate={onNavigate} />)}</ul></>}

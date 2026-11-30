@@ -113,7 +113,7 @@ export interface McpServerRecord {
   transport: string;
   tool_count: number;
   agent_count: number;
-  agents: Array<{ id: string; name: string; enabled: boolean }>;
+  agents: Array<{ id: string; name: string; enabled: boolean; owner_name?: string | null }>;
 }
 
 export interface McpOAuthRegistration {
@@ -142,7 +142,7 @@ export interface McpOAuthStatus {
   refresh_outcome?: string | null;
   registration?: Partial<McpOAuthRegistration>;
   client_secret_configured?: boolean;
-  authorized_agents?: Array<{ id: string; name: string }>;
+  authorized_agents?: Array<{ id: string; name: string; owner_name?: string | null }>;
 }
 
 export interface McpAssignmentResult {

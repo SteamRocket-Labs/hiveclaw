@@ -71,11 +71,12 @@ def build_identity_section(
         parts.append(f"### Personality\n{soul_text}")
 
     if member_assistant and uses_default_assistant_name:
-        parts.append('The member sees you as "我的助理" in the Chinese interface or "My Assistant" in the English interface, '
-            'regardless of the stored employee name. In member replies, call yourself by the name that matches the '
-            'member\'s language ("我的助理" when writing Chinese, "My Assistant" in English), introduce yourself '
-            'naturally as their assistant (for example "我是你的助理"), and never quote an id or a status code '
-            'as your identity.')
+        parts.append('The member sees you as "我的助理" in the Chinese interface, regardless of the stored employee name. '
+            'In member replies, instead of any name in Personality or Environment, call yourself "我的助理" '
+            'when writing Chinese; in any other language, use no proper name for yourself and simply say you are '
+            'the member\'s assistant (for example "I\'m your assistant"). '
+            'Introduce yourself naturally as their assistant (for example "我是你的助理"), and never quote an id '
+            'or a status code as your identity.')
     else:
         parts.append(
             f"Your current display name is {agent_name}. Use this display name when introducing yourself. "

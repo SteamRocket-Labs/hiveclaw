@@ -16,6 +16,7 @@ import { isAdministratorRole } from '../../roles';
 import { useAuthStore } from '../../stores';
 import type { Agent } from '../../types';
 import { agentDuty } from '../../utils/agentDuty';
+import { pairedComputerDisplayName } from '../../utils/agentNameForDisplay';
 
 import './WorkspaceDigitalEmployeesSection.css';
 
@@ -271,8 +272,13 @@ export default function WorkspaceDigitalEmployeesSection({ selectedTenantId }: W
     const defaultModel = (Array.isArray(models) ? models : []).find((m) => m.is_default && m.enabled);
     const enabledModels = (Array.isArray(models) ? models : []).filter((m) => m.enabled);
 
-    const employeeName = (employee: { id: string; name: string }) => {
+    const isPairedComputer = (agent?: { agent_type?: string } | null) => agent?.agent_type === 'local_agent';
+
+    const employeeName = (employee: { id: string; name: string; agent_type?: string }) => {
         const agent = agents.find((item) => item.id === employee.id);
+        if (isPairedComputer(agent) || isPairedComputer(employee)) {
+            return pairedComputerDisplayName(employee.name, t);
+        }
         const owner = agent && userById.get(agent.owner_user_id || agent.creator_id);
         return assistantNameForSharedDisplay({
             name: employee.name, isAgent: true,
@@ -588,11 +594,15 @@ export default function WorkspaceDigitalEmployeesSection({ selectedTenantId }: W
                                                 <span className="ws-employees-name-stack">
                                                     <b className="ws-employees-name" title={resolvedName}>{resolvedName}</b>
                                                     <span className="v3a-meta ws-employees-role">
-                                                        {isOwnAssistant
-                                                            ? assistantRoleForDisplay(agent.role_description || '', t('assistant.role', 'The user\'s assistant')) || t('employees.noRole', 'No role description yet')
-                                                            : agent.role_description === PLATFORM_ASSISTANT_ROLE
-                                                                ? t('assistant.memberRole', 'A member\'s personal assistant')
-                                                                : agentDuty(agent) || t('employees.noRole', 'No role description yet')}
+                                                        {isPairedComputer(agent)
+                                                            ? ((owner?.display_name || owner?.email)
+                                                                ? t('workspace.digitalEmployees.pairedComputerOwnerRole', "{{owner}}'s paired computer", { owner: owner?.display_name || owner?.email })
+                                                                : t('workspace.digitalEmployees.pairedComputerRole', 'Paired computer'))
+                                                            : isOwnAssistant
+                                                                ? assistantRoleForDisplay(agent.role_description || '', t('assistant.role', 'The user\'s assistant')) || t('employees.noRole', 'No role description yet')
+                                                                : agent.role_description === PLATFORM_ASSISTANT_ROLE
+                                                                    ? t('assistant.memberRole', 'A member\'s personal assistant')
+                                                                    : agentDuty(agent) || t('employees.noRole', 'No role description yet')}
                                                     </span>
                                                 </span>
                                             </span>

@@ -279,16 +279,26 @@ export default function RulesSection({
           )}
         </div>
         <div className="v3-list">
-          {actionRows.map((row) => (
-            <div className="v3-li" key={row.id}>
-              <span className="v3-li-main">
-                <b>{row.title}</b>
-              </span>
-              <span className="v3-li-end">
-                <span className="v3-pill line">{zoneLabel(actionPolicyQuery.data?.actions?.[row.id])}</span>
-              </span>
-            </div>
-          ))}
+          {actionPolicyQuery.isError ? (
+            <p className="v3-li-empty" role="alert">
+              {t('v3Settings.colleague.rules.actionPolicyLoadFailed', 'Could not read these settings. Try again later.')}
+            </p>
+          ) : actionPolicyQuery.isLoading || !actionPolicyQuery.data ? (
+            <p className="v3-li-empty" role="status">
+              {t('common.loading', 'Loading...')}
+            </p>
+          ) : (
+            actionRows.map((row) => (
+              <div className="v3-li" key={row.id}>
+                <span className="v3-li-main">
+                  <b>{row.title}</b>
+                </span>
+                <span className="v3-li-end">
+                  <span className="v3-pill line">{zoneLabel(actionPolicyQuery.data.actions?.[row.id])}</span>
+                </span>
+              </div>
+            ))
+          )}
         </div>
 
         {expandedPanel === 'action-policy' && canManage && (

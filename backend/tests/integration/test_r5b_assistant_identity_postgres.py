@@ -46,12 +46,18 @@ async def test_bound_assistant_uses_its_interface_name_and_a_natural_introductio
         if requester == seed["user_id"]:
             assert "You are the requesting member's own assistant," in prompt
             if agent_name == "My Assistant":
-                assert '"我的助理" in the Chinese interface or "My Assistant" in the English interface' in prompt
+                # v3 w5: the assistant uses no English product name for itself in replies (run 53 S4)
+                assert 'The member sees you as "我的助理" in the Chinese interface, regardless of the stored employee name.' in prompt
                 # The stored default keeps its language-matching introduction.
+                # v3 w5: the assistant uses no English product name for itself in replies (run 53 S4)
                 assert (
-                    'call yourself by the name that matches the member\'s language ("我的助理" when writing Chinese, "My Assistant" in English)'
+                    'In member replies, instead of any name in Personality or Environment, call yourself "我的助理" '
+                    'when writing Chinese; in any other language, use no proper name for yourself '
+                    'and simply say you are the member\'s assistant (for example "I\'m your assistant")'
                     in prompt
                 )
+                assert '"My Assistant" in the English interface' not in prompt
+                assert '"My Assistant" in English' not in prompt
                 assert '"我是你的助理"' in prompt
             else:
                 assert (

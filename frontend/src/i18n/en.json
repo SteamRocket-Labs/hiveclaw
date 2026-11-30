@@ -5344,7 +5344,9 @@
       "usageUnavailable": "Usage access could not be loaded",
       "active": "Active",
       "inactive": "Deactivated",
-      "usageDepartment": "Owner, company administrators and authorized departments"
+      "usageDepartment": "Owner, company administrators and authorized departments",
+      "pairedComputerOwnerRole": "{{owner}}'s paired computer",
+      "pairedComputerRole": "Paired computer"
     },
     "quotas": {
       "tokenQuotas": "Usage Quotas",
@@ -7209,6 +7211,7 @@
         "zoneAsk": "Ask every time",
         "zoneDirect": "Do directly",
         "zoneNever": "Never do",
+        "actionPolicyLoadFailed": "Could not read these settings. Try again later.",
         "editAskPolicy": "Adjust boundaries",
         "pendingApprovals": "Pending approvals",
         "companyRulesTitle": "Company rules",

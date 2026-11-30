@@ -19,6 +19,7 @@ import { type HrAgentInfo } from '../../api/domains/agents';
 import { isActiveCompany } from '../../api/domains/admin';
 import { Avatar } from '../../components/ui';
 import { isManagedEmployeeAgent } from '../../roles';
+import { pairedComputerShortName } from '../../utils/agentNameForDisplay';
 import { assistantBindingQuery, assistantNameForDisplay, sidebarAgentLink, sortSidebarAgents } from '../assistant/assistantScope';
 import { useSidebarConversations } from './useSidebarConversations';
 import './AppSidebar.css';
@@ -369,9 +370,11 @@ export default function AppSidebar({
             ? sidebarTime(conversation.last_message_at, t('layout.sidebarConversation.yesterday', 'Yesterday')) : '';
           const previewId = secondLine ? `sidebar-agent-preview-${agent.id}` : undefined;
           const isAssistant = String(agent.id) === assistantAgentId;
-          const name = isAssistant
-            ? assistantNameForDisplay(agent.name, t('assistant.title')) || t('assistant.title')
-            : assistantNameForDisplay(agent.name, t('assistant.title', 'My Assistant'));
+          const name = isLocalAgentRuntimeType(agent)
+            ? pairedComputerShortName(agent.name)
+            : isAssistant
+              ? assistantNameForDisplay(agent.name, t('assistant.title')) || t('assistant.title')
+              : assistantNameForDisplay(agent.name, t('assistant.title', 'My Assistant'));
           const isAgentRowActive = String(activeAgentId || '') === String(agent.id);
           // B5: opening a bot opens its conversation (#chat is the workbench),
           // or a fresh one when it has none. Operator-only bots keep their

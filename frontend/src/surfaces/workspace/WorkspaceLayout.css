@@ -627,6 +627,26 @@
   white-space: nowrap;
 }
 
+/* Keep the approval status chips single-line at 390px without touching shared primitives.css. */
+.ws-approval-status {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ws-approval-card {
+  gap: 12px;
+}
+
+.ws-approval-main {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
+}
+
+.ws-approval-actions {
+  flex-shrink: 0;
+}
+
 /* ── Mobile responsiveness (390×844) ── */
 
 @media (max-width: 760px) {

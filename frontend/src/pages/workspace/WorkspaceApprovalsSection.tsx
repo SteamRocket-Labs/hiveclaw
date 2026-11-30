@@ -6,6 +6,7 @@ import ApprovalRequestSummary from '../../components/ApprovalRequestSummary';
 import { Button } from '../../components/ui';
 import { approvalContinuationPresentation, approvalExecutionPresentation } from '../../utils/approvalExecution';
 import type { ApprovalRequestLike } from '../../utils/approvalRequestPresentation';
+import { pairedComputerDisplayName } from '../../utils/agentNameForDisplay';
 import { useAuthStore } from '../../stores';
 import ApprovalReviewerControls from '../../components/ApprovalReviewerControls';
 import { useSharedAssistantName } from '../assistant/assistantScope';
@@ -28,12 +29,6 @@ interface WorkspaceApproval extends ApprovalRequestLike {
   execution_status?: string | null;
   execution_receipt?: { continuation_status?: string | null } | null;
   team_reviewers?: Array<{ user_id: string; name: string; grant_id: string | null }> | null;
-}
-
-export function pairedComputerShortName(name: string): string {
-  const trimmed = name.trim();
-  const stripped = trimmed.replace(/\.local$/i, '');
-  return stripped || trimmed;
 }
 
 export default function WorkspaceApprovalsSection({
@@ -87,10 +82,10 @@ export default function WorkspaceApprovalsSection({
           && Date.parse(approval.expires_at as string) <= Date.now();
         return <div
           key={approval.id}
-          className="card"
+          className="card ws-approval-card"
           style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}
         >
-          <div>
+          <div className="ws-approval-main">
             <ApprovalRequestSummary
               approval={approval}
               showDetails={waiting}
@@ -99,7 +94,7 @@ export default function WorkspaceApprovalsSection({
             <div style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>
               {approval.action_type === 'local_agent.execute' && approval.agent_name
                 // For this action the row's employee is the paired computer, named without any .local host suffix.
-                ? t('approvalRequest.onComputer', 'Paired computer "{{name}}"', { name: pairedComputerShortName(approval.agent_name) })
+                ? pairedComputerDisplayName(approval.agent_name, t)
                 : colleague} · {new Date(approval.created_at).toLocaleString()}
             </div>
             {askAgain ? (
@@ -116,7 +111,7 @@ export default function WorkspaceApprovalsSection({
             {waiting && !askAgain ? <ApprovalReviewerControls approval={approval} onChanged={() => { void list.refetch(); }} /> : null}
           </div>
           {waiting ? (
-            <div style={{ display: 'flex', gap: '8px' }}>
+            <div className="ws-approval-actions" style={{ display: 'flex', gap: '8px' }}>
               <Button
                 variant="primary"
                 size="sm"
@@ -135,7 +130,7 @@ export default function WorkspaceApprovalsSection({
               </Button>
             </div>
           ) : (
-            <span className={`badge badge-${presentation.tone}`}>
+            <span className={`badge badge-${presentation.tone} ws-approval-status`}>
               {label}
             </span>
           )}

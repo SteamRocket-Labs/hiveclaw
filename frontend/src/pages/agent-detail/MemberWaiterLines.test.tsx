@@ -132,3 +132,21 @@ it('does not list a waiting workflow, background or run item that merely has a c
   lines({ workflows: [{ id: 'workflow-run', runtime_kind: 'workflow', task_type: 'workflow', label: '月度流程', ...waiting }] }, []);
   expect(screen.queryByTestId('member-waiters')).toBeNull();
 });
+
+// v3 w3 (round 3): the backend sets user_blocker.owner only to company_admin or platform_admin (session_control_plane._runtime_task_user_blocker),
+// and neither is the member. This is what _runtime_task_runtime_row sends for a delegation that stopped for a platform administrator's
+// reconciliation: the task status needs_reconciliation, the blocker blocked and owned by platform_admin.
+const reconciliationWait = (over: Record<string, unknown> = {}) => handedOver({
+  runtime_task_id: 'reconcile-run', status: 'needs_reconciliation', child_agent_name: '资料助手', child_session_id: '7e57a9e7-0000-4000-8000-000000000043',
+  user_blocker: { kind: 'runtime_reconciliation', status: 'blocked', title: '任务中断，等待核对', reason: '任务因运行异常中断，当前进度已保存。',
+    next_action: '你可以继续其他工作；核对完成后可恢复或重新发起。', owner: 'platform_admin', can_continue_other_work: true, auto_resume: false, retry_available: false },
+  ...over,
+});
+
+it('does not list a delegated row that waits for a platform administrator\'s reconciliation, and still lists the member\'s own', () => {
+  lines({ peer_a2a: [reconciliationWait(), handedOver()] }, []);
+  expect(screen.getAllByTestId('member-waiter').map((row) => row.textContent)).toEqual(['周报助手 在等你']);
+  cleanup();
+  lines({ peer_a2a: [reconciliationWait()] }, []);
+  expect(screen.queryByTestId('member-waiters')).toBeNull();
+});

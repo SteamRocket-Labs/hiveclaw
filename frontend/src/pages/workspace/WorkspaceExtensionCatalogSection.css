@@ -151,6 +151,7 @@
 .workspace-extension-catalog-sub--wrap {
   overflow: visible;
   line-height: 1.5;
+  overflow-wrap: anywhere;
   text-overflow: clip;
   white-space: normal;
 }

@@ -192,14 +192,12 @@ describe('V3W3-TIDY Round 2 Item A: visible address identifies publisher safely'
     expect(within(npmRow).queryByRole('button', { name: '详情' })).toBeNull();
     expect(npmRow.textContent?.split('npm:@scope/pkg').length).toBe(2);
 
-    // 7. Very long github path shortens in the middle with … keeping host and last part.
+    // 7. v3 w3: round 3 dropped middle-shortening so a publisher with a long org name is always shown in full.
     const longRow = rowOf('Long GitHub Path');
     const longHost = longRow.querySelector('.workspace-extension-uri-host')!;
-    const displayedLong = (longHost.textContent ?? '').replace(/^来自 /, '');
-    expect(displayedLong.length).toBeLessThanOrEqual(48);
-    expect(displayedLong).toContain('…');
-    expect(displayedLong.startsWith('github.com/')).toBe(true);
-    expect(displayedLong.endsWith('manifest.json')).toBe(true);
+    expect(longHost.textContent).toBe(
+      '来自 github.com/very-long-organization-name/enterprise-extensions/blob/main/packages/finance/manifest.json',
+    );
     expect(longHost.getAttribute('title')).toBe(longGithub);
     fireEvent.click(within(longRow).getByRole('button', { name: '详情' }));
     expect(longRow.textContent).toContain(longGithub);

@@ -55,7 +55,7 @@ async function installConnectionsRun51Mocks(page: Page, opts: { emptyPending?: b
             {
               id: 'rev-2',
               source_format: 'cc_plugin',
-              source_uri: 'https://github.com/org/finance-pack',
+              source_uri: 'https://github.com/qinghe-finance-automation-team/enterprise-finance-pack/tree/main/plugins/monthly-report',
               normalized_name: '扩展包：财务报表',
               status: 'review_required',
               normalized_manifest: {
@@ -143,8 +143,11 @@ const STATES: StateSpec[] = [
       const pendingTab = page.getByRole('tab', { name: /待审核/ });
       await expect(pendingTab.locator('.ui-count-badge')).toHaveText('2');
       await expect(page.locator('[data-testid="pending-review-row"]')).toHaveCount(2);
+      await expect(page.getByText('来自 github.com/qinghe-finance-automation-team/enterprise-finance-pack/tree/main/plugins/monthly-report')).toBeVisible();
       await expect(page.getByText(/https:\/\//)).toHaveCount(0);
       await expect(page.getByText('WRC-REMAINING-20260909-Context7')).toHaveCount(0);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(overflow).toBeLessThanOrEqual(0);
     },
   },
   {

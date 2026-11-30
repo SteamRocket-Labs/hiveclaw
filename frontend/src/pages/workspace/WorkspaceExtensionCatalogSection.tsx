@@ -67,34 +67,13 @@ export function marketplaceSourceDefaults(sourceType: string): { uri: string; co
   };
 }
 
-const MAX_VISIBLE_ADDRESS_LENGTH = 48;
-
-function stripUserinfo(parsed: URL, original: string): string {
-  if (!parsed.username && !parsed.password) return original;
-  const sanitized = new URL(parsed.toString());
-  sanitized.username = '';
-  sanitized.password = '';
-  return sanitized.toString();
-}
-
-function shortenAddressMiddle(prefixAndHost: string, pathWithoutTrailingSlash: string, maxLen = MAX_VISIBLE_ADDRESS_LENGTH): string {
-  const full = `${prefixAndHost}${pathWithoutTrailingSlash}`;
-  if (full.length <= maxLen || !pathWithoutTrailingSlash) return full;
-  const segments = pathWithoutTrailingSlash.split('/').filter(Boolean);
-  if (segments.length >= 2) {
-    const last = segments[segments.length - 1]!;
-    const withOwner = `${prefixAndHost}/${segments[0]}/…/${last}`;
-    if (withOwner.length <= maxLen) return withOwner;
-    const hostAndLast = `${prefixAndHost}/…/${last}`;
-    if (hostAndLast.length <= maxLen) return hostAndLast;
-    const remaining = Math.max(4, maxLen - prefixAndHost.length - 3);
-    return `${prefixAndHost}/…/${last.slice(-remaining)}`;
+function decodePathSafe(pathname: string): string {
+  const trimmed = pathname.replace(/\/+$/, '');
+  try {
+    return decodeURIComponent(trimmed);
+  } catch {
+    return trimmed;
   }
-  const single = segments[0] ?? '';
-  const budget = Math.max(6, maxLen - prefixAndHost.length - 2);
-  const head = Math.max(2, Math.floor(budget / 2));
-  const tail = Math.max(2, budget - head);
-  return `${prefixAndHost}/${single.slice(0, head)}…${single.slice(-tail)}`;
 }
 
 export function formatSourceAddress(
@@ -104,12 +83,17 @@ export function formatSourceAddress(
   const trimmed = String(uri ?? '').trim();
   if (!trimmed) return { display: '', fullUrl: null, showDetails: false };
   try {
-    const parsed = new URL(trimmed);
-    const safeFullUrl = stripUserinfo(parsed, trimmed);
+    const gitPrefix = /^git\+(https?:\/\/)/i.test(trimmed);
+    const parsed = new URL(gitPrefix ? trimmed.slice(4) : trimmed);
+    parsed.username = '';
+    parsed.password = '';
+    parsed.search = '';
+    parsed.hash = '';
+    const safeFullUrl = gitPrefix ? `git+${parsed.toString()}` : parsed.toString();
     if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
-      const cleanPath = parsed.pathname.replace(/\/+$/, '');
+      const cleanPath = decodePathSafe(parsed.pathname);
       const prefixAndHost = parsed.protocol === 'http:' ? `http://${parsed.host}` : parsed.host;
-      const display = shortenAddressMiddle(prefixAndHost, cleanPath);
+      const display = `${prefixAndHost}${cleanPath}`;
       return { display, fullUrl: safeFullUrl, showDetails: display !== safeFullUrl };
     }
     if (parsed.protocol === 'manual:') {
@@ -121,8 +105,10 @@ export function formatSourceAddress(
     }
     return { display: safeFullUrl, fullUrl: safeFullUrl, showDetails: false };
   } catch {
-    const safeRaw = trimmed.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/@\s]+@/i, '$1');
-    const display = safeRaw.replace(/^https:\/\//i, '');
+    const safeRaw = trimmed
+      .replace(/[?#].*$/, '')
+      .replace(/^((?:git\+)?[a-z][a-z0-9+.-]*:\/\/)[^/@\s]+@/i, '$1');
+    const display = safeRaw.replace(/^(?:git\+)?https:\/\//i, '').replace(/^git\+(http:\/\/)/i, '$1');
     return { display, fullUrl: safeRaw, showDetails: display !== safeRaw };
   }
 }

@@ -16,6 +16,12 @@ const FAILURE_GROUPS: Array<[string, string[]]> = [
 ];
 const FAILURE_KIND = Object.fromEntries(FAILURE_GROUPS.flatMap(([kind, names]) => names.map(name => [name, kind])));
 
+/** Whether a typed error class is one of the "required information is missing or wrong" classes. */
+export function isArgumentErrorClass(errorClass: unknown): boolean {
+  return typeof errorClass === 'string' && Object.prototype.hasOwnProperty.call(FAILURE_KIND, errorClass)
+    && FAILURE_KIND[errorClass] === 'arguments';
+}
+
 const READ_FAILURE_KIND: Record<string, string> = {
   auth_or_permission: 'permission', auth_required: 'permission', forbidden: 'permission',
   authz_policy_violation: 'permission', content_source_access_denied: 'permission',

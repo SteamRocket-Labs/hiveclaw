@@ -20,7 +20,10 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 
-vi.mock('@tanstack/react-query', () => ({
+// v3 w2: the header now reads the query client's context (to follow a hire card's draft), so the stub passes the
+// real exports through and only replaces the hooks; no assertion in this file changed.
+vi.mock('@tanstack/react-query', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tanstack/react-query')>()),
   useQuery: () => ({ data: [], isLoading: false, refetch: vi.fn() }),
   useMutation: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),

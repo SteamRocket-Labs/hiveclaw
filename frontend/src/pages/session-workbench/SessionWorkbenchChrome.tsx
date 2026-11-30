@@ -1,5 +1,6 @@
 import { runtimeStatusKey, runtimeStatusLabel } from '../agent-detail/runtimeStatus';
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link, useInRouterContext, useNavigate } from 'react-router-dom';
 import {
@@ -168,6 +169,26 @@ function SessionHistoryMenu({ agentId, sessions, loading, activeSessionId, curre
   );
 }
 
+/** Renders nothing. Tells the header whether a hire card in this conversation still waits for the member to confirm.
+ * The card owns its status (it loads the draft from the server under ['hr-creation-draft', agent, draft, viewer]); this
+ * reads the same cached answer, so the two never disagree and no extra request is made. It is mounted only when the
+ * conversation has a hire card, and without a query client there is nothing to read. */
+function HireCardWatch({ agentId, draftIds, onWaiting }: { agentId: string; draftIds: string[]; onWaiting: (waiting: boolean) => void }) {
+  const client = useContext(QueryClientContext);
+  const waiting = useSyncExternalStore(
+    (onChange) => (client ? client.getQueryCache().subscribe(onChange) : () => undefined),
+    () => Boolean(client && draftIds.some((draftId) => client.getQueryCache()
+      .findAll({ queryKey: ['hr-creation-draft', agentId, draftId] })
+      .some((query) => (query.state.data as { draft_status?: string } | undefined)?.draft_status === 'awaiting_confirmation'))),
+    () => false,
+  );
+  useEffect(() => {
+    onWaiting(waiting);
+    return () => onWaiting(false);
+  }, [waiting, onWaiting]);
+  return null;
+}
+
 export function SessionWorkbenchHeader({ model, history, manageHref }: {
   model: SessionWorkbenchHeaderModel;
   /** When provided, the header offers this bot's conversations and a fresh one. */
@@ -183,7 +204,11 @@ export function SessionWorkbenchHeader({ model, history, manageHref }: {
   // the colleague's settings. The conversation's own title lives in 历史; the model label moved to the composer.
   // Only the five user-visible states are shown (product definition P3); a conversation with no run yet
   // (idle) shows none. 在办 and 等你决定 are the loud ones (chip); finished states stay quiet text.
-  const status = model.status;
+  const agentId = identity?.id ?? history?.agentId ?? null;
+  // A card that waits for this member outranks the run's own state: 等你决定, in honey, until they answer it.
+  const [cardWaiting, setCardWaiting] = useState(false);
+  const hireDraftIds = agentId && model.hireDraftIds?.length ? model.hireDraftIds : null;
+  const status = hireDraftIds && cardWaiting ? 'waiting' : model.status;
   const showRunStatus = status !== 'idle';
   const working = (status === 'running' || status === 'streaming') && model.phase !== 'queued';
   const waiting = status === 'waiting';
@@ -193,12 +218,12 @@ export function SessionWorkbenchHeader({ model, history, manageHref }: {
   // A failed run keeps the guidance its recorded blocker supplied (B6); the generic "review the request" line is gone.
   const guidance = model.guidance || null;
   const managementHref = manageHref ?? history?.manageHref ?? null;
-  const agentId = identity?.id ?? history?.agentId ?? null;
   // The settings page is the colleague's settings in v3 (/agents/:id/settings); without an identity (bare mounts) keep what was passed.
   const settingsHref = managementHref && identity && agentId ? `/agents/${encodeURIComponent(agentId)}/settings` : managementHref;
   const name = identity?.name || model.title || t('agent.chat.newSessionTitle', 'New conversation');
   return (
     <div data-testid="session-workbench-header" className="swb-header">
+      {agentId && hireDraftIds && <HireCardWatch agentId={agentId} draftIds={hireDraftIds} onWaiting={setCardWaiting} />}
       <div className="swb-header-title-row">
         <RosterOpener className="swb-header-back" />
         {identity && agentId && (

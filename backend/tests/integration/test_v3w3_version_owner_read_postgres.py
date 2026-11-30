@@ -310,3 +310,19 @@ async def test_admin_inspection_still_walks_the_source_chain(derived, owner_sess
     _act_as(n, n.user)
     opened = await _version(n, derived.v1, "content")
     assert opened.status_code == 200 and opened.json()["content"] == BODIES[0], opened.text
+
+
+async def test_a_file_made_in_a_shared_group_session_is_not_an_owner_read(derived, owner_sessionmaker):
+    """The owner rule is for the member's own private work; a group audience reads the source chain as before."""
+    from app.models.chat_session import ChatSession
+
+    n = derived.n
+    await derived.remove()
+    async with owner_sessionmaker() as db:
+        (await db.get(ChatSession, n.session)).audience_kind = "group"
+        await db.commit()
+    expected = {"withdrawn_upload": "original_source_access_denied"}.get(derived.scenario, "content_source_access_denied")
+    for action in ("content", "download"):
+        refused = await _version(n, derived.v1, action)
+        assert refused.status_code == 403 and refused.json()["detail"]["code"] == expected, refused.text
+        assert BODIES[0] not in refused.text

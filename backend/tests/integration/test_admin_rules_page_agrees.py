@@ -144,7 +144,12 @@ async def test_a_tool_row_past_its_deadline_is_still_waiting(owner_sessionmaker,
 
 
 async def _team_lead_page(owner_sessionmaker, tenant, owner, agent, rows):
-    """A team lead who may decide each given row (a grant per row, as grant_approval_reviewer writes it)."""
+    """A team lead with a live grant on each given row, shaped as grant_approval_reviewer writes it (same actions and conditions).
+
+    The expiry differs on purpose: the endpoint sets expires_at to the approval's own deadline and refuses a row already past it,
+    and permission_effect_applies rejects an expired grant, so a real lead stops seeing a row once its deadline passes. These
+    grants last a day so the lead's list can be compared with the admin's on rows that are already past their deadline.
+    """
     lead, team = uuid4(), uuid4()
     async with owner_sessionmaker() as db:
         db.add(User(id=lead, tenant_id=tenant, username=f"lead-{lead.hex}", email=f"{lead.hex}@lead.test",

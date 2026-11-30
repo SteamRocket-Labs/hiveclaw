@@ -2245,7 +2245,7 @@ async def list_agent_approvals(
     agent = await require_agent_manage_access(db, current_user, agent_id)
 
     from app.models.audit import ApprovalRequest
-    from app.services.approval_service import approval_team_reviewers
+    from app.services.approval_service import approval_is_waiting, approval_team_reviewers, can_resolve_approval
 
     query = select(ApprovalRequest).where(ApprovalRequest.agent_id == agent_id)
     query = query.where(enterprise_visible_approval_filter(ApprovalRequest))
@@ -2262,6 +2262,12 @@ async def list_agent_approvals(
             "action_type": a.action_type,
             "details": a.details,
             "status": a.status,
+            # A pending row nobody can decide any more (GET /enterprise/approvals flags it the same way): the person is
+            # not asked to decide it, and the pending count leaves it out, as the company console's number does.
+            "expired": a.status == "pending" and not approval_is_waiting(a),
+            # Whether this caller may decide the row, by the function resolve answers with: a delegated `manage` grant reads this
+            # list, but only the owner, an administrator or an authorized team lead can resolve (a decision from anyone else is a 400).
+            "can_decide": approval_is_waiting(a) and await can_resolve_approval(db, agent=agent, user=current_user, approval=a),
             "created_at": a.created_at.isoformat() if a.created_at else None,
             "resolved_at": a.resolved_at.isoformat() if a.resolved_at else None,
             "resolved_by": str(a.resolved_by) if a.resolved_by else None,

@@ -3836,7 +3836,8 @@
       "history": "Approval history",
       "noRecords": "No approval records yet.",
       "pendingCount": "{{count}} pending approvals",
-      "reject": "Reject"
+      "reject": "Reject",
+      "waitingForOthers": "Waiting for someone else to decide"
     },
     "details": "Details",
     "mcpConnect": {
@@ -7160,8 +7161,9 @@
       },
       "history": {
         "title": "What it has done",
-        "intro": "Delegated work, scheduled tasks, and usage. Open work log to inspect each step.",
-        "statTasks": "Work handed out",
+        "intro": "Work handed to colleagues, tasks assigned to it, scheduled tasks, and usage. Open work log to inspect each step.",
+        "statHandoffs": "Work handed to colleagues",
+        "statHandoffsSub": "Last 30 days, started by you",
         "statUsage": "Monthly usage",
         "statUsageToday": "Today {{today}}",
         "usageAmount": "{{value}} text units",
@@ -7169,9 +7171,9 @@
         "usageUnitExplain": "Counted by text read and written",
         "statSchedules": "Scheduled tasks",
         "schedules": "Scheduled tasks",
-        "recentTasks": "Recent work",
+        "recentTasks": "Tasks assigned to it",
         "allTasks": "All",
-        "noTasks": "No work handed out yet.",
+        "noTasks": "No tasks assigned to it yet.",
         "statusDone": "Done",
         "statusRunning": "Running",
         "statusFailed": "Failed",

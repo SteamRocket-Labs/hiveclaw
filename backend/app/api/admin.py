@@ -12,7 +12,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from loguru import logger
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import exists, func as sqla_func, or_, select
+from sqlalchemy import exists, func as sqla_func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -160,7 +160,7 @@ async def get_pending_counts(
     from app.models.company_knowledge import CompanyKnowledgeProposal
     from app.models.external_capability import ExternalCapabilityReview
     from app.services.agent_retirement import PENDING_REASON as RETIREMENT_PENDING_REASON
-    from app.services.approval_service import MAX_APPROVAL_AGE
+    from app.services.approval_service import approval_waiting_conditions
     from app.services.external_principal_service import platform_member_user_predicate
     from app.services.enterprise_approval_visibility import enterprise_visible_approval_filter
 
@@ -188,13 +188,9 @@ async def get_pending_counts(
     submissions = count(CompanyKnowledgeProposal, CompanyKnowledgeProposal.status.in_(
         ("submitted", "in_review", "approved", "publish_failed")))
     approvals = count(
-        ApprovalRequest, ApprovalRequest.status == "pending", ApprovalRequest.consumed_at.is_(None),
+        ApprovalRequest, *approval_waiting_conditions(ApprovalRequest),
         enterprise_visible_approval_filter(ApprovalRequest),
         ApprovalRequest.agent_id.in_(select(Agent.id).where(Agent.tenant_id == tenant)),
-        ApprovalRequest.created_at >= sqla_func.now() - MAX_APPROVAL_AGE,
-        # A tool row past its deadline is still decided (see approval_is_waiting), so it is still counted.
-        or_(ApprovalRequest.tool_name.is_not(None), ApprovalRequest.expires_at.is_(None),
-            ApprovalRequest.expires_at > sqla_func.now()),
     )
     row = dict((await db.execute(select(
         handovers.label("members"), retirements.label("digital_employees"), reviews.label("connections"),

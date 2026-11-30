@@ -325,6 +325,15 @@ export async function installSettingsMocks(page: Page, options: SettingsMockOpti
       error_code: null,
       can_manage: true,
     })],
+    // v3 w4: the work this colleague handed to other colleagues (GET /agents/{id}/runtime-tasks?task_type=delegation, the rows
+    // autonomy_overview.build_runtime_task_view sends), which 它做过什么 counts.
+    ['GET', /^\/api\/agents\/([^/]+)\/runtime-tasks$/, () => [
+      {
+        task_id: 'a1b2c3d4000040008000000000000061', task_type: 'delegation', status: 'completed',
+        display_summary: '8 项关键指标核对通过', attention_reason: null, created_at: '2026-11-29T09:31:00+00:00',
+        started_at: '2026-11-29T09:31:02+00:00', completed_at: '2026-11-29T09:32:40+00:00', artifact: null,
+      },
+    ]],
     ['GET', /^\/api\/agents\/([^/]+)\/approvals$/, () => []],
     // Same shape GET /agents/{id}/company-rules returns: name + one line, read only.
     ['GET', /^\/api\/agents\/([^/]+)\/company-rules$/, () => (noCompanyRules ? [] : [

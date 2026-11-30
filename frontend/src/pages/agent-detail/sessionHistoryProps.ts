@@ -1,4 +1,5 @@
 import type { SessionHistoryMenuProps } from '../session-workbench/SessionWorkbenchChrome';
+import { ownOpenConversation } from '../../stores/openConversationWaiting';
 
 /**
  * 历史 (B3): the bot's own conversations live behind one header entry; the app sidebar no longer lists sessions.
@@ -28,6 +29,7 @@ export function buildSessionHistoryProps(input: {
     currentUserId: input.currentUserId,
     onRemoveSession: input.onRemoveSession,
     onNewSession: input.onNewSession,
+    openConversation: ownOpenConversation(input.activeSession),
     manageHref: input.canManage ? `/agents/${input.agentId}?manage=true#status` : null,
   };
 }

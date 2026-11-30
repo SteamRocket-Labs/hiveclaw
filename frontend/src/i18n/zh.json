@@ -7277,6 +7277,7 @@
       "statusHandover": "交接中",
       "changeModel": "换模型",
       "viewConversations": "查看对话",
+      "moreActions": "更多",
       "conversationsAuditNote": "“查看对话”会列出这位同事和每个人的对话，查看会记进审计日志。",
       "changeModelTitle": "更换数字员工模型",
       "changeModelDesc": "为这位数字员工指定使用的模型；负责人也可以在同事设置里切换。",

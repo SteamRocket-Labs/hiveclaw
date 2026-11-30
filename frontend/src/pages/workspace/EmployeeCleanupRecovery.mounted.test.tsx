@@ -102,6 +102,9 @@ describe.each(['en', 'zh'] as const)('committed deletion recovery (%s)', (locale
     api.deactivate.mockRejectedValueOnce(new ApiError(409, 'External work needs reconciliation', { code: 'agent_retirement_pending' }));
 
     await mount('admin', locale);
+    // v3 w3: row management actions moved into the per-row More menu so the 1440 table never clips actions
+    const moreLabel = (locale === 'en' ? en : zh).v3Admin.employees.moreActions;
+    fireEvent.click(await screen.findByRole('button', { name: moreLabel }));
     fireEvent.click(await screen.findByRole('button', { name: words.deactivateEmployeeButton }));
     await waitFor(() => expect(api.deactivate).toHaveBeenCalledWith(employee.id));
     expect(api.toast).toHaveBeenCalledWith(words.retirementPending, 'error');

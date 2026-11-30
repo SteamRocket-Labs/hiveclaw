@@ -91,9 +91,13 @@ it.each(['deactivate', 'end tracking'])('B8 identifies the owner-localized assis
   adminList();
   const names = await screen.findAllByText('张三的助理');
   const row = names.map(name => name.closest('tr')).find(Boolean)!;
-  fireEvent.click(action === 'deactivate'
-    ? within(row).getByRole('button', { name: '停用' })
-    : screen.getByRole('button', { name: '结束已停用请求人的任务跟踪' }));
+  if (action === 'deactivate') {
+    // v3 w3: row management actions moved into the per-row More menu so the 1440 table never clips actions
+    fireEvent.click(within(row).getByRole('button', { name: '更多' }));
+    fireEvent.click(within(row).getByRole('button', { name: '停用' }));
+  } else {
+    fireEvent.click(screen.getByRole('button', { name: '结束已停用请求人的任务跟踪' }));
+  }
   await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
   expect(mocks.confirm.mock.calls[0][0].message).toContain('张三的助理');
   expect(mocks.confirm.mock.calls[0][0].message).not.toContain('My Assistant');

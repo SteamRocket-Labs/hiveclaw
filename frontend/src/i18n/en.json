@@ -7277,6 +7277,7 @@
       "statusHandover": "Handing over",
       "changeModel": "Change model",
       "viewConversations": "View conversations",
+      "moreActions": "More",
       "conversationsAuditNote": "View conversations lists this colleague’s conversations with everyone. Viewing is recorded in the audit log.",
       "changeModelTitle": "Change digital employee model",
       "changeModelDesc": "Choose the model this digital employee uses. Its owner can also change it in colleague settings.",

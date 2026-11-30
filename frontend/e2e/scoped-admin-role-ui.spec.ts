@@ -19,6 +19,11 @@ import { expect, test, type Page } from '@playwright/test';
  * - Clearing the selection in another tab clears this shell too — a platform
  *   admin's home tenant is never silently revived — and a successful empty
  *   company inventory says plainly that no active company is available.
+ *
+ * v3 fix: the member shell is the colleague list (`.v3-roster`), not `nav.sidebar`. The company switch (`.v3-roster-workspace`),
+ * the colleague rows with their Managed badge and the account menu live in it. With fewer than two colleagues the list is a
+ * closed panel that the page's own opener (`.v3-shell-opener`) shows, so these tests open it first. The company console has its own
+ * header (`.v3a-head`) whose "Back to chat" link replaced the sidebar's "Back to App".
  */
 
 const AGENT_ID = '7e57a9e7-0000-4000-8000-0000000000a1';
@@ -101,6 +106,14 @@ function managedAgentProjection(role: Role) {
     },
     created_at: '2026-09-01T00:00:00Z',
   };
+}
+
+// v3 fix: show the colleague list the way a member does when it is not docked (this shell has no `nav.sidebar` to read).
+async function openRoster(page: Page) {
+  const roster = page.locator('.v3-roster');
+  if (!(await roster.isVisible())) await page.locator('.v3-shell-opener').click();
+  await expect(roster).toBeVisible();
+  return roster;
 }
 
 async function bootstrap(page: Page, options: {
@@ -237,7 +250,9 @@ async function bootstrap(page: Page, options: {
 
 for (const role of ['org_admin', 'platform_admin'] as const) {
   test(`${role} reopens and continues an employee-private Session as themselves`, async ({ page }) => {
-    const { scopedCalls } = await bootstrap(page, { role, path: `/agents/${AGENT_ID}#chat` });
+    // v3 fix: the chat tab alone is the member conversation workbench (it hides the all-users browser); an administrator reaches the
+    // managed inventory through the explicit management form `?manage=true` (agentDetailPolicy.ts isSessionWorkbenchRoute).
+    const { scopedCalls } = await bootstrap(page, { role, path: `/agents/${AGENT_ID}?manage=true#chat` });
     const composer = page.getByTestId('session-composer-shell').getByRole('textbox');
 
     // The managed inventory browser is available without any operator reason UI.
@@ -345,7 +360,8 @@ test('platform administrator reaches the company member management surface in th
   // Both administrator roles get the existing role-assignment control;
   // the server stays authoritative for the mutation.
   await expect(page.locator('.user-mgmt-role-select')).toBeVisible();
-  await expect(page.locator('nav.sidebar').getByRole('link', { name: 'Back to App' })).toBeVisible();
+  // v3 fix: the console header's "Back to chat" link (was "Back to App" in `nav.sidebar`).
+  await expect(page.locator('.v3a-head').getByRole('link', { name: 'Back to chat' })).toBeVisible();
 });
 
 test('administrator sees managed labels instead of company-shared on employee-private Agents', async ({ page }) => {
@@ -356,12 +372,15 @@ test('administrator sees managed labels instead of company-shared on employee-pr
   await expect(card.getByText('Managed')).toBeVisible();
   await expect(card.getByText('Company shared')).toHaveCount(0);
   // Sidebar tree badge agrees with the directory chip.
-  const sidebarRow = page.locator('nav.sidebar .sidebar-agent-item', { hasText: 'Payroll Clerk' });
+  // v3 fix: the colleague row (`.v3-roster-row`, badge `.v3-roster-source`) in the list the page's opener shows (was `nav.sidebar .sidebar-agent-item`).
+  const roster = await openRoster(page);
+  const sidebarRow = roster.locator('.v3-roster-row', { hasText: 'Payroll Clerk' });
   await expect(sidebarRow.getByText('Managed')).toBeVisible();
 });
 
 test('managed session browser and company picker have no serious accessibility violations', async ({ page }) => {
-  await bootstrap(page, { role: 'org_admin', path: `/agents/${AGENT_ID}#chat` });
+  // v3 fix: the managed inventory browser needs the explicit management route (see the comment in the first test).
+  await bootstrap(page, { role: 'org_admin', path: `/agents/${AGENT_ID}?manage=true#chat` });
   await expect(page.getByTestId('detail-session-browser')).toBeVisible();
   const browserScan = await new AxeBuilder({ page })
     .include('[data-testid="detail-session-browser"]')
@@ -429,7 +448,9 @@ test('an invalid selected company on cold start recovers to the active-company s
 
   // The existing sidebar selector is the recovery surface and lists only the
   // active company — nothing is selected automatically.
-  const selector = page.locator('nav.sidebar .sidebar-workspace-select');
+  // v3 fix: the switch is in the colleague list (`.v3-roster .sidebar-workspace-select`), shown by the page's opener (was `nav.sidebar`).
+  await openRoster(page);
+  const selector = page.locator('.v3-roster .sidebar-workspace-select');
   await expect(selector).toBeVisible();
   await expect(selector).toHaveValue('');
   await expect(selector.locator('option')).toHaveText(['Select a company…', 'Acme Corp']);
@@ -440,7 +461,9 @@ test('an invalid selected company on cold start recovers to the active-company s
   await page.reload();
   await expect(page).toHaveURL(/\/agents$/);
   await expect.poll(() => page.evaluate(() => localStorage.getItem('current_tenant_id'))).toBe('t-1');
-  await expect(page.locator('nav.sidebar .sidebar-workspace-name')).toHaveText('Acme Corp');
+  // v3 fix: the name is `.v3-roster-workspace-name` in the list, which a reload closes (was `nav.sidebar .sidebar-workspace-name`).
+  await openRoster(page);
+  await expect(page.locator('.v3-roster .v3-roster-workspace-name')).toHaveText('Acme Corp');
 });
 
 test('an explicitly invalid selection never silently falls back to the platform admin home tenant', async ({ page }) => {
@@ -477,7 +500,9 @@ test('an explicitly invalid selection never silently falls back to the platform 
   // The invalidated explicit selection is cleared and NOT replaced by the
   // admin's home tenant — no silent different company.
   await expect.poll(() => page.evaluate(() => localStorage.getItem('current_tenant_id'))).toBeNull();
-  const selector = page.locator('nav.sidebar .sidebar-workspace-select');
+  // v3 fix: the switch is in the colleague list (`.v3-roster .sidebar-workspace-select`), shown by the page's opener (was `nav.sidebar`).
+  await openRoster(page);
+  const selector = page.locator('.v3-roster .sidebar-workspace-select');
   await expect(selector).toBeVisible();
   await expect(selector).toHaveValue('');
   await expect(selector.locator('option')).toHaveText(['Select a company…', 'Home Company', 'Other Company']);
@@ -507,7 +532,9 @@ test('clearing the selected company in another tab clears the platform-admin she
   });
 
   await page.goto('/agents');
-  const selector = page.locator('nav.sidebar .sidebar-workspace-select');
+  // v3 fix: the switch is in the colleague list (`.v3-roster .sidebar-workspace-select`), shown by the page's opener (was `nav.sidebar`).
+  await openRoster(page);
+  const selector = page.locator('.v3-roster .sidebar-workspace-select');
   await expect(selector).toHaveValue('home-tenant');
 
   // The authoritative channel clears the selection from another tab…
@@ -545,11 +572,14 @@ test('a successful empty company inventory says plainly that no active company i
 
   // Zero companies came back successfully: say that plainly instead of showing
   // a pending-selection prompt, and do not offer a dead selector.
-  await expect(page.locator('nav.sidebar .sidebar-workspace-name')).toHaveText('No active company available');
-  await expect(page.locator('nav.sidebar .sidebar-workspace-select')).toHaveCount(0);
-  // Platform control stays reachable through the Settings menu.
-  await page.locator('nav.sidebar').getByRole('button', { name: 'Settings' }).click();
-  await expect(page.locator('nav.sidebar').getByRole('link', { name: 'Platform Settings' })).toBeVisible();
+  // v3 fix: all of this is in the colleague list the page's opener shows: `.v3-roster-workspace-name` and
+  // `.sidebar-workspace-select` (were under `nav.sidebar`), and the account menu opened from the HiveClaw row (was the Settings button).
+  const roster = await openRoster(page);
+  await expect(roster.locator('.v3-roster-workspace-name')).toHaveText('No active company available');
+  await expect(roster.locator('.sidebar-workspace-select')).toHaveCount(0);
+  // Platform control stays reachable through the account menu.
+  await roster.locator('.v3-roster-brand').click();
+  await expect(roster.locator('.v3-roster-menu').getByRole('link', { name: 'Platform Settings' })).toBeVisible();
 });
 
 test('an HR session authorization denial stays an authorization error, not company re-selection', async ({ page }) => {

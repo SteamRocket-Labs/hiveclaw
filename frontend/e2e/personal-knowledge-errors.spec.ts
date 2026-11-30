@@ -579,7 +579,9 @@ test('lane tab strip keeps one desktop row and full narrow/phone visibility', as
   };
 
   await page.setViewportSize({ width: 800, height: 720 });
-  await expect(page.locator('.app-layout')).toHaveClass(/sidebar-collapsed/);
+  // v3 fix: the member shell's colleague list is `.v3-roster`; a member with no colleagues (this mock has none) gets it as a closed
+  // panel (`.collapsed`) at every width. The old `.app-layout.sidebar-collapsed` class is no longer set by the shell.
+  await expect(page.locator('.v3-roster')).toHaveClass(/collapsed/);
   await expect.poll(stripSettled).toBe(true);
   const narrow = await measureStrip();
   expect(narrow.tabCount).toBe(6);

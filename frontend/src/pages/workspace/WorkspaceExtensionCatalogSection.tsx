@@ -19,11 +19,6 @@ import {
 } from '../../utils/builtinCatalogDisplay';
 import './WorkspaceExtensionCatalogSection.css';
 
-function reviewComponentCount(review: ExternalCapabilityReviewSummary): number {
-  const components = review.normalized_manifest?.components;
-  return Array.isArray(components) ? components.length : 0;
-}
-
 function parseSourceConfig(value: string): Record<string, unknown> {
   const parsed = JSON.parse(value || '{}') as unknown;
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
@@ -72,6 +67,121 @@ export function marketplaceSourceDefaults(sourceType: string): { uri: string; co
   };
 }
 
+export function formatSourceAddress(
+  uri: string | null | undefined,
+  t: TFunction,
+): { host: string; fullUrl: string | null } {
+  const trimmed = String(uri ?? '').trim();
+  if (!trimmed) return { host: '', fullUrl: null };
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return { host: parsed.host, fullUrl: trimmed };
+    }
+    if (parsed.protocol === 'manual:') {
+      return { host: t('enterprise.extensions.manualSourceAddress', 'Manual entry'), fullUrl: null };
+    }
+    return { host: parsed.host || trimmed, fullUrl: trimmed };
+  } catch {
+    const stripped = trimmed.replace(/^https?:\/\//i, '');
+    return { host: stripped, fullUrl: /^https?:\/\//i.test(trimmed) ? trimmed : null };
+  }
+}
+
+function reviewDescription(review: ExternalCapabilityReviewSummary): string | null {
+  const desc = review.normalized_manifest?.description;
+  return typeof desc === 'string' && desc.trim() ? desc.trim() : null;
+}
+
+function reviewRequesterName(review: ExternalCapabilityReviewSummary): string | null {
+  const extra = review as ExternalCapabilityReviewSummary & {
+    requested_by_name?: string | null;
+    created_by_name?: string | null;
+  };
+  const name = (extra.requested_by_name || extra.created_by_name || '').trim();
+  return name || null;
+}
+
+function reviewComponentCounts(review: ExternalCapabilityReviewSummary): Record<string, number> {
+  const counts: Record<string, number> = {};
+  const components = review.normalized_manifest?.components;
+  if (Array.isArray(components) && components.length > 0) {
+    for (const item of components) {
+      if (item && typeof item === 'object') {
+        const kind = String((item as Record<string, unknown>).component_type ?? 'other');
+        counts[kind] = (counts[kind] ?? 0) + 1;
+      }
+    }
+    return counts;
+  }
+  const byType = review.governance_projection?.components_by_type;
+  if (byType && typeof byType === 'object' && !Array.isArray(byType)) {
+    for (const [kind, rawCount] of Object.entries(byType as Record<string, unknown>)) {
+      const n = Number(rawCount);
+      if (Number.isFinite(n) && n > 0) counts[kind] = n;
+    }
+  }
+  return counts;
+}
+
+function summarizeReviewCapabilities(
+  review: ExternalCapabilityReviewSummary,
+  t: TFunction,
+): { summary: string | null; hasHook: boolean } {
+  const counts = reviewComponentCounts(review);
+  const entries = Object.entries(counts).filter(([, count]) => count > 0);
+  if (entries.length === 0) return { summary: null, hasHook: false };
+  const hasHook = (counts.hook ?? 0) > 0;
+  const parts = entries.map(([kind, count]) =>
+    t('enterprise.extensions.reviewComponentCountItem', {
+      defaultValue: '{{count}} {{kind}}',
+      count,
+      kind: localizeExtensionFormat(kind, t),
+    }),
+  );
+  return { summary: parts.join(' · '), hasHook };
+}
+
+function ExternalAddressLabel({
+  uri,
+  prefixFrom = false,
+}: {
+  uri: string | null | undefined;
+  prefixFrom?: boolean;
+}) {
+  const { t } = useTranslation();
+  const [expanded, setExpanded] = useState(false);
+  const { host, fullUrl } = formatSourceAddress(uri, t);
+  if (!host) return null;
+
+  const displayHost = prefixFrom
+    ? t('enterprise.extensions.reviewSourceFrom', { defaultValue: 'From {{host}}', host })
+    : host;
+
+  return (
+    <span className="workspace-extension-uri-wrap">
+      <span className="workspace-extension-uri-host" title={fullUrl ?? undefined}>
+        {displayHost}
+      </span>
+      {fullUrl && (
+        <button
+          type="button"
+          className="workspace-extension-uri-toggle"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((open) => !open)}
+        >
+          {expanded
+            ? t('enterprise.extensions.hideDetails', 'Hide')
+            : t('enterprise.extensions.addressDetails', 'Details')}
+        </button>
+      )}
+      {expanded && fullUrl && (
+        <span className="workspace-extension-uri-full">{fullUrl}</span>
+      )}
+    </span>
+  );
+}
+
 interface LegacyPackMigrationPanelProps {
   report: LegacyPackMigrationReport | null;
   running: boolean;
@@ -80,55 +190,106 @@ interface LegacyPackMigrationPanelProps {
 
 export function LegacyPackMigrationPanel({ report, running, onDryRun }: LegacyPackMigrationPanelProps) {
   const { t } = useTranslation();
+  const [expanded, setExpanded] = useState(false);
   const runtimeWrites = report?.runtime_writes?.length ?? 0;
   const counts = report?.counts ?? { plugins: 0, assignments: 0, enabled_assignments: 0 };
+  const isAllClear = Boolean(
+    report?.blocks_new_entrypoint
+    && counts.plugins === 0
+    && counts.assignments === 0
+    && counts.enabled_assignments === 0
+    && runtimeWrites === 0,
+  );
+
+  const detailCard = (
+    <div className="card workspace-extension-legacy-migration">
+      <div className="workspace-extension-legacy-migration-main">
+        <span>{t('enterprise.extensions.legacyMigrationMode', 'Migration only')}</span>
+        <strong>
+          {report?.blocks_new_entrypoint
+            ? t('enterprise.extensions.legacyMigrationBlocksEntrypoint', 'New legacy plugins disabled')
+            : t('enterprise.extensions.legacyMigrationReadOnly', 'Read-only view')}
+        </strong>
+      </div>
+      <div className="workspace-extension-legacy-migration-stats">
+        <div>
+          <span>{t('enterprise.extensions.legacyPlugins', 'Legacy plugins')}</span>
+          <strong>{counts.plugins}</strong>
+        </div>
+        <div>
+          <span>{t('enterprise.extensions.legacyAssignments', 'Assigned')}</span>
+          <strong>{counts.assignments}</strong>
+        </div>
+        <div>
+          <span>{t('enterprise.extensions.legacyEnabledAssignments', 'Still enabled')}</span>
+          <strong>{counts.enabled_assignments}</strong>
+        </div>
+        <div>
+          <span>{t('enterprise.extensions.legacyRuntimeWrites', 'Config changes needed')}</span>
+          <strong>{runtimeWrites}</strong>
+        </div>
+      </div>
+      <button
+        type="button"
+        className="btn btn-secondary workspace-extension-catalog-action"
+        disabled={running}
+        onClick={() => void onDryRun()}
+      >
+        {running ? t('common.loading', 'Loading...') : t('enterprise.extensions.runDryRun', 'Run check')}
+      </button>
+    </div>
+  );
+
+  if (isAllClear) {
+    return (
+      <section
+        className="workspace-extension-catalog-panel"
+        data-testid="legacy-pack-migration-panel"
+        data-panel-kind="legacy-migration"
+      >
+        <div className="card workspace-extension-legacy-collapsed">
+          <div className="workspace-extension-legacy-collapsed-row">
+            <span className="workspace-extension-legacy-collapsed-text">
+              {t('enterprise.extensions.legacyMigrationAllClear', 'No legacy plugins to migrate; new entries are closed.')}
+            </span>
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              aria-expanded={expanded}
+              onClick={() => setExpanded((open) => !open)}
+            >
+              {expanded
+                ? t('v3Admin.models.collapse', 'Collapse')
+                : t('enterprise.extensions.legacyMigrationDetails', 'Details')}
+            </button>
+          </div>
+          {expanded && detailCard}
+        </div>
+      </section>
+    );
+  }
 
   return (
-    <section className="workspace-extension-catalog-panel" data-testid="legacy-pack-migration-panel">
+    <section
+      className="workspace-extension-catalog-panel"
+      data-testid="legacy-pack-migration-panel"
+      data-panel-kind="legacy-migration"
+    >
       <div className="workspace-extension-catalog-heading">
-        {t('enterprise.extensions.legacyMigrationTitle', 'Legacy migration dry-run')}
+        {t('enterprise.extensions.legacyMigrationTitle', 'Legacy plugin migration check')}
       </div>
-      <div className="card workspace-extension-legacy-migration">
-        <div className="workspace-extension-legacy-migration-main">
-          <span>{t('enterprise.extensions.legacyMigrationMode', 'migration-only')}</span>
-          <strong>
-            {report?.blocks_new_entrypoint
-              ? t('enterprise.extensions.legacyMigrationBlocksEntrypoint', 'Blocks new entrypoint')
-              : t('enterprise.extensions.legacyMigrationReadOnly', 'Read-only projection')}
-          </strong>
-        </div>
-        <div className="workspace-extension-legacy-migration-stats">
-          <div>
-            <span>{t('enterprise.extensions.legacyPlugins', 'Plugins')}</span>
-            <strong>{counts.plugins}</strong>
-          </div>
-          <div>
-            <span>{t('enterprise.extensions.legacyAssignments', 'Assignments')}</span>
-            <strong>{counts.assignments}</strong>
-          </div>
-          <div>
-            <span>{t('enterprise.extensions.legacyEnabledAssignments', 'Enabled')}</span>
-            <strong>{counts.enabled_assignments}</strong>
-          </div>
-          <div>
-            <span>{t('enterprise.extensions.legacyRuntimeWrites', 'Runtime writes')}</span>
-            <strong>{runtimeWrites}</strong>
-          </div>
-        </div>
-        <button
-          type="button"
-          className="btn btn-secondary workspace-extension-catalog-action"
-          disabled={running}
-          onClick={() => void onDryRun()}
-        >
-          {running ? t('common.loading', 'Loading...') : t('enterprise.extensions.runDryRun', 'Run dry-run')}
-        </button>
-      </div>
+      {detailCard}
     </section>
   );
 }
 
-export default function WorkspaceExtensionCatalogSection() {
+export interface WorkspaceExtensionCatalogSectionProps {
+  view?: 'pending' | 'sources';
+}
+
+export default function WorkspaceExtensionCatalogSection({
+  view = 'pending',
+}: WorkspaceExtensionCatalogSectionProps) {
   const { t } = useTranslation();
   const queryClient = useContext(QueryClientContext);
   const [catalog, setCatalog] = useState<ExternalExtensionCatalogEntry[]>([]);
@@ -150,47 +311,49 @@ export default function WorkspaceExtensionCatalogSection() {
   const [sourceConfigJson, setSourceConfigJson] = useState(EMPTY_MANUAL_SOURCE_CONFIG);
   const [showAddSource, setShowAddSource] = useState(false);
 
-  const loadCatalog = async () => {
+  const loadData = async () => {
     setLoading(true);
     try {
-      const [
-        catalogEntries,
-        reviewEntries,
-        marketplaceSourceEntries,
-        marketplaceCandidateEntries,
-        legacyMigrationDryRun,
-      ] = await Promise.all([
-        extensionsApi.listExternalExtensionCatalog(),
-        extensionsApi.listExternalCapabilityReviews(),
-        extensionsApi.listMarketplaceSources(),
-        extensionsApi.listMarketplaceEntries(),
-        extensionsApi.dryRunLegacyPackMigration(),
-      ]);
-      setCatalog(catalogEntries);
-      setReviews(reviewEntries);
-      setMarketplaceSources(marketplaceSourceEntries);
-      setMarketplaceEntries(marketplaceCandidateEntries);
-      setLegacyMigrationReport(legacyMigrationDryRun);
+      if (view === 'pending') {
+        const reviewEntries = await extensionsApi.listExternalCapabilityReviews();
+        setReviews(reviewEntries);
+      } else {
+        const [
+          catalogEntries,
+          marketplaceSourceEntries,
+          marketplaceCandidateEntries,
+          legacyMigrationDryRun,
+        ] = await Promise.all([
+          extensionsApi.listExternalExtensionCatalog(),
+          extensionsApi.listMarketplaceSources(),
+          extensionsApi.listMarketplaceEntries(),
+          extensionsApi.dryRunLegacyPackMigration(),
+        ]);
+        setCatalog(catalogEntries);
+        setMarketplaceSources(marketplaceSourceEntries);
+        setMarketplaceEntries(marketplaceCandidateEntries);
+        setLegacyMigrationReport(legacyMigrationDryRun);
+      }
     } catch (error) {
       console.error(error);
-      showAppToast(t('enterprise.extensions.catalogLoadFailed', 'Failed to load extension catalog'), 'error');
+      showAppToast(t('enterprise.extensions.catalogLoadFailed', 'Failed to load external extensions'), 'error');
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    void loadCatalog();
-  }, []);
+    void loadData();
+  }, [view]);
 
   const runLegacyMigrationDryRun = async () => {
     setRunningLegacyMigrationDryRun(true);
     try {
       setLegacyMigrationReport(await extensionsApi.dryRunLegacyPackMigration());
-      showAppToast(t('enterprise.extensions.legacyMigrationDryRunComplete', 'Legacy migration dry-run complete'), 'success');
+      showAppToast(t('enterprise.extensions.legacyMigrationDryRunComplete', 'Legacy plugin migration check finished'), 'success');
     } catch (error) {
       console.error(error);
-      showAppToast(t('enterprise.extensions.legacyMigrationDryRunFailed', 'Legacy migration dry-run failed'), 'error');
+      showAppToast(t('enterprise.extensions.legacyMigrationDryRunFailed', 'Legacy plugin migration check failed'), 'error');
     } finally {
       setRunningLegacyMigrationDryRun(false);
     }
@@ -201,7 +364,7 @@ export default function WorkspaceExtensionCatalogSection() {
     const name = sourceName.trim();
     const uri = sourceUri.trim();
     if (!name || !uri) {
-      showAppToast(t('enterprise.extensions.marketplaceSourceRequired', 'Source name and URI are required'), 'error');
+      showAppToast(t('enterprise.extensions.marketplaceSourceRequired', 'Source name and address are required'), 'error');
       return;
     }
 
@@ -210,7 +373,7 @@ export default function WorkspaceExtensionCatalogSection() {
       config = parseSourceConfig(sourceConfigJson);
     } catch (error) {
       console.error(error);
-      showAppToast(t('enterprise.extensions.marketplaceSourceConfigInvalid', 'Source config must be valid JSON'), 'error');
+      showAppToast(t('enterprise.extensions.marketplaceSourceConfigInvalid', 'Source manifest format is invalid'), 'error');
       return;
     }
 
@@ -223,15 +386,15 @@ export default function WorkspaceExtensionCatalogSection() {
         status: 'enabled',
         config,
       });
-      showAppToast(t('enterprise.extensions.marketplaceSourceCreated', 'Marketplace source created'), 'success');
+      showAppToast(t('enterprise.extensions.marketplaceSourceCreated', 'External source added'), 'success');
       setSourceName('');
       setSourceType('manual');
       setSourceUri(marketplaceSourceDefaults('manual').uri);
       setSourceConfigJson(marketplaceSourceDefaults('manual').config);
-      await loadCatalog();
+      await loadData();
     } catch (error) {
       console.error(error);
-      showAppToast(t('enterprise.extensions.marketplaceSourceCreateFailed', 'Failed to create marketplace source'), 'error');
+      showAppToast(t('enterprise.extensions.marketplaceSourceCreateFailed', 'Failed to add external source'), 'error');
     } finally {
       setCreatingSource(false);
     }
@@ -248,11 +411,11 @@ export default function WorkspaceExtensionCatalogSection() {
     setSyncingSourceId(source.id);
     try {
       await extensionsApi.syncMarketplaceSource(source.id);
-      showAppToast(t('enterprise.extensions.marketplaceSourceSynced', 'Marketplace source synced'), 'success');
-      await loadCatalog();
+      showAppToast(t('enterprise.extensions.marketplaceSourceSynced', 'External source synced'), 'success');
+      await loadData();
     } catch (error) {
       console.error(error);
-      showAppToast(t('enterprise.extensions.marketplaceSourceSyncFailed', 'Failed to sync marketplace source'), 'error');
+      showAppToast(t('enterprise.extensions.marketplaceSourceSyncFailed', 'Failed to sync external source'), 'error');
     } finally {
       setSyncingSourceId(null);
     }
@@ -267,12 +430,12 @@ export default function WorkspaceExtensionCatalogSection() {
     setSubmittingEntryId(entry.id);
     try {
       await extensionsApi.submitMarketplaceEntryForReview(entry.id);
-      showAppToast(t('enterprise.extensions.marketplaceEntrySubmitted', 'Marketplace entry submitted for review'), 'success');
+      showAppToast(t('enterprise.extensions.marketplaceEntrySubmitted', 'Submitted for review'), 'success');
       invalidatePendingCounts();
-      await loadCatalog();
+      await loadData();
     } catch (error) {
       console.error(error);
-      showAppToast(t('enterprise.extensions.marketplaceEntrySubmitFailed', 'Failed to submit marketplace entry'), 'error');
+      showAppToast(t('enterprise.extensions.marketplaceEntrySubmitFailed', 'Failed to submit for review'), 'error');
     } finally {
       setSubmittingEntryId(null);
     }
@@ -284,7 +447,7 @@ export default function WorkspaceExtensionCatalogSection() {
       await extensionsApi.approveExternalCapabilityReview(review.id);
       showAppToast(t('enterprise.extensions.reviewApproved', 'Review approved'), 'success');
       invalidatePendingCounts();
-      await loadCatalog();
+      await loadData();
     } catch (error) {
       console.error(error);
       showAppToast(t('enterprise.extensions.reviewApproveFailed', 'Failed to approve review'), 'error');
@@ -299,7 +462,7 @@ export default function WorkspaceExtensionCatalogSection() {
       await extensionsApi.rejectExternalCapabilityReview(review.id, { reason: 'Rejected from workspace catalog review' });
       showAppToast(t('enterprise.extensions.reviewRejected', 'Review rejected'), 'success');
       invalidatePendingCounts();
-      await loadCatalog();
+      await loadData();
     } catch (error) {
       console.error(error);
       showAppToast(t('enterprise.extensions.reviewRejectFailed', 'Failed to reject review'), 'error');
@@ -312,12 +475,12 @@ export default function WorkspaceExtensionCatalogSection() {
     setRevokingSnapshotId(entry.snapshot_id);
     try {
       await extensionsApi.revokeExternalCapabilitySnapshot(entry.snapshot_id);
-      showAppToast(t('enterprise.extensions.snapshotRevoked', 'Snapshot revoked'), 'success');
+      showAppToast(t('enterprise.extensions.snapshotRevoked', 'Approval revoked'), 'success');
       invalidatePendingCounts();
-      await loadCatalog();
+      await loadData();
     } catch (error) {
       console.error(error);
-      showAppToast(t('enterprise.extensions.snapshotRevokeFailed', 'Failed to revoke snapshot'), 'error');
+      showAppToast(t('enterprise.extensions.snapshotRevokeFailed', 'Failed to revoke approval'), 'error');
     } finally {
       setRevokingSnapshotId(null);
     }
@@ -327,41 +490,99 @@ export default function WorkspaceExtensionCatalogSection() {
     return <div className="workspace-extension-catalog-loading">{t('common.loading', 'Loading...')}</div>;
   }
 
-  const pendingReviews = reviews.filter((review) => review.status === 'review_required');
+  if (view === 'pending') {
+    const pendingReviews = reviews.filter((review) => review.status === 'review_required');
+    return (
+      <section className="workspace-extension-catalog" data-testid="workspace-extension-catalog">
+        {pendingReviews.length === 0 ? (
+          <div className="card workspace-extension-catalog-empty">
+            {t('enterprise.extensions.noPendingReviews', 'Nothing is waiting for your review right now.')}
+          </div>
+        ) : (
+          <div className="workspace-extension-catalog-list">
+            {pendingReviews.map((review) => {
+              const requester = reviewRequesterName(review);
+              const description = reviewDescription(review);
+              const capabilities = summarizeReviewCapabilities(review, t);
+              return (
+                <div
+                  key={review.id}
+                  className="card workspace-extension-catalog-row"
+                  data-testid="pending-review-row"
+                >
+                  <div className="workspace-extension-catalog-main">
+                    <div className="workspace-extension-catalog-name">{review.normalized_name}</div>
+                    <div className="workspace-extension-catalog-sub">
+                      <span>{localizeExtensionFormat(review.source_format, t)}</span>
+                      {requester && (
+                        <span>
+                          {' · '}
+                          {t('enterprise.extensions.reviewRequester', {
+                            defaultValue: 'Requested by {{name}}',
+                            name: requester,
+                          })}
+                        </span>
+                      )}
+                      {review.source_uri && (
+                        <>
+                          {' · '}
+                          <ExternalAddressLabel uri={review.source_uri} prefixFrom />
+                        </>
+                      )}
+                      {capabilities.summary && <span>{` · ${capabilities.summary}`}</span>}
+                    </div>
+                    {description && (
+                      <div className="workspace-extension-catalog-desc">{description}</div>
+                    )}
+                    {capabilities.hasHook && (
+                      <div className="workspace-extension-catalog-note">
+                        {t('enterprise.extensions.reviewHasAutoCheck', 'Includes automatic checks that need separate confirmation')}
+                      </div>
+                    )}
+                  </div>
+                  <div className="workspace-extension-catalog-actions">
+                    <button
+                      type="button"
+                      className="btn btn-secondary workspace-extension-catalog-action"
+                      disabled={rejectingReviewId === review.id || approvingReviewId === review.id}
+                      onClick={() => void rejectReview(review)}
+                    >
+                      {rejectingReviewId === review.id
+                        ? t('common.saving', 'Saving...')
+                        : t('enterprise.extensions.reject', 'Reject')}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-primary workspace-extension-catalog-action"
+                      disabled={approvingReviewId === review.id || rejectingReviewId === review.id}
+                      onClick={() => void approveReview(review)}
+                    >
+                      {approvingReviewId === review.id
+                        ? t('common.saving', 'Saving...')
+                        : t('enterprise.extensions.approve', 'Approve')}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    );
+  }
+
   const reviewableMarketplaceEntries = new Set(
     marketplaceEntries.filter((entry) => entry.status === 'available' && !entry.review_id).map((entry) => entry.id),
   );
 
   return (
     <section className="workspace-extension-catalog" data-testid="workspace-extension-catalog">
-      <div className="workspace-extension-catalog-summary">
-        <div className="card workspace-extension-catalog-stat">
-          <span>{t('enterprise.extensions.catalogAvailable', 'Available')}</span>
-          <strong>{catalog.length}</strong>
-        </div>
-        <div className="card workspace-extension-catalog-stat">
-          <span>{t('enterprise.extensions.reviewQueue', 'Review queue')}</span>
-          <strong>{pendingReviews.length}</strong>
-        </div>
-        <div className="card workspace-extension-catalog-stat">
-          <span>{t('enterprise.extensions.marketplaceSources', 'Marketplace sources')}</span>
-          <strong>{marketplaceSources.length}</strong>
-        </div>
-        <div className="card workspace-extension-catalog-stat">
-          <span>{t('enterprise.extensions.marketplaceEntries', 'Marketplace entries')}</span>
-          <strong>{marketplaceEntries.length}</strong>
-        </div>
-      </div>
-
-      <LegacyPackMigrationPanel
-        report={legacyMigrationReport}
-        running={runningLegacyMigrationDryRun}
-        onDryRun={runLegacyMigrationDryRun}
-      />
-
-      <section className="workspace-extension-catalog-panel">
-        <div className="workspace-extension-catalog-heading" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-          <span>{t('enterprise.extensions.marketplaceSources', 'Marketplace sources')}</span>
+      <section className="workspace-extension-catalog-panel" data-panel-kind="sources">
+        <div
+          className="workspace-extension-catalog-heading"
+          style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}
+        >
+          <span>{t('enterprise.extensions.marketplaceSources', 'External sources')}</span>
           <button
             type="button"
             className="btn btn-secondary btn-sm"
@@ -377,7 +598,7 @@ export default function WorkspaceExtensionCatalogSection() {
             <select
               value={sourceType}
               onChange={(event) => changeMarketplaceSourceType(event.target.value)}
-              aria-label={t('enterprise.extensions.marketplaceSourceType', 'Marketplace source type')}
+              aria-label={t('enterprise.extensions.marketplaceSourceType', 'Source type')}
             >
               {MARKETPLACE_SOURCE_TYPE_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
@@ -395,22 +616,22 @@ export default function WorkspaceExtensionCatalogSection() {
               type="text"
               value={sourceUri}
               onChange={(event) => setSourceUri(event.target.value)}
-              placeholder={t('enterprise.extensions.marketplaceSourceUriPlaceholder', 'manual://workspace')}
+              placeholder={t('enterprise.extensions.marketplaceSourceUriPlaceholder', 'Source address')}
             />
             <textarea
               value={sourceConfigJson}
               onChange={(event) => setSourceConfigJson(event.target.value)}
-              placeholder={t('enterprise.extensions.marketplaceSourceConfigPlaceholder', 'Manual source JSON')}
+              placeholder={t('enterprise.extensions.marketplaceSourceConfigPlaceholder', 'Source manifest (advanced)')}
               rows={4}
             />
             <button type="submit" className="btn btn-primary workspace-extension-catalog-action" disabled={creatingSource}>
-              {creatingSource ? t('common.saving', 'Saving...') : t('enterprise.extensions.createSource', 'Create source')}
+              {creatingSource ? t('common.saving', 'Saving...') : t('enterprise.extensions.createSource', 'Save source')}
             </button>
           </form>
         )}
         {marketplaceSources.length === 0 ? (
           <div className="card workspace-extension-catalog-empty">
-            {t('enterprise.extensions.noMarketplaceSources', 'No marketplace sources have been configured yet.')}
+            {t('enterprise.extensions.noMarketplaceSources', 'No external sources added yet.')}
           </div>
         ) : (
           <div className="workspace-extension-catalog-list">
@@ -418,7 +639,9 @@ export default function WorkspaceExtensionCatalogSection() {
               <div key={source.id} className="card workspace-extension-catalog-row">
                 <div className="workspace-extension-catalog-main">
                   <div className="workspace-extension-catalog-name">{source.name}</div>
-                  <div className="workspace-extension-catalog-sub" title={source.source_uri}>{source.source_uri}</div>
+                  <div className="workspace-extension-catalog-sub">
+                    <ExternalAddressLabel uri={source.source_uri} />
+                  </div>
                 </div>
                 <div className="workspace-extension-catalog-tags">
                   <span>{marketplaceSourceTypeLabel(source.source_type, t)}</span>
@@ -441,13 +664,13 @@ export default function WorkspaceExtensionCatalogSection() {
         )}
       </section>
 
-      <section className="workspace-extension-catalog-panel">
+      <section className="workspace-extension-catalog-panel" data-panel-kind="entries">
         <div className="workspace-extension-catalog-heading">
-          {t('enterprise.extensions.marketplaceEntries', 'Marketplace entries')}
+          {t('enterprise.extensions.marketplaceEntries', 'Available imports')}
         </div>
         {marketplaceEntries.length === 0 ? (
           <div className="card workspace-extension-catalog-empty">
-            {t('enterprise.extensions.noMarketplaceEntries', 'No marketplace entries are available from configured sources.')}
+            {t('enterprise.extensions.noMarketplaceEntries', 'No extensions synced from your sources yet.')}
           </div>
         ) : (
           <div className="workspace-extension-catalog-list">
@@ -455,12 +678,14 @@ export default function WorkspaceExtensionCatalogSection() {
               <div key={entry.id} className="card workspace-extension-catalog-row">
                 <div className="workspace-extension-catalog-main">
                   <div className="workspace-extension-catalog-name">{entry.display_name}</div>
-                  <div className="workspace-extension-catalog-sub" title={entry.source_uri}>{entry.source_uri}</div>
+                  <div className="workspace-extension-catalog-sub">
+                    <ExternalAddressLabel uri={entry.source_uri} />
+                  </div>
                 </div>
                 <div className="workspace-extension-catalog-tags">
                   <span>{localizeExtensionFormat(entry.source_format, t)}</span>
                   <span>{localizeExtensionStatus(entry.status, t)}</span>
-                  {entry.review_id && <span>{t('enterprise.extensions.reviewLinked', 'review linked')}</span>}
+                  {entry.review_id && <span>{t('enterprise.extensions.reviewLinked', 'Submitted for review')}</span>}
                 </div>
                 <button
                   type="button"
@@ -470,7 +695,7 @@ export default function WorkspaceExtensionCatalogSection() {
                 >
                   {submittingEntryId === entry.id
                     ? t('common.saving', 'Saving...')
-                    : t('enterprise.extensions.submitReview', 'Submit review')}
+                    : t('enterprise.extensions.submitReview', 'Submit for review')}
                 </button>
               </div>
             ))}
@@ -478,13 +703,13 @@ export default function WorkspaceExtensionCatalogSection() {
         )}
       </section>
 
-      <section className="workspace-extension-catalog-panel">
+      <section className="workspace-extension-catalog-panel" data-panel-kind="approved">
         <div className="workspace-extension-catalog-heading">
-          {t('enterprise.extensions.approvedCatalog', 'Approved catalog')}
+          {t('enterprise.extensions.approvedCatalog', 'Approved extensions')}
         </div>
         {catalog.length === 0 ? (
           <div className="card workspace-extension-catalog-empty">
-            {t('enterprise.extensions.catalogEmpty', 'No approved external extensions have been published yet.')}
+            {t('enterprise.extensions.catalogEmpty', 'No approved external extensions yet.')}
           </div>
         ) : (
           <div className="workspace-extension-catalog-list">
@@ -512,51 +737,11 @@ export default function WorkspaceExtensionCatalogSection() {
         )}
       </section>
 
-      <section className="workspace-extension-catalog-panel">
-        <div className="workspace-extension-catalog-heading">
-          {t('enterprise.extensions.pendingReviews', 'Pending reviews')}
-        </div>
-        {pendingReviews.length === 0 ? (
-          <div className="card workspace-extension-catalog-empty">
-            {t('enterprise.extensions.noPendingReviews', 'No external capability reviews are waiting.')}
-          </div>
-        ) : (
-          <div className="workspace-extension-catalog-list">
-            {pendingReviews.map((review) => (
-              <div key={review.id} className="card workspace-extension-catalog-row">
-                <div className="workspace-extension-catalog-main">
-                  <div className="workspace-extension-catalog-name">{review.normalized_name}</div>
-                  <div className="workspace-extension-catalog-sub">
-                    {localizeExtensionFormat(review.source_format, t)} · {reviewComponentCount(review)} {t('enterprise.extensions.components', 'components')}
-                  </div>
-                </div>
-                <div className="workspace-extension-catalog-actions">
-                  <button
-                    type="button"
-                    className="btn btn-secondary workspace-extension-catalog-action"
-                    disabled={rejectingReviewId === review.id || approvingReviewId === review.id}
-                    onClick={() => void rejectReview(review)}
-                  >
-                    {rejectingReviewId === review.id
-                      ? t('common.saving', 'Saving...')
-                      : t('enterprise.extensions.reject', 'Reject')}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-primary workspace-extension-catalog-action"
-                    disabled={approvingReviewId === review.id || rejectingReviewId === review.id}
-                    onClick={() => void approveReview(review)}
-                  >
-                    {approvingReviewId === review.id
-                      ? t('common.saving', 'Saving...')
-                      : t('enterprise.extensions.approve', 'Approve')}
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+      <LegacyPackMigrationPanel
+        report={legacyMigrationReport}
+        running={runningLegacyMigrationDryRun}
+        onDryRun={runLegacyMigrationDryRun}
+      />
     </section>
   );
 }

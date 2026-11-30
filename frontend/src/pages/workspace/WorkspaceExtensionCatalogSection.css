@@ -140,12 +140,81 @@
 }
 
 .workspace-extension-catalog-sub {
-  overflow: hidden;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 4px;
   margin-top: 3px;
   color: var(--text-secondary);
   font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.5;
+}
+
+.workspace-extension-catalog-desc {
+  margin-top: 4px;
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.workspace-extension-catalog-note {
+  margin-top: 4px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.workspace-extension-uri-wrap {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.workspace-extension-uri-host {
+  color: var(--text-secondary);
+}
+
+.workspace-extension-uri-toggle {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-tertiary);
+  font: inherit;
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.workspace-extension-uri-toggle:hover {
+  color: var(--text-primary);
+}
+
+.workspace-extension-uri-full {
+  flex-basis: 100%;
+  color: var(--text-tertiary);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.workspace-extension-legacy-collapsed {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.workspace-extension-legacy-collapsed-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.workspace-extension-legacy-collapsed-text {
+  color: var(--text-secondary);
+  font-size: 13px;
 }
 
 .workspace-extension-catalog-tags {

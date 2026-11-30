@@ -32,14 +32,36 @@ describe('LegacyPackMigrationPanel', () => {
       <LegacyPackMigrationPanel report={report} running={false} onDryRun={vi.fn()} />,
     );
 
-    expect(html).toContain('Legacy migration dry-run');
-    expect(html).toContain('migration-only');
-    expect(html).toContain('Plugins');
+    // v3 w3: plain wording replaced engineering terms on LegacyPackMigrationPanel while keeping every count visible when non-zero.
+    expect(html).toContain('Legacy plugin migration check');
+    expect(html).toContain('Migration only');
+    expect(html).toContain('Legacy plugins');
     expect(html).toContain('3');
-    expect(html).toContain('Assignments');
+    expect(html).toContain('Assigned');
     expect(html).toContain('5');
-    expect(html).toContain('Runtime writes');
+    expect(html).toContain('Config changes needed');
     expect(html).toContain('0');
+  });
+
+  it('collapses to one line with the check button behind a disclosure when all counts are 0 and new entries are closed', () => {
+    const report: LegacyPackMigrationReport = {
+      migration_only: true,
+      blocks_new_entrypoint: true,
+      runtime_writes: [],
+      counts: {
+        plugins: 0,
+        assignments: 0,
+        enabled_assignments: 0,
+      },
+    };
+
+    const html = renderToStaticMarkup(
+      <LegacyPackMigrationPanel report={report} running={false} onDryRun={vi.fn()} />,
+    );
+
+    expect(html).toContain('No legacy plugins to migrate; new entries are closed.');
+    expect(html).toContain('Details');
+    expect(html).not.toContain('Run check');
   });
 });
 

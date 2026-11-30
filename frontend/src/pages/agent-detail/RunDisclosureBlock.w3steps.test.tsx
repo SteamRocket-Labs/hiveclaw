@@ -92,6 +92,68 @@ it('a write that comes back after other work folds into the row that already say
   expect(countsOf(container)).toBe('写了 2 份文件 · 搜了 1 次网页');
 });
 
+// Round 3 (review F2, F5): files fold by path; a later good write never folds back over a failure or a check.
+describe('files by path, and order around a failure', () => {
+  const write = (id: string, path: string, second: number, extra: Partial<AgentChatMessage> = {}) =>
+    call(id, 'write_file', { path, content: id }, second, extra);
+
+  it('two files with one name in two folders are two files, with a command between them', () => {
+    const { container } = view(finished([
+      write('w1', 'frontend/README.md', 1),
+      command('c1', 'echo 1', 2),
+      write('w2', 'backend/README.md', 3),
+    ]));
+    expect(countsOf(container)).toBe('写了 2 份文件 · 跑了 1 条命令');
+    openRun(container);
+    expect(stepSentences(container)).toEqual(['写了 README.md', '跑了 1 条命令', '写了 README.md']);
+  });
+
+  it('two files with one name written one after the other read 写了 2 份文件 and show both', () => {
+    const { container } = view(finished([write('w1', 'frontend/README.md', 1), write('w2', 'backend/README.md', 2)]));
+    expect(countsOf(container)).toBe('写了 2 份文件');
+    openRun(container);
+    expect(stepSentences(container)).toEqual(['写了 2 份文件：README.md、README.md']);
+  });
+
+  it('a row that has only a base name (a settled member row) keys the file by that name', () => {
+    const settled = (id: string, second: number) =>
+      call(id, 'write_file', {}, second, { toolMemberSummary: { kind: 'file_write', state: 'done', filename: 'notes.md' } } as Partial<AgentChatMessage>);
+    const { container } = view(finished([settled('w1', 1), command('c1', 'echo 1', 2), settled('w2', 3)]));
+    openRun(container);
+    expect(stepSentences(container)).toEqual(['写了 notes.md（2 次）', '跑了 1 条命令']);
+  });
+
+  it('a good write after a failed write of the same file is a new row, in order', () => {
+    const { container } = view(finished([
+      write('w1', 'workspace/a.md', 1),
+      write('w2', 'workspace/a.md', 2, { eventStatus: 'failed', toolResult: 'boom' }),
+      write('w3', 'workspace/a.md', 3),
+    ]));
+    openRun(container);
+    expect(stepSentences(container)).toEqual(['写了 a.md', '写入文件：a.md。操作未能完成，结果尚未确认。', '写了 a.md']);
+  });
+
+  it('a write after a check of the same file is a new row, so the check is not the last word', () => {
+    const { container } = view(finished([
+      write('w1', 'workspace/a.md', 1),
+      call('r1', 'read_file', { path: 'workspace/a.md' }, 2),
+      write('w2', 'workspace/a.md', 3),
+    ]));
+    openRun(container);
+    expect(stepSentences(container)).toEqual(['写了 a.md', '核对了 a.md', '写了 a.md']);
+  });
+
+  it('a write that comes back after unrelated work still folds into its row', () => {
+    const { container } = view(finished([
+      write('w1', 'workspace/a.md', 1),
+      call('s1', 'web_search', { query: 'x' }, 2),
+      write('w2', 'workspace/a.md', 3),
+    ]));
+    openRun(container);
+    expect(stepSentences(container)).toEqual(['写了 a.md（2 次）', '搜了 1 次网页']);
+  });
+});
+
 it('a finished run with no step a member can see draws no line at all', () => {
   const steps: RunStepSnapshot[] = [
     { id: 'skill', kind: 'tool', title: 'Load skill', status: 'done', visibility: 'collapsed', details: { toolName: 'load_skill', args: { name: 'sales' } } },

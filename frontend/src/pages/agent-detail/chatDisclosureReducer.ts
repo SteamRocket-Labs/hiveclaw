@@ -923,13 +923,14 @@ export type ListItem = { kind: 'group'; id: string; group: StepGroup } | { kind:
 
 const SCRIPT_FILE = /\.(?:py|js|mjs|cjs|ts|sh|bash|rb|sql)$/i;
 
-/** The file a file step touched, as its base name: the backend's typed summary names it first (settled events carry no
- * arguments), else the path argument. Used only to tell files apart; what is shown goes through `memberFilename`. */
+/** The file a file step touched, as the key that tells files apart: its full path when the step has one, else the base name
+ * the backend's typed summary keeps (a settled member row carries no arguments, so two folders' README.md are one file
+ * there: the ceiling of this key). What is shown goes through `memberFilename`. */
 function stepFile(step: RunStepSnapshot): string | undefined {
   const details = step.details as { memberSummary?: { filename?: unknown }; args?: Record<string, unknown> } | null;
-  const raw = [details?.memberSummary?.filename, details?.args?.path, details?.args?.file_path]
+  const raw = [details?.args?.path, details?.args?.file_path, details?.memberSummary?.filename]
     .find((value): value is string => typeof value === 'string' && value.trim() !== '');
-  return raw?.trim().split(/[/\\]/).pop() || undefined;
+  return raw?.trim();
 }
 
 /** The script a shell command ran when its arguments name one. The command text itself is never shown. */
@@ -983,17 +984,26 @@ const NEIGHBOUR_ONLY: ReadonlySet<GroupIntent> = new Set(['read', 'check']);
 
 /** Steps with the same purpose become one row. Neighbours merge; a write or edit of a file an earlier row already
  * names, a run of the same script, one more unnamed command, search or plaza look folds into that row, so nothing is
- * listed twice. A file is one file however often it was written: files count by path, other actions by call. */
+ * listed twice, unless that file failed to write or was checked since: then the later write is a new row, so the list
+ * reads in the order things happened. A file is one file however often it was written: files count by path, other
+ * actions by call. */
 export function groupFinishedSteps(steps: RunStepSnapshot[]): ListItem[] {
   const written = new Set<string>();
   const items: ListItem[] = [];
   const rowFor = new Map<string, StepGroup>();
-  const keysIn = new Map<StepGroup, Set<string>>();
+  // What happened to a file since its write row was drawn ends that row's reach: a later write starts a new row.
+  const endWriteRows = (file: string) => { rowFor.delete(`write|${file}`); rowFor.delete(`edit|${file}`); };
   for (const step of steps) {
     if (isBetweenActions(step)) continue;
     const intent = groupIntent(step, written);
-    if (!intent) { items.push({ kind: 'step', step }); continue; }
     const file = stepFile(step);
+    if (!intent) {
+      const action = stepFileAction(step);
+      if (file && (action === 'file_write' || action === 'file_edit')) endWriteRows(file);
+      items.push({ kind: 'step', step });
+      continue;
+    }
+    if (file && intent === 'check') endWriteRows(file);
     if ((intent === 'write' || intent === 'edit') && file) written.add(file);
     const fileIntent = FILE_INTENTS.has(intent);
     const name = intent === 'run' ? ranScript(step) : fileIntent ? memberFilename(file) : undefined;
@@ -1007,16 +1017,17 @@ export function groupFinishedSteps(steps: RunStepSnapshot[]): ListItem[] {
     const last = items[items.length - 1];
     if (last?.kind === 'group' && last.group.intent === intent) {
       const row = last.group;
-      const keys = keysIn.get(row) as Set<string>;
+      // Only a read or a check can meet its own file again in the row it merges into; the others folded above.
+      const sameFile = fileIntent && rowFor.get(key) === row;
       row.times += 1;
-      if (!fileIntent || !keys.has(key)) row.count += 1;
-      keys.add(key);
+      if (!sameFile) {
+        row.count += 1;
+        if (name) row.names.push(name);
+      }
       rowFor.set(key, row);
-      if (name && !row.names.includes(name)) row.names.push(name);
       continue;
     }
     const group: StepGroup = { intent, count: 1, names: name ? [name] : [], times: 1 };
-    keysIn.set(group, new Set([key]));
     rowFor.set(key, group);
     items.push({ kind: 'group', id: step.id, group });
   }

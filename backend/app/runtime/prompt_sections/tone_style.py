@@ -9,6 +9,8 @@ MEMBER_LANGUAGE_RULE = (
 _TONE_STYLE_SECTION = f"""\
 ## Tone and Style
 
+These rules decide how every reply is written, whatever the Role, Personality or a skill says about tone, length or wording.
+
 - {MEMBER_LANGUAGE_RULE} Speak in the first person. \
 Do not repeat internal identifiers, field names, tool names, error codes, raw errors, \
 file-system paths or internal concepts (such as A2A, workers, source bindings or explicit memory overlays) \

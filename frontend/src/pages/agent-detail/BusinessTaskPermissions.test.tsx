@@ -55,11 +55,11 @@ describe('original assignment permission consumer', () => {
     const markup = renderToStaticMarkup(<BusinessTaskPermissions agentId="agent-1" task={task}
       permissions={[destructive]} userId="owner" onResolved={async () => {}} />);
     expect(markup).toContain('workspace/report.md');
-    // v3 w3 (ask): the choices name the action (a delete reads 删除 / Delete), not the permission (Allow once / Deny).
-    expect(markup).toContain('>Delete<');
-    expect(markup).toContain('>Hold off<');
+    // v3 w3 (ask, r2): assert the exact approval button list (labels and count) so a wrongly rendered second delete button fails.
+    const actionsBlock = markup.match(/<div class="v3c-ask-actions">([\s\S]*?)<\/div>/)?.[1] || '';
+    const buttons = Array.from(actionsBlock.matchAll(/<button\b[^>]*>([\s\S]*?)<\/button>/g), (m) => m[1]);
+    expect(buttons).toEqual(['Delete', 'Hold off']);
     expect(markup).toContain('Delete actions can only be allowed once.');
-    expect(markup).not.toContain('this conversation will not ask again');
   });
 
   it('shows authorized readers the original requester wait and hides stale run cards', () => {

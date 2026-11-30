@@ -4350,11 +4350,11 @@ describe('AgentDetail extracted sections', () => {
     expect(markup).toContain('See exactly what will run');
     expect(markup).not.toContain('run_command');
     expect(markup).toContain('rm workspace/report.md');
-    // v3 w3 (ask): a command the backend flags as a delete reads Delete / Hold off, once only, not Allow once / Deny.
-    expect(markup).toContain('>Delete<');
-    expect(markup).not.toContain('this conversation will not ask again');
+    // v3 w3 (ask, r2): assert the exact approval button list (labels and count) so a wrongly rendered second delete button fails.
+    const actionsBlock = markup.match(/<div class="v3c-ask-actions">([\s\S]*?)<\/div>/)?.[1] || '';
+    const buttons = Array.from(actionsBlock.matchAll(/<button\b[^>]*>([\s\S]*?)<\/button>/g), (m) => m[1]);
+    expect(buttons).toEqual(['Delete', 'Hold off']);
     expect(markup).toContain('Delete actions can only be allowed once.');
-    expect(markup).toContain('>Hold off<');
   });
 
   it('keeps child session runtime evidence behind the collapsed ordinary-user rail', () => {

@@ -1,3 +1,5 @@
+import en from '../../i18n/en.json';
+
 /** B2: the approval card names the action in the member's words; tool ids
  * (snake_case) stay behind the card's collapsed details disclosure. */
 export type ApprovalActionLabel = {
@@ -102,7 +104,10 @@ export function approvalActionLabel(
 // (发出 / 先别发, not 本次允许 / 拒绝). One lookup from tool name to wording serves both, so they never disagree.
 // The tool is read by exact backend name; any other tool gets the neutral set. A delete is recognised by the request's
 // own risk_class too, because a command that deletes is flagged by the backend, not by its name.
-const DECISION_FAMILY_BY_TOOL: Record<string, string> = {
+const EN_DECISION_WORDS = en.v3Cards.approval.words;
+type DecisionFamily = keyof typeof EN_DECISION_WORDS;
+
+const DECISION_FAMILY_BY_TOOL: Record<string, DecisionFamily> = {
   plaza_create_post: 'plazaPost',
   plaza_add_comment: 'plazaComment',
   send_email: 'email',
@@ -120,36 +125,34 @@ const DECISION_FAMILY_BY_TOOL: Record<string, string> = {
   feishu_calendar_delete: 'delete',
 };
 
-// English fallbacks, in the order: allow, allowSession, deny, done, notDone. The keys are
-// v3Cards.approval.words.<family>.<field>. allowSession says "the same <thing>": the backend's session grant matches the
-// exact tool and the exact input (governance.py _has_exact_session_grant), so it must not read as a standing rule.
-// A delete is once only (the backend refuses a conversation-wide grant for a destructive tool), so the card never shows
-// allowSession for it (onceOnly below) and its slot only repeats allow to keep the table whole.
-const DECISION_WORDS_EN: Record<string, [string, string, string, string, string]> = {
-  plazaPost: ['Post it', 'Post it; this conversation will not ask again about this same post', 'Hold off', 'Approved posting', 'Not posted'],
-  plazaComment: ['Post the comment', 'Post it; this conversation will not ask again about this same comment', 'Hold off', 'Approved posting', 'Not posted'],
-  email: ['Send the email', 'Send it; this conversation will not ask again about this same email', 'Hold off', 'Approved sending', 'Not sent'],
-  message: ['Send the message', 'Send it; this conversation will not ask again about this same message', 'Hold off', 'Approved sending', 'Not sent'],
-  writeFile: ['Change the file', 'Change it; this conversation will not ask again about this same change', 'Hold off', 'Approved change', 'Not changed'],
-  runCommand: ['Run it', 'Run it; this conversation will not ask again about this same command', 'Hold off', 'Approved running', 'Not run'],
-  delete: ['Delete', 'Delete', 'Hold off', 'Approved deletion', 'Not deleted'],
-  neutral: ['Approve this step', 'Approve; this conversation will not ask again about this same step', 'Hold off', 'Step approved', 'Not done'],
-};
-const DECISION_FIELDS = ['allow', 'allowSession', 'deny', 'done', 'notDone'] as const;
+export interface ApprovalDecisionWords {
+  allow: string;
+  allowSession: string | null;
+  deny: string;
+  done: string;
+  notDone: string;
+  onceOnly: boolean;
+}
 
-export type ApprovalDecisionWords = Record<(typeof DECISION_FIELDS)[number], string> & { onceOnly: boolean };
-
+// v3 w3 (r2 M6): English strings live only in en.json (no duplicate DECISION_WORDS_EN table) and are passed through t().
+// Deletes are once-only and have no allowSession catalog key.
 export function approvalDecisionWords(
   request: { tool_name?: unknown; risk_class?: unknown } | null | undefined,
   t: (key: string, fallback: string) => string,
 ): ApprovalDecisionWords {
   const tool = typeof request?.tool_name === 'string' ? request.tool_name.trim() : '';
-  const family = request?.risk_class === 'destructive_delete' ? 'delete'
+  const family: DecisionFamily = request?.risk_class === 'destructive_delete' ? 'delete'
     : (Object.prototype.hasOwnProperty.call(DECISION_FAMILY_BY_TOOL, tool) ? DECISION_FAMILY_BY_TOOL[tool] : 'neutral');
+  const enFamily = EN_DECISION_WORDS[family];
+  const allowSession = family === 'delete'
+    ? null
+    : t(`v3Cards.approval.words.${family}.allowSession`, (enFamily as { allowSession: string }).allowSession);
   return {
-    ...Object.fromEntries(DECISION_FIELDS.map((field, index) => [
-      field, t(`v3Cards.approval.words.${family}.${field}`, DECISION_WORDS_EN[family][index]),
-    ])),
+    allow: t(`v3Cards.approval.words.${family}.allow`, enFamily.allow),
+    allowSession,
+    deny: t(`v3Cards.approval.words.${family}.deny`, enFamily.deny),
+    done: t(`v3Cards.approval.words.${family}.done`, enFamily.done),
+    notDone: t(`v3Cards.approval.words.${family}.notDone`, enFamily.notDone),
     onceOnly: family === 'delete',
-  } as ApprovalDecisionWords;
+  };
 }

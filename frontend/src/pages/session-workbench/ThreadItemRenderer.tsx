@@ -397,7 +397,7 @@ export function ThreadItemRenderer({
     </dl>
   );
 
-  if (item.item_type === 'approval_decision' && item.event_type === 'permission_resolved') {
+  if (item.item_type === 'approval_decision' && (item.event_type === 'permission_resolved' || item.event_type === 'session_permission_expired')) {
     // A settled permission decision collapses to one plain line (product
     // definition P3) instead of a full decision card. v3: the line is a
     // past-tense receipt that opens to what was decided and when.
@@ -407,24 +407,36 @@ export function ThreadItemRenderer({
     const byYou = Boolean(item.item_data.approver_id && viewerId && item.item_data.approver_id === viewerId);
     // v3 w3 (r2): the decision event is written before the tool executes (session_tool_runtime.py:1683-1705), so an
     // approved record states what the member decided (已同意发出 / 已同意运行), never a tool outcome it cannot know.
-    // A refused record states that the action was not taken (没有发 · 你选了先别发). An item without tool metadata reads neutral.
+    // A refused record states that the action was not taken (没有发 · 你选了先别发). An expired/cancelled request with
+    // no decision reads 没有处理 · 已过期 with its time (never 批准于). An item without tool metadata reads neutral.
     const words = approvalDecisionWords({ tool_name: item.metadata?.tool_name, risk_class: item.metadata?.risk_class }, t);
-    const label = action === 'allow_once' || action === 'allow_session' ? words.done
-      : action === 'deny' && byYou
-        ? `${words.notDone} · ${t('v3Cards.approval.youChose', 'you chose {{choice}}', { choice: words.deny })}`
-        : words.notDone;
-    const when = clock ? (action === 'deny'
-      ? t(byYou ? 'v3Cards.approval.youDeclinedAt' : 'v3Cards.approval.declinedAt', byYou ? 'You declined at {{time}}' : 'Declined at {{time}}', { time: clock })
-      : t(byYou ? 'v3Cards.approval.youApprovedAt' : 'v3Cards.approval.approvedAt', byYou ? 'You approved at {{time}}' : 'Approved at {{time}}', { time: clock })) : '';
+    const approved = action === 'allow_once' || action === 'allow_session';
+    const denied = action === 'deny';
+    const expired = !approved && !denied;
+    const label = approved ? words.done
+      : denied
+        ? (byYou
+          ? `${words.notDone} · ${t('v3Cards.approval.youChose', 'you chose {{choice}}', { choice: words.deny })}`
+          : words.notDone)
+        : t('v3Cards.approval.expired', 'Not handled · expired');
+    const when = clock ? (
+      approved
+        ? t(byYou ? 'v3Cards.approval.youApprovedAt' : 'v3Cards.approval.approvedAt', byYou ? 'You approved at {{time}}' : 'Approved at {{time}}', { time: clock })
+        : denied
+          ? t(byYou ? 'v3Cards.approval.youDeclinedAt' : 'v3Cards.approval.declinedAt', byYou ? 'You declined at {{time}}' : 'Declined at {{time}}', { time: clock })
+          : clock
+    ) : '';
     const scope = action === 'allow_session'
       // v3 w3: the backend's session grant matches the exact tool and input (governance.py _has_exact_session_grant), so
       // "the same kind of step" claimed more than the system does.
       ? t('v3Cards.approval.scopeSession', 'Allowed for this conversation; this same step will not ask again.')
       : action === 'allow_once'
         ? t('v3Cards.approval.scopeOnce', 'Allowed once; the next one asks again.')
-        : t('v3Cards.approval.scopeDeny', 'Not done. Nothing was changed.');
+        : expired
+          ? t('v3Cards.approval.scopeExpired', 'No decision came in time. Nothing was changed.')
+          : t('v3Cards.approval.scopeDeny', 'Not done. Nothing was changed.');
     const reason = typeof item.item_data.decision_reason === 'string' ? item.item_data.decision_reason.trim() : '';
-    return <ReceiptFold tone={action === 'deny' ? 'no' : 'ok'} label={label} time={when}>
+    return <ReceiptFold tone={approved ? 'ok' : 'no'} label={label} time={when}>
       <p>{scope}</p>
       {reason && <p>{reason}</p>}
     </ReceiptFold>;

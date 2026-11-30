@@ -223,7 +223,8 @@ export const permissionRequest = (sequence: number): Json => ({
 
 export const permissionDecision = (sequence: number, action: 'allow_once' | 'allow_session' | 'deny'): Json => canonical(sequence, {
   item_type: 'approval_decision', actor_type: 'user', event_type: 'permission_resolved', type: 'permission_resolved', role: 'system',
-  content: '', item_data: { permission_request_id: 'perm-plaza-1', action, approver_id: USER_ID },
+  // v3 w3 (ask, r2 M4): backend thread_items.py:865 clears approver_id in the member's view.
+  content: '', item_data: { permission_request_id: 'perm-plaza-1', action, approver_id: null },
   // The replay finds the request to retire through the event's own id (as the backend sends it).
   metadata: { status: 'succeeded', permission_request_id: 'perm-plaza-1' },
   created_at: '2026-11-29T14:02:00',

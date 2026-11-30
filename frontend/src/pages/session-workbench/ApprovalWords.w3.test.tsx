@@ -254,6 +254,26 @@ describe('the decided record says what the member decided', () => {
     expect(summary()).toContain(`你批准于 ${clock}`);
   });
 
+  it('a request that expired with no decision (v2 cancelled) reads 没有处理 · 已过期 with its time and never says 批准于', () => {
+    useAuthStore.setState({ user: { id: viewer } as never });
+    const expiredEvents = [
+      event(1, 'waiting', REQUESTED_AT, {
+        permission_request: {
+          permission_request_id: 'permission-w3', session_id: sessionId, runtime_task_id: runId,
+          requested_by_user_id: viewer, tool_name: 'plaza_create_post', arguments: { content: 'Weekly numbers.' },
+        },
+      }),
+      event(2, 'cancelled', DECIDED_AT, { reason_code: 'tool_permission_request_expired' }, { type: 'runtime' }),
+    ] as unknown as ChatTranscriptEventPayload[];
+    render(<ThreadItemRenderer item={itemFor(record(expiredEvents))} />);
+    expect(summary()).toContain('没有处理 · 已过期');
+    expect(summary()).toContain(clock);
+    expect(summary()).not.toContain('批准于');
+    expect(summary()).not.toContain('拒绝于');
+    expect(document.querySelector('details.v3c-receipt-fold')?.classList.contains('is-no')).toBe(true);
+    expect(document.querySelector('.v3c-receipt-body')?.textContent).toContain('超时未处理');
+  });
+
   it('shows no 查看帖子: the post id is only in the model-facing receipt, not on the decision or its request', () => {
     render(<ThreadItemRenderer item={itemFor(record(decided('plaza_create_post', 'allow_once')))} />);
     expect(document.body.textContent).not.toContain('查看帖子');

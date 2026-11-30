@@ -7530,6 +7530,8 @@
       "scopeOnce": "Allowed once; the next one asks again.",
       "scopeSession": "Allowed for this conversation; this same step will not ask again.",
       "scopeDeny": "Not done. Nothing was changed.",
+      "scopeExpired": "No decision came in time. Nothing was changed.",
+      "expired": "Not handled · expired",
       "youChose": "you chose {{choice}}",
       "words": {
         "plazaPost": {
@@ -7576,7 +7578,6 @@
         },
         "delete": {
           "allow": "Delete",
-          "allowSession": "Delete",
           "deny": "Hold off",
           "done": "Approved deletion",
           "notDone": "Not deleted"

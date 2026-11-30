@@ -7530,6 +7530,8 @@
       "scopeOnce": "只允许了这一次，下一次还会再问你。",
       "scopeSession": "本次对话里，同样的这一步不会再问你。",
       "scopeDeny": "没有执行，也没有改动任何东西。",
+      "scopeExpired": "超时未处理，没有执行，也没有改动任何东西。",
+      "expired": "没有处理 · 已过期",
       "youChose": "你选了{{choice}}",
       "words": {
         "plazaPost": {
@@ -7576,7 +7578,6 @@
         },
         "delete": {
           "allow": "删除",
-          "allowSession": "删除",
           "deny": "先别删",
           "done": "已同意删除",
           "notDone": "没有删"

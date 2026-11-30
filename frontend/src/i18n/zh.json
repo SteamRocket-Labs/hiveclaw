@@ -2418,7 +2418,15 @@
       "uninstallConfirm": "仅移除此员工的 skills/{{folder}}，不修改技能库或其他员工。可通过重新导入恢复安装。",
       "uninstalled": "已卸载工作区技能。",
       "importDesc": "选择预置 Skill 导入此员工；全部 Skill 文件都会复制到员工的 skills 目录。",
-      "importPreset": "从预置导入"
+      "importPreset": "从预置导入",
+      "importFromUrl": "从网址导入",
+      "browseClawhub": "浏览 ClawHub",
+      "formatNote": "技能格式：",
+      "presetEmpty": "暂无可导入的预置技能",
+      "presetDefault": "默认",
+      "importAction": "导入",
+      "importedToast": "已导入「{{name}}」（{{count}} 个文件）",
+      "importFailedToast": "导入失败：{{message}}"
     },
     "toolMgmt": {
       "title": "可用操作",

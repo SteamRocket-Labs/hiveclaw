@@ -105,12 +105,19 @@ describe('V3 W2 member surfaces plain Chinese copy', () => {
       { id: 'm-1', label: 'MiniMax M3', provider: 'minimax', model: 'MiniMax-M3.1-flash', enabled: true },
     ]);
     extensionsMocks.getAgentExtensions.mockResolvedValue({
+      // Workspace skills: id = name = SKILL.md frontmatter name, source 'workspace' (backend mcp_server_service.py:228-252).
+      // Installed non-workspace skills: id = normalized key, source = install kind (mcp_server_service.py:255-275).
       skills: [
         { id: 'DingTalk Integration', name: 'DingTalk Integration', folder_name: 'dingtalk-integration', source: 'workspace', status: 'available' },
         { id: 'Email Guide', name: 'Email Guide', folder_name: 'email-guide', source: 'workspace', status: 'available' },
         { id: 'Feishu Integration', name: 'Feishu Integration', folder_name: 'feishu-integration', source: 'workspace', status: 'available' },
         { id: 'MCP Tool Installer', name: 'MCP Tool Installer', folder_name: 'mcp-installer', source: 'workspace', status: 'available' },
+        { id: 'Advanced Web Research', name: 'Advanced Web Research', folder_name: 'web-research', source: 'workspace', status: 'available' },
         { id: 'My Custom Playbook', name: 'My Custom Playbook', folder_name: 'my-custom-playbook', source: 'workspace', status: 'available' },
+        // A person renamed the shipped skill in place: it must keep the name they typed.
+        { id: 'Quarterly Mail Playbook', name: 'Quarterly Mail Playbook', folder_name: 'email-guide', source: 'workspace', status: 'available' },
+        // A ClawHub install whose key equals a shipped id: not a platform skill, shown as installed.
+        { id: 'skill-creator', name: 'skill-creator', source: 'clawhub_skill', status: 'installed' },
       ],
       mcp_servers: [],
     });
@@ -138,7 +145,16 @@ describe('V3 W2 member surfaces plain Chinese copy', () => {
     expect(container.textContent).toContain('邮件收发');
     expect(container.textContent).toContain('飞书协作');
     expect(container.textContent).toContain('连接安装助手');
+    expect(container.textContent).toContain('深度网页检索');
     expect(container.textContent).toContain('My Custom Playbook');
+    // v3 w2 repair: only the shipped skill (workspace source, shipped folder, original name) is relabelled.
+    expect(container.textContent).toContain('Quarterly Mail Playbook');
+    expect(container.textContent).not.toContain('技能创建助手');
+    expect(container.textContent).toContain('skill-creator');
+    // The install kind is a backend value (SKILL_INSTALL_KINDS); the row says where it came from in plain words.
+    expect(container.textContent).toContain('从 ClawHub 安装');
+    expect(container.textContent).not.toContain('clawhub_skill');
+    expect(container.textContent).not.toContain('Advanced Web Research');
     expect(container.textContent).not.toContain('DingTalk Integration');
     expect(container.textContent).not.toContain('Email Guide');
     expect(container.textContent).not.toContain('Feishu Integration');
@@ -172,6 +188,42 @@ describe('V3 W2 member surfaces plain Chinese copy', () => {
     expect(builtinDesc).not.toContain('Use the');
     expect(builtinDesc).not.toContain('Skill');
     expect(builtinDesc).toContain('技能');
+
+    // minor 11: the HR colleague's own skill entry names the id create_employee; show a plain description instead.
+    const hrDesc = commandDescriptionForDisplay(
+      {
+        name: 'create_employee',
+        description: 'Use the create_employee Skill with this request.',
+        category: 'skill',
+        source: 'skill',
+        aliases: [],
+        execution_mode: 'runtime',
+        permission_mode: 'inherit',
+        bridge_safe: true,
+        remote_safe: true,
+      },
+      translate as any,
+    );
+    expect(hrDesc).not.toContain('create_employee');
+    expect(hrDesc).toContain('数字员工');
+
+    // A third-party skill keyed skill-creator but named otherwise is not the platform's skill.
+    const thirdParty = commandDescriptionForDisplay(
+      {
+        name: 'skill-creator',
+        description: 'Use the Fancy Builder Skill with this request.',
+        category: 'skill',
+        source: 'skill',
+        aliases: [],
+        execution_mode: 'runtime',
+        permission_mode: 'inherit',
+        bridge_safe: true,
+        remote_safe: true,
+      },
+      translate as any,
+    );
+    expect(thirdParty).toContain('Fancy Builder');
+    expect(thirdParty).not.toContain('创建、修改和优化');
 
     const customDesc = commandDescriptionForDisplay(
       {

@@ -2418,7 +2418,15 @@
       "uninstallConfirm": "Remove skills/{{folder}} from this agent only. Registry and other agents are unchanged. Reimport to install it again.",
       "uninstalled": "Workspace skill uninstalled.",
       "importDesc": "Select a preset skill to import into this agent. All skill files will be copied to the agent's skills folder.",
-      "importPreset": "Import from Presets"
+      "importPreset": "Import from Presets",
+      "importFromUrl": "Import from URL",
+      "browseClawhub": "Browse ClawHub",
+      "formatNote": "Skill format:",
+      "presetEmpty": "No preset skills available",
+      "presetDefault": "Default",
+      "importAction": "Import",
+      "importedToast": "Imported \"{{name}}\" ({{count}} files)",
+      "importFailedToast": "Import failed: {{message}}"
     },
     "toolMgmt": {
       "title": "Available Actions",

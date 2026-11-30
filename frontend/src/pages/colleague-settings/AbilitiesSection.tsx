@@ -10,7 +10,7 @@ import Avatar from '../../components/ui/Avatar';
 import Modal from '../../components/ui/Modal';
 import Switch from '../../components/ui/Switch';
 import type { Agent } from '../../types';
-import { localizeBuiltinSkill, localizeBuiltinSubagent } from '../../utils/builtinCatalogDisplay';
+import { localizeBuiltinSkill, localizeBuiltinSubagent, localizeSkillSource } from '../../utils/builtinCatalogDisplay';
 import { SettingsIcon } from '../my-settings/settingsIcons';
 
 const AgentSkillsSection = lazy(() => import('../agent-detail/AgentSkillsSection'));
@@ -154,17 +154,6 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
     }
   };
 
-  const skillSourceLabel = (source?: string | null) => {
-    const normalized = String(source || '').toLowerCase();
-    if (normalized === 'internal' || normalized === 'system' || normalized === 'platform') {
-      return t('v3Settings.colleague.abilities.skillSourceCompany', 'Company skill');
-    }
-    if (normalized === 'workspace') {
-      return t('v3Settings.colleague.abilities.skillSourceWorkspace', 'Workspace skill');
-    }
-    return source || t('v3Settings.colleague.abilities.skillSourceCompany', 'Company skill');
-  };
-
   const togglePanel = (panel: 'skills' | 'connections' | 'subagents' | 'workspace') => {
     setExpandedPanel((current) => (current === panel ? null : panel));
   };
@@ -292,7 +281,7 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
                 </span>
                 <span className="v3-li-main">
                   <b>{display.name}</b>
-                  <span>{display.description || skillSourceLabel(skill.source)}</span>
+                  <span>{display.description || localizeSkillSource(skill.source, t)}</span>
                 </span>
               </div>
               );

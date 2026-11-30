@@ -24,7 +24,7 @@ import { listWorkflowDefinitions, type WorkflowDefinitionRecord } from '../api/d
 import type { Agent } from '../types';
 import { WorkspaceBusinessTeams } from './workspace/WorkspaceBusinessTeams';
 import { useAuthStore } from '../stores';
-import { assistantRoleForDisplay, useSharedAssistantName } from './assistant/assistantScope';
+import { assistantNameForDisplay, assistantRoleForDisplay, useSharedAssistantName } from './assistant/assistantScope';
 import {
   buildWakePolicyPayload,
   StaleWorkflowRefError,
@@ -945,9 +945,9 @@ export default function WorkspaceFeatureHub({ kind, initialAutomationCreateOpen 
                       : `/agents/${agent.id}#chat`;
               return (
                 <Link key={agent.id} to={target} className="feature-link-row">
-                  <span className="employee-avatar small">{(Array.from(assistantName(agent.name, agent.id, agent.creator_username ?? null) || 'A')[0] as string || 'A').toUpperCase()}</span>
+                  <span className="employee-avatar small">{(Array.from(assistantNameForDisplay(agent.name, t('assistant.title')) || 'A')[0] as string || 'A').toUpperCase()}</span>
                   <span>
-                    <strong>{assistantName(agent.name, agent.id, agent.creator_username ?? null)}</strong>
+                    <strong>{assistantNameForDisplay(agent.name, t('assistant.title'))}</strong>
                     <small>{assistantRoleForDisplay(agent.role_description, t('assistant.role')) || t('employees.noRole', 'No role description yet')}</small>
                   </span>
                 </Link>
@@ -1166,7 +1166,7 @@ export default function WorkspaceFeatureHub({ kind, initialAutomationCreateOpen 
               <div key={agent.id} className="workbench-aggregate-row">
                 <span className={`employee-status ${agent.status || 'idle'}`}>{agent.status || 'idle'}</span>
                 <span>
-                  <strong>{assistantName(agent.name, agent.id, agent.creator_username ?? null)}</strong>
+                  <strong>{assistantNameForDisplay(agent.name, t('assistant.title'))}</strong>
                   <small>{assistantRoleForDisplay(agent.role_description, t('assistant.role')) || t('employees.noRole', 'No role description yet')}</small>
                 </span>
                 <span className="feature-inline-actions">

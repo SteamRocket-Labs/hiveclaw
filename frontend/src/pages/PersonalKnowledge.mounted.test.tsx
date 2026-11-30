@@ -412,11 +412,11 @@ describe('PersonalKnowledge document detail robustness (mounted)', () => {
     api.myPersonalDocumentRevisions.mockResolvedValue({ revisions: [] });
     renderPage();
 
-    // v3: My files rows show singular/plural plain units ("1 part", never "1 parts" or "segment");
-    // opening the item detail renders plain-language sensitivity ("Internal", never raw "internal").
+    // v3 w2: item 6 removes internal chunk/segment counts (1 段落 / 1 part) from My files rows;
+    // opening the item detail still renders plain-language sensitivity ("Internal", never raw "internal").
     await waitFor(() => {
       const sub = document.querySelector('.v3-lib-row-sub');
-      expect(sub?.textContent).toContain('1 part');
+      expect(sub?.textContent).toContain('Your note');
       expect(sub?.textContent).not.toContain('1 parts');
       expect(sub?.textContent).not.toContain('segment');
     });

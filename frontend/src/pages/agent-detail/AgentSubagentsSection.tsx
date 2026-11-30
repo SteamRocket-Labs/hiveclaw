@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 
 import { subagentApi, type SubagentRow, type SubagentScope } from '../../api/domains/subagents';
 import { requestAppConfirm } from '../../components/AppDialogs';
-import { localizeBuiltinSubagent } from '../../utils/builtinCatalogDisplay';
 import './AgentSubagentsSection.css';
 
 type AgentSubagentsSectionProps = {
@@ -212,15 +211,13 @@ export default function AgentSubagentsSection({ agentId, canManage }: AgentSubag
 
       {rows.length > 0 && (
         <div className="agent-subagents-list">
-          {rows.map((row) => {
-            const display = localizeBuiltinSubagent(row, t);
-            return (
+          {rows.map((row) => (
             <div
               key={`${row.scope}:${row.name}`}
               onClick={() => openDetail(row)}
               className={`agent-subagents-row${selectedName === row.name ? ' is-selected' : ''}`}
             >
-              <span className="agent-subagents-row-name">{display.name}</span>
+              <span className="agent-subagents-row-name">{row.name}</span>
               <span style={scopeBadgeStyle(row.scope)}>{t(`agent.subagents.scope.${row.scope}`)}</span>
               {row.pending_proposal && (
                 <span className="agent-subagents-proposal-badge">
@@ -231,15 +228,14 @@ export default function AgentSubagentsSection({ agentId, canManage }: AgentSubag
               {row.model && (
                 <span className="agent-subagents-row-model">{row.model}</span>
               )}
-              <span title={display.description} className="agent-subagents-row-desc">
-                {display.description}
+              <span title={row.description} className="agent-subagents-row-desc">
+                {row.description}
               </span>
               <span className="agent-subagents-row-tools">
                 {toolFaceSummary(row)}
               </span>
             </div>
-            );
-          })}
+          ))}
         </div>
       )}
 

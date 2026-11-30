@@ -161,6 +161,11 @@ describe('V3 W2 member surfaces plain Chinese copy', () => {
         description: 'Use the skill-creator Skill with this request.',
         category: 'skill',
         source: 'skill',
+        aliases: [],
+        execution_mode: 'runtime',
+        permission_mode: 'inherit',
+        bridge_safe: true,
+        remote_safe: true,
       },
       translate as any,
     );
@@ -174,6 +179,11 @@ describe('V3 W2 member surfaces plain Chinese copy', () => {
         description: 'Use the Sales Audit Skill with this request.',
         category: 'skill',
         source: 'skill',
+        aliases: [],
+        execution_mode: 'runtime',
+        permission_mode: 'inherit',
+        bridge_safe: true,
+        remote_safe: true,
       },
       translate as any,
     );

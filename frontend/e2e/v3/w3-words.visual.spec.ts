@@ -1,8 +1,10 @@
 /**
  * V3 wave 3, words slice: the two states a member or admin sees with changed words.
  *   words-s1  the slash menu lists /skill in Chinese (run 51 showed the backend's English sentence)
- *   words-s2  the 规则 page: one waiting approval with a Chinese reason and its 确认/拒绝, two expired rows kept as
- *             history with no buttons, and the nav number equal to what the page waits on
+ *   words-s2  the 规则 page: two waiting approvals (a command the viewer's own assistant asks to run, with the command
+ *             behind 详情, and a paired computer's work with a Chinese reason) each with 确认/拒绝, two expired rows
+ *             kept as history with no buttons, and the nav number equal to what the page waits on. The stored name
+ *             "My Assistant" reads 我的助理.
  * Both at 1440×900 and 390×844. Mock data uses the field names and values the backend returns (command_registry.py
  * index_entry; ApprovalRequestOut and _request_message_approval details).
  *
@@ -48,9 +50,11 @@ const LOCAL_AGENT_DETAILS = {
   origin: { type: 'local_agent_channel', session_id: 'c0a8d1f2-0000-4000-8000-000000000001', source: 'web' },
   attachment_count: 0,
 };
+// Stored as the backend stores it: the platform default assistant is named "My Assistant"; a paired computer's agent is
+// named after the computer (local_bridge_service.py derives Agent.name from pairing.device_name).
 const approvalRow = (over: Record<string, unknown>) => ({
   agent_id: COLLEAGUES[0].id,
-  agent_name: COLLEAGUES[0].name,
+  agent_name: 'My Assistant',
   resolved_at: null,
   resolved_by: null,
   decision_id: null,
@@ -59,9 +63,23 @@ const approvalRow = (over: Record<string, unknown>) => ({
   expired: false,
   ...over,
 });
+const COMPUTER = { agent_id: 'c0a8d1f2-0000-4000-8000-0000000000c1', agent_name: 'rocky-MacBook-Pro.local' };
+const COMMAND = 'cd workspace && wc -l sales-report.md';
 const APPROVALS = [
   approvalRow({
+    id: 'a-waiting-command',
+    action_type: 'workspace.command.escalation',
+    status: 'pending',
+    created_at: '2026-11-30T09:50:00Z',
+    expires_at: '2026-11-30T10:20:00Z',
+    details: {
+      reason: '沙箱执行通道（execute_code / run_command）在本会话反复在 120 秒超时，需要独立路径执行 wc。',
+      command: COMMAND,
+    },
+  }),
+  approvalRow({
     id: 'a-waiting',
+    ...COMPUTER,
     action_type: 'local_agent.execute',
     status: 'pending',
     created_at: '2026-11-30T09:40:00Z',
@@ -79,6 +97,7 @@ const APPROVALS = [
   }),
   approvalRow({
     id: 'a-stale-local',
+    ...COMPUTER,
     action_type: 'local_agent.execute',
     status: 'pending',
     created_at: '2026-09-07T19:57:37Z',
@@ -88,6 +107,7 @@ const APPROVALS = [
   }),
   approvalRow({
     id: 'a-done',
+    ...COMPUTER,
     action_type: 'local_agent.execute',
     status: 'approved',
     created_at: '2026-09-08T20:43:31Z',
@@ -128,26 +148,46 @@ for (const viewport of viewports) {
     await sizePage(page, viewport);
     const mock = await mockMemberApp(page, { theme: 'light', admin: true, lang: 'zh' });
     await installAdminMocks(page);
-    // One approval waits; the admin mock also has one automatic check waiting for approval: the nav number is 2.
+    // Two approvals wait; the admin mock also has one automatic check waiting for approval: the nav number is 3.
     await page.route(/\/api\/enterprise\/approvals(\?.*)?$/, (route) => route.fulfill({ json: APPROVALS }));
     await page.route(/\/api\/admin\/pending-counts(\?.*)?$/, (route) =>
-      route.fulfill({ json: { members: 1, digital_employees: 1, connections: 2, knowledge: 2, rules: 2 } }),
+      route.fulfill({ json: { members: 1, digital_employees: 1, connections: 2, knowledge: 2, rules: 3 } }),
     );
     await page.goto('/enterprise/approvals');
     await expect(page.getByRole('heading', { name: '规则' })).toBeVisible();
     await expect(page.getByText('这项工作会交给一台已配对的电脑去做，确认后才会开始。')).toBeVisible();
-    // Only the waiting row offers 确认 / 拒绝; the two expired rows read 已过期 and show no reason, command or button.
-    await expect(page.getByRole('button', { name: '确认', exact: true })).toHaveCount(1);
-    await expect(page.getByRole('button', { name: '拒绝', exact: true })).toHaveCount(1);
+    // The waiting command card says the kind of action and who asked in plain Chinese; the exact command is behind 详情.
+    const waitingCommand = page.locator('.card')
+      .filter({ hasText: '运行一次工作区命令' })
+      .filter({ has: page.getByRole('button', { name: '确认', exact: true }) });
+    await expect(waitingCommand).toHaveCount(1);
+    await expect(waitingCommand).toContainText('我的助理');
+    await expect(waitingCommand).not.toContainText('My Assistant');
+    // The paired computer's work names the computer, not the colleague; the two expired rows and the decided one are history.
+    const waitingComputer = page.locator('.card')
+      .filter({ hasText: '已配对的电脑「rocky-MacBook-Pro.local」' })
+      .filter({ has: page.getByRole('button', { name: '确认', exact: true }) });
+    await expect(waitingComputer).toHaveCount(1);
+    await expect(page.getByText('My Assistant')).toHaveCount(0);
+    await expect(page.getByText(COMMAND)).toBeHidden();
+    await expect(page.getByText('execute_code')).toBeHidden();
+    // One 详情 fold per waiting card (the computer's holds only its attachment count); nothing else carries one.
+    await expect(page.getByText('详情', { exact: true })).toHaveCount(2);
+    // Only the two waiting rows offer 确认 / 拒绝; the two expired rows read 已过期 and show no reason, command or button.
+    await expect(page.getByRole('button', { name: '确认', exact: true })).toHaveCount(2);
+    await expect(page.getByRole('button', { name: '拒绝', exact: true })).toHaveCount(2);
     await expect(page.getByText('已过期')).toHaveCount(2);
-    await expect(page.getByText('wc -l sales-report.md')).toHaveCount(0);
+    await expect(page.getByText('wc -l sales-report.md')).toBeHidden();
     await expect(page.getByText('Owner approval is required')).toHaveCount(0);
     await page.waitForLoadState('networkidle');
     // The phone shows the page from the top; bring the approval cards into the frame so the shot shows what changed.
-    if (viewport.name === 'mobile') {
-      await page.getByText('这项工作会交给一台已配对的电脑去做，确认后才会开始。').evaluate((el) => el.scrollIntoView({ block: 'start' }));
-    }
+    if (viewport.name === 'mobile') await waitingCommand.evaluate((el) => el.scrollIntoView({ block: 'start' }));
     await page.screenshot({ path: `${OUT_DIR}/words-s2-${viewport.name}.png` });
+    // Open the fold: the exact command and the model's own reason are there for whoever wants them.
+    await waitingCommand.getByText('详情', { exact: true }).click();
+    await expect(page.getByText(COMMAND)).toBeVisible();
+    await expect(page.getByText('execute_code')).toBeVisible();
+    await page.screenshot({ path: `${OUT_DIR}/words-s2-fold-${viewport.name}.png` });
     expect(mock.unmocked, 'unmocked APIs on words-s2').toEqual([]);
   });
 }

@@ -959,6 +959,9 @@
     "queued": "Queued"
   },
   "approvalRequest": {
+    "fold": "Details",
+    "onComputer": "Paired computer \"{{name}}\"",
+    "unknownColleague": "A colleague",
     "reviewer": "Team reviewer",
     "chooseReviewer": "Choose a team lead",
     "authorizeReviewer": "Authorize for this approval",

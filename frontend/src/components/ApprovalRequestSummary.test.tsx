@@ -41,4 +41,14 @@ describe('ApprovalRequestSummary reason', () => {
     );
     expect(markup).toContain('统计刚生成的报告行数。');
   });
+
+  it('v3 w3: the chat card and agent pages keep the command in view; only the admin list folds it', () => {
+    const approval = { action_type: 'workspace.command.escalation', details: { reason: '统计行数。', command: 'wc -l report.md' } };
+    const open = renderToStaticMarkup(<ApprovalRequestSummary approval={approval} showDetails />);
+    expect(open).not.toContain('<details');
+    expect(open).toContain('wc -l report.md');
+    const folded = renderToStaticMarkup(<ApprovalRequestSummary approval={approval} showDetails foldDetails />);
+    expect(folded).toContain('<details');
+    expect(folded.replace(/<details[\s\S]*<\/details>/, '')).not.toContain('wc -l report.md');
+  });
 });

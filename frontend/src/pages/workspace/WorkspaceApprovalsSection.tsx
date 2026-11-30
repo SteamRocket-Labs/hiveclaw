@@ -8,6 +8,7 @@ import { approvalContinuationPresentation, approvalExecutionPresentation } from 
 import type { ApprovalRequestLike } from '../../utils/approvalRequestPresentation';
 import { useAuthStore } from '../../stores';
 import ApprovalReviewerControls from '../../components/ApprovalReviewerControls';
+import { useSharedAssistantName } from '../assistant/assistantScope';
 
 interface WorkspaceApprovalsSectionProps {
   selectedTenantId: string;
@@ -35,6 +36,7 @@ export default function WorkspaceApprovalsSection({
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const userId = useAuthStore((state) => state.user?.id);
+  const assistantName = useSharedAssistantName(selectedTenantId || undefined);
   const queryKey = ['approvals', selectedTenantId, businessTeamId ?? null, userId];
   const list = useQuery({
     queryKey,
@@ -79,9 +81,13 @@ export default function WorkspaceApprovalsSection({
             <ApprovalRequestSummary
               approval={approval}
               showDetails={waiting}
+              foldDetails
             />
             <div style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>
-              {approval.agent_name || `Agent ${approval.agent_id.slice(0, 8)}`} · {new Date(approval.created_at).toLocaleString()}
+              {approval.action_type === 'local_agent.execute' && approval.agent_name
+                // For this action the row's employee is the paired computer, named as in 设置 › 你的电脑.
+                ? t('approvalRequest.onComputer', 'Paired computer "{{name}}"', { name: approval.agent_name })
+                : assistantName(approval.agent_name || '', approval.agent_id) || t('approvalRequest.unknownColleague', 'A colleague')} · {new Date(approval.created_at).toLocaleString()}
             </div>
             {continuation ? (
               <div className={`badge badge-${continuation.tone}`} style={{ marginTop: '4px' }}>

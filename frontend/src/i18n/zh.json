@@ -934,6 +934,9 @@
     "unknown": "状态不可用"
   },
   "approvalRequest": {
+    "fold": "详情",
+    "onComputer": "已配对的电脑「{{name}}」",
+    "unknownColleague": "一位同事",
     "reviewer": "团队审批人",
     "chooseReviewer": "选择一位团队负责人",
     "authorizeReviewer": "授权处理本次审批",

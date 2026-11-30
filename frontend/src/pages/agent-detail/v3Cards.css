@@ -609,6 +609,31 @@
   gap: 10px;
 }
 
+/* The text the step will send, quoted on the waiting card (design .ask-preview); the fold below it keeps the complete
+   arguments. The padding is on the quote and the four-line clamp on the text inside it: a clamp on the padded box
+   shows the top of a fifth line inside its bottom padding. */
+.thread-item-preview {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--rule), var(--shadow-xs);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.thread-item-preview-text {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+}
+
 .v3c-ask-actions {
   display: flex;
   flex-wrap: wrap;
@@ -635,11 +660,18 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 4px 6px;
   width: fit-content;
   max-width: 100%;
   list-style: none;
   cursor: pointer;
+}
+
+.v3c-receipt-tail {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
 }
 
 .v3c-receipt-fold > summary::-webkit-details-marker {

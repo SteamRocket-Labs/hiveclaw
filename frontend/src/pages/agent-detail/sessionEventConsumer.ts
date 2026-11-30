@@ -16,6 +16,7 @@ import { isAssistantAnswer } from './chatDisclosureReducer';
 import { memberHost, memberToolSummaryFromRecord, memberSummaryWithArgs } from './memberToolSummary';
 import type { ThreadItem } from '../../api/domains/threadItems.generated';
 import { trimMessagesBeforeTranscriptEvent } from './agentDetailPolicy';
+import { normalizeThreadItemPayload } from '../session-workbench/threadItemReducer';
 import type { SessionMessageStore } from './sessionMessageStore';
 import { EMPTY_SEARCH_MATERIAL_FOUND_MESSAGE, runtimeFailurePresentation } from '../session-workbench/runtimeFailurePresentation';
 import {
@@ -338,18 +339,29 @@ function projectCanonicalItem(
   if (item.kind === 'tool_permission') {
     if (item.lifecycle === 'cancelled' && item.payload.enterprise_approval_id) return null;
     const request = recordValue(item.payload.permission_request);
+    // One item goes waiting -> completed/denied and its occurredAt stays at the request, so a decided record
+    // is dated by the decision (terminalAt) and names the user who made it (the deciding event's actor).
+    const waiting = item.lifecycle === 'waiting';
+    const decidedAt = waiting ? item.occurredAt : item.terminalAt ?? item.occurredAt;
+    const decision = typeof item.payload.decision === 'string' ? item.payload.decision : undefined;
+    const permissionRequest = request?.permission_request_id ? request as unknown as SessionPermissionRequest : undefined;
+    const approverId = !waiting && item.actor?.type === 'user' && item.actor.id ? item.actor.id : undefined;
     return {
       role: 'event',
       content: itemDisplayContent(item),
       id: item.id,
       transcriptEventId: item.id,
-      timestamp: item.occurredAt,
-      eventType: item.lifecycle === 'waiting' ? 'permission' : 'permission_resolved',
-      eventAction: typeof item.payload.decision === 'string' ? item.payload.decision : undefined,
-      eventStatus: item.lifecycle === 'waiting' ? 'session_permission_required' : 'session_permission_decision',
-      sessionPermissionRequest: request?.permission_request_id
-        ? request as unknown as SessionPermissionRequest
-        : undefined,
+      timestamp: decidedAt,
+      eventType: waiting ? 'permission' : 'permission_resolved',
+      eventAction: decision,
+      eventStatus: waiting ? 'session_permission_required' : 'session_permission_decision',
+      sessionPermissionRequest: permissionRequest,
+      // AgentChatSection builds the thread item from the message fields unless one is given; only a given one
+      // can carry the decider.
+      ...(approverId ? { threadItem: normalizeThreadItemPayload({
+        id: item.id, eventType: 'permission_resolved', content: itemDisplayContent(item), status: 'session_permission_decision',
+        action: decision, permission_request: permissionRequest, created_at: decidedAt, approver_id: approverId,
+      }) ?? undefined } : {}),
       sessionItem: item,
     };
   }

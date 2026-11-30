@@ -2822,6 +2822,8 @@
         "previewFailed": "预览失败",
         "openCurrentFile": "打开当前文件",
         "continueLabel": "围绕此文件继续",
+        "continueEdit": "继续改",
+        "continueCollapse": "收起",
         "continueSaved": "在原对话中使用已保存的文件，交付的版本保持不变。",
         "saveBeforeContinue": "请先保存或解决当前修改，再基于已保存文件继续。",
         "continueRecorded": "输入已记录，可在原工作中查看后续进展。",
@@ -7453,6 +7455,7 @@
       "fieldAfter": "建好后",
       "fieldFor": "帮谁",
       "fieldDelivers": "交出什么",
+      "fullSetup": "完整设定",
       "firstStarts": "一加入就开始",
       "firstWaits": "先不做，等你吩咐"
     }

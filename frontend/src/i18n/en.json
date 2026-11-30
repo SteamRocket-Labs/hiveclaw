@@ -2822,6 +2822,8 @@
         "previewFailed": "Preview failed",
         "openCurrentFile": "Open current file",
         "continueLabel": "Continue with this file",
+        "continueEdit": "Keep editing",
+        "continueCollapse": "Collapse",
         "continueSaved": "Uses the saved workspace file in this work. The delivery preview stays unchanged.",
         "saveBeforeContinue": "Save or resolve your current edits before continuing with the saved file.",
         "continueRecorded": "Your input is recorded. Follow progress in this work.",
@@ -7453,6 +7455,7 @@
       "fieldAfter": "Once it joins",
       "fieldFor": "Helps",
       "fieldDelivers": "Hands in",
+      "fullSetup": "Full setup",
       "firstStarts": "starts as soon as it joins",
       "firstWaits": "nothing yet, it waits for you"
     }

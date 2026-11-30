@@ -25,20 +25,24 @@ export function ReceiptFold({ tone = 'ok', label, time, open, children, testId }
   testId?: string;
 }) {
   const Icon = tone === 'no' ? IconX : tone === 'wait' ? IconClock : IconCheck;
-  const line = (
+  const head = (
     <>
       <Icon size={15} aria-hidden="true" />
       <span role="status" className="v3c-receipt-label">{label}</span>
-      {time ? <span className="v3c-receipt-time">· {time}</span> : null}
     </>
   );
+  const clock = time ? <span className="v3c-receipt-time">· {time}</span> : null;
   const className = `v3c-receipt${tone === 'no' ? ' is-no' : tone === 'wait' ? ' is-wait' : ''}`;
-  if (!children) return <div className={className} data-testid={testId}>{line}</div>;
+  if (!children) return <div className={className} data-testid={testId}>{head}{clock}</div>;
   return (
     <details className={`${className} v3c-receipt-fold`} open={open} data-testid={testId}>
       <summary>
-        {line}
-        <IconChevronRight className="v3c-receipt-chev" size={13} aria-hidden="true" />
+        {head}
+        {/* The time and the chevron wrap together: on a phone the chevron never sits alone on a line. */}
+        <span className="v3c-receipt-tail">
+          {clock}
+          <IconChevronRight className="v3c-receipt-chev" size={13} aria-hidden="true" />
+        </span>
       </summary>
       <div className="v3c-receipt-body">{children}</div>
     </details>

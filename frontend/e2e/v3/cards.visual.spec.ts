@@ -188,6 +188,9 @@ for (const viewport of viewports) {
     await expect(page.getByText('已存进你的资料')).toBeVisible();
     await settle(page);
     await page.screenshot({ path: `${OUT_DIR}/memory-s2-${viewport.name}.png` });
+    // v3 fix: the file name stays readable at 390 px (it was cut down to "s.csv"): the type and size wrap under it instead.
+    const fileName = page.locator('.is-upload .chat-artifact-stem').first();
+    expect(await fileName.evaluate((element) => element.scrollWidth <= element.clientWidth), 'the file name is cut off').toBe(true);
     // Removing goes through the existing archive call and the note says so.
     await page.getByTestId('personal-save-note').getByRole('button', { name: '移除' }).click();
     await expect(page.getByText(/已从你的资料移除/)).toBeVisible();

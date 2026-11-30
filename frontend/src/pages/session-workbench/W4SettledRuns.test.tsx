@@ -9,11 +9,11 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import zh from '../../i18n/zh.json';
 import rows from '../../test/fixtures/r26aRun21Rows.json';
 import RunDisclosureBlock from '../agent-detail/RunDisclosureBlock';
-import { agentChatMessageRunId, type ChatTranscriptEventPayload } from '../agent-detail/chatRuntime';
+import { agentChatMessageRunId, type AgentChatMessage, type ChatTranscriptEventPayload } from '../agent-detail/chatRuntime';
 import { hydrateSessionTranscriptEvents } from '../agent-detail/sessionEventConsumer';
 import { openRun, stepSentences } from '../agent-detail/runDisclosureTestHelpers';
 import type { SessionEventV2 } from './sessionEventStore';
-import { buildThreadTimeline, type ThreadTimelineModel } from './timelineModel';
+import { buildThreadTimeline, mergeSettledRunsOfOneTurn, type ThreadTimelineCell, type ThreadTimelineModel } from './timelineModel';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: i18n.t.bind(i18n), i18n: { language: 'zh' } }) }));
 beforeAll(async () => { await i18n.init({ lng: 'zh', resources: { zh: { translation: zh } }, initImmediate: false }); });
@@ -145,4 +145,51 @@ it('three finished runs under one member message are one line, and a later membe
   const model = build([member(0), ...runA(), ...runB(), ...runC(), member(300, 'Next.'), ...runD()]);
   expect(runs(model).map(cell => cell.timeline.durationMs)).toEqual([30_000 + 45_000 + 10_000, 12_000]);
   expect(runs(model)[0].timeline.steps.length).toBeGreaterThanOrEqual(4);
+});
+
+// ---- round 3: a card drawn between two runs keeps its place; another cell of a run in the line adds no time ----
+
+/** A card the conversation draws (a decided approval record as the card sees it) sitting between two runs. */
+const drawnRecord = (seconds: number) => ({ id: 'decided', role: 'event', content: '已同意发出', eventType: 'approval_record',
+  eventStatus: 'completed', timestamp: at(seconds), threadItem: { item_type: 'approval_decision', event_type: 'permission_resolved',
+    audience: 'user', metadata: {}, item_data: {} } }) as unknown as AgentChatMessage;
+function withCardBetween(events: SessionEventV2[], card: AgentChatMessage): AgentChatMessage[] {
+  const messages = hydrateSessionTranscriptEvents(events as unknown as ChatTranscriptEventPayload[], 0).messages;
+  const at_ = messages.findIndex(message => agentChatMessageRunId(message) === 'run-b');
+  return [...messages.slice(0, at_), card, ...messages.slice(at_)];
+}
+
+it('a decided approval record between two runs keeps its place: line, record, line', () => {
+  const model = buildThreadTimeline({ messages: withCardBetween([member(0), ...runA(), ...runB()], drawnRecord(60)),
+    activeSession: { id: 'session' }, isWaiting: false, isStreaming: false, activeRunStatus: null, runtimePhase: 'idle' });
+  const order = model.cells.flatMap<number | string | undefined>(cell => cell.kind === 'active_run' ? [cell.timeline.durationMs]
+    : cell.kind === 'boundary' && cell.message.id === 'decided' ? ['record'] : []);
+  expect(order).toEqual([30_000, 'record', 45_000]);
+});
+
+it('runs with only a run marker between them (nothing drawn) still merge', () => {
+  const model = build([member(0), ...runA(), ...runB()]);
+  expect(model.cells.some(cell => cell.kind === 'boundary')).toBe(true);
+  expect(runs(model)).toHaveLength(1);
+});
+
+// Two cells of one run (an event without a sequence, a read-only delegation run's two blocks) next to another run: the run's
+// time is added once, and the run after them still joins the line (review M1).
+const settled = (id: string, runId: string, durationMs: number, step: string): ThreadTimelineCell => ({ kind: 'active_run', id, runId, sourceMessages: [],
+  timeline: { id, status: 'done', startedAt: at(0), completedAt: at(durationMs / 1000), durationMs, durationIsFinal: true,
+    steps: [{ id: step, kind: 'tool', title: step, status: 'done', visibility: 'visible' }] } });
+
+it('another cell of a run already in the line joins it and adds no time again, so a run after it still merges', () => {
+  const merged = mergeSettledRunsOfOneTurn([settled('a1', 'run-a', 30_000, 'a1'), settled('a2', 'run-a', 30_000, 'a2'),
+    settled('b1', 'run-b', 45_000, 'b1')], false);
+  expect(merged).toHaveLength(1);
+  const line = merged[0];
+  expect(line.kind === 'active_run' && line.timeline.durationMs).toBe(75_000);
+  expect(line.kind === 'active_run' && line.timeline.steps.map(step => step.id)).toEqual(['a1', 'a2', 'b1']);
+});
+
+it('a run alone keeps its run id, and two cells of the same run alone stay one line with the run id and its time once', () => {
+  const merged = mergeSettledRunsOfOneTurn([settled('a1', 'run-a', 30_000, 'a1'), settled('a2', 'run-a', 30_000, 'a2')], false);
+  expect(merged).toHaveLength(1);
+  expect(merged[0]).toMatchObject({ kind: 'active_run', runId: 'run-a', timeline: { durationMs: 30_000 } });
 });

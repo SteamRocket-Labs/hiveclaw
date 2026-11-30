@@ -1246,6 +1246,13 @@ def _render_event_block(
     )
 
 
+def _is_segment_markdown(path: Path) -> bool:
+    """True for <agent>/memory/t0/sessions/<session>/segments/<segment>/source.md; only these are rendered."""
+    parts = path.parts
+    return (len(parts) >= 8 and parts[-7:-4] == ("memory", "t0", "sessions") and parts[-3] == "segments"
+            and parts[-1] == SOURCE_FILENAME)
+
+
 def read_t0_segment_markdown(path: Path, *, check_blocks: bool = False, open_file=Path.open) -> bytes:
     """Read the original projection when present, otherwise reproduce it without writing it back."""
     try:
@@ -1258,12 +1265,13 @@ def read_t0_segment_markdown(path: Path, *, check_blocks: bool = False, open_fil
                     return raw.read()
             return raw.read()
     except FileNotFoundError:
-        if not path.with_name(EVENTS_FILENAME).is_file():
+        if not _is_segment_markdown(path) or not path.with_name(EVENTS_FILENAME).is_file():
             raise
 
     index = _read_index(path.parents[2], open_file=open_file) or {}
     segment = _segment_by_id(index, path.parent.name) or {}
-    if segment and not segment.get("events_path") and index.get("truth_surface", SOURCE_FILENAME) == SOURCE_FILENAME:
+    if segment and not segment.get("events_path"):
+        # The entry's own truth is source.md, whatever the session's other segments say.
         raise T0LedgerIntegrityError("t0_primary_missing")
     return _render_segment_markdown(path, segment, check_blocks=check_blocks, open_file=open_file)
 

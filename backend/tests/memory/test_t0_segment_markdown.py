@@ -126,3 +126,46 @@ def test_render_reproduces_the_bytes_a_past_writer_stored(tmp_path):
     path.unlink()
     assert ledger.read_t0_segment_markdown(path) == stored
     assert not path.exists()
+
+
+def _sealed_segment(root):
+    ids = {"agent_id": uuid4(), "session_id": uuid4()}
+    written = ledger.append_t0_session_event(**ids, role="user", event_type="user_message",
+        content="keep this evidence", data_root=root)
+    ledger.seal_t0_session_segment(**ids, reason="complete", data_root=root)
+    return written
+
+
+def test_only_the_markdown_of_a_t0_segment_is_rendered(tmp_path, monkeypatch):
+    written = _sealed_segment(tmp_path)
+    original = written.path.read_bytes()
+    session = written.path.parents[2]
+    monkeypatch.chdir(tmp_path)
+    elsewhere = {
+        "relative_and_too_short": Path("short") / "source.md",
+        "wrong_depth": tmp_path / "short" / "source.md",
+        "other_file_name": written.path.with_name("other.md"),
+        "not_a_segments_directory": session / "segs" / written.segment_id / "source.md",
+    }
+    for path in elsewhere.values():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if path.parent != written.path.parent:
+            shutil.copy(written.jsonl_path, path.with_name("events.jsonl"))
+        with pytest.raises(FileNotFoundError):
+            ledger.read_t0_segment_markdown(path)
+    written.path.unlink()
+    assert ledger.read_t0_segment_markdown(written.path) == original
+
+
+def test_a_legacy_segment_is_never_rendered_even_when_the_session_has_events(tmp_path):
+    written = _sealed_segment(tmp_path)
+    index_path = written.path.parents[2] / "index.json"
+    index = json.loads(index_path.read_bytes())
+    # This segment's own entry has no events file: its truth is source.md. A later segment of the
+    # same session records events.jsonl as the session's truth surface.
+    index["segments"][0].pop("events_path")
+    assert index["truth_surface"] == "events.jsonl"
+    index_path.write_text(json.dumps(index))
+    written.path.unlink()
+    with pytest.raises(ledger.T0LedgerIntegrityError, match="t0_primary_missing"):
+        ledger.read_t0_segment_markdown(written.path)

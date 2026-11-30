@@ -41,8 +41,10 @@ for (const viewport of viewports) {
 
     await page.goto('/');
     await expect(page.getByText('连不上服务器')).toBeVisible();
-    await expect(page.getByText('请检查网络，稍后重试。')).toBeVisible();
+    // v3 w4 round 2: the hint says the service is not answering (it also fits a 5xx); the page now has a way out.
+    await expect(page.getByText('服务暂时没有响应，请稍后再试。')).toBeVisible();
     await expect(page.getByRole('button', { name: '重试' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '退出登录' })).toBeVisible();
     // The login form must not appear and the stored login must survive.
     await expect(page).not.toHaveURL(/\/login/);
     expect(await page.evaluate(() => localStorage.getItem('token'))).toBe('v3-mock-token');
@@ -106,4 +108,28 @@ test('a 401 from /auth/me still ends the login and shows the login page', async 
   // App.coldStart.test.tsx asserts that the stored token is removed.
   await expect(page).toHaveURL(/\/login/);
   await expect(page.getByText('连不上服务器')).toHaveCount(0);
+});
+
+test('a server that keeps answering 503 does not trap the member: 退出登录 clears the login and opens the login form', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockMemberApp(page, { theme: 'light', lang: 'zh' });
+  let calls = 0;
+  await page.route(/\/api\/auth\/me(\?.*)?$/, (route) => {
+    calls += 1;
+    return route.fulfill({ status: 503, json: { detail: 'Security audit unavailable' } });
+  });
+
+  await page.goto('/');
+  await expect(page.getByText('连不上服务器')).toBeVisible();
+  expect(calls).toBe(3);
+  expect(await page.evaluate(() => localStorage.getItem('token'))).toBe('v3-mock-token');
+  await page.screenshot({ path: `${OUT_DIR}/unreachable-503-desktop.png` });
+
+  // Same page, no reload: the mock's init script does not run again, so the token is really gone.
+  await page.getByRole('button', { name: '退出登录' }).click();
+  await expect(page).toHaveURL(/\/login/);
+  await expect(page.getByText('连不上服务器')).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem('token'))).toBeNull();
+  expect(await page.evaluate(() => localStorage.getItem('current_tenant_id'))).toBeNull();
+  expect(calls).toBe(3);
 });

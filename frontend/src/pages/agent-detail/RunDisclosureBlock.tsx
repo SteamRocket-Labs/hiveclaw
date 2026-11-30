@@ -258,16 +258,12 @@ function isToolStep(step: RunStepSnapshot): boolean {
   return Boolean(toolNameOf(step) || ['tool', 'file', 'search', 'command'].includes(step.kind));
 }
 
-/** A script is named only where the arguments literally say so: run_skill_tool's `script`, or a run_command
- * whose whole command starts `python3 name.py`. Nothing else of the command is read, so no shell text can show. */
-const SCRIPT_RUNNER = /^(?:[\w./-]*\/)?(?:python3?|node|bash|sh)\s+([\w./-]+\.(?:py|js|mjs|sh))(?:\s|$)/;
-
+/** What a command step did, in plain words, once it ran through. Only a typed argument can name it:
+ * run_skill_tool's `script`. A command line is shell text and is never read, so none can show. The member view
+ * of a native step carries no arguments at all (session_tool_runtime.py), so there it is "a command". */
 function commandRanSentence(toolName: string | null, details: unknown, t: TFunction): string {
   const args = (details as { args?: Record<string, unknown> } | null)?.args;
-  const script = toolName === 'run_skill_tool' ? args?.script
-    : toolName === 'run_command' && typeof args?.command === 'string' ? SCRIPT_RUNNER.exec(args.command.trim())?.[1]
-    : undefined;
-  const file = memberFilename(script);
+  const file = toolName === 'run_skill_tool' ? memberFilename(args?.script) : undefined;
   if (file) return t('agent.chat.disclosure.ranScript', 'Ran the script “{{file}}”', { file });
   return toolName === 'execute_code'
     ? t('agent.chat.disclosure.ranCode', 'Ran a short script')

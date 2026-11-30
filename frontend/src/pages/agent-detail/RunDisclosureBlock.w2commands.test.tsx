@@ -30,14 +30,14 @@ function sentenceOf(toolName: string, details: Details, status: 'done' | 'failed
 }
 
 it.each([
-  ['zh', '运行了脚本「analyze.py」'],
-  ['en', 'Ran the script “analyze.py”'],
-])('names the script a run_command ran when the command is literally "python3 <script>" (%s)', (language, expected) => {
+  ['zh', '运行了一条命令'],
+  ['en', 'Ran a command'],
+])('never reads a command line: a run_command that names a script still reads as a command (%s)', (language, expected) => {
   locale.language = language;
   const sentence = sentenceOf('run_command', { args: { command: 'python3 uploads/analyze.py sales.csv' }, exit_code: 0 });
   expect(sentence).toBe(expected);
-  // The rest of the command line is shell text and never shows.
-  expect(sentence).not.toMatch(/python3|sales\.csv|uploads/);
+  // The command line is shell text and never shows.
+  expect(sentence).not.toMatch(/python3|analyze|sales\.csv|uploads/);
 });
 
 it('names the packaged script run_skill_tool ran, from its typed script field', () => {
@@ -61,7 +61,7 @@ it.each([
 });
 
 it('never lets a credential-looking script name through', () => {
-  expect(sentenceOf('run_command', { args: { command: 'python3 api_key_dump.py' }, exit_code: 0 })).toBe('运行了一条命令');
+  expect(sentenceOf('run_skill_tool', { args: { skill: 'report', script: 'scripts/api_key_dump.py' }, exit_code: 0 })).toBe('运行了一条命令');
 });
 
 it('keeps the failure and the unconfirmed words: only a success drops its status', () => {

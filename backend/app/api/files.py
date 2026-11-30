@@ -580,6 +580,10 @@ async def read_file(
     db: AsyncSession = Depends(get_db),
 ):
     """Read the content of a file."""
+    from app.services.workspace_resource_authority import (
+        WorkspaceAuthorityError, open_readable_workspace_file, workspace_read_backing_path,
+    )
+
     _agent, access_level = await (
         check_agent_operator_reachability(db, current_user, agent_id)
         if operator_view
@@ -609,7 +613,7 @@ async def read_file(
         except Exception as exc:
             raise _workspace_authority_http_error(exc) from exc
 
-    if not target.exists() or not target.is_file():
+    if not workspace_read_backing_path(target, path).is_file():
         # Known agent files return empty content instead of 404
         _known_files = {"soul.md", "HEARTBEAT.md"}
         if path in _known_files:
@@ -646,18 +650,16 @@ async def read_file(
         ".pyc",
         ".pyo",
     }
-    from app.services.workspace_resource_authority import WorkspaceAuthorityError, open_workspace_file
-
     def read_content():
-        with open_workspace_file(_agent_base_dir(agent_id), path) as source:
-            size = os.fstat(source.fileno()).st_size
+        with open_readable_workspace_file(_agent_base_dir(agent_id), path) as source:
             if target.suffix.lower() not in _BINARY_EXTS:
                 raw = source.read()
                 try:
                     with io.TextIOWrapper(io.BytesIO(raw), encoding="utf-8") as reader:
                         return reader.read(), hashlib.sha256(raw).hexdigest()
                 except UnicodeDecodeError:
-                    pass
+                    return f"[二进制文件: {target.name}, {len(raw)} bytes]", None
+            size = os.fstat(source.fileno()).st_size
             return f"[二进制文件: {target.name}, {size} bytes]", None
 
     try:
@@ -1364,7 +1366,9 @@ async def download_file(
                 full_control=decision.full_control)
         except ContentInputReceiptError as exc:
             raise _content_receipt_http_error(exc) from exc
-    if not target.exists() or not target.is_file():
+    from app.services.workspace_resource_authority import workspace_read_backing_path
+
+    if not workspace_read_backing_path(target, path).is_file():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
     response = await _workspace_download_response(agent_id, path, target.name)
     try:

@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import io
 import json
 import os
 import shutil
 import stat
 import uuid
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
@@ -508,6 +509,54 @@ def write_workspace_file(workspace: Path, path: str, content: bytes, *, observat
         output.write(content)
 
 
+def is_t0_segment_markdown(path: str) -> bool:
+    # Decide on the spelling every other check resolves, so a path that reads the file reads it after quarantine.
+    try:
+        parts = PurePosixPath(normalize_workspace_resource_path(path)).parts
+    except ValueError:
+        return False
+    return (len(parts) == 7 and parts[:3] == ("memory", "t0", "sessions") and parts[4] == "segments"
+            and parts[-1] == "source.md")
+
+
+def workspace_read_backing_path(target: Path, path: str) -> Path:
+    if is_t0_segment_markdown(path) and not target.exists():
+        return target.with_name("events.jsonl")
+    return target
+
+
+def _render_t0_segment_markdown(workspace: Path, path: str) -> bytes:
+    from app.memory.t0.ledger import T0LedgerIntegrityError, read_t0_segment_markdown
+
+    @contextmanager
+    def open_segment_file(target, mode):
+        try:
+            with open_workspace_file(workspace, target.relative_to(workspace).as_posix(), mode=mode) as stream:
+                yield stream
+        except WorkspaceAuthorityError as exc:
+            if isinstance(exc.__cause__, FileNotFoundError):
+                raise FileNotFoundError(target) from exc
+            raise
+
+    try:
+        return read_t0_segment_markdown(workspace / normalize_workspace_resource_path(path), open_file=open_segment_file)
+    except (T0LedgerIntegrityError, OSError) as exc:
+        raise WorkspaceAuthorityError("workspace_storage_unavailable", "The session evidence is unavailable.") from exc
+
+
+@contextmanager
+def open_readable_workspace_file(workspace: Path, path: str):
+    """Open for reading. Only a T0 source.md that is absent is built (in memory) from its events."""
+    with ExitStack() as stack:
+        try:
+            source = stack.enter_context(open_workspace_file(workspace, path))
+        except WorkspaceAuthorityError as exc:
+            if not (is_t0_segment_markdown(path) and isinstance(exc.__cause__, FileNotFoundError)):
+                raise
+            source = stack.enter_context(io.BytesIO(_render_t0_segment_markdown(workspace, path)))
+        yield source
+
+
 def snapshot_workspace_file(
     workspace: Path,
     path: str,
@@ -519,8 +568,11 @@ def snapshot_workspace_file(
         snapshot_dir = TemporaryDirectory(prefix="hive-workspace-download-")
         snapshot_path = Path(snapshot_dir.name) / Path(path).name
         digest = hashlib.sha256()
-        with open_workspace_file(workspace, path) as source, snapshot_path.open("xb") as snapshot:
-            source_info = os.fstat(source.fileno())
+        with open_readable_workspace_file(workspace, path) as source, snapshot_path.open("xb") as snapshot:
+            source_info = (
+                workspace_read_backing_path(workspace / normalize_workspace_resource_path(path), path).stat()
+                if isinstance(source, io.BytesIO) else os.fstat(source.fileno())
+            )
             while chunk := source.read(64 * 1024):
                 digest.update(chunk)
                 snapshot.write(chunk)

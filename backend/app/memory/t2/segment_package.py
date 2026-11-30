@@ -24,7 +24,7 @@ from typing import Any
 from xml.sax.saxutils import escape as _xml_escape_raw
 
 from app.config import get_settings
-from app.memory.t0.ledger import replay_t0_session_events
+from app.memory.t0.ledger import read_t0_segment_markdown, replay_t0_session_events, t0_markdown_text
 from app.memory.t2.prompts import (
     EPISODE_GATE_REVIEW_PROMPT,
     EPISODE_GATE_REVIEW_PROMPT_VERSION,
@@ -1634,16 +1634,17 @@ def _source_ref(
 ) -> dict[str, str]:
     start_seq = events[0].sequence
     end_seq = events[-1].sequence
-    truth_path = getattr(events[0], "truth_path", None) or path
-    truth_path = Path(truth_path)
+    truth_path = Path(getattr(events[0], "truth_path", None) or path)
+    projection_hash = _sha256(t0_markdown_text(read_t0_segment_markdown(path)))
+    truth_hash = projection_hash if truth_path == path else (
+        _sha256(truth_path.read_text(encoding="utf-8", errors="replace")) if truth_path.exists() else ""
+    )
     return {
         "uri": f"t0://session/{session_id}/segment/{segment_id}#seq={start_seq}..{end_seq}",
         "path": _relative_agent_path(root, agent_id, path),
-        "sha256": _sha256(path.read_text(encoding="utf-8", errors="replace")),
+        "sha256": projection_hash,
         "truth_path": _relative_agent_path(root, agent_id, truth_path),
-        "truth_sha256": _sha256(truth_path.read_text(encoding="utf-8", errors="replace"))
-        if truth_path.exists()
-        else "",
+        "truth_sha256": truth_hash,
         "projection_path": _relative_agent_path(root, agent_id, path),
     }
 

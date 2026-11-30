@@ -10,6 +10,7 @@ does not rewrite historical events.
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import os
 import re
@@ -784,12 +785,13 @@ def _load_or_create_index(
     return index
 
 
-def _read_index(session_dir: Path) -> dict[str, Any] | None:
+def _read_index(session_dir: Path, *, open_file=Path.open) -> dict[str, Any] | None:
     path = session_dir / INDEX_FILENAME
     if not path.exists():
         return None
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        with open_file(path, "rb") as stream:
+            payload = json.loads(stream.read().decode("utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise T0LedgerIntegrityError("t0_index_unavailable") from exc
     if not isinstance(payload, dict) or payload.get("schema_version") != SCHEMA_VERSION:
@@ -1188,15 +1190,19 @@ def _ensure_segment_file(
     if path.exists():
         return
     path.parent.mkdir(parents=True, exist_ok=True)
-    header = (
+    header = _segment_header(agent_id, session_id, segment_id, _iso(now))
+    path.write_text(header, encoding="utf-8")
+
+
+def _segment_header(agent_id, session_id, segment_id, created_at: str) -> str:
+    return (
         "# T0 Session Ledger\n\n"
         f"schema_version: {SCHEMA_VERSION}\n"
         f"agent_id: {agent_id}\n"
         f"session_id: {session_id}\n"
         f"segment_id: {segment_id}\n"
-        f"created_at: {_iso(now)}\n\n"
+        f"created_at: {created_at}\n\n"
     )
-    path.write_text(header, encoding="utf-8")
 
 
 def _render_event_block(
@@ -1240,77 +1246,140 @@ def _render_event_block(
     )
 
 
-def _source_event_blocks(path):
-    with path.open(encoding="utf-8", errors="replace") as stream:
-        pending = ""
-        in_event = False
-        parts, size = [], 0
-        closing = "</t0_event>"
-        while chunk := stream.read(64 * 1024):
-            pending += chunk
-            while True:
-                if not in_event:
-                    start = re.search(r"<t0_event\b", pending)
-                    if start is None:
-                        pending = pending[-9:]
-                        break
-                    pending = pending[start.start():]
-                    in_event = True
-                end = pending.find(closing)
-                if end < 0:
-                    # Retain only a possible closing-tag prefix between reads.
-                    part, pending = pending[:-len(closing) + 1], pending[-len(closing) + 1:]
-                    parts.append(part)
-                    size += len(part.encode("utf-8"))
-                    if size > _MAX_EVENT_RECORD_BYTES:
-                        raise T0LedgerIntegrityError("t0_record_too_large")
+def _is_segment_markdown(path: Path) -> bool:
+    """True for <agent>/memory/t0/sessions/<session>/segments/<segment>/source.md; only these are rendered."""
+    parts = path.parts
+    return (len(parts) >= 8 and parts[-7:-4] == ("memory", "t0", "sessions") and parts[-3] == "segments"
+            and parts[-1] == SOURCE_FILENAME)
+
+
+def read_t0_segment_markdown(path: Path, *, check_blocks: bool = False, open_file=Path.open) -> bytes:
+    """Read the original projection when present, otherwise reproduce it without writing it back."""
+    try:
+        with open_file(path, "rb") as raw:
+            if check_blocks:
+                with io.TextIOWrapper(raw, encoding="utf-8", errors="replace") as text:
+                    for _ in _source_event_blocks(text):
+                        pass
+                    raw.seek(0)
+                    return raw.read()
+            return raw.read()
+    except FileNotFoundError:
+        if not _is_segment_markdown(path) or not path.with_name(EVENTS_FILENAME).is_file():
+            raise
+
+    index = _read_index(path.parents[2], open_file=open_file) or {}
+    segment = _segment_by_id(index, path.parent.name) or {}
+    if segment and not segment.get("events_path"):
+        # The entry's own truth is source.md, whatever the session's other segments say.
+        raise T0LedgerIntegrityError("t0_primary_missing")
+    return _render_segment_markdown(path, segment, check_blocks=check_blocks, open_file=open_file)
+
+
+def _render_segment_markdown(path: Path, segment: dict, *, check_blocks: bool = False, open_file=Path.open) -> bytes:
+    agent_id, session_id, segment_id = path.parents[6].name, path.parents[2].name, path.parent.name
+    output = io.BytesIO()
+    with open_file(path.with_name(EVENTS_FILENAME), "rb") as stream:
+        for record, _, _ in _jsonl_records(stream):
+            _validate_event_record(record, agent_id, session_id, segment_id)
+            try:
+                created_at = datetime.fromisoformat(record["created_at"])
+                if not output.tell():
+                    header_date = segment.get("created_at") or _iso(created_at)
+                    output.write(_segment_header(agent_id, session_id, segment_id, header_date).encode())
+                block = _render_event_block(
+                    event_id=record["event_id"], sequence=record["sequence"], event_type=record["event_type"],
+                    role=record.get("role"), content=record["content"], created_at=created_at,
+                    message_id=record.get("message_id"), actor_id=record.get("actor_id"), tenant_id=record.get("tenant_id"),
+                    runtime_task_id=record.get("runtime_task_id"), source=record["source"],
+                    sensitivity=record["sensitivity"], metadata=record["metadata"],
+                ).encode()
+            except (AttributeError, KeyError, TypeError, ValueError) as exc:
+                raise T0LedgerIntegrityError("t0_record_invalid") from exc
+            if check_blocks and len(block) - len(b"\n\n") > _MAX_EVENT_RECORD_BYTES:
+                raise T0LedgerIntegrityError("t0_record_too_large")
+            output.write(block)
+    if not output.tell():
+        raise T0LedgerIntegrityError("t0_primary_empty")
+    return output.getvalue()
+
+
+def t0_markdown_text(data: bytes) -> str:
+    """Preserve the UTF-8 replacement and universal-newline behavior of Path.read_text."""
+    return data.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
+
+
+def _source_event_blocks(stream):
+    pending = ""
+    in_event = False
+    parts, size = [], 0
+    closing = "</t0_event>"
+    while chunk := stream.read(64 * 1024):
+        pending += chunk
+        while True:
+            if not in_event:
+                start = re.search(r"<t0_event\b", pending)
+                if start is None:
+                    pending = pending[-9:]
                     break
-                end += len(closing)
-                part = pending[:end]
-                if size + len(part.encode("utf-8")) > _MAX_EVENT_RECORD_BYTES:
+                pending = pending[start.start():]
+                in_event = True
+            end = pending.find(closing)
+            if end < 0:
+                # Retain only a possible closing-tag prefix between reads.
+                part, pending = pending[:-len(closing) + 1], pending[-len(closing) + 1:]
+                parts.append(part)
+                size += len(part.encode("utf-8"))
+                if size > _MAX_EVENT_RECORD_BYTES:
                     raise T0LedgerIntegrityError("t0_record_too_large")
-                yield "".join(parts) + part
-                pending, in_event = pending[end:], False
-                parts, size = [], 0
+                break
+            end += len(closing)
+            part = pending[:end]
+            if size + len(part.encode("utf-8")) > _MAX_EVENT_RECORD_BYTES:
+                raise T0LedgerIntegrityError("t0_record_too_large")
+            yield "".join(parts) + part
+            pending, in_event = pending[end:], False
+            parts, size = [], 0
 
 
 def _parse_events_from_source(*, path: Path, segment_id: str) -> list[T0SessionEvent]:
     parsed: list[T0SessionEvent] = []
-    for block in _source_event_blocks(path):
-        try:
-            node = ET.fromstring(block)
-        except ET.ParseError:
-            continue
-        attrs = dict(node.attrib)
-        raw_metadata = node.findtext("metadata") or "{}"
-        try:
-            metadata = json.loads(raw_metadata)
-        except json.JSONDecodeError:
-            metadata = {"raw_metadata": raw_metadata}
-        if not isinstance(metadata, dict):
-            metadata = {"value": metadata}
-        parsed.append(
-            T0SessionEvent(
-                event_id=attrs.get("id", ""),
-                sequence=_safe_int(attrs.get("seq")),
-                event_type=attrs.get("event_type", ""),
-                role=attrs.get("role") or None,
-                content=node.findtext("content") or "",
-                created_at=attrs.get("created_at", ""),
-                message_id=attrs.get("message_id") or None,
-                actor_id=attrs.get("actor_id") or None,
-                runtime_task_id=attrs.get("runtime_task_id") or None,
-                turn_id=attrs.get("turn_id") or None,
-                intent_id=attrs.get("intent_id") or None,
-                source=attrs.get("source", ""),
-                sensitivity=attrs.get("sensitivity", ""),
-                metadata=metadata,
-                path=path,
-                segment_id=segment_id,
-                truth_path=path,
-                record_schema_version=MARKDOWN_PROJECTION_SCHEMA_VERSION,
+    with path.open(encoding="utf-8", errors="replace") as stream:
+        for block in _source_event_blocks(stream):
+            try:
+                node = ET.fromstring(block)
+            except ET.ParseError:
+                continue
+            attrs = dict(node.attrib)
+            raw_metadata = node.findtext("metadata") or "{}"
+            try:
+                metadata = json.loads(raw_metadata)
+            except json.JSONDecodeError:
+                metadata = {"raw_metadata": raw_metadata}
+            if not isinstance(metadata, dict):
+                metadata = {"value": metadata}
+            parsed.append(
+                T0SessionEvent(
+                    event_id=attrs.get("id", ""),
+                    sequence=_safe_int(attrs.get("seq")),
+                    event_type=attrs.get("event_type", ""),
+                    role=attrs.get("role") or None,
+                    content=node.findtext("content") or "",
+                    created_at=attrs.get("created_at", ""),
+                    message_id=attrs.get("message_id") or None,
+                    actor_id=attrs.get("actor_id") or None,
+                    runtime_task_id=attrs.get("runtime_task_id") or None,
+                    turn_id=attrs.get("turn_id") or None,
+                    intent_id=attrs.get("intent_id") or None,
+                    source=attrs.get("source", ""),
+                    sensitivity=attrs.get("sensitivity", ""),
+                    metadata=metadata,
+                    path=path,
+                    segment_id=segment_id,
+                    truth_path=path,
+                    record_schema_version=MARKDOWN_PROJECTION_SCHEMA_VERSION,
+                )
             )
-        )
     return parsed
 
 
@@ -1322,49 +1391,57 @@ def read_t0_evidence_file(path: Path) -> str:
                 while line := stream.readline(_MAX_EVENT_RECORD_BYTES + 1):
                     if len(line) > _MAX_EVENT_RECORD_BYTES:
                         raise T0LedgerIntegrityError("t0_record_too_large")
-        else:
-            for _block in _source_event_blocks(path):
-                pass
         return path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return ""
 
 
 def _parse_events_from_jsonl(*, path: Path, segment_id: str, source_path: Path, agent_id, session_id) -> list[T0SessionEvent]:
-    parsed: list[T0SessionEvent] = []
-    offset = 0
     try:
-        with path.open("rb") as fh:
-            while raw_line := fh.readline(_MAX_EVENT_RECORD_BYTES + 1):
-                if len(raw_line) > _MAX_EVENT_RECORD_BYTES:
-                    raise T0LedgerIntegrityError("t0_record_too_large")
-                byte_length = len(raw_line)
-                if not raw_line.strip():
-                    offset += byte_length
-                    continue
-                if not raw_line.endswith(b"\n"):
-                    raise T0LedgerIntegrityError("t0_record_truncated")
-                try:
-                    record = json.loads(raw_line.decode("utf-8"))
-                except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-                    raise T0LedgerIntegrityError("t0_record_invalid") from exc
-                if not isinstance(record, dict):
-                    raise T0LedgerIntegrityError("t0_record_invalid")
-                event = _event_from_record(
-                    record=record,
-                    jsonl_path=path,
-                    source_path=source_path,
-                    segment_id=segment_id,
-                    byte_offset=offset,
-                    byte_length=byte_length,
-                    agent_id=agent_id,
-                    session_id=session_id,
-                )
-                parsed.append(event)
-                offset += byte_length
+        with path.open("rb") as stream:
+            return [
+                _event_from_record(record=record, jsonl_path=path, source_path=source_path, segment_id=segment_id,
+                    byte_offset=offset, byte_length=size, agent_id=agent_id, session_id=session_id)
+                for record, offset, size in _jsonl_records(stream)
+            ]
     except OSError as exc:
         raise T0LedgerIntegrityError("t0_primary_unavailable") from exc
-    return parsed
+
+
+def _jsonl_records(stream):
+    offset = 0
+    while raw_line := stream.readline(_MAX_EVENT_RECORD_BYTES + 1):
+        if len(raw_line) > _MAX_EVENT_RECORD_BYTES:
+            raise T0LedgerIntegrityError("t0_record_too_large")
+        byte_length = len(raw_line)
+        if not raw_line.strip():
+            offset += byte_length
+            continue
+        if not raw_line.endswith(b"\n"):
+            raise T0LedgerIntegrityError("t0_record_truncated")
+        try:
+            record = json.loads(raw_line.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise T0LedgerIntegrityError("t0_record_invalid") from exc
+        if not isinstance(record, dict):
+            raise T0LedgerIntegrityError("t0_record_invalid")
+        yield record, offset, byte_length
+        offset += byte_length
+
+
+def _validate_event_record(record, agent_id, session_id, segment_id):
+    schema = str(record.get("schema_version") or "")
+    if schema != EVENT_RECORD_SCHEMA_VERSION:
+        raise T0LedgerIntegrityError("t0_record_version_unavailable")
+    if (record.get("agent_id") != str(agent_id) or record.get("session_id") != str(session_id)
+        or record.get("segment_id") != segment_id):
+        raise T0LedgerIntegrityError("t0_record_scope_mismatch")
+    if (type(record.get("sequence")) is not int or record["sequence"] < 1
+        or not isinstance(record.get("event_id"), str) or not record["event_id"]
+        or not isinstance(record.get("content"), str)):
+        raise T0LedgerIntegrityError("t0_record_invalid")
+    if record.get("event_hash") != _record_hash(record):
+        raise T0LedgerIntegrityError("t0_record_hash_mismatch")
 
 
 def _event_from_record(
@@ -1378,18 +1455,7 @@ def _event_from_record(
     agent_id,
     session_id,
 ) -> T0SessionEvent:
-    schema = str(record.get("schema_version") or "")
-    if schema != EVENT_RECORD_SCHEMA_VERSION:
-        raise T0LedgerIntegrityError("t0_record_version_unavailable")
-    if (record.get("agent_id") != str(agent_id) or record.get("session_id") != str(session_id)
-        or record.get("segment_id") != segment_id):
-        raise T0LedgerIntegrityError("t0_record_scope_mismatch")
-    if (type(record.get("sequence")) is not int or record["sequence"] < 1
-        or not isinstance(record.get("event_id"), str) or not record["event_id"]
-        or not isinstance(record.get("content"), str)):
-        raise T0LedgerIntegrityError("t0_record_invalid")
-    if record.get("event_hash") != _record_hash(record):
-        raise T0LedgerIntegrityError("t0_record_hash_mismatch")
+    _validate_event_record(record, agent_id, session_id, segment_id)
     metadata = record.get("metadata") if isinstance(record.get("metadata"), dict) else {}
     projection = record.get("projection") if isinstance(record.get("projection"), dict) else {}
     projected_path = source_path
@@ -1423,7 +1489,7 @@ def _event_from_record(
         byte_length=byte_length,
         event_hash=str(record.get("event_hash")) if record.get("event_hash") else None,
         prev_event_hash=str(record.get("prev_event_hash")) if record.get("prev_event_hash") else None,
-        record_schema_version=schema,
+        record_schema_version=EVENT_RECORD_SCHEMA_VERSION,
     )
 
 

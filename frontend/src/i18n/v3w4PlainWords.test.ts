@@ -22,6 +22,9 @@ describe('v3 w4 plain wording for member and admin surfaces', () => {
     expect(zh.v3Admin.connections.subtabCustomApi).not.toContain('自定义接口');
 
     expect(zh.v3Admin.models.limitRuntimeTitle).toBe('运行上限与保护');
+    expect(zh.v3Admin.models.limitRuntimeSub).not.toContain('用量上限');
+    expect(zh.v3Admin.models.limitRuntimeSub).toBe('每次运行最多能做多少');
+    expect(en.v3Admin.models.limitRuntimeSub).toBe('How much a single run can do');
     expect(zh.approvalRequest.actions.planAuthorization).toBe('按确认过的方案继续执行');
     expect(zh.v3Admin.connections.subtabCustomApi).toBe('自建连接');
     expect(en.approvalRequest.actions.planAuthorization).not.toMatch(/plan authorization/i);

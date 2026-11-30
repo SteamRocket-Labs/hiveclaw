@@ -137,7 +137,9 @@ for (const viewport of viewports) {
 
     await page.goto('/enterprise/llm');
     await expect(page.getByText('运行上限与保护')).toBeVisible();
+    await expect(page.getByText('每次运行最多能做多少')).toBeVisible();
     await expect(page.getByText('运行保护策略')).toHaveCount(0);
+    await expect(page.getByText('全公司对话和定时任务的用量上限')).toHaveCount(0);
     await page.waitForLoadState('networkidle');
     if (viewport.name === 'mobile') {
       await page.getByText('运行上限与保护').evaluate((el) => el.scrollIntoView({ block: 'center' }));

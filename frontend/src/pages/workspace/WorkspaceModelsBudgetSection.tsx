@@ -103,7 +103,7 @@ export default function WorkspaceModelsBudgetSection({
           <div className="v3a-li">
             <div className="v3a-li-main">
               <b>{t('v3Admin.models.limitRuntimeTitle', 'Runtime limits & safeguards')}</b>
-              <span className="v3a-meta">{t('v3Admin.models.limitRuntimeSub', 'Company-wide limits for chats and scheduled work')}</span>
+              <span className="v3a-meta">{t('v3Admin.models.limitRuntimeSub', 'How much a single run can do')}</span>
             </div>
             <div className="v3a-li-end">
               <button

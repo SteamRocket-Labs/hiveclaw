@@ -7336,7 +7336,7 @@
       "sectionLimits": "Limits",
       "sectionLimitsDesc": "When a limit is reached, the digital employee pauses and notifies its owner.",
       "limitRuntimeTitle": "Runtime limits & safeguards",
-      "limitRuntimeSub": "Company-wide limits for chats and scheduled work",
+      "limitRuntimeSub": "How much a single run can do",
       "limitQuotasTitle": "Default employee usage & schedule caps",
       "limitQuotasSub": "Default daily/monthly limits and scheduled trigger rates",
       "limitMemberTitle": "Per member · monthly",

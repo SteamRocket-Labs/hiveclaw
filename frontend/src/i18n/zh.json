@@ -7336,7 +7336,7 @@
       "sectionLimits": "上限",
       "sectionLimitsDesc": "到上限时数字员工停下，对话里写「已停止：本月用量到上限」，并告诉负责人。",
       "limitRuntimeTitle": "运行上限与保护",
-      "limitRuntimeSub": "全公司对话和定时任务的用量上限",
+      "limitRuntimeSub": "每次运行最多能做多少",
       "limitQuotasTitle": "默认数字员工用量与定时任务上限",
       "limitQuotasSub": "新员工每日/每月默认上限与定时任务频率",
       "limitMemberTitle": "每位成员 · 每月",

@@ -984,14 +984,41 @@ function sameTarget(a: ChangedTarget, b: ChangedTarget): boolean {
   return a.path && b.path ? a.path === b.path : Boolean(a.name) && a.name === b.name;
 }
 
+type RanCommand = { tool: string; script?: string };
+
+/** A command step's tool and, when its arguments name one, the script it ran. A command has no path to pair on. */
+function ranCommand(step: RunStepSnapshot): RanCommand | undefined {
+  const tool = (step.details as { toolName?: unknown } | null)?.toolName;
+  if (typeof tool !== 'string' || !tool || (step.kind !== 'command' && !COMMAND_TOOLS.has(tool))) return undefined;
+  return { tool, script: ranScript(step) };
+}
+
+/** The same kind of command: the same tool, and the same script when both name one (a settled member row carries no
+ * arguments, so most commands name none and the tool alone decides: the ceiling of this pairing). */
+function sameCommand(a: RanCommand, b: RanCommand): boolean {
+  return a.tool === b.tool && (!a.script || !b.script || a.script === b.script);
+}
+
 /** The failed steps a later step of the same run made good: a write or an edit of a file that did not go through,
- * followed by a write or an edit of the same file that did. That attempt is a retry, not something left undone (contract
- * §6: red only for what was really not done; §8: a successful retry is not shown). Failures nothing fixed stay out. */
+ * followed by a write or an edit of the same file that did; a command that failed, followed by a command of the same tool
+ * (and script) that went well. That attempt is a retry, not something left undone (contract §6: red only for what was
+ * really not done; §8: a successful retry is not shown). Failures nothing fixed stay out. */
 export function repairedFailureIds(steps: RunStepSnapshot[]): Set<string> {
   const repaired = new Set<string>();
   const changedLater: ChangedTarget[] = [];
+  const ranLater: RanCommand[] = [];
   for (let index = steps.length - 1; index >= 0; index -= 1) {
     const step = steps[index];
+    const command = ranCommand(step);
+    if (command) {
+      if (stepFinishedWell(step)) ranLater.push(command);
+      // Only a command that ran and exited non-zero is a retry a later run can make good. A refused command (no
+      // execution result) or one whose outcome is unconfirmed (timed out, no exit code) stays red: a later command of the
+      // same tool says nothing about it (wave 5 review).
+      else if (step.status === 'failed' && commandOutcome(step.details) === 'failed'
+        && ranLater.some((later) => sameCommand(later, command))) repaired.add(step.id);
+      continue;
+    }
     const target = changedTarget(step);
     if (!target) continue;
     if (stepFinishedWell(step)) changedLater.push(target);

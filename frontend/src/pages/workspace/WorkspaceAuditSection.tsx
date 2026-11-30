@@ -3,8 +3,10 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { IconDownload } from '@tabler/icons-react';
 
+import { agentApi } from '../../api/domains/agents';
 import { enterpriseApi, type AuditLog } from '../../api/domains/enterprise';
 import { usersApi } from '../../api/domains/users';
+import { agentNameForDisplay, pairedComputerDisplayName } from '../../utils/agentNameForDisplay';
 import { useSharedAssistantName } from '../assistant/assistantScope';
 
 interface WorkspaceAuditSectionProps {
@@ -90,8 +92,24 @@ export default function WorkspaceAuditSection({ selectedTenantId }: WorkspaceAud
     queryKey: ['users', selectedTenantId, 'audit-display'],
     queryFn: () => usersApi.list(selectedTenantId || undefined),
   });
+  const { data: agents = [] } = useQuery({
+    queryKey: ['agents', selectedTenantId, 'admin-management'],
+    queryFn: () => agentApi.list(selectedTenantId || undefined, { includeDeactivated: true }),
+    retry: false,
+  });
 
   const assistantName = useSharedAssistantName(selectedTenantId || undefined);
+  const localAgentIds = new Set(
+    (Array.isArray(agents) ? agents : [])
+      .filter((agent) => agent.agent_type === 'local_agent')
+      .map((agent) => String(agent.id)),
+  );
+  const auditAgentDisplayName = (name: string, agentId?: string | null) => {
+    if (agentId && localAgentIds.has(String(agentId))) {
+      return pairedComputerDisplayName(name, t);
+    }
+    return assistantName(agentNameForDisplay(name, t), agentId);
+  };
 
   const userName = (id: unknown) => users.find((user) => user.id === id)?.display_name
     || users.find((user) => user.id === id)?.email || t('enterprise.audit.unknownMember', 'Unknown member');
@@ -251,7 +269,7 @@ export default function WorkspaceAuditSection({ selectedTenantId }: WorkspaceAud
 
   // Names the page already has for digital employees, from the rows that carry agent_name.
   const employeeNames = new Map<string, string>();
-  for (const log of auditLogs) if (log.agent_id && log.agent_name) employeeNames.set(log.agent_id, assistantName(log.agent_name, log.agent_id));
+  for (const log of auditLogs) if (log.agent_id && log.agent_name) employeeNames.set(log.agent_id, auditAgentDisplayName(log.agent_name, log.agent_id));
 
   const filteredAuditLogs = combinedAuditLogs.filter((log) => {
     const isBackground = log.actor_type === 'system'
@@ -282,7 +300,7 @@ export default function WorkspaceAuditSection({ selectedTenantId }: WorkspaceAud
         ? t('enterprise.audit.systemActor', 'System')
         : t('enterprise.audit.actor', 'By {{name}}', { name: userName(log.user_id) });
     // An employee that acted itself is already named in the actor line; the second line is for rows about an employee.
-    const employee = log.agent_id && !byEmployee ? (log.agent_name ? assistantName(log.agent_name, log.agent_id) : t('enterprise.audit.unknownEmployee', 'Unknown digital employee')) : '';
+    const employee = log.agent_id && !byEmployee ? (log.agent_name ? auditAgentDisplayName(log.agent_name, log.agent_id) : t('enterprise.audit.unknownEmployee', 'Unknown digital employee')) : '';
     let detailText = '';
     if (log.action === 'user:offboarded') {
       detailText = alreadyInactive

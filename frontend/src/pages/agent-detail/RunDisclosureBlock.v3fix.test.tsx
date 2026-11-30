@@ -199,3 +199,27 @@ it('puts a 详细记录 link at the bottom of the opened steps of a finished nat
   fireEvent.click(link!);
   expect(openDetailedRecord).toHaveBeenCalledTimes(1);
 });
+
+// v3 w2 (item 4): the link opens the record of this block's run, not of the whole conversation.
+it('opens the detailed record of the run it belongs to', () => {
+  vi.mocked(openDetailedRecord).mockClear();
+  const timeline = nativeTimeline(nativeToolPair({
+    sequence: 1, callAt: '01:00:05', resultAt: '01:00:07', tool: 'read_file', args: { path: 'workspace/uploads/sales.csv' },
+  }));
+  const { container } = view({ ...timeline, status: 'done' }, { runId: 'run-2' });
+  openRun(container);
+  fireEvent.click(container.querySelector<HTMLButtonElement>('[data-testid="run-open-record"]')!);
+  expect(openDetailedRecord).toHaveBeenCalledWith('run-2');
+});
+
+// v3 w2 (round 3): a block that names no run opens its own steps, never another run's.
+it('opens its own steps when it has no run id', () => {
+  vi.mocked(openDetailedRecord).mockClear();
+  const timeline = nativeTimeline(nativeToolPair({
+    sequence: 1, callAt: '01:00:05', resultAt: '01:00:07', tool: 'read_file', args: { path: 'workspace/uploads/sales.csv' },
+  }));
+  const { container } = view({ ...timeline, status: 'done' });
+  openRun(container);
+  fireEvent.click(container.querySelector<HTMLButtonElement>('[data-testid="run-open-record"]')!);
+  expect(openDetailedRecord).toHaveBeenCalledWith(null, expect.arrayContaining([expect.objectContaining({ id: expect.any(String) })]));
+});

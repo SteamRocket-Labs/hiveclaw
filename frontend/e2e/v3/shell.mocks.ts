@@ -57,6 +57,29 @@ export async function soloColleague(page: Page): Promise<void> {
   });
 }
 
+/** v3 w2: a member with `count` colleagues (the first four are the shared ones), for the list-scroll and library checks. */
+export function manyColleaguesRows(count: number) {
+  const base = COLLEAGUES.map((c) => ({ ...assistantRow(), id: c.id, name: c.name, role_description: c.role }));
+  const extra = Array.from({ length: Math.max(0, count - base.length) }, (_, i) => {
+    const n = base.length + i + 1;
+    return {
+      ...assistantRow(),
+      id: `7e57a9e7-0000-4000-8000-${String(100 + n).padStart(12, '0')}`,
+      name: `${n}号业务助手（负责日常事务）`,
+      role_description: '负责一类固定的日常事务',
+    };
+  });
+  return [...base, ...extra].slice(0, count);
+}
+
+export async function manyColleagues(page: Page, count: number): Promise<void> {
+  const rows = manyColleaguesRows(count);
+  await page.route(/\/api\/agents\/?(\?.*)?$/, (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    return route.fulfill({ json: rows });
+  });
+}
+
 /** The conversation has no messages yet: the colleague says hello (hello-s1). */
 export async function emptyConversation(page: Page): Promise<void> {
   const row = {

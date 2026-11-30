@@ -50,6 +50,20 @@ export function isRuntimeRecord(value: unknown): value is RuntimeRecord {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value));
 }
 
+/** The waiting items that need this member: what the rail lists, and what the conversation lists while the rail is off. */
+export function memberWaitersOf(
+  waiters: RuntimeConsoleWaiterModel[],
+  messages: AgentChatMessage[],
+  browserUserId: string | null | undefined,
+): RuntimeConsoleWaiterModel[] {
+  const pendingApprovalRuns = new Set(messages.filter(message => message.eventStatus === 'session_permission_required'
+    && message.sessionPermissionRequest && message.sessionPermissionRequest.requested_by_user_id === browserUserId)
+    .map(message => message.sessionPermissionRequest!.runtime_task_id || agentChatMessageRunId(message)));
+  return waiters.map(waiter => pendingApprovalRuns.has(waiter.id)
+    ? { ...waiter, status: 'awaiting_approval' } : waiter).filter(waiter => runtimeStatusKey(waiter.status) === 'waiting'
+    && (waiter.userBlocker || ['awaiting_approval', 'approval_required'].includes(waiter.status)));
+}
+
 export function sessionMetadata(session: any): Record<string, unknown> {
   const metadata = session?.transcript_metadata_json ?? session?.metadata_json ?? session?.metadata;
   return isRuntimeRecord(metadata) ? metadata : {};
@@ -348,12 +362,7 @@ export function SessionRuntimePanel({
   const docs = rightPanel.workspaceDocuments;
   const currentSessionDocumentCount = docs.currentSession.items.length;
   const runtimeConsole = rightPanel.runtimeConsole;
-  const pendingApprovalRuns = new Set(messages.filter(message => message.eventStatus === 'session_permission_required'
-    && message.sessionPermissionRequest && message.sessionPermissionRequest.requested_by_user_id === browserUserId)
-    .map(message => message.sessionPermissionRequest!.runtime_task_id || agentChatMessageRunId(message)));
-  const memberWaiters = runtimeConsole.waiters.map(waiter => pendingApprovalRuns.has(waiter.id)
-    ? { ...waiter, status: 'awaiting_approval' } : waiter).filter(waiter => runtimeStatusKey(waiter.status) === 'waiting'
-    && (waiter.userBlocker || ['awaiting_approval', 'approval_required'].includes(waiter.status)));
+  const memberWaiters = memberWaitersOf(runtimeConsole.waiters, messages, browserUserId);
   const [showAllCurrentDocuments, setShowAllCurrentDocuments] = React.useState(false);
   const [runtimeSegmentOverride, setRuntimeSegmentOverride] = React.useState<RuntimeConsoleSegmentKey | null>(null);
   const selectedRuntimeSegment: RuntimeConsoleSegmentKey = runtimeSegmentOverride && runtimeConsole.segments.some((segment) => segment.key === runtimeSegmentOverride)

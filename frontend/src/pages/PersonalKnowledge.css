@@ -138,6 +138,13 @@
   width: fit-content;
 }
 
+.v3-lib-col > .v3-lib-filter {
+  justify-self: start;
+  width: auto;
+  min-width: 9rem;
+  max-width: min(100%, 22rem);
+}
+
 /* Inline search bar */
 .v3-lib-search-bar {
   max-width: 46rem;

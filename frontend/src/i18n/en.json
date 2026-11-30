@@ -3055,7 +3055,6 @@
         "current": "Current",
         "next": "Next",
         "todos": "todos",
-        "loading": "Loading work state...",
         "loadFailed": "Work ledger is not available yet.",
         "todoTitle": "Todo",
         "openSuffix": "open",
@@ -7549,7 +7548,12 @@
       "running": "Running",
       "ok": "Done",
       "unfinished": "Not finished",
-      "empty": "This conversation has no recorded steps yet."
+      "empty": "This conversation has no recorded steps yet.",
+      "emptyRun": "This run has no recorded steps."
+    },
+    "waiter": {
+      "line": "{{name}} is waiting for you",
+      "someone": "A colleague"
     },
     "failure": {
       "title": "This did not finish",

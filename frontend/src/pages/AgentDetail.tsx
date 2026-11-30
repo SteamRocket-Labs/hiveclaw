@@ -100,6 +100,7 @@ import {
 } from './assignmentHandoff';
 import {
     createDraftChatSession,
+    newSessionLocation,
     readNewSessionDraftRequest,
 } from './agent-detail/newSessionNavigation';
 import {
@@ -183,6 +184,8 @@ function AgentDetailInner() {
     const requestedSessionId = routeSessionId ?? querySessionId;
     const isManageMode = new URLSearchParams(location.search).has('manage');
     const consumedNewSessionDraftRequestRef = useRef<string | null>(null);
+    // The route still names the conversation 新建对话 left until the router's transition commits; the effect that follows the route must not re-open it meanwhile.
+    const leftRouteSessionRef = useRef<string | null>(null);
     const newSessionDraftRequest = readNewSessionDraftRequest(location.state, id);
     const newSessionDraftTransitionPending = Boolean(
         newSessionDraftRequest
@@ -1226,17 +1229,8 @@ function AgentDetailInner() {
             userId: currentUser?.id ? String(currentUser.id) : undefined,
             permissionMode: defaultSessionPermissionModeFromAgent(agent),
         });
-        const params = new URLSearchParams(location.search);
-        params.delete('session_id');
-        params.delete('manage');
-        navigate(
-            {
-                pathname: location.pathname,
-                search: params.toString() ? `?${params.toString()}` : '',
-                hash: '#chat',
-            },
-            { replace: true, state: null },
-        );
+        leftRouteSessionRef.current = requestedSessionId ?? null;
+        navigate(newSessionLocation(id, location.search), { replace: true, state: null });
         setSessions(prev => [draft, ...prev.filter((session: any) => !isDraftHumanChatSession(session))]);
         setIsStreaming(false);
         setIsWaiting(false);
@@ -1684,7 +1678,8 @@ function AgentDetailInner() {
     }, [canLoadAgentScopedData, activeTab, operatorSessionBrowserMode, scopedAdminSessionAccess, sessionListAuthorityKey, id]);
 
     useEffect(() => {
-        if (!canLoadAgentScopedData || activeTab !== 'chat' || !requestedSessionId || !id) return;
+        if (leftRouteSessionRef.current !== (requestedSessionId ?? null)) leftRouteSessionRef.current = null;
+        if (!canLoadAgentScopedData || activeTab !== 'chat' || !requestedSessionId || !id || leftRouteSessionRef.current) return;
         const known = [...sessions, ...visibleAllSessions].find((session: any) => String(session.id) === String(requestedSessionId));
         if (operatorSessionBrowserMode && (!known || activeSession === known)) return;
         // In the scoped-admin lane a resolved placeholder must yield to the

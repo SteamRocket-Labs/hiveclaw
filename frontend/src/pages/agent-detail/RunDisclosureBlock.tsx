@@ -628,7 +628,7 @@ function keptFileNames(steps: RunStepSnapshot[]): string[] {
   return [...new Set(names)];
 }
 
-function ProcessSteps({ steps, detail, resultPreview = false, viewerOwnsSession, grouped = false }: { steps: RunStepSnapshot[]; detail: boolean; resultPreview?: boolean; viewerOwnsSession?: boolean; grouped?: boolean }) {
+function ProcessSteps({ steps, detail, resultPreview = false, viewerOwnsSession, grouped = false, runId }: { steps: RunStepSnapshot[]; detail: boolean; resultPreview?: boolean; viewerOwnsSession?: boolean; grouped?: boolean; runId?: string | null }) {
   const { t } = useTranslation();
   if (steps.length === 0) return null;
   const items: ListItem[] = grouped ? groupFinishedSteps(steps) : steps.map((step) => ({ kind: 'step' as const, step }));
@@ -652,7 +652,7 @@ function ProcessSteps({ steps, detail, resultPreview = false, viewerOwnsSession,
         })}
       </ul>
       {/* The only way into the record from a run that went well: the engineer's view of every call. */}
-      <button type="button" className="v3-step-record" data-testid="run-open-record" onClick={openDetailedRecord}>
+      <button type="button" className="v3-step-record" data-testid="run-open-record" onClick={() => (runId ? openDetailedRecord(runId) : openDetailedRecord(null, steps))}>
         {t('v3Messages.process.record', 'Detailed record')}
         <IconExternalLink size={13} stroke={1.9} aria-hidden="true" />
       </button>
@@ -718,10 +718,16 @@ function ActivityLine({
 function LiveLine({ text, duration, expanded, onToggle }: { text: string; duration: string; expanded: boolean; onToggle?: () => void }) {
   const content = (
     <>
-      <i className="v3-dot ui-breathe" aria-hidden="true" />
-      <span className="v3-live-text ui-shimmer">{text}</span>
-      {duration && <span className="v3-time run-disclosure-duration">{duration}</span>}
-      {onToggle && <IconChevronRight className="v3-act-chev" size={14} stroke={2.2} aria-hidden="true" />}
+      <span className="v3-live-main">
+        <i className="v3-dot ui-breathe" aria-hidden="true" />
+        <span className="v3-live-text ui-shimmer">{text}</span>
+      </span>
+      {(duration || onToggle) && (
+        <span className="v3-act-tail">
+          {duration && <span className="v3-time run-disclosure-duration">{duration}</span>}
+          {onToggle && <IconChevronRight className="v3-act-chev" size={14} stroke={2.2} aria-hidden="true" />}
+        </span>
+      )}
     </>
   );
   // With steps to look at, the line opens them in place; with none it is just a status.
@@ -828,6 +834,7 @@ function RunDisclosureBlockInner({
   presentationKey = null,
   viewerOwnsSession = false,
   agentId = null,
+  runId = null,
   onStop,
   onContinue,
 }: {
@@ -836,6 +843,8 @@ function RunDisclosureBlockInner({
   viewerOwnsSession?: boolean;
   /** The colleague the conversation is with; the remembered note links to its rules. */
   agentId?: string | null;
+  /** The run this block shows; 详细记录 opens on that run's steps. */
+  runId?: string | null;
   /** Stops the run; offered on the stuck card. */
   onStop?: () => void;
   /** Sends the member's short "carry on" message in this conversation; a stopped run offers it as 接着做. */
@@ -969,7 +978,7 @@ function RunDisclosureBlockInner({
             onToggleSteps={visibleSteps.length > 1 ? toggle : undefined}
           />
         ) : <LiveLine text={text} duration={duration} expanded={showRows} onToggle={visibleSteps.length > 0 ? toggle : undefined} />}
-        {showRows && <ProcessSteps steps={visibleSteps} detail={detail} viewerOwnsSession={viewerOwnsSession} />}
+        {showRows && <ProcessSteps steps={visibleSteps} detail={detail} viewerOwnsSession={viewerOwnsSession} runId={runId} />}
         {memoryNotes}
         {!showRows && surfacedNotes.map((step) => <RunProse key={step.id} step={step} />)}
       </>,
@@ -1015,7 +1024,7 @@ function RunDisclosureBlockInner({
         expanded={showRows}
         onToggle={hasRows ? toggle : undefined}
       />
-      {showRows && <ProcessSteps steps={listSteps} detail={detail} resultPreview={resultsKept} viewerOwnsSession={viewerOwnsSession} grouped={grouped} />}
+      {showRows && <ProcessSteps steps={listSteps} detail={detail} resultPreview={resultsKept} viewerOwnsSession={viewerOwnsSession} grouped={grouped} runId={runId} />}
       {stopped && (stopNote || onContinue) && (
         <div className="v3-stop" data-testid="run-stop-footer">
           {stopNote && <p className="v3-stop-note">{stopNote}</p>}

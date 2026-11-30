@@ -3,19 +3,25 @@ import { useTranslation } from 'react-i18next';
 import { IconCopy, IconX } from '@tabler/icons-react';
 
 import { showAppToast } from '../../components/AppDialogs';
-import type { AgentChatMessage } from './chatRuntime';
+import { agentChatMessageRunId, isSameSessionRunId, type AgentChatMessage } from './chatRuntime';
 import { buildRunTimelineFromMessages, type RunStepSnapshot } from './chatDisclosureReducer';
 import './v3Cards.css';
 
 /**
- * 详细记录 (design .drawer): the steps of the conversation as an engineer or administrator reads them,
+ * 详细记录 (design .drawer): the steps of one run as an engineer or administrator reads them,
  * one row per tool call: time, tool, what it touched, how long it took, whether it worked.
- * The link that opens it lives in the message list (and the failure card); both call openDetailedRecord().
+ * The link that opens it lives in the message list (and the failure card); both call openDetailedRecord()
+ * with their run, or, when the block has no run id, with their own steps. Opened with neither (the page header),
+ * it shows the page's live run, else the latest run.
  */
 const OPEN_EVENT = 'hc:detailed-record';
 
-export function openDetailedRecord(): void {
-  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(OPEN_EVENT));
+export function openDetailedRecord(runId?: string | null, steps?: RunStepSnapshot[]): void {
+  // Used directly as a click handler, the argument can be the click event: only a string names a run.
+  if (typeof window !== 'undefined') {
+    const run = typeof runId === 'string' ? runId : null;
+    window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: Array.isArray(steps) ? { runId: run, steps } : { runId: run } }));
+  }
 }
 
 export type RecordRow = {
@@ -49,19 +55,33 @@ export function toolCallMessages(messages: AgentChatMessage[]): AgentChatMessage
   return calls;
 }
 
+/** The run of the last tool call that names one: the conversation's latest run. Null when no call names its run. */
+function latestRunId(calls: AgentChatMessage[]): string | null {
+  for (let index = calls.length - 1; index >= 0; index -= 1) {
+    const runId = agentChatMessageRunId(calls[index]);
+    if (runId) return runId;
+  }
+  return null;
+}
+
 /**
  * The tool steps as the run disclosure computes them (chatDisclosureReducer): the same state and duration for the
  * legacy and the native Session V2 shape, and the same member-safe summary (a file name, a host, a query) as the
  * step the member sees. The drawer adds no second rule for state, duration or what a step touched.
+ * `runId` picks that run's calls (none: every call in `messages`; a conversation whose calls name no run is one run).
+ * A call still open is running only in `liveRunId`, the page's real active run; in any other run, or once the run
+ * failed or was stopped, it is unfinished.
  */
-export function toolSteps(messages: AgentChatMessage[], live = false): RunStepSnapshot[] {
-  // A call still open is running only while a run is live; once the run failed or was stopped it is unfinished.
-  return buildRunTimelineFromMessages(toolCallMessages(messages), { activeRun: live })
+export function toolSteps(messages: AgentChatMessage[], runId?: string | null, liveRunId?: string | null): RunStepSnapshot[] {
+  const all = toolCallMessages(messages);
+  const calls = runId && all.some((call) => agentChatMessageRunId(call))
+    ? all.filter((call) => isSameSessionRunId(agentChatMessageRunId(call), runId)) : all;
+  return buildRunTimelineFromMessages(calls, { activeRun: isSameSessionRunId(runId, liveRunId) })
     .steps.filter((step) => toolNameOfStep(step));
 }
 
-export function recordRows(messages: AgentChatMessage[], live = false): RecordRow[] {
-  return toolSteps(messages, live).map((step) => ({
+export function recordRowsOf(steps: RunStepSnapshot[]): RecordRow[] {
+  return steps.filter((step) => toolNameOfStep(step)).map((step) => ({
     key: step.id,
     time: step.startedAt || null,
     tool: toolNameOfStep(step),
@@ -73,6 +93,9 @@ export function recordRows(messages: AgentChatMessage[], live = false): RecordRo
   }));
 }
 
+export const recordRows = (messages: AgentChatMessage[], runId?: string | null, liveRunId?: string | null): RecordRow[] =>
+  recordRowsOf(toolSteps(messages, runId, liveRunId));
+
 function clockWithSeconds(iso: string | null, language: string): string {
   if (!iso) return '';
   const date = new Date(iso);
@@ -83,15 +106,22 @@ function clockWithSeconds(iso: string | null, language: string): string {
 // One decimal for short steps ("0.6 s"), whole seconds once it is long ("120 s").
 const seconds = (ms: number) => `${ms >= 100_000 ? Math.round(ms / 1000) : (ms / 1000).toFixed(1)} s`;
 
-export default function DetailedRecordDrawer({ messages, sessionId, live = false }: { messages: AgentChatMessage[]; sessionId?: string | null; live?: boolean }) {
+export default function DetailedRecordDrawer({ messages, sessionId, live = false, activeRunId = null }: { messages: AgentChatMessage[]; sessionId?: string | null; live?: boolean; activeRunId?: string | null }) {
   const { t, i18n } = useTranslation();
   const [open, setOpen] = React.useState(false);
+  const [target, setTarget] = React.useState<{ runId: string | null; steps: RunStepSnapshot[] | null }>({ runId: null, steps: null });
   const closeRef = React.useRef<HTMLButtonElement>(null);
   React.useEffect(() => {
-    const show = () => setOpen(true);
+    const show = (event: Event) => {
+      const detail = (event as CustomEvent<{ runId?: string | null; steps?: RunStepSnapshot[] | null }>).detail;
+      setTarget({ runId: detail?.runId ?? null, steps: detail?.steps ?? null });
+      setOpen(true);
+    };
     window.addEventListener(OPEN_EVENT, show);
     return () => window.removeEventListener(OPEN_EVENT, show);
   }, []);
+  // The record belongs to the conversation it was opened in.
+  React.useEffect(() => setOpen(false), [sessionId]);
   React.useEffect(() => {
     if (!open) return undefined;
     closeRef.current?.focus();
@@ -99,7 +129,15 @@ export default function DetailedRecordDrawer({ messages, sessionId, live = false
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
-  const rows = React.useMemo(() => (open ? recordRows(messages, live) : []), [open, messages, live]);
+  // The live run only counts while the page says it is live.
+  const liveRunId = live ? activeRunId : null;
+  const { rows, ofRun } = React.useMemo(() => {
+    if (!open) return { rows: [], ofRun: false };
+    if (target.steps && !target.runId) return { rows: recordRowsOf(target.steps), ofRun: true };
+    // Opened with neither a run nor steps (the page header): the live run, else the latest one that names itself.
+    const wanted = target.runId || liveRunId || latestRunId(toolCallMessages(messages));
+    return { rows: recordRows(messages, wanted, liveRunId), ofRun: Boolean(wanted) };
+  }, [open, messages, target, liveRunId]);
   if (!open) return null;
 
   const language = i18n?.language || 'en';
@@ -143,7 +181,7 @@ export default function DetailedRecordDrawer({ messages, sessionId, live = false
               </li>
             ))}
           </ol>
-        ) : <p className="v3c-meta">{t('v3Cards.record.empty', 'This conversation has no recorded steps yet.')}</p>}
+        ) : <p className="v3c-meta">{ofRun ? t('v3Cards.record.emptyRun', 'This run has no recorded steps.') : t('v3Cards.record.empty', 'This conversation has no recorded steps yet.')}</p>}
         {summary && <p className="v3c-meta">{summary}</p>}
         {rows.length > 0 && (
           <div>

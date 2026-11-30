@@ -15,6 +15,9 @@ import CopyMessageButton from './CopyMessageButton';
 import RunDisclosureBlock from './RunDisclosureBlock';
 import InlineToolConfigurationCard from './InlineToolConfigurationCard';
 import { toolsApi } from '../../api/domains/tools';
+import { ccParityApi } from '../../api/domains/ccParity';
+import { chatApi } from '../../api/domains/chat';
+import { saveShowProcessDetail } from '../../utils/processDetailPreference';
 import type { ThreadItem } from '../../api/domains/threadItems.generated';
 
 vi.mock('react-i18next', () => ({
@@ -29,7 +32,7 @@ vi.mock('react-i18next', () => ({
 }));
 vi.mock('./ToolAccounts', () => ({ default: () => null }));
 
-afterEach(() => { cleanup(); useAuthStore.setState({ user: null }); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); useAuthStore.setState({ user: null }); saveShowProcessDetail(false); vi.restoreAllMocks(); });
 
 function chat(overrides: Record<string, unknown> = {}) {
   const ref = React.createRef<any>();
@@ -236,4 +239,55 @@ it.each(['member', 'org_admin'])('shows deliverables and decisions to %s with co
     expect(container.querySelector('[role="tablist"]')).toBeTruthy();
     expect(container.querySelector('[data-testid="session-runtime-summary-strip"]')).toBeTruthy();
   }
+});
+
+// v3 w2 (round 3): with 显示详细过程 off the rail is not mounted, so a delegated colleague's conversation that waits for
+// the member needs its own way in; and nothing is read for a rail that is not there.
+const waitingChild = (over: Record<string, unknown> = {}) => ({ id: 'child-run', label: '周报助手', status: 'waiting', child_session_id: 'child-1',
+  enterable: true, user_blocker: { status: 'waiting', title: '等你决定', reason: '确认发送。' }, ...over });
+function memberChat(runs: unknown[], over: Record<string, unknown> = {}) {
+  useAuthStore.setState({ user: { id: 'member', role: 'member' } as never });
+  vi.spyOn(ccParityApi, 'getSessionWorkbench').mockResolvedValue({ schema: 'hive.session_workbench.v1', agent_id: 'bot',
+    session: { id: 'work' }, runtime_sections: { runs } } as never);
+  vi.spyOn(chatApi, 'listSessionDecisions').mockResolvedValue([] as never);
+  return chat({ activeSession: { id: 'work', user_id: 'member', title: '销售报告' }, chatMessagesSessionId: 'work',
+    onSelectBranchSession: vi.fn(), ...over });
+}
+
+it('shows a honey line for a delegated colleague waiting for the member when the rail is off, and opens it in one click', async () => {
+  const onSelectBranchSession = vi.fn();
+  memberChat([waitingChild()], { onSelectBranchSession });
+  const line = await screen.findByTestId('member-waiter');
+  expect(line.textContent).toBe('周报助手 在等你');
+  expect(line.querySelector('.v3-dot.is-honey')).toBeTruthy();
+  expect(screen.queryByTestId('session-runtime-panel')).toBeNull();
+  fireEvent.click(line);
+  expect(onSelectBranchSession).toHaveBeenCalledWith('child-1');
+});
+
+it('shows one line per waiting conversation and none when nothing waits', async () => {
+  memberChat([waitingChild(), waitingChild({ id: 'second-run', label: '客户助手', child_session_id: 'child-2' }),
+    { id: 'done-run', label: '已完成', status: 'completed', child_session_id: 'child-3', enterable: true }]);
+  await screen.findAllByTestId('member-waiter');
+  expect(screen.getAllByTestId('member-waiter').map((line) => line.textContent)).toEqual(['周报助手 在等你', '客户助手 在等你']);
+  cleanup();
+  memberChat([{ id: 'done-run', label: '已完成', status: 'completed', child_session_id: 'child-3', enterable: true }]);
+  await vi.waitFor(() => expect(ccParityApi.getSessionWorkbench).toHaveBeenCalled());
+  expect(screen.queryByTestId('member-waiters')).toBeNull();
+});
+
+it('reads no decisions while the rail is not mounted', async () => {
+  memberChat([waitingChild()]);
+  // Both reads start when the conversation opens; the workbench one has started, so the decisions one would have.
+  await vi.waitFor(() => expect(ccParityApi.getSessionWorkbench).toHaveBeenCalled());
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(chatApi.listSessionDecisions).not.toHaveBeenCalled();
+});
+
+it('leaves the waiting list to the rail when it is mounted, and reads decisions then', async () => {
+  saveShowProcessDetail(true);
+  memberChat([waitingChild()]);
+  await screen.findByTestId('session-runtime-panel');
+  expect(screen.queryByTestId('member-waiters')).toBeNull();
+  await vi.waitFor(() => expect(chatApi.listSessionDecisions).toHaveBeenCalled());
 });

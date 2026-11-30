@@ -22,6 +22,7 @@ const queryHarness = vi.hoisted(() => ({
   runtimeData: undefined as RuntimeWorkLedgerView | undefined,
   sessionError: false,
   runtimeError: false,
+  sessionLoading: false,
 }));
 
 vi.mock('react-i18next', () => ({
@@ -53,6 +54,9 @@ vi.mock('@tanstack/react-query', () => ({
     }
     const key = String(options.queryKey[0]);
     if (key === 'chat-session-work-ledger') {
+      if (queryHarness.sessionLoading) {
+        return { data: undefined, isLoading: true, isError: false, error: null };
+      }
       if (queryHarness.sessionError) {
         return { data: undefined, isLoading: false, isError: true, error: new Error('missing') };
       }
@@ -86,6 +90,7 @@ describe('ChatWorkLedgerDock', () => {
     queryHarness.runtimeData = undefined;
     queryHarness.sessionError = false;
     queryHarness.runtimeError = false;
+    queryHarness.sessionLoading = false;
   });
 
   it('localizes the recorded assistant owner without adding mentions or changing items', () => {
@@ -227,6 +232,18 @@ describe('ChatWorkLedgerDock', () => {
 
     expect(markup).not.toContain('data-testid="chat-work-ledger-dock"');
     expect(markup).not.toContain('Loading work state...');
+  });
+
+  // v3 w2: the first seconds of a new conversation. A stand-in "loading" row used to make a one-task card with the
+  // long-task note before there was any plan (run 50, 390 px, 2 s after sending).
+  it('shows no card while the ledger is still loading', () => {
+    queryHarness.sessionLoading = true;
+
+    const markup = renderToStaticMarkup(
+      <ChatWorkLedgerDock agentId="agent-1" sessionId="session-1" runtimeTaskId="task-current" live />,
+    );
+
+    expect(markup).toBe('');
   });
 
   it('keeps the complete task ledger persistently visible beside the composer while work is live', () => {

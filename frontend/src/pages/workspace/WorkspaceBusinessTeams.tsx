@@ -6,6 +6,7 @@ import { chatApi } from '../../api/domains/chat';
 import { ApiError } from '../../api/core/errors';
 import type { Agent } from '../../types';
 import { useAuthStore } from '../../stores';
+import { useSharedAssistantName } from '../assistant/assistantScope';
 import WorkspaceApprovalsSection from './WorkspaceApprovalsSection';
 import TeamRuntimeBudgets from './TeamRuntimeBudgets';
 import TeamBusinessTasks from './TeamBusinessTasks';
@@ -111,6 +112,7 @@ function personLabel(person: { display_name: string; department_name?: string | 
 
 export function WorkspaceBusinessTeams({ agents }: { agents: Agent[] }) {
   const { t } = useTranslation();
+  const assistantName = useSharedAssistantName();
   const queryClient = useQueryClient();
   const user = useAuthStore((state) => state.user) as SignedInUser;
   const [companyGeneration, setCompanyGeneration] = useState(0);
@@ -526,7 +528,7 @@ export function WorkspaceBusinessTeams({ agents }: { agents: Agent[] }) {
                 const effectiveUse = allowed ? 'read_and_execute' : 'limited';
                 return (
                   <li key={affiliation.agent_id}>
-                    <strong>{affiliation.agent_name}</strong>
+                    <strong>{assistantName(affiliation.agent_name, affiliation.agent_id)}</strong>
                     <small>
                       {t('featureHub.businessTeams.ownerLabel', 'Owner: {{name}}', { name: affiliation.owner_display_name })}
                       {' · '}

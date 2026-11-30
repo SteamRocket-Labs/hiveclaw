@@ -307,7 +307,7 @@ export default function AgentSettingsSection({
         onSetSettingsError(
           t(
             'agent.settings.saveForbidden',
-            'You do not have permission to save this change. Ask a company admin if you want to switch the model.',
+            'You do not have permission to save this change.',
           ),
         );
       } else {

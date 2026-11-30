@@ -1,7 +1,13 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { QueryClient } from '@tanstack/react-query';
 import type { ChatSession, SessionRun } from '../../api/domains/chat';
-import { useOpenConversationWaitingStore, type OpenConversationWaiting } from '../../stores/openConversationWaiting';
+import {
+  liveStatusOfHeader,
+  useOpenConversationLiveStore,
+  useOpenConversationWaitingStore,
+  type OpenConversation,
+  type OpenConversationWaiting,
+} from '../../stores/openConversationWaiting';
 import { SIDEBAR_CONVERSATIONS_QUERY_KEY } from '../layout/sidebarConversationQuery';
 import { TERMINAL_RUNTIME_PHASES, type RuntimePhase } from './chatRuntime';
 
@@ -54,4 +60,37 @@ export function useSidebarConversationRefresh(
       void queryClient.invalidateQueries({ queryKey: SIDEBAR_CONVERSATIONS_QUERY_KEY });
     };
   }, [queryClient, waiting, agentId, sessionId]);
+}
+
+/**
+ * The conversation header says what the conversation is doing (the five states, a company approval and a colleague still at work
+ * included); the sidebar row, the in-flight bar and the in-flight list say the same thing for this conversation, in the same
+ * commit (see stores/openConversationWaiting). Published only for the member's own conversation (ownOpenConversation), and
+ * removed when the header leaves or the conversation changes; the read is asked once more then, so the row goes back to what
+ * the server says. Layout effects, so a status is never painted in the header and not yet in the row.
+ */
+export function useOpenConversationLiveStatus(
+  queryClient: QueryClient | undefined,
+  conversation: OpenConversation | null | undefined,
+  headerStatus: string,
+) {
+  const agentId = conversation?.agentId;
+  const sessionId = conversation?.sessionId;
+  const status = liveStatusOfHeader(headerStatus);
+  const isOurs = (live: { agentId: string; sessionId: string } | null) => live?.agentId === agentId && live?.sessionId === sessionId;
+  useLayoutEffect(() => {
+    if (!agentId || !sessionId) return;
+    if (status !== null) useOpenConversationLiveStore.setState({ live: { agentId, sessionId, status } });
+    else if (isOurs(useOpenConversationLiveStore.getState().live)) useOpenConversationLiveStore.setState({ live: null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- isOurs is built from agentId and sessionId
+  }, [agentId, sessionId, status]);
+  useLayoutEffect(() => {
+    if (!agentId || !sessionId) return undefined;
+    return () => {
+      if (!isOurs(useOpenConversationLiveStore.getState().live)) return;
+      useOpenConversationLiveStore.setState({ live: null });
+      void queryClient?.invalidateQueries({ queryKey: SIDEBAR_CONVERSATIONS_QUERY_KEY });
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- isOurs is built from agentId and sessionId
+  }, [queryClient, agentId, sessionId]);
 }

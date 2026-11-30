@@ -133,8 +133,10 @@ it.each([
     const { container } = renderEvents(settled(tool, summary));
     expandRows(container);
     const rows = [...container.querySelectorAll('[data-testid="run-disclosure-step"]')].map(row => row.textContent);
-    if (tool === 'load_skill') {
+    if (tool === 'load_skill' || tool === 'get_current_time') {
       // v3: loading a skill is the platform's own bookkeeping; it is never a row and its name never shows.
+      // v3 w4: reading the clock does no work for the member either ("查看时间。已返回结果" read as vague work), so it
+      // is bookkeeping too: no row and no count.
       expect(rows).toEqual([]);
       expect(container.textContent).not.toContain(title);
     } else {

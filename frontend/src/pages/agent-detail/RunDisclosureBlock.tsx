@@ -31,9 +31,10 @@ import { toolStepLabel as localizedToolName } from './toolStepLabel';
 import { fileReadFailureForDisplay, toolFailureForDisplay, toolOutputForDisplay } from './toolFailurePresentation';
 import { memberFilename, memberToolSummaryFromRecord, memberToolSummarySentence, memberSummaryWithArgs } from './memberToolSummary';
 import { getRunStepPresentation, isInternalStep, isNarration, isNarrationStep, toolNameOf } from './runStepKinds';
-import { commandOutcome, groupFinishedSteps, groupTotals, stepDelegationStillInProgress, stepFinishedWell, stepIsUnconfirmed, type GroupIntent, type ListItem, type StepGroup } from './chatDisclosureReducer';
+import { commandOutcome, groupFinishedSteps, groupTotals, rememberedText, repairedFailureIds, stepDelegationStillInProgress, stepFinishedWell, stepFullPath, stepIsUnconfirmed, type GroupIntent, type ListItem, type StepGroup } from './chatDisclosureReducer';
 import { openDetailedRecord } from './DetailedRecordDrawer';
 import { useAuthStore } from '../../stores';
+import { isChineseLanguage } from '../../i18n/language';
 import { useShowProcessDetail } from '../../utils/processDetailPreference';
 import { PastedCredentialText } from '../session-workbench/PastedCredentialNotice';
 import { isKeptResultStep, presentSystemStep } from './systemStepPresentation';
@@ -427,16 +428,14 @@ interface RememberedMemoryNote {
   agentId?: string;
 }
 
-/** A saved or updated memory the member can see: a finished step whose result carries the backend's typed
- * `remembered` field (only a successful memory write/update result does). A rejected, held, skipped or
- * failed write has none; the step's arguments and the receipt's words never prove a save (X3b ruling). */
+/** A saved or updated memory the member can see: the same typed `remembered` rule the summary counts with
+ * (`rememberedText`: only a successful memory write/update result carries it; a rejected, held, skipped or
+ * failed write has none, and the step's arguments and the receipt's words never prove a save, X3b ruling),
+ * plus the ids the inline 忘掉 needs. */
 function savedMemory(step: RunStepSnapshot): RememberedMemoryNote | null {
-  const remembered = (step.details as {
-    remembered?: { text?: unknown; memoryId?: unknown; agentId?: unknown };
-  } | null)?.remembered;
-  if (step.status !== 'done' || typeof remembered?.text !== 'string') return null;
-  const text = remembered.text.trim().replace(/\s+/g, ' ');
+  const text = rememberedText(step)?.replace(/\s+/g, ' ');
   if (!text) return null;
+  const remembered = (step.details as { remembered?: { memoryId?: unknown; agentId?: unknown } } | null)?.remembered ?? {};
   return {
     text: text.length > 120 ? `${text.slice(0, 119)}…` : text,
     memoryId: typeof remembered.memoryId === 'string' && remembered.memoryId.trim() ? remembered.memoryId : undefined,
@@ -445,7 +444,8 @@ function savedMemory(step: RunStepSnapshot): RememberedMemoryNote | null {
 }
 
 /** The same call with the same arguments is one step: the latest attempt wins,
- * so a retry that worked leaves no failed twin behind. */
+ * so a retry that worked leaves no failed twin behind. When the latest attempt failed too, the earlier failed ones stay,
+ * so that they are counted (v3 w4: four identical failures read （4 次）, not one). */
 export function dedupeSteps(steps: RunStepSnapshot[]): RunStepSnapshot[] {
   const latest = new Map<string, number>();
   const keyOf = (step: RunStepSnapshot): string | null => {
@@ -464,7 +464,7 @@ export function dedupeSteps(steps: RunStepSnapshot[]): RunStepSnapshot[] {
   });
   return steps.filter((step, index) => {
     const key = keyOf(step);
-    return !key || latest.get(key) === index;
+    return !key || latest.get(key) === index || (step.status === 'failed' && steps[latest.get(key)!].status === 'failed');
   });
 }
 
@@ -492,22 +492,27 @@ function firstLine(text: string): string {
   return line.length > 80 ? `${line.slice(0, 79)}…` : line;
 }
 
-/** Only unambiguous markdown is removed, the words kept: a link, a bare link, paired backticks, **bold** and ~~strike~~.
- * A star or an underscore pair is also a product (单价*数量*折扣), a glob (*.csv), a power (2**10) or a file name
- * (__init__.py), so those stay as written. */
+/** Markdown marks off the words of a narration or a notice: a link (whole or cut) keeps its text, and every `**`, `__`,
+ * `~~` and backtick goes, paired or not, because a stream or a truncation cuts pairs in half (v3 w4). A `*` cut off the
+ * end of a bold stays out too. A single star or a glob like *.csv or 单价*数量 is left alone; a literal 2**10 or a `**`
+ * path glob loses its marks, which is accepted on a line that is read, not copied. */
 function plainLine(text: string): string {
-  return text
+  const bold = text.includes('**');
+  const plain = text
     .replace(/!?\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, '$1')
+    .replace(/!?\[([^\]]*)\]\(\S*$/, '$1')
     .replace(/<(https?:[^>\s]+)>/g, '$1')
-    .replace(/`+([^`]*)`+/g, '$1')
-    .replace(/\*\*([^\s*](?:[^*]*[^\s*])?)\*\*/g, '$1')
-    .replace(/~~(.+?)~~/g, '$1');
+    .replace(/\*\*|__|~~|`/g, '');
+  return bold ? plain.replace(/\*(?=(?:\.{3}|…)?$)/, '') : plain;
 }
 
 /** The typed one-line detail of a step (a query, a host, a file name). A pasted credential never shows,
  * on a row, on the live line or on the stuck card. */
 function stepDetailText(step: RunStepSnapshot): string {
-  return step.summary && !step.summary.includes('[REDACTED_SECRET]') ? step.summary : '';
+  if (!step.summary || step.summary.includes('[REDACTED_SECRET]')) return '';
+  // Plain words like every other line (v3 w4): a notice's summary can carry the marks of the text it was cut from. A tool
+  // step's detail is typed (a file name such as __init__.py, a query) and is shown as it is.
+  return (isToolStep(step) ? step.summary : plainLine(step.summary)).trim();
 }
 
 /** What a tool step is, as words: its title, then its detail. */
@@ -517,11 +522,26 @@ function stepWhat(step: RunStepSnapshot, t: TFunction): string {
   return detail ? `${title} ${detail}` : title;
 }
 
+/** What a narration says to this member: its first line, or nothing when the line is not in the language they read.
+ * A Chinese interface takes a line as Chinese only when its Chinese characters outnumber its English words; the step's
+ * own words say what is going on instead (v3 w4: the model's English "I'll start by reading the uploaded CSV…" on a
+ * Chinese member's live line, also when a file or a colleague's Chinese name sits in it). A wrong guess only falls back
+ * to the step's label, which is harmless. */
+function narrationForMember(step: RunStepSnapshot): string {
+  const line = narrationLine(step);
+  if (!line || !isChineseLanguage(i18n.language)) return line;
+  const chinese = (line.match(/[\u3400-\u9fff]/g) || []).length;
+  const english = (line.match(/[A-Za-z]+/g) || []).length;
+  return chinese > english ? line : '';
+}
+
 /** What the step is doing, in the present tense, for the live line. */
 function liveStepText(step: RunStepSnapshot, t: TFunction): string {
-  if (isNarration(step)) {
-    return narrationLine(step) || t('v3Messages.live.thinking', 'Thinking…');
-  }
+  const thinking = t('v3Messages.live.thinking', 'Thinking…');
+  if (isNarration(step)) return narrationForMember(step) || thinking;
+  // A notice (a delegation, a task update) already is a sentence; its title only names the kind of notice ("运行状态"),
+  // so the title never joins it into "正在运行状态 …" (v3 w4). Without a sentence of its own the line says thinking.
+  if (!isToolStep(step)) return stepDetailText(step) || (step.titleIsLocalized ? step.title : '') || thinking;
   return t('v3Messages.live.doing', 'Working on: {{what}}', { what: stepWhat(step, t) });
 }
 
@@ -579,22 +599,27 @@ function StepTechnical({ step }: { step: RunStepSnapshot }) {
   );
 }
 
-function ProcessRow({ step, detail, resultPreview, viewerOwnsSession }: { step: RunStepSnapshot; detail: boolean; resultPreview: boolean; viewerOwnsSession?: boolean }) {
+function ProcessRow({ step, detail, resultPreview, viewerOwnsSession, repaired = false, times = 1 }: { step: RunStepSnapshot; detail: boolean; resultPreview: boolean; viewerOwnsSession?: boolean; repaired?: boolean; times?: number }) {
   const { t } = useTranslation();
   const [open, setOpen] = React.useState(false);
   // A tool step reads as one sentence; only a step with more to say than its
   // sentence (a delegation update, a system notice, a colleague link) opens.
   const expandable = !isToolStep(step) && step.kind !== 'reasoning' && hasStepDetails(step);
-  const label = stepRowLabel(step, t, resultPreview, open && (step.status === 'failed' || step.status === 'cancelled'));
+  const rowLabel = stepRowLabel(step, t, resultPreview, open && (step.status === 'failed' || step.status === 'cancelled'));
+  // Identical failed calls in a row are one row that says how many (…（4 次）).
+  const label = times > 1 && typeof rowLabel === 'string'
+    ? t('v3Messages.process.group.times', '{{what}} ({{times}} times)', { what: rowLabel, times }) : rowLabel;
   const unconfirmed = stepIsUnconfirmed(step);
   const colleagueWaiting = stepWaitingForColleague(step);
-  const marked = Boolean(stepMarkerLabel(step.status, t, unconfirmed, colleagueWaiting));
+  // A failed attempt that a later step fixed is ink, not red: nothing is left undone (contract §6).
+  const marked = !repaired && Boolean(stepMarkerLabel(step.status, t, unconfirmed, colleagueWaiting));
   return (
     <li
       data-testid="run-disclosure-step"
       data-presentation={getRunStepPresentation(step)}
       data-status={step.status}
-      className={`v3-step ${getRunStepPresentation(step) === 'surface' ? 'run-step' : 'run-tool-history-item'}${step.status === 'failed' ? ' is-bad' : ''}${marked ? ' has-mark' : ''}`}
+      {...(repaired ? { 'data-repaired': 'true' } : {})}
+      className={`v3-step ${getRunStepPresentation(step) === 'surface' ? 'run-step' : 'run-tool-history-item'}${step.status === 'failed' && !repaired ? ' is-bad' : ''}${marked ? ' has-mark' : ''}`}
     >
       {marked && (
         <span className="v3-step-mark">
@@ -633,8 +658,10 @@ function joinNames(names: string[], t: TFunction): string {
 
 /** What a purpose comes to in words: a list row and the summary line say it the same way. A plaza look has no count to
  * give; a post does. */
-function intentCount(intent: GroupIntent, count: number, t: TFunction): string {
-  return intent === 'read' ? t('v3Messages.activity.files', 'Read {{count}} files', { count })
+function intentCount(intent: GroupIntent, count: number, t: TFunction, names: string[] = []): string {
+  return intent === 'remember' ? t('v3Messages.activity.remember', 'Remembered {{count}} items', { count })
+    : intent === 'app' ? t('v3Messages.activity.app', 'Used {{names}}', { names: joinNames(names, t) })
+    : intent === 'read' ? t('v3Messages.activity.files', 'Read {{count}} files', { count })
     : intent === 'check' ? t('v3Messages.process.group.check', 'Checked {{count}} files', { count })
     : intent === 'write' ? t('v3Messages.activity.writes', 'Wrote {{count}} files', { count })
     : intent === 'edit' ? t('v3Messages.activity.edits', 'Edited {{count}} files', { count })
@@ -645,6 +672,8 @@ function intentCount(intent: GroupIntent, count: number, t: TFunction): string {
 }
 
 function groupLabel({ intent, count, names, times }: StepGroup, t: TFunction): string {
+  // The app's name is the whole of what the row says, so it is not listed a second time after a count.
+  if (intent === 'app') return intentCount(intent, count, t, names);
   if (count === 1 && names.length === 1) {
     const [name] = names;
     const named = intent === 'read' ? t('v3Messages.process.group.readNamed', 'Read {{name}}', { name })
@@ -667,10 +696,33 @@ function keptFileNames(steps: RunStepSnapshot[]): string[] {
   return [...new Set(names)];
 }
 
+/** Failed calls that read the same (the same tool, the same full path when the step has one, the same sentence) next to
+ * each other are one row with a count: four tries at one file are not four problems (v3 w4). Two folders holding a file of
+ * one name are two problems. */
+function mergeIdenticalFailures(items: ListItem[], t: TFunction): ListItem[] {
+  const signature = (step: RunStepSnapshot) => step.status === 'failed' && isToolStep(step)
+    ? JSON.stringify([toolNameOf(step), toolStepSentence(step, t), stepDetailText(step), stepFullPath(step)]) : null;
+  const merged: ListItem[] = [];
+  let lastSignature: string | null = null;
+  for (const item of items) {
+    const current = item.kind === 'step' ? signature(item.step) : null;
+    const previous = merged[merged.length - 1];
+    if (current && current === lastSignature && previous?.kind === 'step') {
+      merged[merged.length - 1] = { ...previous, times: (previous.times ?? 1) + 1 };
+      continue;
+    }
+    merged.push(item);
+    lastSignature = current;
+  }
+  return merged;
+}
+
 function ProcessSteps({ steps, detail, resultPreview = false, viewerOwnsSession, grouped = false, runId }: { steps: RunStepSnapshot[]; detail: boolean; resultPreview?: boolean; viewerOwnsSession?: boolean; grouped?: boolean; runId?: string | null }) {
   const { t } = useTranslation();
   if (steps.length === 0) return null;
-  const items: ListItem[] = grouped ? groupFinishedSteps(steps) : steps.map((step) => ({ kind: 'step' as const, step }));
+  // The detailed view keeps every attempt; a failure a later step fixed is drawn as ink there.
+  const repaired = repairedFailureIds(steps);
+  const items: ListItem[] = grouped ? mergeIdenticalFailures(groupFinishedSteps(steps), t) : steps.map((step) => ({ kind: 'step' as const, step }));
   return (
     <>
       <ul className="v3-steps" aria-label={t('v3Messages.process.stepsLabel', 'What I did')}>
@@ -687,7 +739,8 @@ function ProcessSteps({ steps, detail, resultPreview = false, viewerOwnsSession,
             ? <li key={step.id} className="v3-step"><span className="v3-step-main"><RunCompactionBoundary step={step} /></span></li>
             : step.kind === 'commentary' || step.kind === 'prose'
               ? <li key={step.id} className="v3-step v3-step-prose" data-status={step.status}><RunProse step={step} /></li>
-              : <ProcessRow key={step.id} step={step} detail={detail} resultPreview={resultPreview} viewerOwnsSession={viewerOwnsSession} />;
+              : <ProcessRow key={step.id} step={step} detail={detail} resultPreview={resultPreview} viewerOwnsSession={viewerOwnsSession}
+                repaired={repaired.has(step.id)} times={item.times} />;
         })}
       </ul>
       {/* The only way into the record from a run that went well: the engineer's view of every call. */}
@@ -701,7 +754,7 @@ function ProcessSteps({ steps, detail, resultPreview = false, viewerOwnsSession,
 
 /** The summary line is the list's own rows counted per purpose, in the list's order, in colleague words. */
 function activityParts(items: ListItem[], t: TFunction): string[] {
-  return groupTotals(items).map(({ intent, count }) => intentCount(intent, count, t));
+  return groupTotals(items).map(({ intent, count, names }) => intentCount(intent, count, t, names));
 }
 
 /** How many listed rows finished well. Rows no group can word (a saved memory, the time, a created colleague) leave the
@@ -1067,7 +1120,7 @@ function RunDisclosureBlockInner({
     const current = [...visibleSteps, ...processedSteps.filter((step) => isNarration(step) && !visibleSteps.includes(step))]
       .filter((step) => !surfacedNotes.includes(step))
       .filter((step) => step.status === 'running' || step.status === 'queued' || step.status === 'blocked'
-        || (isNarration(step) && Boolean(narrationLine(step))))
+        || (isNarration(step) && Boolean(narrationForMember(step))))
       .sort((a, b) => Date.parse(a.startedAt || '') - Date.parse(b.startedAt || '') || 0)
       .pop();
     const text = timeline.phase === 'queued' ? t('agent.aware.workQueued', 'Queued')

@@ -23,6 +23,8 @@ import {
   type ChatRuntimeSummary,
 } from '../agent-detail/chatRuntime';
 import { sessionTitleForUser } from './sessionTitlePresentation';
+import { shouldRenderThreadItemInConversation } from './ThreadItemRenderer';
+import { normalizeThreadItemPayload } from './threadItemReducer';
 
 export type ThreadTimelineCell =
   | {
@@ -2160,6 +2162,73 @@ function coalesceProcessCellsByUserTurn(
   return coalesced;
 }
 
+type ActiveRunCell = Extract<ThreadTimelineCell, { kind: 'active_run' }>;
+
+/** A run that finished well and says so for itself: it has its own run id and its own typed duration (a cell without
+ * them has no time of its own to add), and it is not live, not waiting on a colleague, not a half-loaded page. */
+function isSettledDoneRun(cell: ActiveRunCell): boolean {
+  const { timeline } = cell;
+  return timeline.status === 'done' && Boolean(cell.runId) && timeline.durationIsFinal === true && timeline.durationMs != null
+    && !cell.phase && !cell.totalsUnknown && !timeline.statusUnknown && !timeline.delegationInFlight && !timeline.phase;
+}
+
+/** Whether the conversation draws this boundary cell: the same test AgentChatSection renders it by (its own item, else
+ * the one normalized from its event fields). */
+function boundaryIsDrawn(cell: Extract<ThreadTimelineCell, { kind: 'boundary' }>, operatorView: boolean): boolean {
+  const { message } = cell;
+  if (message.eventType === 'remote_a2a_artifacts' && message.artifacts?.length) return true;
+  const item = message.threadItem || normalizeThreadItemPayload({
+    eventType: message.eventType, content: message.content, status: message.eventStatus, tool_name: message.toolName,
+    action: message.eventAction, title: message.eventTitle, runtime_task_id: message.eventRuntimeTaskId,
+    child_session_id: message.eventChildSessionId, permission_request: message.sessionPermissionRequest,
+  });
+  return Boolean(item) && (shouldRenderThreadItemInConversation(item!, operatorView)
+    || (message.role === 'tool_call' && item!.audience === 'user' && ['tool_call', 'tool_result'].includes(item!.item_type)));
+}
+
+/** v3 w4 (contract §4/§17): settled runs that answer one member message, with nothing drawn between them (no member
+ * message, no reply, no card), are one summary line with every step in order. The time is the sum of each run's own
+ * typed duration, never the wall clock between them, and a run's time is added once: another cell of a run already in
+ * the line joins it without adding the time again. A boundary that draws nothing (a run or turn marker) does not
+ * separate runs and stays where it is; a card does, so it keeps its place between the lines. Only settled "done" runs
+ * merge: a live run keeps its live line, and a stopped or failed run keeps its own line so 已停止 / 没做完 stays on the
+ * run it belongs to. The merged cell carries no single run id: its record opens from its own steps. */
+export function mergeSettledRunsOfOneTurn(cells: ThreadTimelineCell[], operatorView: boolean): ThreadTimelineCell[] { // exported for its unit test
+  const merged: ThreadTimelineCell[] = [];
+  let open = -1;
+  let openRuns: string[] = [];
+  for (const cell of cells) {
+    if (cell.kind === 'boundary' && !boundaryIsDrawn(cell, operatorView)) { merged.push(cell); continue; }
+    const settled = cell.kind === 'active_run' && isSettledDoneRun(cell);
+    const head = open >= 0 ? merged[open] : undefined;
+    if (cell.kind === 'active_run' && settled && head?.kind === 'active_run') {
+      const again = openRuns.some(runId => isSameSessionRunId(runId, cell.runId));
+      const steps = [...head.timeline.steps, ...cell.timeline.steps];
+      const completedAt = [head.timeline.completedAt, cell.timeline.completedAt].filter((value): value is string => Boolean(value))
+        .sort((left, right) => Date.parse(right) - Date.parse(left))[0];
+      merged[open] = {
+        ...head,
+        ...(again ? {} : { runId: undefined }),
+        sourceMessages: [...head.sourceMessages, ...cell.sourceMessages],
+        timeline: {
+          ...head.timeline,
+          completedAt,
+          durationMs: head.timeline.durationMs! + (again ? 0 : cell.timeline.durationMs!),
+          steps,
+          summary: buildRunAggregateSummary(steps),
+          answerMessageId: cell.timeline.answerMessageId ?? head.timeline.answerMessageId,
+        },
+      };
+      if (!again) openRuns.push(cell.runId!);
+      continue;
+    }
+    open = settled ? merged.length : -1;
+    openRuns = settled ? [(cell as ActiveRunCell).runId!] : [];
+    merged.push(cell);
+  }
+  return merged;
+}
+
 const CANONICAL_RUN_TERMINAL_LIFECYCLES = new Set(['completed', 'failed', 'killed', 'cancelled', 'needs_reconciliation']);
 
 function isCanonicalRunTerminal(message: AgentChatMessage): boolean {
@@ -2659,7 +2728,7 @@ export function buildThreadTimeline(input: BuildThreadTimelineInput): ThreadTime
       && !cell.timeline.statusUnknown && cell.timeline.steps.some(stepDelegationStillInProgress));
 
   return {
-    cells: settledCells.map(cell => excludeMemberApprovalWait(cell, input.messages))
+    cells: mergeSettledRunsOfOneTurn(settledCells.map(cell => excludeMemberApprovalWait(cell, input.messages))
       .filter(cell => {
         if (cell.kind !== 'boundary' || !isRunningTaskReadStop(cell.message)) return true;
         // This notice describes current waiting. The check rows retain their
@@ -2673,7 +2742,7 @@ export function buildThreadTimeline(input: BuildThreadTimelineInput): ThreadTime
       .filter(cell => cell.kind !== 'active_run' || cell.timeline.status !== 'done'
         || cell.totalsUnknown
         || cell.timeline.steps.length > 0
-        || cell.sourceMessages.some(({ message }) => message.artifacts?.length)),
+        || cell.sourceMessages.some(({ message }) => message.artifacts?.length)), Boolean(input.activeSession?.operator_view)),
     header: {
       title: getSessionTitle(input.activeSession),
       status: latestTurnHandoffInFlight ? 'running' as const : headerStatus,

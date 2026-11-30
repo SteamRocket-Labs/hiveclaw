@@ -5,7 +5,7 @@ import zh from '../../i18n/zh.json';
 import { translateFromCatalog } from '../../test/i18nMock';
 import RunDisclosureBlock from '../agent-detail/RunDisclosureBlock';
 import { openRun } from '../agent-detail/runDisclosureTestHelpers';
-import type { AgentChatMessage, ChatTranscriptEventPayload } from '../agent-detail/chatRuntime';
+import { agentChatMessageRunId, type AgentChatMessage, type ChatTranscriptEventPayload } from '../agent-detail/chatRuntime';
 import { composeMixedPlaneSessionMessages, createCompatibilityMessageTimeline, hydrateSessionTranscriptEvents } from '../agent-detail/sessionEventConsumer';
 import { applyTranscriptToSessionRuntime, type SessionTranscriptApplierDeps } from '../agent-detail/sessionTranscriptApplier';
 import type { SessionWorkbench } from '../../api/domains/ccParity';
@@ -146,14 +146,29 @@ it.each([[127, ['read-1', 'check-1']], [168, ['check-2']], [190, ['read-2']]] as
   },
 );
 
+// v3 w4 round 2: settled runs answering one member message are one line (contract §4/§17), so a cell can hold several
+// runs. The order is read from the runs each cell holds, in cell order: it stays parent, colleague, hr, continuation.
+const runOrder = (model: ThreadTimelineModel) => [...new Set(runs(model).flatMap(cell => cell.sourceMessages
+  .map(({ message }) => agentChatMessageRunId(message))).filter(Boolean))];
+
 it('keeps block order through colleague completion, later calls and reload', () => {
   const expected = ['parent', 'colleague', 'hr', 'continuation'];
+  // The colleague and the HR action are settled from source 130 on and join one line; the continuation stays its own
+  // live line until it is settled at 226, when all three are one line after the parent's reply.
+  const cellRuns = (sequence: number) => sequence === 127 ? ['parent', 'colleague', 'hr', 'continuation']
+    : sequence < 226 ? ['parent', undefined, 'continuation'] : ['parent', undefined];
   for (const sequence of [127, 130, 131, 136, 168, 190, 226]) {
     for (const model of models(sequence, sequence < 226)) {
-      expect(runs(model).map(cell => cell.runId), `source-${sequence}`).toEqual(expected);
+      expect(runOrder(model), `source-${sequence}`).toEqual(expected);
+      expect(runs(model).map(cell => cell.runId), `source-${sequence} cells`).toEqual(cellRuns(sequence));
       const visibleCells = model.cells.filter(cell => cell.kind !== 'boundary');
       const answer = visibleCells.findIndex(cell => cell.kind === 'assistant_final' && cell.message.content === '同事的介绍已返回。');
-      if (answer >= 0) expect(visibleCells[answer - 1]).toMatchObject({ kind: 'active_run', runId: 'continuation' });
+      if (answer >= 0) {
+        const before = visibleCells[answer - 1];
+        expect(before).toMatchObject({ kind: 'active_run' });
+        // The line before the continuation's reply holds the continuation, last.
+        if (before.kind === 'active_run') expect(agentChatMessageRunId(before.sourceMessages.at(-1)!.message)).toBe('continuation');
+      }
     }
   }
 });

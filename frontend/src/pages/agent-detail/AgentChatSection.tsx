@@ -1334,7 +1334,7 @@ function AgentChatSection({
         <div
           key={`event-${getChatMessageKey(msg, index, 'event')}`}
           className="session-tui-render-cell"
-          style={{ paddingInlineStart: '36px', marginBottom: '8px' }}
+          style={{ marginBottom: '8px' }}
           data-runtime-link-id={msg.eventRuntimeTaskId || msg.eventChildSessionId || undefined}
           onMouseEnter={() => setRuntimeLinkHighlight(msg.eventRuntimeTaskId || msg.eventChildSessionId, true)}
           onMouseLeave={() => setRuntimeLinkHighlight(msg.eventRuntimeTaskId || msg.eventChildSessionId, false)}
@@ -1363,7 +1363,7 @@ function AgentChatSection({
     <div
       key={`tool-inline-${getChatMessageKey(msg, index, 'tool')}`}
       className="session-tui-render-cell"
-      style={{ paddingLeft: '36px', marginBottom: '8px', maxWidth: '75%' }}
+      style={{ marginBottom: '8px' }}
       data-testid="chat-inline-plan-tool-call"
     >
       <StructuredToolResultBody
@@ -1521,9 +1521,9 @@ function AgentChatSection({
         );
         return;
       }
-      flushTurn();
-      nodes.push(renderConversationMessage(cell.message, cell.index, resolveIsLeft(cell.message, cell.index), checkpointByIndex)
-        ?? renderEventMessage(cell.message, cell.index));
+      // v3 fix: an event boundary (the failure card) is the colleague's turn too: same column, the turn's own gap above it.
+      const node = renderConversationMessage(cell.message, cell.index, resolveIsLeft(cell.message, cell.index), checkpointByIndex);
+      if (cell.message.role === 'event') joinTurn(`${cell.index}:boundary`, node); else { flushTurn(); nodes.push(node ?? renderEventMessage(cell.message, cell.index)); }
     });
     flushTurn();
 

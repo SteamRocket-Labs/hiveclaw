@@ -45,8 +45,9 @@ export default function AgentApprovalsSection({ agentId }: AgentApprovalsSection
   });
 
   const approvalRecords = approvals as AgentApproval[];
-  const pending = approvalRecords.filter((approval) => approval.status === 'pending');
-  const resolved = approvalRecords.filter((approval) => approval.status !== 'pending');
+  // v3 w4: only a pending row that is not flagged `expired` is offered 批准 / 拒绝 and counted; an expired one is history, labelled as such.
+  const pending = approvalRecords.filter((approval) => approval.status === 'pending' && !approval.expired);
+  const resolved = approvalRecords.filter((approval) => approval.status !== 'pending' || approval.expired);
 
   const renderStatus = (approval: AgentApproval) => {
     const presentation = approvalExecutionPresentation(approval);

@@ -390,6 +390,9 @@ for (const viewport of viewports) {
     const mock = await mockMemberApp(page, { theme: 'light' });
     await manyColleagues(page, 22);
     await page.goto(mock.paths.conversation);
+    // Wait for the conversation first: until it mounts, the page-level "back to colleagues" button is the one on screen, and it
+    // goes away when the conversation brings its own (a click on the first one waits for it for good).
+    await page.getByTestId('session-workbench').waitFor({ timeout: 90_000 });
     if (viewport.name === 'mobile') await page.getByRole('button', { name: '返回同事列表' }).click();
     await expect(page.locator('.v3-roster-row')).toHaveCount(22);
 

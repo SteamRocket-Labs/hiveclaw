@@ -9,9 +9,13 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import zh from '../../i18n/zh.json';
 import { translateFromCatalog } from '../../test/i18nMock';
 import { saveShowProcessDetail } from '../../utils/processDetailPreference';
+import rows from '../../test/fixtures/x3dRun19Rows.json';
 import { buildRunTimelineFromMessages } from './chatDisclosureReducer';
 import type { RunTimelineSnapshot } from './chatDisclosureReducer';
+import type { ChatTranscriptEventPayload } from './chatRuntime';
 import { nativeToolPair, projectNative } from './nativeRunTestHelpers';
+import { hydrateSessionTranscriptEvents } from './sessionEventConsumer';
+import { buildThreadTimeline } from '../session-workbench/timelineModel';
 import RunDisclosureBlock from './RunDisclosureBlock';
 import { openRun } from './runDisclosureTestHelpers';
 
@@ -96,4 +100,26 @@ it('claims no memory from the receipt words alone, or from a result without the 
     expect(container.querySelector('[data-testid="run-memory-note"]'), `${tool}: ${content}`).toBeNull();
     unmount();
   }
+});
+
+// ---- item 5 (1.2): the waiting line says so in words --------------------------------------------
+
+/** The run blocks of a conversation, rendered the way the conversation draws them (native events, reload plane). */
+function renderNativeRuns(events: Record<string, unknown>[]) {
+  const messages = hydrateSessionTranscriptEvents(structuredClone(events) as unknown as ChatTranscriptEventPayload[], 0).messages;
+  const model = buildThreadTimeline({ messages, activeSession: { id: 'session' } as never,
+    isWaiting: false, isStreaming: false, activeRunStatus: null });
+  return render(<MemoryRouter>{model.cells.map((cell) => cell.kind === 'active_run'
+    ? <RunDisclosureBlock key={cell.id} timeline={cell.timeline} /> : null)}</MemoryRouter>);
+}
+
+it('says 等你决定 in visible words when a run stops at its first approval', () => {
+  const waiting = rows.approval.find((event) => event.item_kind === 'run' && event.lifecycle === 'waiting')!;
+  const { container } = renderNativeRuns(rows.approval.filter((event) => event.sequence <= waiting.sequence));
+  const block = container.querySelector('[data-testid="run-disclosure-block"]');
+  expect(block?.getAttribute('data-status')).toBe('blocked');
+  const label = block?.querySelector('.v3-act-st .run-disclosure-title');
+  expect(label?.textContent).toBe('等你决定');
+  // Visible: not hidden from sighted readers behind a screen-reader-only class.
+  expect(label?.classList.contains('sr-only')).toBe(false);
 });

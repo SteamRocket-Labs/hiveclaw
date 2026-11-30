@@ -516,15 +516,6 @@ button.v3-act-line:hover {
 .v3-act-st.is-bad { color: var(--bad); }
 .v3-act-st.is-stop { color: var(--stop); }
 
-.v3-act-st .sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-
 .v3-act-tail {
   display: inline-flex;
   align-items: center;

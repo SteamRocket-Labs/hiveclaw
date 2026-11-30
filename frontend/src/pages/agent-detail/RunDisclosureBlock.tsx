@@ -696,7 +696,7 @@ function ActivityLine({
     <>
       <span className={`v3-act-st is-${tone}`}>
         <Icon size={15} stroke={1.75} aria-hidden="true" />
-        <span className={tone === 'honey' ? 'run-disclosure-title sr-only' : 'run-disclosure-title'}>{label}</span>
+        <span className="run-disclosure-title">{label}</span>
       </span>
       {parts.length > 0 && (
         <span className="v3-act-parts">{parts.map((part, index) => (

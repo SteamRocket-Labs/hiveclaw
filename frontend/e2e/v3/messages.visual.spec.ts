@@ -229,6 +229,28 @@ for (const viewport of viewports) {
   });
 }
 
+// v3 w2: while the hire card still asks the member to confirm, the header says it is waiting for them (honey),
+// not 完成; run 50 showed 完成 there. hire-s2 above is the joined card, where 完成 is right.
+for (const viewport of viewports) {
+  test(`hire-s1 名片等你确认 header says waiting ${viewport.name}`, async ({ page }) => {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+    page.on('pageerror', (error) => process.stderr.write(`[messages] page error: ${error.message}\n`));
+    const mock = await mockMemberApp(page, { theme: 'light' });
+    await mockCards(page, SCENARIOS['hire-draft']);
+    await page.goto(mock.paths.conversation);
+    await page.getByTestId('session-workbench').waitFor({ timeout: 90_000 });
+    await expect(page.locator('.hr-blueprint-card')).toBeVisible();
+    const chip = page.locator('.swb-header-status');
+    await expect(chip).toHaveText('等你决定');
+    await expect(chip).toHaveClass(/is-wait/);
+    await expect(chip).toHaveClass(/ui-chip-warning/);
+    // No networkidle wait here: a draft that is still waiting keeps being polled, so the network never idles.
+    await page.screenshot({ path: `${OUT_DIR}/hire-s1-${viewport.name}.png` });
+    expect(mock.unmocked, 'every /api request of this screen should be mocked').toEqual([]);
+  });
+}
+
 // "显示详细过程" on: the opened steps also show tool, arguments and duration.
 test('report-s4 with detailed process on shows tool, arguments and duration', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('hc.showProcessDetail', '1'));

@@ -1459,7 +1459,7 @@ function AgentDetailInner() {
     ]);
     const { uploading, uploadProgress, uploadAbortRef, attachedFiles, setAttachedFiles,
         fileInputRef, handleChatFile, handlePaste } = useChatAttachments(id, t,
-            (message, type) => showToast(message, type));
+            (message, type) => showToast(message, type), () => void queryClient.invalidateQueries({ queryKey: ['v3-personal-documents'] }));
     const composerDraftRef = useRef({ text: chatInput, files: attachedFiles });
     if (composerDraftRef.current.text !== chatInput || composerDraftRef.current.files !== attachedFiles) {
         composerDraftRef.current = { text: chatInput, files: attachedFiles };

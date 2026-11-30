@@ -98,3 +98,26 @@ it('aborts the rest of a failed batch before allowing another send', async () =>
   await act(async () => pending.resolve(uploaded('b.csv')));
   expect(result.current.attachedFiles).toEqual([]);
 });
+
+it('tells the page once an upload has finished and was kept, and never for a cancelled or failed one', async () => {
+  const onUploaded = vi.fn();
+  const request = pendingUpload();
+  const { result } = renderHook(() => useChatAttachments('agent-1', t, vi.fn(), onUploaded));
+  let uploading!: Promise<void>;
+  act(() => { uploading = result.current.handleChatFile(selection([new File(['sales'], 'sales.csv')])); });
+  expect(onUploaded).not.toHaveBeenCalled();
+  await act(async () => { request.resolve(uploaded('sales.csv')); await uploading; });
+  expect(onUploaded).toHaveBeenCalledTimes(1);
+
+  const cancelledRequest = pendingUpload();
+  let cancelled!: Promise<void>;
+  act(() => { cancelled = result.current.handleChatFile(selection([new File(['x'], 'cancelled.csv')])); });
+  act(() => result.current.uploadAbortRef.current?.());
+  await act(async () => { cancelledRequest.resolve(uploaded('cancelled.csv')); await cancelled; });
+
+  const failedRequest = pendingUpload();
+  let failed!: Promise<void>;
+  act(() => { failed = result.current.handleChatFile(selection([new File(['x'], 'failed.csv')])); });
+  await act(async () => { failedRequest.reject(new Error('500')); await failed; });
+  expect(onUploaded).toHaveBeenCalledTimes(1);
+});

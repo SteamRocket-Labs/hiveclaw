@@ -7,26 +7,17 @@ import { TERMINAL_RUNTIME_PHASES, type RuntimePhase } from './chatRuntime';
 const WAITING_PHASE = 'awaiting_approval';
 
 /**
- * Show the open conversation's row from the live phase, without waiting for a sidebar read to come back. The row, the bar
- * and the in-flight list all derive from this one query, so the three change together. Returns false when the sidebar has
- * no row for this conversation to show.
- * - awaiting_approval: the card is shown from a live event that is sent before the wait is stored (the tool call emits it,
- *   and only then is permission_state = "waiting" committed), so a read made at that moment can still say "running".
- * - done, stopped, failed: a running row is no longer running (failed: not finished). The server stores the final status
- *   before it sends the terminal event, so the read asked for at that moment is not stale; it takes a round trip, and the
- *   run-status read that follows cancels and restarts it (run 51: 1 to 3 s of 在办 after the run had ended). Its answer
- *   replaces this, so a colleague still working on a finished run shows as in progress again.
+ * The permission card is shown from a live event that is sent before the wait is stored (the tool call emits it, and only
+ * then is permission_state = "waiting" committed), so a read made at that moment can still say "running". Show the open
+ * conversation as waiting from the event itself; the reads that follow (the run's status change, the 15 s poll) replace it
+ * with the server's own answer. Returns false when the sidebar has no row for this conversation to show.
  */
-function showOpenConversation(queryClient: QueryClient, userId: string, sessionId: string, phase: RuntimePhase): boolean {
+function showOpenConversationWaiting(queryClient: QueryClient, userId: string, sessionId: string): boolean {
   let shown = false;
-  const next = (state: SidebarConversation['state']): SidebarConversation['state'] => {
-    if (phase === WAITING_PHASE) return 'waiting';
-    return state === 'running' ? (phase === 'failed' ? 'failed' : null) : state;
-  };
   queryClient.setQueriesData<SidebarConversation[]>({ queryKey: [...SIDEBAR_CONVERSATIONS_QUERY_KEY, userId] }, (rows) => {
     if (!rows?.some((row) => row.session_id === sessionId)) return rows;
     shown = true;
-    return rows.map((row) => (row.session_id === sessionId && row.state !== next(row.state) ? { ...row, state: next(row.state) } : row));
+    return rows.map((row) => (row.session_id === sessionId && row.state !== 'waiting' ? { ...row, state: 'waiting' } : row));
   });
   return shown;
 }
@@ -55,11 +46,10 @@ export function useSidebarConversationRefresh(
     if (runState !== undefined) previousRun.current = runState;
     previousBoundary.current = liveBoundary;
     if (!userId) return;
-    const shown = reachedBoundary && sessionId !== undefined && showOpenConversation(queryClient, userId, sessionId, phase);
-    // A wait is not read for at that moment (the read could still say running); the end of a run still is, as before.
-    const readNow = reachedBoundary && (!shown || phase !== WAITING_PHASE);
-    if (observedChange || leftWait || readNow) {
+    const shownWaiting = reachedBoundary && sessionId !== undefined && liveBoundary === `${sessionId}:${WAITING_PHASE}`
+      && showOpenConversationWaiting(queryClient, userId, sessionId);
+    if (observedChange || leftWait || (reachedBoundary && !shownWaiting)) {
       void queryClient.invalidateQueries({ queryKey: [...SIDEBAR_CONVERSATIONS_QUERY_KEY, userId] });
     }
-  }, [queryClient, userId, sessionId, runState, liveBoundary, phase]);
+  }, [queryClient, userId, sessionId, runState, liveBoundary]);
 }

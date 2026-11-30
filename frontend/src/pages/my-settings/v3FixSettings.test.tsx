@@ -30,6 +30,7 @@ const agentApiMocks = vi.hoisted(() => ({
   updatePermissions: vi.fn(),
   getChannelCapabilities: vi.fn(),
   getApprovals: vi.fn(),
+  getCompanyRules: vi.fn(),
 }));
 
 const enterpriseApiMocks = vi.hoisted(() => ({
@@ -205,6 +206,7 @@ beforeEach(() => {
   agentApiMocks.updatePermissions.mockResolvedValue(undefined);
   agentApiMocks.getChannelCapabilities.mockResolvedValue([]);
   agentApiMocks.getApprovals.mockResolvedValue([]);
+  agentApiMocks.getCompanyRules.mockResolvedValue([]); // v3 w2: real shape of GET /agents/{id}/company-rules
   enterpriseApiMocks.llmModels.mockResolvedValue([
     { id: 'm-1', label: 'MiniMax M3', provider: 'minimax', model: 'm3', enabled: true },
   ]);
@@ -326,10 +328,11 @@ describe('v3-fix-set regressions', () => {
     expect(screen.queryByText('你的每位同事都能用')).toBeNull();
   });
 
-  it('#3 hides 公司规定 for members and omits hard-coded guard row when admin query returns empty rules', async () => {
+  it('#3 omits the hard-coded guard row, and 公司规定 says plainly that nothing applies when no rules are returned', async () => {
     renderRoute('/agents/agent-weekly/settings/rules', memberUser);
     await screen.findByText('周报用表格，一页以内');
-    expect(screen.queryByText('公司规定')).toBeNull();
+    // v3 w2: 公司规定 is no longer hidden for members; an empty list says so in plain words
+    expect(await screen.findByText('目前没有适用于这位同事的公司规定。')).toBeTruthy();
     expect(screen.queryByText('公司自动检查与安全规则')).toBeNull();
 
     cleanup();
@@ -342,8 +345,10 @@ describe('v3-fix-set regressions', () => {
     });
     renderRoute('/agents/agent-weekly/settings/rules', { ...memberUser, role: 'org_admin' });
     await screen.findByText('周报用表格，一页以内');
-    await waitFor(() => expect(governanceApiMocks.getGuardPolicy).toHaveBeenCalled());
-    expect(screen.queryByText('公司规定')).toBeNull();
+    // v3 w2: admins read company rules through the same member endpoint; the admin-only guard-policy query is not used here
+    await waitFor(() => expect(agentApiMocks.getCompanyRules).toHaveBeenCalledWith('agent-weekly'));
+    expect(governanceApiMocks.getGuardPolicy).not.toHaveBeenCalled();
+    expect(await screen.findByText('目前没有适用于这位同事的公司规定。')).toBeTruthy();
     expect(screen.queryByText('公司自动检查与安全规则')).toBeNull();
   });
 

@@ -11,7 +11,7 @@ import { mkdir } from 'node:fs/promises';
 import { mockMemberApp } from './mockApi';
 import { installAdminMocks } from './admin.mocks';
 
-const OUT_DIR = '/Users/rocky243/hiveclaw-evidence/p1/ui-v3/admin';
+const OUT_DIR = process.env.V3_SHOT_DIR ?? '/Users/rocky243/hiveclaw-evidence/p1/ui-v3/admin';
 
 const viewports = [
   { name: 'desktop', width: 1440, height: 900 },
@@ -52,6 +52,10 @@ const STATES: AdminStateSpec[] = [
       await expect(page.getByRole('heading', { name: /数字员工/ })).toBeVisible();
       await expect(page.getByText('周报助手')).toBeVisible();
       await expect(page.getByText('公司默认')).toBeVisible();
+      // v3 w2: an admin can open a colleague's conversations from here; viewing is audited
+      const row = page.locator('tr', { hasText: '周报助手' });
+      await expect(row.getByRole('link', { name: '查看对话' })).toHaveAttribute('href', /\/agents\/[^/]+\?manage=true#chat$/);
+      await expect(page.getByText('查看会记进审计日志', { exact: false })).toBeVisible();
     },
   },
   {

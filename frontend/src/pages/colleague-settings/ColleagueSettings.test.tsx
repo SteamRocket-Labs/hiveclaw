@@ -26,6 +26,7 @@ const agentApiMocks = vi.hoisted(() => ({
   updatePermissions: vi.fn(),
   getChannelCapabilities: vi.fn(),
   getApprovals: vi.fn(),
+  getCompanyRules: vi.fn(),
 }));
 
 const enterpriseApiMocks = vi.hoisted(() => ({
@@ -213,6 +214,11 @@ beforeEach(() => {
     zone_guard: { tool_rules: [] },
     egress_guard: { tool_rules: [{ rule_id: 'r-1', reason: '外发内容不能有身份证号', decision: 'deny' }] },
   });
+  // v3 w2: company rules come from GET /agents/{id}/company-rules (name + one line), the same shape the backend returns
+  agentApiMocks.getCompanyRules.mockResolvedValue([
+    { name: '对外发送的操作', description: '发到公司以外的消息、文件和命令要先经过批准。' },
+    { name: '外发内容不能有身份证号', description: '命中时会拦下操作。' },
+  ]);
 });
 
 afterEach(() => {
@@ -261,8 +267,9 @@ describe('ColleagueSettings', () => {
     // v3 fix: 你交代的规矩 was removed because backend has no separate rules field (it overwrote role_description)
     expect(screen.queryByText('你交代的规矩')).toBeNull();
     expect(screen.getByText('什么时候问你')).toBeTruthy();
-    // v3 fix: 公司规定 is omitted when no guard rules are returned (members never run the admin guard query)
-    expect(screen.queryByText('公司规定')).toBeNull();
+    // v3 w2: 公司规定 is always listed (an empty list says so), read from the member endpoint; members still never run the admin guard query
+    expect(screen.getByText('公司规定')).toBeTruthy();
+    expect(await screen.findByText('对外发送的操作')).toBeTruthy();
     expect(governanceApiMocks.getGuardPolicy).not.toHaveBeenCalled();
 
     // v3 fix: deleting a memory now asks for confirmation first
@@ -288,6 +295,7 @@ describe('ColleagueSettings', () => {
     agentApiMocks.updatePermissions.mockResolvedValue(undefined);
 
     renderAt('/agents/agent-weekly/settings/rules', { ...baseUser, role: 'org_admin' });
+    // v3 w2: the rule text now arrives through the company-rules endpoint, not the admin guard-policy query
     await screen.findByText('外发内容不能有身份证号');
 
     fireEvent.click(screen.getByRole('button', { name: '更改使用范围' }));
@@ -301,6 +309,55 @@ describe('ColleagueSettings', () => {
         access_level: 'use',
       });
     });
+  });
+
+  it('lists each company rule that applies, read only, one line each, for a member who only uses the colleague', async () => {
+    agentApiMocks.getById.mockResolvedValue({
+      ...baseAgent,
+      owner_user_id: 'u-other',
+      is_owner: false,
+      access_level: 'use',
+      action_capabilities: {
+        can_use: true,
+        can_manage: false,
+        can_manage_schedule: false,
+        can_manage_channel: false,
+        can_manage_permissions: false,
+        can_transfer_ownership: false,
+      },
+    });
+    renderAt('/agents/agent-weekly/settings/rules');
+    const section = await screen.findByTestId('colleague-company-rules');
+    expect(await within(section).findByText('对外发送的操作')).toBeTruthy();
+    expect(within(section).getByText('发到公司以外的消息、文件和命令要先经过批准。')).toBeTruthy();
+    expect(within(section).getByText('外发内容不能有身份证号')).toBeTruthy();
+    expect(within(section).getByText('命中时会拦下操作。')).toBeTruthy();
+    expect(within(section).getAllByText('公司')).toHaveLength(2);
+    // read only: nothing to click or edit inside the list
+    expect(within(section).queryAllByRole('button')).toHaveLength(0);
+    expect(within(section).queryAllByRole('switch')).toHaveLength(0);
+    expect(within(section).queryAllByRole('textbox')).toHaveLength(0);
+    expect(agentApiMocks.getCompanyRules).toHaveBeenCalledWith('agent-weekly');
+    expect(governanceApiMocks.getGuardPolicy).not.toHaveBeenCalled();
+  });
+
+  it('says plainly that no company rule applies when the list is empty, and never invents one', async () => {
+    agentApiMocks.getCompanyRules.mockResolvedValue([]);
+    renderAt('/agents/agent-weekly/settings/rules');
+    const section = await screen.findByTestId('colleague-company-rules');
+    expect(await within(section).findByText('目前没有适用于这位同事的公司规定。')).toBeTruthy();
+    expect(within(section).getByText('公司规定')).toBeTruthy();
+    expect(within(section).queryByText('公司')).toBeNull();
+    expect(screen.queryByText('公司自动检查与安全规则')).toBeNull();
+  });
+
+  it('says so when the company rules cannot be loaded instead of showing an empty list', async () => {
+    agentApiMocks.getCompanyRules.mockRejectedValue(new Error('boom'));
+    renderAt('/agents/agent-weekly/settings/rules');
+    const section = await screen.findByTestId('colleague-company-rules');
+    expect(await within(section).findByRole('alert')).toBeTruthy();
+    expect(within(section).getByText('公司规定没能加载，请稍后再试。')).toBeTruthy();
+    expect(within(section).queryByText('目前没有适用于这位同事的公司规定。')).toBeNull();
   });
 
   it('hides management controls when the user cannot manage the colleague', async () => {

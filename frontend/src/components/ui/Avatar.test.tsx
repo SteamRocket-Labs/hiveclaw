@@ -83,4 +83,31 @@ describe('Avatar shapes', () => {
         expect(el.getAttribute('role')).toBe('img');
         expect(el.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
     });
+
+    // v3 w2 repair, review finding 2: the initial is one whole character as the eye sees it.
+    it('takes the initial of a person as a whole emoji sequence, a flag included', () => {
+        expect(avatarInitial('🇨🇳中国区')).toBe('🇨🇳');
+        expect(avatarInitial('👩🏽‍💻开发')).toBe('👩🏽‍💻');
+        expect(avatarInitial('❤️客服')).toBe('❤️');
+        expect(avatarInitial('[E2E] 👨‍👩‍👧‍👦家庭')).toBe('👨‍👩‍👧‍👦');
+    });
+
+    // v3 w2 repair, review finding 9: a solid shape has a fill and no outline, or it is heavier than the others.
+    it('draws every solid shape with fill and no stroke, six of the twelve', () => {
+        const idFor = new Map<string, string>();
+        for (let i = 0; idFor.size < 12 && i < 2000; i += 1) {
+            const id = `agent-${i}`;
+            if (!idFor.has(avatarGlyph(id))) idFor.set(avatarGlyph(id), id);
+        }
+        expect(idFor.size).toBe(12);
+        const solid: string[] = [];
+        for (const [glyph, id] of idFor) {
+            const { container, unmount } = render(<Avatar id={id} name="x" />);
+            const filled = Array.from(container.querySelectorAll('svg [fill="currentColor"]'));
+            if (filled.length > 0) solid.push(glyph);
+            for (const node of filled) expect(node.getAttribute('stroke'), `${glyph} is solid, so it has no outline`).toBe('none');
+            unmount();
+        }
+        expect(solid.sort()).toEqual(['bars', 'bookmark', 'diamond', 'grid', 'spark', 'zap']);
+    });
 });

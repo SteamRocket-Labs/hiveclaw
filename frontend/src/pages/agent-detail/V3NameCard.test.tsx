@@ -12,7 +12,7 @@ vi.mock('react-i18next', () => ({
 vi.mock('../../api/domains/hrCreation', () => ({ hrCreationApi: hr }));
 
 import { HrBlueprintPreviewCard } from './HrBlueprintPreviewCard';
-import { avatarToneIndex } from '../../components/ui/Avatar';
+import { avatarGlyph, avatarToneIndex } from '../../components/ui/Avatar';
 import type { HrPreviewToolResult } from './toolResultEnvelope';
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
@@ -36,7 +36,7 @@ describe('v3 name card', () => {
     expect(card.classList.contains(`tone-${avatarToneIndex('draft-1')}`)).toBe(true);
     expect(card.querySelector('.v3c-idc-band')).toBeTruthy();
     // v3 w2: a colleague's avatar is a shape chosen from its id, never the first letter of its name.
-    expect(card.querySelector('.ui-avatar')?.getAttribute('data-glyph')).toBeTruthy();
+    expect(card.querySelector('.ui-avatar')?.getAttribute('data-glyph')).toBe(avatarGlyph('draft-1'));
     expect(card.querySelector('.ui-avatar')?.textContent).toBe('');
     expect(screen.getByText('Weekly Reporter')).toBeTruthy();
     await waitFor(() => expect(screen.getByRole('button', { name: /Looks good, create it/ })).toBeTruthy()); // v3 fix: the confirm button has the member's words now.
@@ -46,6 +46,10 @@ describe('v3 name card', () => {
     hr.get.mockResolvedValue({ blueprint_id: 'draft-1', blueprint_version: 1, draft_status: 'completed', created_agent_id: 'agent-9', blueprint: {} });
     mount();
     await waitFor(() => expect(document.querySelector('.hr-blueprint-card')?.classList.contains(`tone-${avatarToneIndex('agent-9')}`)).toBe(true));
+    // v3 w2: the shape follows the id the same way the tone does. The tone check above cannot tell the two ids apart
+    // (draft-1 and agent-9 share a tone), so wait for the shape, which differs.
+    expect(avatarGlyph('agent-9')).not.toBe(avatarGlyph('draft-1'));
+    await waitFor(() => expect(document.querySelector('.hr-blueprint-card .ui-avatar')?.getAttribute('data-glyph')).toBe(avatarGlyph('agent-9')));
   });
 
   it('v3 w2: shows one line of duty from the generated prompt, and a shape (not "[") as the avatar', async () => {
@@ -59,7 +63,7 @@ describe('v3 name card', () => {
     expect(card.querySelector('.hr-blueprint-mission')?.textContent).toBe('面向销售团队的每周销售数据整理数字员工');
     expect(card.textContent).not.toContain('你是「');
     expect(card.querySelector('.ui-avatar')?.textContent).toBe('');
-    expect(card.querySelector('.ui-avatar')?.getAttribute('data-glyph')).toBeTruthy();
+    expect(card.querySelector('.ui-avatar')?.getAttribute('data-glyph')).toBe(avatarGlyph('draft-1'));
     await waitFor(() => expect(screen.getByRole('button', { name: /Looks good, create it/ })).toBeTruthy());
   });
 

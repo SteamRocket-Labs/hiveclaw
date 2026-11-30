@@ -185,9 +185,10 @@ export function ArtifactPreviewPanel({
   const versionLoading = Boolean(versionId) && versionBody?.id !== versionId;
   const versionFailed = Boolean(versionId) && versionBody?.id === versionId && versionBody.content === null;
   const versionFailedText = versionFailureText(versionBody?.failure, t);
-  // From a failed version the current file is the next step, except when the file itself is gone (it would fail the same way).
-  // The footer then holds no Open current file of its own: only one is shown at a time.
-  const failureOpensCurrent = Boolean(canOpenCurrent) && versionBody?.failure !== 'gone';
+  // A gone file fails the same way for the current file and for a continuation, so a failed version then offers neither.
+  // The footer holds no Open current file of its own while a version stays shut: only one is shown at a time.
+  const noCurrentFile = versionFailed && versionBody?.failure === 'gone';
+  const failureOpensCurrent = Boolean(canOpenCurrent) && !noCurrentFile;
   const footerOpensCurrent = Boolean(canOpenCurrent) && !versionFailed;
   const shownContent = versionId && versionBody?.id === versionId && versionBody.content !== null
     ? versionBody.content : preview.content;
@@ -372,7 +373,7 @@ export function ArtifactPreviewPanel({
             )}
           </div>
         )}
-        {continuation && workspaceAgentId && preview.artifact.path.startsWith('workspace/') && !workspaceAuthority?.operatorView && (
+        {continuation && workspaceAgentId && preview.artifact.path.startsWith('workspace/') && !workspaceAuthority?.operatorView && !noCurrentFile && (
           <ArtifactContinuation key={`${fileIdentity}:${continuation.sessionId}`} artifact={preview.artifact}
             workspaceAgentId={workspaceAgentId} context={continuation} blocked={continuationBlocked}
             lastSavedHash={currentEditor?.lastSavedHash} />

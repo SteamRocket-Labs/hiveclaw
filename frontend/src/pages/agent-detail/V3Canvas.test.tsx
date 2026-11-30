@@ -203,10 +203,10 @@ describe('v3 canvas version that stays shut', () => {
       { version_id: 'v1', created_at: '2026-11-17T09:00:00Z', state: 'available' as const, size: 4000, content_hash: 'h1', restorable: true },
     ],
   };
-  async function pickOlderVersion(error: unknown, artifact: ChatArtifactPart = report, content = 'NEW BODY', preview: Record<string, unknown> = {}) {
+  async function pickOlderVersion(error: unknown, artifact: ChatArtifactPart = report, content = 'NEW BODY', preview: Record<string, unknown> = {}, panel: Record<string, unknown> = {}) {
     vi.spyOn(fileApi, 'versions').mockResolvedValue(twoVersions);
     vi.spyOn(fileApi, 'readVersion').mockRejectedValue(error);
-    render(<ArtifactPreviewPanel preview={{ artifact, content, usingSnapshot: true, ...preview }} agentId="bot" onClose={vi.fn()} onDownload={vi.fn()} t={translate as never} />);
+    render(<ArtifactPreviewPanel preview={{ artifact, content, usingSnapshot: true, ...preview }} agentId="bot" onClose={vi.fn()} onDownload={vi.fn()} t={translate as never} {...panel} />);
     const select = await screen.findByRole('combobox', { name: 'Version' }) as HTMLSelectElement;
     fireEvent.change(select, { target: { value: 'v1' } });
     return { select, failed: await screen.findByTestId('canvas-preview-failed') };
@@ -399,5 +399,28 @@ describe('v3 canvas version that stays shut', () => {
     expect(message).toContain(words);
     expect(message).not.toContain(serverEnglish);
     expect(kind).toBe('error');
+  });
+
+  // v3 w3 round 3: a failed version offers one next step that can succeed, or none.
+  // The continuation folds behind one button on a phone; this stub answers its max-width query the way a real window would.
+  const stubWidth = (width: number) => vi.stubGlobal('matchMedia', vi.fn().mockImplementation((query: string) => ({
+    matches: width <= Number(/max-width:\s*(\d+)px/.exec(query)?.[1] ?? -1), media: query,
+    addEventListener: vi.fn(), removeEventListener: vi.fn() })));
+  const continuations = [['desktop', 1440, 'Continue with this file'], ['phone', 390, 'Keep editing']] as const;
+
+  it.each(continuations)('a gone file offers no continuation on the %s: there is nothing to continue from', async (_name, width, marker) => {
+    stubWidth(width);
+    const { failed } = await pickOlderVersion(refusal(404, 'workspace_resource_not_found', serverEnglish), report, 'NEW BODY', {},
+      { continuation: { sessionId: 'original-work', send: vi.fn() } });
+    expect(failed.textContent).toContain('This file is no longer there');
+    expect(screen.queryByText(marker)).toBeNull();
+  });
+
+  it.each(continuations)('a source problem keeps the continuation on the %s as before', async (_name, width, marker) => {
+    stubWidth(width);
+    const { failed } = await pickOlderVersion(refusal(403, 'original_source_access_denied', serverEnglish), report, 'NEW BODY', {},
+      { continuation: { sessionId: 'original-work', send: vi.fn() } });
+    expect(failed.textContent).toContain('was removed, withdrawn or changed');
+    expect(screen.getByText(marker)).toBeTruthy();
   });
 });

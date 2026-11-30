@@ -67,7 +67,9 @@ const states: State[] = [
     name: 'report-s5', scenario: 'report', canvasClosed: true,
     act: async (page) => {
       await expect(page.getByTestId('chat-artifacts-card')).toBeVisible();
-      await page.evaluate(() => window.dispatchEvent(new CustomEvent('hc:detailed-record')));
+      // v3 fix: the member opens the steps and takes the 详细记录 link at their bottom; no synthetic window event.
+      await page.locator('.v3-act-line').first().click();
+      await page.getByTestId('run-open-record').click();
     },
     ready: async (page) => { await expect(page.getByTestId('detailed-record-drawer')).toBeVisible(); },
   },

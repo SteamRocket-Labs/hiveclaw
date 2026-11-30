@@ -546,6 +546,24 @@ button.v3-act-line:hover {
   font-size: var(--fs-ui);
 }
 
+.v3-step-record {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 4px 0 0 20px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.v3-step-record:hover {
+  color: var(--ink);
+}
+
 .v3-step {
   position: relative;
   display: flex;

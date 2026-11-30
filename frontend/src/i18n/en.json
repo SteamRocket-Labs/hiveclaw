@@ -7345,7 +7345,8 @@
       "tool": "Tool",
       "arguments": "Arguments",
       "duration": "Duration",
-      "stepSeconds": "{{seconds}} s"
+      "stepSeconds": "{{seconds}} s",
+      "record": "Detailed record"
     },
     "stuck": {
       "title": "Still {{what}}; no progress for {{elapsed}}",

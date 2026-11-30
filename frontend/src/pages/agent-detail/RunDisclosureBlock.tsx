@@ -11,6 +11,7 @@ import {
   IconCircleCheck,
   IconCircleX,
   IconClock,
+  IconExternalLink,
   IconPlayerStop,
   IconAlertCircle,
   IconBookmark,
@@ -28,6 +29,7 @@ import { toolStepLabel as localizedToolName } from './toolStepLabel';
 import { fileReadFailureForDisplay, toolFailureForDisplay, toolOutputForDisplay } from './toolFailurePresentation';
 import { memberFilename, memberToolSummaryFromRecord, memberToolSummarySentence, memberSummaryWithArgs } from './memberToolSummary';
 import { commandExecutionOutcome, stepDelegationStillInProgress } from './chatDisclosureReducer';
+import { openDetailedRecord } from './DetailedRecordDrawer';
 import { useAuthStore } from '../../stores';
 import { useShowProcessDetail } from '../../utils/processDetailPreference';
 import { PastedCredentialText } from '../session-workbench/PastedCredentialNotice';
@@ -657,15 +659,22 @@ function ProcessSteps({ steps, detail, resultPreview = false, viewerOwnsSession 
   const { t } = useTranslation();
   if (steps.length === 0) return null;
   return (
-    <ul className="v3-steps" aria-label={t('v3Messages.process.stepsLabel', 'What I did')}>
-      {steps.map((step) => (
-        step.kind === 'compaction'
-          ? <li key={step.id} className="v3-step"><span className="v3-step-main"><RunCompactionBoundary step={step} /></span></li>
-          : step.kind === 'commentary' || step.kind === 'prose'
-            ? <li key={step.id} className="v3-step v3-step-prose" data-status={step.status}><RunProse step={step} /></li>
-            : <ProcessRow key={step.id} step={step} detail={detail} resultPreview={resultPreview} viewerOwnsSession={viewerOwnsSession} />
-      ))}
-    </ul>
+    <>
+      <ul className="v3-steps" aria-label={t('v3Messages.process.stepsLabel', 'What I did')}>
+        {steps.map((step) => (
+          step.kind === 'compaction'
+            ? <li key={step.id} className="v3-step"><span className="v3-step-main"><RunCompactionBoundary step={step} /></span></li>
+            : step.kind === 'commentary' || step.kind === 'prose'
+              ? <li key={step.id} className="v3-step v3-step-prose" data-status={step.status}><RunProse step={step} /></li>
+              : <ProcessRow key={step.id} step={step} detail={detail} resultPreview={resultPreview} viewerOwnsSession={viewerOwnsSession} />
+        ))}
+      </ul>
+      {/* The only way into the record from a run that went well: the engineer's view of every call. */}
+      <button type="button" className="v3-step-record" data-testid="run-open-record" onClick={openDetailedRecord}>
+        {t('v3Messages.process.record', 'Detailed record')}
+        <IconExternalLink size={13} stroke={1.9} aria-hidden="true" />
+      </button>
+    </>
   );
 }
 

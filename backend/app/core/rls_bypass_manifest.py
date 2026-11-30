@@ -1140,7 +1140,12 @@ def fingerprint_rls_bypass_scopes(app_root: Path) -> str:
 # unchanged. The only changed hashes are the module sources of
 # app/scripts/storage_lifecycle.py and app/services/workspace_resource_authority.py
 # (a missing T0 source.md renders from events.jsonl). No new bypass scope or write.
-RLS_BYPASS_SCOPES_SHA256 = "6e597fa3c65143cf871e862bcf9b0f5532c8435475df72ec52ecdcf7cca39f18"
+# UI v3 wave 3 (p1-v3w3) on top: 124 callsites and 819 entries unchanged. The only
+# changed hashes are the module sources of app/api/admin.py (the rules count keeps a
+# tool row past its deadline), app/services/session_approval.py (the projection keeps
+# reason_code and expires_at) and app/services/local_agent_channel_service.py (the
+# paired-computer row stores reason_code). No new bypass scope or write.
+RLS_BYPASS_SCOPES_SHA256 = "5349a4963b973969086cf8f6a79b9ccb8ec2bb68f80f4a521b0112f3eeda66d5"
 
 
 def scan_rls_bypass_callsites(app_root: Path) -> list[RLSBypassCallsite]:

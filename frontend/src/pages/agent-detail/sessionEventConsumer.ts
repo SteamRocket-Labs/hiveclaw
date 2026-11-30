@@ -14,6 +14,7 @@ import {
 import { normalizeToolCallResult } from './toolResultEnvelope';
 import { isAssistantAnswer } from './chatDisclosureReducer';
 import { memberHost, memberToolSummaryFromRecord, memberSummaryWithArgs } from './memberToolSummary';
+import { isArgumentErrorClass } from './toolFailurePresentation';
 import type { ThreadItem } from '../../api/domains/threadItems.generated';
 import { trimMessagesBeforeTranscriptEvent } from './agentDetailPolicy';
 import { normalizeThreadItemPayload } from '../session-workbench/threadItemReducer';
@@ -501,9 +502,9 @@ function projectCanonicalItem(
           // class. Preserve it through the existing summary string field.
           if (typeof reason === 'string' && reason) summary.errorClass = reason;
         }
-        // A denied write/edit is a permission refusal unless the payload names its own typed class
+        // A denied write/edit is a permission refusal, whatever class the row carries, except the argument group
         // (v3 w4: a call refused for its arguments carries invalid_tool_arguments and keeps it).
-        if (summary && ['file_write', 'file_edit'].includes(summary.kind) && !summary.errorClass
+        if (summary && ['file_write', 'file_edit'].includes(summary.kind) && !isArgumentErrorClass(summary.errorClass)
           && (pairedResult?.payload.outcome ?? item.payload.outcome) === 'denied') {
           summary.errorClass = 'auth_or_permission';
         }

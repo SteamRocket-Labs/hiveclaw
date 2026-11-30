@@ -139,3 +139,35 @@ it('v3w4-fail 3: an older denied row with no typed class keeps the permission se
     }
   }
 });
+
+// v3 w4 round 3: only the argument group keeps its own class on a denied file edit/write row; every other
+// typed class keeps today's permission default (the consumer replaces it), so the permission sentence stays.
+it('v3w4-fail 4: a denied row with a typed class outside the argument group still reads as a permission refusal', () => {
+  for (const language of ['zh', 'en'] as const) {
+    locale.language = language;
+    const copy = (language === 'zh' ? zh : en).agent.chat.disclosure.failure;
+    for (const tool of ['edit_file', 'write_file']) {
+      for (const errorClass of ['timeout', 'not_found', 'some_future_error_class']) {
+        for (const messages of both(deniedFile(tool, FILENAME, { error_class: errorClass }))) {
+          expect(summaryClass(messages)).toBe('auth_or_permission');
+          expect(rowSentence(messages)).toBe(`${copy.permission} · ${FILENAME}`);
+        }
+      }
+    }
+  }
+});
+
+it('v3w4-fail 5: every argument-group class on a denied row keeps its class and reads the argument sentence', () => {
+  for (const language of ['zh', 'en'] as const) {
+    locale.language = language;
+    const copy = (language === 'zh' ? zh : en).agent.chat.disclosure.failure;
+    for (const tool of ['edit_file', 'write_file']) {
+      for (const errorClass of ['invalid_tool_arguments', 'bad_arguments']) {
+        for (const messages of both(deniedFile(tool, FILENAME, { error_class: errorClass }))) {
+          expect(summaryClass(messages)).toBe(errorClass);
+          expect(rowSentence(messages)).toBe(`${copy.arguments} · ${FILENAME}`);
+        }
+      }
+    }
+  }
+});

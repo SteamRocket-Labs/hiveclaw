@@ -120,6 +120,64 @@ for (const viewport of viewports) {
     return page.locator('[data-testid="run-live-line"] .v3-live-text');
   };
 
+  // Run 52 X5 / hire-parent: three finished runs under one member message were three stacked 做了 N 步 lines. They are one
+  // line now: counts across the runs, the sum of each run's own typed time (19 s + 30 s + 12 s), every step when opened.
+  test(`hire-parent three finished runs under one member message are one line ${viewport.name}`, async ({ page }) => {
+    const mock = await open(page, viewport);
+    const first = nativeUser(1, '帮我建一个数字员工，负责把我给的要点整理成周报') as { scope: { session_id: string } };
+    const sessionId = first.scope.session_id;
+    const day = '2026-11-30';
+    const at = (clock: string) => `${day}T${clock}Z`;
+    const event = (seq: number, clock: string, runId: string, over: Record<string, unknown>) => ({
+      schema: 'hive.session_event', schema_version: 2, event_id: `00000000-0000-4000-8000-${String(seq).padStart(12, '0')}`,
+      sequence: seq, ordinal: seq - 1, tenant_id: 'tenant-1', actor: { type: 'runtime' }, visibility: { audience: 'direct_user' },
+      payload: {}, occurred_at: at(clock), persisted_at: at(clock),
+      scope: { level: 'run', run_id: runId, turn_id: `turn-${runId}`, thread_id: sessionId, session_id: sessionId }, ...over,
+    });
+    const round = (runId: string) => ({ level: 'round', run_id: runId, turn_id: `turn-${runId}`, thread_id: sessionId,
+      session_id: sessionId, round_id: `${runId}:round:1` });
+    let seq = 1;
+    const run = (runId: string, from: string, to: string, tools: Array<{ name: string; kind: string; file: string }>) => {
+      const out: unknown[] = [event(++seq, from, runId, { item_id: runId, item_kind: 'run', kind: 'run.queued', lifecycle: 'queued',
+        payload_schema: 'hive.session.payload.run.queued.v2' })];
+      for (const tool of tools) {
+        const invocation_id = `00000000-0000-4000-b000-${String(seq + 1).padStart(12, '0')}`;
+        out.push(
+          event(++seq, from, runId, { scope: round(runId), invocation_id, item_id: `call-${seq}`, item_kind: 'tool_call', kind: 'tool_call.completed',
+            lifecycle: 'completed', payload_schema: 'hive.session.payload.tool_call.completed.v2', actor: { type: 'assistant' },
+            payload: { tool_name: tool.name, args: { path: `workspace/${tool.file}` } } }),
+          event(++seq, from, runId, { scope: round(runId), invocation_id, item_id: `result-${seq}`, item_kind: 'tool_result', kind: 'tool_result.completed',
+            lifecycle: 'completed', payload_schema: 'hive.session.payload.tool_result.completed.v2', actor: { type: 'tool' },
+            payload: { tool_name: tool.name, outcome: 'success', content: '', parts: [],
+              member_summary: { kind: tool.kind, state: 'done', filename: tool.file } } }),
+        );
+      }
+      out.push(event(++seq, to, runId, { item_id: runId, item_kind: 'run', kind: 'run.completed', lifecycle: 'completed',
+        payload_schema: 'hive.session.payload.run.completed.v2', payload: { started_at: at(from) } }));
+      return out;
+    };
+    const transcript = [
+      first,
+      ...run('00000000-0000-4000-8000-0000000000a1', '02:10:00', '02:10:19', [{ name: 'read_file', kind: 'file_read', file: '销售要点.md' }]),
+      ...run('00000000-0000-4000-8000-0000000000a2', '02:11:00', '02:11:30', [{ name: 'write_file', kind: 'file_write', file: '周报模板.md' }]),
+      ...run('00000000-0000-4000-8000-0000000000a3', '02:12:00', '02:12:12', [{ name: 'read_file', kind: 'file_read', file: '上周周报.md' }]),
+      event(++seq, '02:12:13', '00000000-0000-4000-8000-0000000000a3', { scope: round('00000000-0000-4000-8000-0000000000a3'),
+        item_id: `final-${seq}`, item_kind: 'assistant_final', kind: 'assistant_final.completed', lifecycle: 'completed',
+        payload_schema: 'hive.session.payload.assistant_final.completed.v2', actor: { type: 'assistant' },
+        payload: { content: '白鹭助手建好了，可以直接和它说话。', parts: [] } }),
+    ];
+    await mockCards(page, { transcript: transcript as never });
+    await page.goto(mock.paths.conversation);
+    await page.getByTestId('session-workbench').waitFor({ timeout: 90_000 });
+    await expect(page.locator('[data-testid="run-disclosure-block"]')).toHaveCount(1);
+    const line = page.locator('[data-testid="run-disclosure-block"] .v3-act-line');
+    await expect(line.locator('.v3-act-parts')).toHaveText('看了 2 份文件 · 写了 1 份文件');
+    await expect(page.locator('[data-testid="run-disclosure-block"] .run-disclosure-duration')).toHaveText('1 分 1 秒');
+    await line.click();
+    await expect(page.locator('[data-testid="run-disclosure-step"] .v3-step-text')).toHaveText(['看了 销售要点.md', '写了 周报模板.md', '看了 上周周报.md']);
+    await shoot(page, 'hire-parent', viewport);
+  });
+
   test(`weekly-live a stream cut in the middle of bold shows no star ${viewport.name}`, async ({ page }) => {
     const live = await liveRun(page, ['周报已按你的固定格式出稿：**本周销售周报（11/']);
     await expect(live).toHaveText('周报已按你的固定格式出稿：本周销售周报（11/');

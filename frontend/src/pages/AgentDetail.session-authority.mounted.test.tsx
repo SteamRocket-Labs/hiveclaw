@@ -128,6 +128,8 @@ vi.mock('@tanstack/react-query', async importOriginal => {
     invalidateQueries: vi.fn(),
     cancelQueries: vi.fn(),
     removeQueries: vi.fn(),
+    // v3 w3: the sidebar refresh hook marks the open conversation's row from the live phase; a real QueryClient has this.
+    setQueriesData: vi.fn(),
   }),
 });
 });

@@ -111,7 +111,9 @@ it('a run that has not done anything yet reads as thinking', () => {
 });
 
 it('after completion the process folds into one activity line that opens the steps', () => {
-  const { container } = view(run([READ_A, READ_B], { summary: { files: 2, writes: 1, searches: 0, commands: 0 } }));
+  // v3 w3: the line counts the steps the list shows, so the write the old fixture only claimed in `summary` is a step.
+  const WRITE = tool('write-r', 'write_file', { path: 'workspace/out/report.md' });
+  const { container } = view(run([READ_A, READ_B, WRITE], { summary: { files: 2, writes: 1, searches: 0, commands: 0 } }));
   const lines = container.querySelectorAll('.v3-act-line');
   expect(lines).toHaveLength(1);
   expect(lines[0].textContent).toContain('完成');
@@ -123,8 +125,9 @@ it('after completion the process folds into one activity line that opens the ste
   fireEvent.click(lines[0]);
   expect(lines[0].getAttribute('aria-expanded')).toBe('true');
   // v3 w2: the two reads are one grouped row, not one row per call.
-  expect(stepRows(container)).toHaveLength(1);
-  expect(stepSentences(container)[0]).toBe('看了 2 份文件：a.md、b.md');
+  // v3 w3: and the write is the second row (it was only a number in the fixture's summary before).
+  expect(stepRows(container)).toHaveLength(2);
+  expect(stepSentences(container)).toEqual(['看了 2 份文件：a.md、b.md', '写了 report.md']);
   // Plain words, no tool id or arguments.
   expect(stepSentences(container).every((sentence) => sentence.length > 0)).toBe(true);
   expect(container.textContent).not.toMatch(/read_file|workspace\/notes/);

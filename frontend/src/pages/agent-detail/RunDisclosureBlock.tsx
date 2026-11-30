@@ -29,7 +29,7 @@ import { toolStepLabel as localizedToolName } from './toolStepLabel';
 import { fileReadFailureForDisplay, toolFailureForDisplay, toolOutputForDisplay } from './toolFailurePresentation';
 import { memberFilename, memberToolSummaryFromRecord, memberToolSummarySentence, memberSummaryWithArgs } from './memberToolSummary';
 import { getRunStepPresentation, isInternalStep, isNarration, isNarrationStep, toolNameOf } from './runStepKinds';
-import { commandOutcome, groupFinishedSteps, stepDelegationStillInProgress, stepIsUnconfirmed, type ListItem, type StepGroup } from './chatDisclosureReducer';
+import { commandOutcome, groupFinishedSteps, groupTotals, stepDelegationStillInProgress, stepIsUnconfirmed, type GroupIntent, type ListItem, type StepGroup } from './chatDisclosureReducer';
 import { openDetailedRecord } from './DetailedRecordDrawer';
 import { useAuthStore } from '../../stores';
 import { useShowProcessDetail } from '../../utils/processDetailPreference';
@@ -38,7 +38,6 @@ import { isKeptResultStep, presentSystemStep } from './systemStepPresentation';
 import type {
   RunStepKind,
   RunStepPresentation,
-  RunAggregateSummary,
   RunStepSnapshot,
   RunTimelineSnapshot,
 } from './chatDisclosureReducer';
@@ -615,21 +614,31 @@ function joinNames(names: string[], t: TFunction): string {
   return names.length > MAX_GROUP_NAMES ? t('v3Messages.process.group.andMore', '{{names}} and more', { names: shown }) : shown;
 }
 
-function groupLabel({ intent, count, names }: StepGroup, t: TFunction): string {
-  if (count === 1 && names.length === 1) {
-    const [name] = names;
-    if (intent === 'read') return t('v3Messages.process.group.readNamed', 'Read {{name}}', { name });
-    if (intent === 'check') return t('v3Messages.process.group.checkNamed', 'Checked {{name}}', { name });
-    if (intent === 'write') return t('v3Messages.process.group.writeNamed', 'Wrote {{name}}', { name });
-    if (intent === 'edit') return t('v3Messages.process.group.editNamed', 'Edited {{name}}', { name });
-    if (intent === 'run') return t('v3Messages.process.group.runNamed', 'Ran {{name}}', { name });
-  }
-  const counted = intent === 'read' ? t('v3Messages.activity.files', 'Read {{count}} files', { count })
+/** What a purpose comes to in words: a list row and the summary line say it the same way. A plaza look has no count to
+ * give; a post does. */
+function intentCount(intent: GroupIntent, count: number, t: TFunction): string {
+  return intent === 'read' ? t('v3Messages.activity.files', 'Read {{count}} files', { count })
     : intent === 'check' ? t('v3Messages.process.group.check', 'Checked {{count}} files', { count })
     : intent === 'write' ? t('v3Messages.activity.writes', 'Wrote {{count}} files', { count })
     : intent === 'edit' ? t('v3Messages.activity.edits', 'Edited {{count}} files', { count })
     : intent === 'search' ? t('v3Messages.activity.searches', 'Searched the web {{count}} times', { count })
+    : intent === 'plazaRead' ? t('v3Messages.activity.plazaRead', 'Looked at the Plaza posts')
+    : intent === 'plazaPost' ? t('v3Messages.activity.plazaPosts', 'Posted {{count}} posts', { count })
     : t('v3Messages.activity.commands', 'Ran {{count}} commands', { count });
+}
+
+function groupLabel({ intent, count, names, times }: StepGroup, t: TFunction): string {
+  if (count === 1 && names.length === 1) {
+    const [name] = names;
+    const named = intent === 'read' ? t('v3Messages.process.group.readNamed', 'Read {{name}}', { name })
+      : intent === 'check' ? t('v3Messages.process.group.checkNamed', 'Checked {{name}}', { name })
+      : intent === 'write' ? t('v3Messages.process.group.writeNamed', 'Wrote {{name}}', { name })
+      : intent === 'edit' ? t('v3Messages.process.group.editNamed', 'Edited {{name}}', { name })
+      : intent === 'run' ? t('v3Messages.process.group.runNamed', 'Ran {{name}}', { name }) : null;
+    // The same file written or edited again is one row that says how many times, not another row.
+    if (named) return times > 1 && (intent === 'write' || intent === 'edit') ? t('v3Messages.process.group.times', '{{what}} ({{times}} times)', { what: named, times }) : named;
+  }
+  const counted = intentCount(intent, count, t);
   return names.length > 0 ? t('v3Messages.process.group.withNames', '{{what}}: {{names}}', { what: counted, names: joinNames(names, t) }) : counted;
 }
 
@@ -673,16 +682,9 @@ function ProcessSteps({ steps, detail, resultPreview = false, viewerOwnsSession,
   );
 }
 
-/** Locale-neutral aggregate in colleague words: "看了 1 份文件 · 写了 1 份文件". */
-function activityParts(summary: RunAggregateSummary | undefined, t: TFunction): string[] {
-  if (!summary) return [];
-  const parts: string[] = [];
-  if (summary.files > 0) parts.push(t('v3Messages.activity.files', 'Read {{count}} files', { count: summary.files }));
-  if (summary.writes) parts.push(t('v3Messages.activity.writes', 'Wrote {{count}} files', { count: summary.writes }));
-  if (summary.edits) parts.push(t('v3Messages.activity.edits', 'Edited {{count}} files', { count: summary.edits }));
-  if (summary.searches > 0) parts.push(t('v3Messages.activity.searches', 'Searched the web {{count}} times', { count: summary.searches }));
-  if (summary.commands > 0) parts.push(t('v3Messages.activity.commands', 'Ran {{count}} commands', { count: summary.commands }));
-  return parts;
+/** The summary line is the list's own rows counted per purpose, in the list's order, in colleague words. */
+function activityParts(items: ListItem[], t: TFunction): string[] {
+  return groupTotals(items).map(({ intent, count }) => intentCount(intent, count, t));
 }
 
 type ActivityTone = 'ok' | 'honey' | 'bad' | 'stop';
@@ -998,12 +1000,13 @@ function RunDisclosureBlockInner({
     );
   }
 
-  const parts = activityParts(timeline.summary, t);
   // A finished run lists what was done, grouped; the colleague's words between calls are not steps.
   // "显示详细过程" keeps every row, as the engineer's view.
   const grouped = !detail;
   const listSteps = grouped ? visibleSteps.filter((step) => !isNarrationStep(step)) : visibleSteps;
   const hasRows = listSteps.length > 0;
+  // The summary counts the rows the list shows, so the line and the list under it agree.
+  const parts = activityParts(groupFinishedSteps(listSteps), t);
   // A finished run with nothing to open or summarize adds no empty "done" line.
   if (timeline.status === 'idle') return null;
   if (timeline.status === 'done' && !hasRows && parts.length === 0 && !resultsKept) {

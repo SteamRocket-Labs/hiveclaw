@@ -914,8 +914,10 @@ export function commandOutcome(details: unknown): 'done' | 'failed' | 'unknown' 
 }
 
 
-export type GroupIntent = 'read' | 'check' | 'write' | 'edit' | 'search' | 'run';
-export interface StepGroup { intent: GroupIntent; count: number; names: string[] }
+export type GroupIntent = 'read' | 'check' | 'write' | 'edit' | 'search' | 'run' | 'plazaRead' | 'plazaPost';
+/** One row of the opened list. `count` is what the row says in words (files by path, other actions by call); `times` is
+ * how many calls the row stands for, so a file written twice is one file written 2 times. */
+export interface StepGroup { intent: GroupIntent; count: number; names: string[]; times: number }
 export type ListItem = { kind: 'group'; id: string; group: StepGroup } | { kind: 'step'; step: RunStepSnapshot };
 
 const SCRIPT_FILE = /\.(?:py|js|mjs|cjs|ts|sh|bash|rb|sql)$/i;
@@ -952,34 +954,67 @@ function groupIntent(step: RunStepSnapshot, written: Set<string>): GroupIntent |
   }
   if (action === 'file_write') return 'write';
   if (action === 'file_edit') return 'edit';
+  // The plaza is read and posted to by these two tools (backend/app/tools/handlers/plaza.py); a comment keeps its own row.
+  const toolName = (step.details as { toolName?: unknown } | null)?.toolName;
+  if (toolName === 'plaza_get_new_posts') return 'plazaRead';
+  if (toolName === 'plaza_create_post') return 'plazaPost';
   if (step.kind === 'search') return 'search';
   if (step.kind === 'command' && commandOutcome(step.details) === 'done') return 'run';
   return null;
 }
 
-/** Neighbouring steps with the same purpose become one row; the same file twice in a row counts once. */
+const FILE_INTENTS: ReadonlySet<GroupIntent> = new Set(['read', 'check', 'write', 'edit']);
+// Looking at a file again after something else happened is a new look (pinned by x3b), so reads and checks only merge
+// with their neighbours. Everything else folds into the row that already says it, wherever that row sits.
+const NEIGHBOUR_ONLY: ReadonlySet<GroupIntent> = new Set(['read', 'check']);
+
+/** Steps with the same purpose become one row. Neighbours merge; a write or edit of a file an earlier row already
+ * names, a run of the same script, one more unnamed command, search or plaza look folds into that row, so nothing is
+ * listed twice. A file is one file however often it was written: files count by path, other actions by call. */
 export function groupFinishedSteps(steps: RunStepSnapshot[]): ListItem[] {
   const written = new Set<string>();
   const items: ListItem[] = [];
-  let seen = new Set<string>();
+  const rowFor = new Map<string, StepGroup>();
+  const keysIn = new Map<StepGroup, Set<string>>();
   for (const step of steps) {
     if (isBetweenActions(step)) continue;
     const intent = groupIntent(step, written);
     if (!intent) { items.push({ kind: 'step', step }); continue; }
     const file = stepFile(step);
     if ((intent === 'write' || intent === 'edit') && file) written.add(file);
-    const name = intent === 'run' ? ranScript(step) : intent === 'search' ? undefined : memberFilename(file);
-    const key = intent === 'run' || intent === 'search' || !file ? step.id : file;
+    const fileIntent = FILE_INTENTS.has(intent);
+    const name = intent === 'run' ? ranScript(step) : fileIntent ? memberFilename(file) : undefined;
+    const key = `${intent}|${fileIntent ? (file ?? `#${step.id}`) : (name ?? '')}`;
+    const again = NEIGHBOUR_ONLY.has(intent) ? undefined : rowFor.get(key);
+    if (again) {
+      again.times += 1;
+      if (!fileIntent) again.count += 1;
+      continue;
+    }
     const last = items[items.length - 1];
     if (last?.kind === 'group' && last.group.intent === intent) {
-      if (!seen.has(key)) { seen.add(key); last.group.count += 1; }
-      if (name && !last.group.names.includes(name)) last.group.names.push(name);
-    } else {
-      seen = new Set([key]);
-      items.push({ kind: 'group', id: step.id, group: { intent, count: 1, names: name ? [name] : [] } });
+      const row = last.group;
+      const keys = keysIn.get(row) as Set<string>;
+      row.times += 1;
+      if (!fileIntent || !keys.has(key)) row.count += 1;
+      keys.add(key);
+      rowFor.set(key, row);
+      if (name && !row.names.includes(name)) row.names.push(name);
+      continue;
     }
+    const group: StepGroup = { intent, count: 1, names: name ? [name] : [], times: 1 };
+    keysIn.set(group, new Set([key]));
+    rowFor.set(key, group);
+    items.push({ kind: 'group', id: step.id, group });
   }
   return items;
+}
+
+/** The rows' totals per purpose, in the order the list shows them: what the summary line is made of. */
+export function groupTotals(items: ListItem[]): Array<{ intent: GroupIntent; count: number }> {
+  const totals = new Map<GroupIntent, number>();
+  for (const item of items) if (item.kind === 'group') totals.set(item.group.intent, (totals.get(item.group.intent) ?? 0) + item.group.count);
+  return [...totals].map(([intent, count]) => ({ intent, count }));
 }
 
 
@@ -987,7 +1022,7 @@ export function buildRunAggregateSummary(steps: RunStepSnapshot[]): RunAggregate
   // Counted from the grouping the opened list uses (groupFinishedSteps), so the summary line and the list agree: a
   // file is counted by name, a file this run wrote is not "read" again, and a call that did not finish (interrupted,
   // failed, unconfirmed) is not counted as a completed action ("Searched the web N times" inside a stopped run).
-  const counts: Record<GroupIntent, number> = { read: 0, check: 0, write: 0, edit: 0, search: 0, run: 0 };
+  const counts: Record<GroupIntent, number> = { read: 0, check: 0, write: 0, edit: 0, search: 0, run: 0, plazaRead: 0, plazaPost: 0 };
   for (const item of groupFinishedSteps(steps)) if (item.kind === 'group') counts[item.group.intent] += item.group.count;
   const { read: files, write: writes, edit: edits, search: searches, run: commands } = counts;
   return files + writes + edits + searches + commands > 0

@@ -7472,7 +7472,11 @@
       "searches_other": "搜了 {{count}} 次网页",
       "commands": "跑了 {{count}} 条命令",
       "commands_one": "跑了 {{count}} 条命令",
-      "commands_other": "跑了 {{count}} 条命令"
+      "commands_other": "跑了 {{count}} 条命令",
+      "plazaRead": "看了广场的帖子",
+      "plazaPosts": "发了 {{count}} 条帖子",
+      "plazaPosts_one": "发了 {{count}} 条帖子",
+      "plazaPosts_other": "发了 {{count}} 条帖子"
     },
     "live": {
       "doing": "正在{{what}}",
@@ -7500,7 +7504,8 @@
         "check_other": "核对了 {{count}} 份文件",
         "withNames": "{{what}}：{{names}}",
         "separator": "、",
-        "andMore": "{{names}} 等"
+        "andMore": "{{names}} 等",
+        "times": "{{what}}（{{times}} 次）"
       }
     },
     "stuck": {

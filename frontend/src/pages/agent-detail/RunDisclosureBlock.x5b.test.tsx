@@ -124,7 +124,8 @@ it.each(['.env', 'client_secret.pem', 'api_key.txt', 'notes.txt?token=secret', '
 it.each([
   ['get_current_time', undefined, '查看时间', 'Check time'],
   ['load_skill', { kind: 'skill_load', state: 'done' }, '加载技能', 'Load skill'],
-  ['plaza_get_new_posts', undefined, '浏览广场', 'Browse Plaza'],
+  // v3 w3: a plaza read is a counted row, "看了广场的帖子", not the tool's title "浏览广场".
+  ['plaza_get_new_posts', undefined, '看了广场的帖子', 'Looked at the Plaza posts'],
 ])('names the native %s row in both languages', (tool, summary, chinese, english) => {
   for (const language of ['zh', 'en'] as const) {
     locale.language = language;

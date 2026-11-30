@@ -1,0 +1,137 @@
+// @vitest-environment jsdom
+// v3 wave 3, steps: a finished run's one line counts what the opened list shows, the plaza reads as the plaza, and a
+// repeated step is one row with a count. Messages use the field names the runtime really sends (toolName, toolArgs,
+// toolStatus, toolRawResult).
+import { cleanup, render } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, expect, it, vi } from 'vitest';
+
+import en from '../../i18n/en.json';
+import zh from '../../i18n/zh.json';
+import { translateFromCatalog } from '../../test/i18nMock';
+import { saveShowProcessDetail } from '../../utils/processDetailPreference';
+import { buildRunTimelineFromMessages, type RunStepSnapshot, type RunTimelineSnapshot } from './chatDisclosureReducer';
+import type { AgentChatMessage } from './chatRuntime';
+import RunDisclosureBlock from './RunDisclosureBlock';
+import { openRun, stepRows, stepSentences } from './runDisclosureTestHelpers';
+
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (key: string, fallback?: string, values?: Record<string, unknown>) =>
+    translateFromCatalog(zh, key, fallback, values) }),
+}));
+afterEach(() => { cleanup(); saveShowProcessDetail(false); });
+
+const at = (second: number) => `2026-11-30T07:00:${String(second).padStart(2, '0')}Z`;
+
+function call(id: string, toolName: string, toolArgs: Record<string, unknown>, second: number, extra: Partial<AgentChatMessage> = {}): AgentChatMessage {
+  return { id, role: 'tool_call', content: '', toolName, toolArgs, toolStatus: 'done', toolResult: 'ok', timestamp: at(second), ...extra };
+}
+const command = (id: string, source: string, second: number) =>
+  call(id, 'run_command', { command: source }, second, { toolRawResult: JSON.stringify({ exit_code: 0 }), toolResult: '{"exit_code":0}' });
+
+function finished(messages: AgentChatMessage[]): RunTimelineSnapshot {
+  return { ...buildRunTimelineFromMessages(messages, { turnStartedAt: at(0) }), status: 'done' };
+}
+function view(timeline: RunTimelineSnapshot) {
+  return render(<MemoryRouter><RunDisclosureBlock timeline={timeline} /></MemoryRouter>);
+}
+const countsOf = (container: HTMLElement) => (container.querySelector('.v3-act-parts')?.textContent || '').trim();
+
+const REPORT = 'workspace/sales-analysis-run51.md';
+
+/** Run 51, report-s4: a command, a write, a command, the same write again, then a read-back. */
+function reportRun51(): RunTimelineSnapshot {
+  return finished([
+    command('c1', 'python3 -c "print(1)"', 1),
+    call('w1', 'write_file', { path: REPORT, content: 'v1' }, 2),
+    command('c2', 'python3 -c "print(2)"', 3),
+    call('w2', 'write_file', { path: REPORT, content: 'v2' }, 4),
+    call('r1', 'read_file', { path: REPORT }, 5),
+  ]);
+}
+
+// ---- 1. the line counts what the list shows ----
+
+it('the line has a count for every group of the opened list, in the list order (run 51 report-s4)', () => {
+  const { container } = view(reportRun51());
+  expect(countsOf(container)).toBe('跑了 2 条命令 · 写了 1 份文件 · 核对了 1 份文件');
+  openRun(container);
+  const rows = stepSentences(container);
+  expect(rows).toEqual(['跑了 2 条命令', '写了 sales-analysis-run51.md（2 次）', '核对了 sales-analysis-run51.md']);
+  // One part per row, same order, and the number in each part is the number the row names.
+  expect(stepRows(container)).toHaveLength(countsOf(container).split(' · ').length);
+});
+
+it('the line says the same with the detailed process on (the engineer view keeps every row)', () => {
+  saveShowProcessDetail(true);
+  const { container } = view(reportRun51());
+  expect(countsOf(container)).toBe('跑了 2 条命令 · 写了 1 份文件 · 核对了 1 份文件');
+});
+
+// ---- 4. repeats are one row with a count ----
+
+it('two writes to one path are one row with the count and one file in the line', () => {
+  const { container } = view(finished([
+    call('w1', 'write_file', { path: REPORT, content: 'v1' }, 1),
+    call('w2', 'write_file', { path: REPORT, content: 'v2' }, 2),
+  ]));
+  expect(countsOf(container)).toBe('写了 1 份文件');
+  openRun(container);
+  expect(stepSentences(container)).toEqual(['写了 sales-analysis-run51.md（2 次）']);
+});
+
+it('a write that comes back after other work folds into the row that already says it', () => {
+  const { container } = view(finished([
+    call('w1', 'write_file', { path: 'workspace/a.md', content: '1' }, 1),
+    call('w2', 'write_file', { path: 'workspace/b.md', content: '1' }, 2),
+    call('s1', 'web_search', { query: 'x' }, 3),
+    call('w3', 'write_file', { path: 'workspace/a.md', content: '2' }, 4),
+  ]));
+  openRun(container);
+  expect(stepSentences(container)).toEqual(['写了 2 份文件：a.md、b.md', '搜了 1 次网页']);
+  expect(countsOf(container)).toBe('写了 2 份文件 · 搜了 1 次网页');
+});
+
+it('a finished run with no step a member can see draws no line at all', () => {
+  const steps: RunStepSnapshot[] = [
+    { id: 'skill', kind: 'tool', title: 'Load skill', status: 'done', visibility: 'collapsed', details: { toolName: 'load_skill', args: { name: 'sales' } } },
+    { id: 'lookup', kind: 'tool', title: 'Loading tools', status: 'done', visibility: 'collapsed', details: { toolName: 'tool_search', args: { query: 'excel' } } },
+    { id: 'think', kind: 'reasoning', title: 'Thinking', status: 'done', visibility: 'collapsed', details: '   ' },
+  ];
+  const { container } = view({ id: 'run', status: 'done', durationMs: 16_000, steps });
+  expect(container.textContent).toBe('');
+});
+
+// ---- 2. the plaza ----
+
+it('a plaza read and a plaza post read as the plaza in the line and in the list', () => {
+  const { container } = view(finished([
+    call('p1', 'plaza_get_new_posts', { limit: 5 }, 1),
+    call('p2', 'plaza_create_post', { content: '[E2E] 第五十一轮测试帖，请忽略' }, 2),
+  ]));
+  expect(countsOf(container)).toBe('看了广场的帖子 · 发了 1 条帖子');
+  expect(countsOf(container)).not.toContain('文件');
+  openRun(container);
+  expect(stepSentences(container)).toEqual(['看了广场的帖子', '发了 1 条帖子']);
+  // The post's words stay in the approval record, not in the line.
+  expect(container.textContent).not.toContain('第五十一轮测试帖');
+});
+
+it('two plaza posts count as 2, and a comment is not a post', () => {
+  const { container } = view(finished([
+    call('p1', 'plaza_create_post', { content: 'one' }, 1),
+    call('p2', 'plaza_create_post', { content: 'two' }, 2),
+    call('p3', 'plaza_add_comment', { post_id: 'p', content: 'c' }, 3),
+  ]));
+  expect(countsOf(container)).toBe('发了 2 条帖子');
+  openRun(container);
+  expect(stepSentences(container)[0]).toBe('发了 2 条帖子');
+  expect(stepSentences(container)).toHaveLength(2);
+});
+
+it('the plaza words exist in English too, with 1 post and 2 posts', () => {
+  expect(translateFromCatalog(en, 'v3Messages.activity.plazaRead', 'x')).toBe('Looked at the Plaza posts');
+  expect(translateFromCatalog(en, 'v3Messages.activity.plazaPosts', 'x', { count: 1 })).toBe('Posted 1 post');
+  expect(translateFromCatalog(en, 'v3Messages.activity.plazaPosts', 'x', { count: 2 })).toBe('Posted 2 posts');
+  expect(translateFromCatalog(en, 'v3Messages.process.group.times', 'x', { what: 'Wrote a.md', times: 2 })).toBe('Wrote a.md (2 times)');
+});

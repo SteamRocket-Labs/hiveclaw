@@ -13,7 +13,8 @@ import { mkdir } from 'node:fs/promises';
 import { mockMemberApp } from './mockApi';
 import { APPROVAL_DECIDED_AT, LONG_NAME, mockCards, SCENARIOS, type ScenarioName } from './cards.mocks';
 
-const OUT_DIR = '/Users/rocky243/hiveclaw-evidence/p1/ui-v3/w2-cards';
+// v3 w3: V3_SHOTS_DIR re-takes the shots into a wave's own folder; unset, they go where wave 2 put them.
+const OUT_DIR = process.env.V3_SHOTS_DIR || '/Users/rocky243/hiveclaw-evidence/p1/ui-v3/w2-cards';
 
 const viewports = [
   { name: 'desktop', width: 1440, height: 900 },
@@ -158,6 +159,9 @@ const checkCanvasFoot = async (page: Page, viewport: Viewport) => {
 };
 
 const checkApprovalWaiting = async (page: Page) => {
+  // v3 w3 (ask): three choices that say the action; the second says its scope is this conversation, never 以后.
+  const choices = page.locator('.v3c-ask-actions button');
+  await expect(choices).toHaveText(['发出', '发出，这次对话里同样的帖子不再问我', '先别发']);
   // The card quotes what will be sent, right on the card (not behind the fold).
   const preview = page.getByTestId('approval-preview');
   await expect(preview).toBeVisible();
@@ -186,6 +190,9 @@ const checkApprovalDecided = async (page: Page, _viewport: Viewport) => {
   const clock = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Shanghai' }).format(decided);
   expect(clock).toBe('18:14');
   await expect(summary).toContainText(/你(批准|拒绝)于 18:14/);
+  // v3 w3 (ask): the record says what was done (the post is on the plaza), not that a permission was given.
+  await expect(summary).toContainText('已发到公司广场');
+  await expect(summary).not.toContainText('已允许');
   await expect(summary).toContainText('18:14');
   await expect(summary).not.toContainText('18:12');
   // The chevron never sits alone on a line: it is level with the time it is grouped with (at 390 it had dropped below).
@@ -246,7 +253,8 @@ const states: State[] = [
   },
   {
     name: 'approve-s1', scenario: 'approve-waiting', dark: true,
-    ready: async (page) => { await expect(page.getByRole('button', { name: '本次允许' })).toBeVisible(); },
+    // v3 w3 (ask): the card's choices name the action (a plaza post: 发出 / 先别发), not the permission (本次允许).
+    ready: async (page) => { await expect(page.getByRole('button', { name: '发出', exact: true })).toBeVisible(); },
   },
   {
     name: 'approve-s2', scenario: 'approve-done',
@@ -293,13 +301,25 @@ const states: State[] = [
   },
   {
     name: 'approve-s1-native', scenario: 'approve-native-waiting',
-    ready: async (page) => { await expect(page.getByRole('button', { name: '本次允许' })).toBeVisible(); },
+    // v3 w3 (ask): see approve-s1.
+    ready: async (page) => { await expect(page.getByRole('button', { name: '发出', exact: true })).toBeVisible(); },
     check: checkApprovalWaiting,
   },
   {
     name: 'approve-s2-native', scenario: 'approve-native-done',
     ready: async (page) => { await expect(page.locator('details.v3c-receipt-fold')).toBeVisible(); },
     check: checkApprovalDecided,
+  },
+  {
+    // v3 w3 (ask): a refused plaza post reads 没有发 · 你选了先别发 (the prototype's approve-s3), not 已拒绝.
+    name: 'approve-s3-native', scenario: 'approve-native-denied',
+    ready: async (page) => { await expect(page.locator('details.v3c-receipt-fold.is-no')).toBeVisible(); },
+    check: async (page) => {
+      const summary = page.locator('details.v3c-receipt-fold summary');
+      await expect(summary).toContainText('没有发 · 你选了先别发');
+      await expect(summary).toContainText('你拒绝于 18:14');
+      await expect(summary).not.toContainText('已拒绝');
+    },
   },
   {
     name: 'hire-s3', scenario: 'hire-first',

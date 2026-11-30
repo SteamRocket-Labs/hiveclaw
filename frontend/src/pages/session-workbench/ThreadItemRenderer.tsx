@@ -14,7 +14,7 @@ import {
 
 import type { ThreadItem, ThreadItemStatus, ThreadItemType } from '../../api/domains/threadItems.generated';
 import { runtimeFailurePresentation, type RuntimeFailurePresentation } from './runtimeFailurePresentation';
-import { approvalActionLabel, isSimpleWorkspaceRead } from './approvalActionPresentation';
+import { approvalActionLabel, approvalDecisionWords, isSimpleWorkspaceRead } from './approvalActionPresentation';
 import './ThreadItemWorkbench.css';
 import { formatClock, ReceiptFold } from '../agent-detail/ReceiptFold';
 import { useAuthStore } from '../../stores';
@@ -402,19 +402,24 @@ export function ThreadItemRenderer({
     // definition P3) instead of a full decision card. v3: the line is a
     // past-tense receipt that opens to what was decided and when.
     const action = item.item_data.action;
-    const label = action === 'allow_once'
-      ? t('sessionWorkbench.threadItem.permissionDecision.allowOnce', 'Allowed · this time')
-      : action === 'allow_session'
-        ? t('sessionWorkbench.threadItem.permissionDecision.allowSession', 'Allowed · for this session')
-        : t('sessionWorkbench.threadItem.permissionDecision.deny', 'Declined');
     const clock = formatClock(item.created_at, i18n.language);
     // The backend clears approver_id in the member's view, so "you" is only written when it is known to be the viewer.
     const byYou = Boolean(item.item_data.approver_id && viewerId && item.item_data.approver_id === viewerId);
+    // v3 w3: the line says what was done or not done (已发到公司广场 / 没有发 · 你选了先别发), with the same lookup as the card's
+    // buttons. The decided session item keeps the request it answered, so the tool name and risk class are in its metadata;
+    // an item without them reads neutral. The tool's own outcome is not on this item: a later failure has its own card.
+    const words = approvalDecisionWords({ tool_name: item.metadata?.tool_name, risk_class: item.metadata?.risk_class }, t);
+    const label = action === 'allow_once' || action === 'allow_session' ? words.done
+      : action === 'deny' && byYou
+        ? `${words.notDone} · ${t('v3Cards.approval.youChose', 'you chose {{choice}}', { choice: words.deny })}`
+        : words.notDone;
     const when = clock ? (action === 'deny'
       ? t(byYou ? 'v3Cards.approval.youDeclinedAt' : 'v3Cards.approval.declinedAt', byYou ? 'You declined at {{time}}' : 'Declined at {{time}}', { time: clock })
       : t(byYou ? 'v3Cards.approval.youApprovedAt' : 'v3Cards.approval.approvedAt', byYou ? 'You approved at {{time}}' : 'Approved at {{time}}', { time: clock })) : '';
     const scope = action === 'allow_session'
-      ? t('v3Cards.approval.scopeSession', 'Allowed for this conversation; the same kind of step will not ask again.')
+      // v3 w3: the backend's session grant matches the exact tool and input (governance.py _has_exact_session_grant), so
+      // "the same kind of step" claimed more than the system does.
+      ? t('v3Cards.approval.scopeSession', 'Allowed for this conversation; this same step will not ask again.')
       : action === 'allow_once'
         ? t('v3Cards.approval.scopeOnce', 'Allowed once; the next one asks again.')
         : t('v3Cards.approval.scopeDeny', 'Not done. Nothing was changed.');

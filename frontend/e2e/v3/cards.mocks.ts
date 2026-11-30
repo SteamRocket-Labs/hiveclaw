@@ -276,7 +276,7 @@ const WEEKLY_V4 = WEEKLY_V5.replace('8,750', '7,500').replace('45.8%', '36.4%');
 export type ScenarioName =
   | 'report' | 'weekly' | 'weekly-delegating' | 'approve-waiting' | 'approve-done' | 'approve-denied'
   | 'fail' | 'hire-draft' | 'hire-done' | 'hire-first' | 'long-task'
-  | 'hire-long' | 'hire-long-done' | 'approve-native-waiting' | 'approve-native-done';
+  | 'hire-long' | 'hire-long-done' | 'approve-native-waiting' | 'approve-native-done' | 'approve-native-denied';
 
 export interface Scenario {
   transcript: Json[];
@@ -427,6 +427,11 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
   'approve-native-done': {
     transcript: [nativeUser(1, '在公司广场发个帖子：本周销售周报已经发到销售群'), ...nativeToolCall(2, 'plaza_list_posts', 'success'),
       ...nativePermission(5, 'allow_once'), nativeRunCompleted(7)],
+  },
+  // v3 w3 (ask): the same run when the member chose 先别发: the decision event carries only the decision (session_tool_runtime.py).
+  'approve-native-denied': {
+    transcript: [nativeUser(1, '在公司广场发个帖子：本周销售周报已经发到销售群'), ...nativeToolCall(2, 'plaza_list_posts', 'success'),
+      ...nativePermission(5, 'deny'), nativeRunCompleted(7)],
   },
   'hire-first': {
     transcript: [

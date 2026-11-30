@@ -33,7 +33,8 @@ describe('v3 permission receipt', () => {
     const receipt = document.querySelector('details.v3c-receipt-fold') as HTMLDetailsElement;
     expect(receipt).toBeTruthy();
     expect(receipt.open).toBe(false);
-    expect(receipt.querySelector('summary')?.textContent).toContain('Allowed · this time');
+    // v3 w3 (ask): the record says what was done; an item with no tool name reads Step approved (was Allowed · this time).
+    expect(receipt.querySelector('summary')?.textContent).toContain('Step approved');
     // v3 fix: the backend clears approver_id in the member's view, so nobody is named when the approver is unknown.
     expect(receipt.querySelector('summary')?.textContent).toContain('Approved at 14:02');
     expect(receipt.querySelector('summary')?.textContent).not.toContain('You approved');
@@ -55,7 +56,8 @@ describe('v3 permission receipt', () => {
     const other = decision('allow_session', { approver_id: 'someone-else' });
     const withoutTime = { ...other, created_at: null } as unknown as ThreadItem;
     render(<ThreadItemRenderer item={withoutTime} />);
-    expect(document.querySelector('summary')?.textContent).toContain('Allowed · for this session');
+    // v3 w3 (ask): was Allowed · for this session; the scope is on the fold's scope line (see ApprovalWords.w3.test.tsx).
+    expect(document.querySelector('summary')?.textContent).toContain('Step approved');
     expect(document.querySelector('summary')?.textContent).not.toContain(' at ');
   });
 });

@@ -144,11 +144,6 @@
       "evidenceRefs": "证据引用",
       "details": "详情",
       "approvalActions": "审批操作",
-      "permissionDecision": {
-        "allowOnce": "已允许 · 本次",
-        "allowSession": "已允许 · 本会话",
-        "deny": "已拒绝"
-      },
       "retryTurn": "重试本轮",
       "failure": {
         "deliveryUnknown": "这次请求没有确认完成。",

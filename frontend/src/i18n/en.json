@@ -144,11 +144,6 @@
       "evidenceRefs": "Evidence references",
       "details": "Details",
       "approvalActions": "Approval actions",
-      "permissionDecision": {
-        "allowOnce": "Allowed · this time",
-        "allowSession": "Allowed · for this session",
-        "deny": "Declined"
-      },
       "retryTurn": "Retry turn",
       "failure": {
         "deliveryUnknown": "This request did not confirm it finished.",

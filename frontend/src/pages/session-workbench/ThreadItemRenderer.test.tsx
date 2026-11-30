@@ -264,14 +264,19 @@ describe('ThreadItemRenderer', () => {
     expect(shouldRenderThreadItemInConversation(decision, false)).toBe(true);
     expect(shouldRenderThreadItemInConversation({ ...decision, audience: 'operator' }, false)).toBe(false);
     const markup = renderToStaticMarkup(<ThreadItemRenderer item={decision} />);
-    expect(markup).toContain('Allowed · this time');
+    // v3 w3 (ask): the record says what was done; an item with no tool name reads the neutral Step approved / Not done (was Allowed · this time / Declined).
+    expect(markup).toContain('Step approved');
+    expect(markup).toContain('Allowed once; the next one asks again.');
     expect(markup).not.toContain('Approval decision');
     expect(markup).not.toContain('allow_once');
     expect(markup).not.toContain('Approval required');
     const denied = { ...decision, item_data: { ...decision.item_data, action: 'deny' } } as ThreadItem;
-    expect(renderToStaticMarkup(<ThreadItemRenderer item={denied} />)).toContain('Declined');
+    expect(renderToStaticMarkup(<ThreadItemRenderer item={denied} />)).toContain('Not done');
     const sessionWide = { ...decision, item_data: { ...decision.item_data, action: 'allow_session' } } as ThreadItem;
-    expect(renderToStaticMarkup(<ThreadItemRenderer item={sessionWide} />)).toContain('Allowed · for this session');
+    // The conversation-wide choice is told apart in the fold's scope line now that the label reads the same.
+    const sessionMarkup = renderToStaticMarkup(<ThreadItemRenderer item={sessionWide} />);
+    expect(sessionMarkup).toContain('Step approved');
+    expect(sessionMarkup).toContain('Allowed for this conversation; this same step will not ask again.');
   });
   it('keeps the source-access notice out of the conversation; operators still get a clean card', () => {
     const notice = { ...item('warning'), event_type: 'source_access_notice', item_status: 'waiting_user',

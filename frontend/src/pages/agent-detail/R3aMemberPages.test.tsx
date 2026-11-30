@@ -9,6 +9,7 @@ import zh from '../../i18n/zh.json';
 import en from '../../i18n/en.json';
 import { translateFromCatalog } from '../../test/i18nMock';
 import { useAuthStore } from '../../stores';
+import { avatarGlyph } from '../../components/ui/Avatar';
 import { runtimeBudgetApi } from '../../api/domains/runtimeBudgets';
 import { agentApi } from '../../api/domains/agents';
 import { assistantApi } from '../../api/domains/assistant';
@@ -126,8 +127,12 @@ it('renders the assistant name, avatar and default role in Chinese before bindin
   expect.soft(container.textContent).not.toMatch(/My Assistant|The user's assistant/);
   // v3: roster row classes are .v3-roster-name / .ui-avatar (were .sidebar-item-text / .agent-avatar)
   expect.soft(container.querySelector('.v3-roster-name')?.textContent).toBe('我的助理');
-  expect.soft(container.querySelector('.ui-avatar')?.textContent).toBe('我');
-  expect(container.querySelector('.agent-detail-avatar')?.textContent).toBe('我');
+  // v3 w2: faces are shapes, never the first character of the name (「我」). The binding is not resolved in this mount,
+  // so the ink hexagon does not apply yet; with a resolved binding it does (AppSidebar.new-session.mounted.test.tsx).
+  expect.soft(container.querySelector('.v3-roster-avatar .ui-avatar')?.textContent).toBe('');
+  expect.soft(container.querySelector('.v3-roster-avatar .ui-avatar')?.getAttribute('data-glyph')).toBe(avatarGlyph('bot'));
+  expect(container.querySelector('.agent-detail-header-main .ui-avatar')?.getAttribute('data-glyph')).toBe(avatarGlyph('bot'));
+  expect(container.querySelector('.agent-detail-header-main .ui-avatar')?.textContent).toBe('');
 });
 
 const ownAssistantNames = [
@@ -404,8 +409,11 @@ it.each([false, true])('localizes the assistant bubble name and avatar in %s his
   const { container } = mount(chat({ activeSession: session, sessions: [session],
     chatMessages: [message], historyMsgs: [message] }));
   expect.soft(container.querySelector('.session-tui-message-sender')?.textContent).toBe('我的助理');
-  // v3: the face is the shared round Avatar (it shows the first character of the localized name).
-  expect.soft(container.querySelector('.v3-turn .ui-avatar')?.textContent).toBe('我');
+  // v3: the face is the shared round Avatar.
+  // v3 w2: it is a shape now; it used to show the first character of the localized name (「我」). The binding is not
+  // resolved in this mount, so it is not the ink hexagon here.
+  expect.soft(container.querySelector('.v3-turn .ui-avatar')?.getAttribute('data-glyph')).toBe(avatarGlyph('bot'));
+  expect.soft(container.querySelector('.v3-turn .ui-avatar')?.textContent).toBe('');
   expect.soft(message.sender_name).toBe('My Assistant');
   expect(container.textContent).not.toMatch(untranslatedMemberText);
 });

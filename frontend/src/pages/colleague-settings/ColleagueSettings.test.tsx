@@ -380,4 +380,39 @@ describe('ColleagueSettings', () => {
     expect(screen.queryByRole('button', { name: '改' })).toBeNull();
     expect(screen.queryByRole('button', { name: '添加技能' })).toBeNull();
   });
+
+  it('v3 w2: the Role row says one line of duty, with the full text one tap away', async () => {
+    // What run 50 stored for a hired colleague: role_description is the generated prompt, bio is never written.
+    const prompt = '你是「[E2E] 第五十轮助手」，面向销售团队的每周销售数据整理数字员工。职责范围：在用户已授权的数据源与数据范围内，收集、清洗并汇总每周销售数据。工作方式：以可回溯的事实为先。';
+    agentApiMocks.getById.mockResolvedValue({ ...baseAgent, name: '[E2E] 第五十轮助手', role_description: prompt });
+    const { container } = renderAt('/agents/agent-weekly/settings/abilities');
+    const shortLine = await screen.findByText('面向销售团队的每周销售数据整理数字员工');
+    expect(shortLine.closest('.v3-kv')?.textContent).toContain('职责');
+    // The full text is there to open, closed by default, and is the stored text word for word.
+    const full = container.querySelector('details.v3-duty-full') as HTMLDetailsElement;
+    expect(full.open).toBe(false);
+    expect(within(full).getByText('完整说明')).toBeTruthy();
+    expect(full.textContent).toContain(prompt);
+    // The avatar in the page head is a shape, not the first character of the name.
+    expect(container.querySelector('.ui-avatar')?.textContent).toBe('');
+    expect(container.querySelector('.ui-avatar')?.getAttribute('data-glyph')).toBeTruthy();
+  });
+
+  it('v3 w2: a short duty that is already one line has no extra full-text control', async () => {
+    const { container } = renderAt('/agents/agent-weekly/settings/abilities');
+    await screen.findByText('每周一整理销售数据，写好周报草稿给你看');
+    expect(container.querySelector('details.v3-duty-full')).toBeNull();
+  });
+
+  it('v3 w2: a one-sentence duty that differs from the stored text only by its full stop has no full-text control', async () => {
+    agentApiMocks.getById.mockResolvedValue({ ...baseAgent, role_description: '把用户提供的要点整理成一段中文周报。' });
+    const { container } = renderAt('/agents/agent-weekly/settings/abilities');
+    await screen.findByText('把用户提供的要点整理成一段中文周报');
+    expect(container.querySelector('details.v3-duty-full')).toBeNull();
+    cleanup();
+    agentApiMocks.getById.mockResolvedValue({ ...baseAgent, role_description: 'Prepares weekly sales summaries.' });
+    const english = renderAt('/agents/agent-weekly/settings/abilities');
+    await screen.findByText('Prepares weekly sales summaries');
+    expect(english.container.querySelector('details.v3-duty-full')).toBeNull();
+  });
 });

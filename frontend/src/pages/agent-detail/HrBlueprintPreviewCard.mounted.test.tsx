@@ -261,7 +261,7 @@ describe('HrBlueprintPreviewCard decision hierarchy', () => {
     expect(details?.textContent).toContain('No historical release retrospective found');
 
     for (const decisionText of [
-      'Prepare release checks.',
+      'Prepare release checks', // v3 w2: the card shows the one-line duty, which drops the mission's closing full stop.
       'Choose the final owner',
       'External publishing remains disabled',
       'Review access before creation',

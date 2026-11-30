@@ -372,7 +372,6 @@ export default function AppSidebar({
           const name = isAssistant
             ? assistantNameForDisplay(agent.name, t('assistant.title')) || t('assistant.title')
             : assistantNameForDisplay(agent.name, t('assistant.title', 'My Assistant'));
-          const avatarChar = (name.replace(/^(?:\s*\[[^\]]*\])+/, '').match(/[\p{L}\p{N}]/u)?.[0] || '?').toUpperCase();
           const isAgentRowActive = String(activeAgentId || '') === String(agent.id);
           // B5: opening a bot opens its conversation (#chat is the workbench),
           // or a fresh one when it has none. Operator-only bots keep their
@@ -392,7 +391,7 @@ export default function AppSidebar({
               style={{ visibility: isAssistantLoading && orderedAgents.length > 1 ? 'hidden' : undefined }}
             >
               <span className="v3-roster-avatar">
-                <Avatar id={String(agent.id)} name={avatarChar} tone={isAssistant ? 'ink' : undefined} />
+                <Avatar id={String(agent.id)} name={name} tone={isAssistant ? 'ink' : undefined} />
                 {badge && <span className={`v3-roster-avatar-badge ${badge}`} />}
               </span>
               <span className="v3-roster-main">

@@ -6954,6 +6954,7 @@
         "edit": "Edit",
         "name": "Name",
         "role": "Role",
+        "roleFull": "Full description",
         "welcome": "Greeting",
         "noWelcome": "Not set",
         "editIdentityTitle": "Edit identity",

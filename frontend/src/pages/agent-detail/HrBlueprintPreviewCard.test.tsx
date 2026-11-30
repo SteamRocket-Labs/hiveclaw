@@ -246,7 +246,7 @@ describe('HrBlueprintPreviewCard', () => {
     );
 
     expect(markup).toContain('Canonical Research Bot');
-    expect(markup).toContain('Canonical mission.');
+    expect(markup).toContain('>Canonical mission<'); // v3 w2: the card shows the one-line duty, without the mission's closing full stop.
     expect(markup).toContain('Canonical first task.');
     expect(markup).toContain('Canonical user');
     expect(markup).not.toContain('Research competitors.');

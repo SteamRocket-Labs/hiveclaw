@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { AgentIdentityContext, SessionWorkbenchHeader } from './SessionWorkbenchChrome';
 import { ShellContext, type ShellContextValue } from '../layout/shellContext';
+import { avatarGlyph } from '../../components/ui/Avatar';
 import type { SessionWorkbenchHeaderModel } from './timelineModel';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({
@@ -35,7 +36,9 @@ function renderHeader(status: SessionWorkbenchHeaderModel['status'], value: Shel
 
 it('shows who you are talking to: avatar, name, one line of duty, history and the colleague settings link', () => {
   const { container } = renderHeader('idle');
-  expect(container.querySelector('.ui-avatar')?.textContent).toBe('周');
+  // v3 w2: a colleague's avatar is a shape chosen from its id, not the first character of its name.
+  expect(container.querySelector('.ui-avatar')?.textContent).toBe('');
+  expect(container.querySelector('.ui-avatar')?.getAttribute('data-glyph')).toBe(avatarGlyph('agent-7'));
   expect(container.querySelector('.swb-header-title')?.textContent).toBe('周报助手');
   expect(container.querySelector('.swb-header-role')?.textContent).toBe(identity.role);
   expect(screen.getByRole('button', { name: 'History' })).toBeTruthy();

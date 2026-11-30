@@ -12,6 +12,7 @@ import Avatar, { avatarToneIndex } from '../../components/ui/Avatar';
 import './HrBlueprintPreviewCard.css';
 import { blueprintStatusLabel } from './hrCreationStatus';
 import { buildNewSessionDraftNavigation } from './newSessionNavigation';
+import { agentDuty } from '../../utils/agentDuty';
 
 interface HrBlueprintPreviewCardProps {
   agentId?: string;
@@ -261,6 +262,8 @@ export function HrBlueprintPreviewCard({ agentId, preview, onSendMessage }: HrBl
   const openEmployee = createdAgentId && durableAction !== 'retry';
   // The created colleague's own id keeps the tone it will wear in the sidebar; before that the draft id does.
   const identityId = createdAgentId || preview.blueprintId || canonicalPreview.name || 'new';
+  // The preview's mission is the whole generated role description; the card shows its one-line duty.
+  const duty = agentDuty({ name: canonicalPreview.name, role_description: canonicalPreview.mission });
 
   if (canonicalPreview.authorizationMode === 'policy_direct' && status && status !== 'awaiting_confirmation') {
     const conversation = createdAgentId ? buildNewSessionDraftNavigation(createdAgentId) : null;
@@ -269,7 +272,7 @@ export function HrBlueprintPreviewCard({ agentId, preview, onSendMessage }: HrBl
       <header><Avatar id={identityId} name={canonicalPreview.name || '?'} size="lg" className="v3c-idc-av" /><div><h3>{canonicalPreview.name}</h3></div>
         <span className="hr-blueprint-status">{stopped ? t('agent.chat.toolResults.createdBotStopped', 'Stopped') : statusLabel}</span>
       </header>
-      {canonicalPreview.mission && <p className="hr-blueprint-mission">{canonicalPreview.mission}</p>}
+      {duty && <p className="hr-blueprint-mission">{duty}</p>}
       {status === 'rejected' && <p>{t('agent.chat.toolResults.creationRejected', 'No digital employee was created. What would you like to change?')}</p>}
       {actionError && <p role="alert">{actionError}</p>}
       {status === 'failed' && <p role="alert">{companyFailure || t('agent.chat.toolResults.creationFailed', 'Creation failed. Please retry.')}</p>}
@@ -301,7 +304,7 @@ export function HrBlueprintPreviewCard({ agentId, preview, onSendMessage }: HrBl
         <span className="hr-blueprint-status">{statusLabel}</span>
       </header>
 
-      {canonicalPreview.mission && <p className="hr-blueprint-mission">{canonicalPreview.mission}</p>}
+      {duty && <p className="hr-blueprint-mission">{duty}</p>}
       {canonicalPreview.explicitFirstTask && (
         <section className="hr-blueprint-boundaries">
           <h4>{t('agent.chat.toolResults.explicitFirstTask', 'Your first task')}</h4>

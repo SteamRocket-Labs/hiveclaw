@@ -11,6 +11,8 @@ import Modal from '../../components/ui/Modal';
 import Switch from '../../components/ui/Switch';
 import type { Agent } from '../../types';
 import { SettingsIcon } from '../my-settings/settingsIcons';
+import { agentDuty } from '../../utils/agentDuty';
+import { PLATFORM_ASSISTANT_ROLE } from '../assistant/assistantScope';
 
 const AgentSkillsSection = lazy(() => import('../agent-detail/AgentSkillsSection'));
 const ToolsManager = lazy(() => import('../agent-detail/ToolsManager'));
@@ -169,6 +171,10 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
   };
 
   const welcomeMessage = (agent as any).welcome_message as string | undefined;
+  // One line of duty, the same text the header shows; the stored text behind it stays one tap away.
+  const storedRole = (agent.role_description || '').trim();
+  const isDefaultAssistant = storedRole === PLATFORM_ASSISTANT_ROLE;
+  const duty = isDefaultAssistant ? t('assistant.role', "The user's assistant") : agentDuty(agent);
 
   return (
     <>
@@ -205,7 +211,15 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
           </div>
           <div className="v3-kv">
             <dt>{t('v3Settings.colleague.abilities.role', 'Role')}</dt>
-            <dd>{agent.role_description || '—'}</dd>
+            <dd>
+              {duty || '—'}
+              {storedRole && !isDefaultAssistant && storedRole !== duty && (
+                <details className="v3-duty-full">
+                  <summary>{t('v3Settings.colleague.abilities.roleFull', 'Full description')}</summary>
+                  <p>{storedRole}</p>
+                </details>
+              )}
+            </dd>
           </div>
           <div className="v3-kv">
             <dt>{t('v3Settings.colleague.abilities.welcome', 'Greeting')}</dt>

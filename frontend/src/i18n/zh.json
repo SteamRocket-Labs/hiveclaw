@@ -6954,6 +6954,7 @@
         "edit": "改",
         "name": "名字",
         "role": "职责",
+        "roleFull": "完整说明",
         "welcome": "开场白",
         "noWelcome": "未设置",
         "editIdentityTitle": "修改身份",

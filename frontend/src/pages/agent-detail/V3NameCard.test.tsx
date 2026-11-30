@@ -24,8 +24,8 @@ const preview: HrPreviewToolResult = {
   firstTaskAutostart: null, sourceAttributions: [], riskClass: 'standard', missingGates: [], knowledgeDebt: [], confirmationRequirements: [],
   readyNow: [], willInstall: [], deferredCapabilities: [], warnings: [], manualSteps: [],
 };
-const mount = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-  <MemoryRouter><HrBlueprintPreviewCard agentId="assistant" preview={preview} /></MemoryRouter></QueryClientProvider>);
+const mount = (shown: HrPreviewToolResult = preview) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+  <MemoryRouter><HrBlueprintPreviewCard agentId="assistant" preview={shown} /></MemoryRouter></QueryClientProvider>);
 
 describe('v3 name card', () => {
   it('shows the colleague as a card with a tone band and an avatar, before it is created', async () => {
@@ -46,5 +46,27 @@ describe('v3 name card', () => {
     hr.get.mockResolvedValue({ blueprint_id: 'draft-1', blueprint_version: 1, draft_status: 'completed', created_agent_id: 'agent-9', blueprint: {} });
     mount();
     await waitFor(() => expect(document.querySelector('.hr-blueprint-card')?.classList.contains(`tone-${avatarToneIndex('agent-9')}`)).toBe(true));
+  });
+
+  it('v3 w2: shows one line of duty from the generated prompt, and a shape (not "[") as the avatar', async () => {
+    hr.get.mockResolvedValue({ blueprint_id: 'draft-1', blueprint_version: 1, draft_status: 'awaiting_confirmation', blueprint: {} });
+    // run 50: backend summary.mission is the whole generated role_description (hr.py `"mission": role_description`).
+    mount({
+      ...preview, name: '[E2E] 第五十轮助手',
+      mission: '你是「[E2E] 第五十轮助手」，面向销售团队的每周销售数据整理数字员工。职责范围：在用户已授权的数据源与数据范围内，收集、清洗并汇总每周销售数据。工作方式：以可回溯的事实为先。',
+    });
+    const card = document.querySelector('.hr-blueprint-card') as HTMLElement;
+    expect(card.querySelector('.hr-blueprint-mission')?.textContent).toBe('面向销售团队的每周销售数据整理数字员工');
+    expect(card.textContent).not.toContain('你是「');
+    expect(card.querySelector('.ui-avatar')?.textContent).toBe('');
+    expect(card.querySelector('.ui-avatar')?.getAttribute('data-glyph')).toBeTruthy();
+    await waitFor(() => expect(screen.getByRole('button', { name: /Looks good, create it/ })).toBeTruthy());
+  });
+
+  it('v3 w2: shows the same one line of duty on the card of a colleague that is already being created', async () => {
+    hr.get.mockResolvedValue({ blueprint_id: 'draft-1', blueprint_version: 1, draft_status: 'completed', created_agent_id: 'agent-9', blueprint: {} });
+    mount({ ...preview, authorizationMode: 'policy_direct', mission: '你是「Weekly Reporter」，Writes the weekly sales report. Asks before sending.' } as HrPreviewToolResult);
+    await waitFor(() => expect(document.querySelector('.hr-blueprint-card')?.classList.contains(`tone-${avatarToneIndex('agent-9')}`)).toBe(true));
+    expect(document.querySelector('.hr-blueprint-mission')?.textContent).toBe('Writes the weekly sales report');
   });
 });

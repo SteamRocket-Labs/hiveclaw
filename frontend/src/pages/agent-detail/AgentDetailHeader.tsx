@@ -10,6 +10,7 @@ import { Avatar } from '../../components/ui';
 import { useAuthStore } from '../../stores';
 import { assistantNameForDisplay, assistantRoleForDisplay, useAssistantAgentId } from '../assistant/assistantScope';
 import { AgentIdentityContext } from '../session-workbench/SessionWorkbenchChrome';
+import { agentDuty } from '../../utils/agentDuty';
 
 interface AgentDetailHeaderProps {
   agent: any;
@@ -31,6 +32,16 @@ export function AgentDetailSectionFallback() {
   );
 }
 
+/** One line of duty for the header: the short field, else the first sentence of the long text. The platform default
+ * assistant keeps its localized line. */
+function dutyLine(agent: any, defaultRoleLabel: string): string {
+  return agentDuty({
+    name: agent.name,
+    bio: agent.bio,
+    role_description: assistantRoleForDisplay(agent.role_description || '', defaultRoleLabel),
+  });
+}
+
 /** Tells the conversation header who it is talking to, without a request of its own (v3 header). */
 export function AgentIdentityProvider({ agent, agentId, children }: { agent: any; agentId: string; children: React.ReactNode }) {
   const { t } = useTranslation();
@@ -40,7 +51,7 @@ export function AgentIdentityProvider({ agent, agentId, children }: { agent: any
   const name = isAssistant
     ? assistantNameForDisplay(agent.name, t('assistant.title')) || t('assistant.title')
     : assistantNameForDisplay(agent.name, t('assistant.title', 'My Assistant'));
-  const role = assistantRoleForDisplay(agent.role_description || '', t('assistant.role', "The user's assistant"));
+  const role = dutyLine(agent, t('assistant.role', "The user's assistant"));
   const identity = React.useMemo(() => ({ id: agentId, name, role, isAssistant }), [agentId, name, role, isAssistant]);
   return <AgentIdentityContext.Provider value={identity}>{children}</AgentIdentityContext.Provider>;
 }
@@ -67,7 +78,7 @@ export default function AgentDetailHeader({
   const name = agentId === assistantAgentId
     ? assistantNameForDisplay(agent.name, t('assistant.title')) || t('assistant.title')
     : assistantNameForDisplay(agent.name, t('assistant.title', 'My Assistant'));
-  const role = assistantRoleForDisplay(agent.role_description, t('assistant.role', "The user's assistant"));
+  const role = dutyLine(agent, t('assistant.role', "The user's assistant"));
   // The editor localizes only the exact stored default, just like the header.
   // Waiting for a binding must not expose English or reset a member's draft.
   const editorDefaultLabel = t('assistant.role', "The user's assistant");

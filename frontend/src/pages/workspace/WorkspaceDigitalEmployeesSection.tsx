@@ -15,6 +15,7 @@ import { Avatar, Modal } from '../../components/ui';
 import { isAdministratorRole } from '../../roles';
 import { useAuthStore } from '../../stores';
 import type { Agent } from '../../types';
+import { agentDuty } from '../../utils/agentDuty';
 
 import './WorkspaceDigitalEmployeesSection.css';
 
@@ -410,7 +411,7 @@ export default function WorkspaceDigitalEmployeesSection({ selectedTenantId }: W
                                                             ? assistantRoleForDisplay(agent.role_description || '', t('assistant.role', 'The user\'s assistant')) || t('employees.noRole', 'No role description yet')
                                                             : agent.role_description === PLATFORM_ASSISTANT_ROLE
                                                                 ? t('assistant.memberRole', 'A member\'s personal assistant')
-                                                                : agent.role_description || t('employees.noRole', 'No role description yet')}
+                                                                : agentDuty(agent) || t('employees.noRole', 'No role description yet')}
                                                     </span>
                                                 </span>
                                             </span>

@@ -655,7 +655,7 @@ function ProcessRow({ step, detail, resultPreview, viewerOwnsSession }: { step: 
   );
 }
 
-function ProcessSteps({ steps, detail, resultPreview = false, viewerOwnsSession }: { steps: RunStepSnapshot[]; detail: boolean; resultPreview?: boolean; viewerOwnsSession?: boolean }) {
+function ProcessSteps({ steps, detail, resultPreview = false, viewerOwnsSession, runId }: { steps: RunStepSnapshot[]; detail: boolean; resultPreview?: boolean; viewerOwnsSession?: boolean; runId?: string | null }) {
   const { t } = useTranslation();
   if (steps.length === 0) return null;
   return (
@@ -670,7 +670,7 @@ function ProcessSteps({ steps, detail, resultPreview = false, viewerOwnsSession 
         ))}
       </ul>
       {/* The only way into the record from a run that went well: the engineer's view of every call. */}
-      <button type="button" className="v3-step-record" data-testid="run-open-record" onClick={openDetailedRecord}>
+      <button type="button" className="v3-step-record" data-testid="run-open-record" onClick={() => openDetailedRecord(runId)}>
         {t('v3Messages.process.record', 'Detailed record')}
         <IconExternalLink size={13} stroke={1.9} aria-hidden="true" />
       </button>
@@ -846,6 +846,7 @@ function RunDisclosureBlockInner({
   presentationKey = null,
   viewerOwnsSession = false,
   agentId = null,
+  runId = null,
   onStop,
 }: {
   timeline: RunTimelineSnapshot;
@@ -853,6 +854,8 @@ function RunDisclosureBlockInner({
   viewerOwnsSession?: boolean;
   /** The colleague the conversation is with; the remembered note links to its rules. */
   agentId?: string | null;
+  /** The run this block shows; 详细记录 opens on that run's steps. */
+  runId?: string | null;
   /** Stops the run; offered on the stuck card. */
   onStop?: () => void;
 }) {
@@ -984,7 +987,7 @@ function RunDisclosureBlockInner({
             onToggleSteps={visibleSteps.length > 1 ? toggle : undefined}
           />
         ) : <LiveLine text={text} duration={duration} expanded={showRows} onToggle={visibleSteps.length > 0 ? toggle : undefined} />}
-        {showRows && <ProcessSteps steps={visibleSteps} detail={detail} viewerOwnsSession={viewerOwnsSession} />}
+        {showRows && <ProcessSteps steps={visibleSteps} detail={detail} viewerOwnsSession={viewerOwnsSession} runId={runId} />}
         {memoryNotes}
         {!showRows && surfacedNotes.map((step) => <RunProse key={step.id} step={step} />)}
       </>,
@@ -1019,7 +1022,7 @@ function RunDisclosureBlockInner({
         expanded={showRows}
         onToggle={hasRows ? toggle : undefined}
       />
-      {showRows && <ProcessSteps steps={visibleSteps} detail={detail} resultPreview={resultsKept} viewerOwnsSession={viewerOwnsSession} />}
+      {showRows && <ProcessSteps steps={visibleSteps} detail={detail} resultPreview={resultsKept} viewerOwnsSession={viewerOwnsSession} runId={runId} />}
       {memoryNotes}
       {!showRows && surfacedNotes.map((step) => <RunProse key={step.id} step={step} />)}
     </>,

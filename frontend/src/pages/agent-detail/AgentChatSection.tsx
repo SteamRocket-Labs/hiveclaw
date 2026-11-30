@@ -1509,7 +1509,7 @@ function AgentChatSection({
                 : null}
               viewerOwnsSession={!operatorView && activeSession?.audience_kind !== 'group'
                 && Boolean(currentUser?.id) && String(activeSession?.user_id ?? '') === String(currentUser.id)}
-              agentId={effectiveAgentId}
+              agentId={effectiveAgentId} runId={cell.runId}
               onStop={canAbortGeneration ? onAbortGeneration : undefined}
             />
             {cell.sourceMessages.filter(entry => !boundaryMessageIndexes.has(entry.index)).map((entry) => (

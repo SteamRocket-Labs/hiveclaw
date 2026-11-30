@@ -60,7 +60,7 @@ export default function FailureFollowUp({ item, stepsDone }: { item: ThreadItem;
         <span>{done}</span>
         <span>{t(`v3Cards.failure.act.${act}`, ACT_FALLBACK[act])}</span>
       </p>
-      <button type="button" className="btn btn-ghost" data-testid="failure-open-record" onClick={openDetailedRecord}>
+      <button type="button" className="btn btn-ghost" data-testid="failure-open-record" onClick={() => openDetailedRecord(item.run_id)}>
         {t('v3Cards.failure.record', 'See the detailed record')}
       </button>
     </>

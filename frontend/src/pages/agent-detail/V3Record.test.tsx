@@ -66,6 +66,59 @@ describe('v3 detailed record', () => {
   });
 });
 
+// v3 w2 (item 4): the record is one run's, not the conversation's. Run 50 showed an old call next to the new one.
+describe('v3 detailed record is per run', () => {
+  const inRun = (runId: string, over: Partial<AgentChatMessage> = {}) => ({ eventRuntimeTaskId: runId, ...over });
+  const second = { role: 'user', id: 'u2', content: 'again' } as AgentChatMessage;
+  const twoRuns = [
+    user,
+    // The first run's call never got a result: it is still open in the data.
+    call('a1', 'read_file', { path: 'uploads/old.csv' }, inRun('run-1', { toolStatus: 'running' })),
+    second,
+    call('b1', 'read_file', { path: 'uploads/new.csv' }, inRun('run-2')),
+    call('b2', 'run_python', { code: 'print(1)' }, inRun('run-2', { toolStatus: 'failed' })),
+  ];
+  const rowsOf = (runId?: string | null, live = false) => {
+    render(<DetailedRecordDrawer messages={twoRuns} sessionId="s1" live={live} />);
+    act(() => openDetailedRecord(runId));
+    return Array.from(screen.getByTestId('detailed-record-drawer').querySelectorAll('.v3c-raw li'));
+  };
+
+  it('opened from the second run shows only that run\'s steps', () => {
+    const rows = rowsOf('run-2');
+    expect(rows.map((row) => row.querySelector('.tool')?.textContent)).toEqual(['read_file', 'run_python']);
+    expect(screen.getByTestId('detailed-record-drawer').textContent).toContain('new.csv');
+    expect(screen.getByTestId('detailed-record-drawer').textContent).not.toContain('old.csv');
+    expect(screen.getByTestId('detailed-record-drawer').textContent).toContain('2 steps');
+  });
+
+  it('opened from the first run shows only its step, and its open call is not running while a later run is live', () => {
+    const rows = rowsOf('run-1', true);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].textContent).toContain('old.csv');
+    expect(rows[0].getAttribute('data-state')).toBe('unfinished');
+  });
+
+  it('opened without a run (the page header) shows the latest run', () => {
+    expect(rowsOf().map((row) => row.querySelector('.tool')?.textContent)).toEqual(['read_file', 'run_python']);
+  });
+
+  it('opened by a click event, as a bare onClick handler would, still shows the latest run', () => {
+    render(<DetailedRecordDrawer messages={twoRuns} sessionId="s1" />);
+    act(() => openDetailedRecord(new MouseEvent('click') as unknown as string));
+    expect(screen.getByTestId('detailed-record-drawer').querySelectorAll('.v3c-raw li')).toHaveLength(2);
+  });
+
+  it('keeps a call open in the latest run as running while that run is live', () => {
+    const open = [second, call('c1', 'read_file', { path: 'uploads/east.xlsx' }, inRun('run-3', { toolStatus: 'running' }))];
+    expect(recordRows(open, true, 'run-3').map((row) => row.state)).toEqual(['running']);
+  });
+
+  it('a conversation whose calls name no run is one run, whatever run is asked for', () => {
+    expect(recordRows(timeline, false, 'run-9')).toHaveLength(2);
+  });
+});
+
 describe('v3 failure card follow-up', () => {
   const failure = (code: string, retryable = false) => ({
     id: 'f', sequence: 1, item_type: 'error', event_type: 'runtime_failure', item_status: 'failed', audience: 'user', content: '', user_summary: '',
@@ -85,6 +138,16 @@ describe('v3 failure card follow-up', () => {
     expect(screen.getByTestId('failure-follow-up').textContent).toContain('Needs you');
     fireEvent.click(screen.getByTestId('failure-open-record'));
     expect(open).toHaveBeenCalledTimes(1);
+    window.removeEventListener('hc:detailed-record', open);
+  });
+
+  // v3 w2 (item 4): the card opens the record of the run that failed.
+  it('opens the record of its own run', () => {
+    const open = vi.fn();
+    window.addEventListener('hc:detailed-record', open);
+    render(<FailureFollowUp item={{ ...failure('model_missing'), run_id: 'run-7' } as unknown as ThreadItem} stepsDone={2} />);
+    fireEvent.click(screen.getByTestId('failure-open-record'));
+    expect((open.mock.calls[0][0] as CustomEvent).detail).toEqual({ runId: 'run-7' });
     window.removeEventListener('hc:detailed-record', open);
   });
 

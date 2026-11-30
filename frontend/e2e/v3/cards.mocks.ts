@@ -158,7 +158,8 @@ export const nativeRuntimeFailure = (sequence: number): Json => nativeEvent(sequ
 });
 
 // The post the member is asked to approve (run 50, step 5: it appeared at 18:12 and was approved at 18:14).
-export const POST_TEXT = '本周销售周报已经发到销售群，大家有问题直接找我。\n\n数字口径和上周一致，有出入的地方我都标在文件里了。';
+// v3 w2 (round 3): long enough that the four-line quote is clamped at 1440 and at 390 (it was two short paragraphs).
+export const POST_TEXT = '本周销售周报已经发到销售群，大家有问题直接找我。\n\n数字口径和上周一致，有出入的地方我都标在文件里了。\n\n下周一上午十点我会在群里再提醒一次，补充遗漏的订单和退款，请各位提前核对自己负责的区域和客户，有任何数字对不上的地方，直接在群里回复这条帖子，我会逐条核实并更新文件，改完以后再在群里通知大家，确认每个人都看到了最新的版本。';
 export const APPROVAL_ASKED_AT = '2026-11-29T10:12:37Z';
 export const APPROVAL_DECIDED_AT = '2026-11-29T10:14:07Z';
 

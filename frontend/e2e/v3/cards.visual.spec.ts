@@ -118,11 +118,19 @@ const checkJoinedCard = async (page: Page, _viewport: Viewport) => {
   });
   expect(colour, 'the joined pill is in ink').toBe(ink);
   for (const printed of [colour, ring, fill]) expect(bluish(printed), `blue in the joined pill: ${printed}`).toBe(false);
-  const band = await card.locator('.v3c-idc-band').evaluate((element) => {
-    const style = getComputedStyle(element);
-    return `${style.backgroundColor} ${style.backgroundImage}`;
+  // v3 w2 (round 3): this used to assert "no blue in the band" for an ink band. The prototype (hire-s2) keeps the band in the
+  // colleague's own tone after joining and only the pill says 已加入 (an ink band read near-white in dark theme), so the
+  // band must equal the tone gradient the card sets for that colleague.
+  const [actual, expected] = await card.locator('.v3c-idc-band').evaluate((element) => {
+    const probe = document.createElement('div');
+    probe.style.backgroundImage = 'linear-gradient(120deg, var(--av-from), var(--av-to))';
+    element.parentElement!.appendChild(probe);
+    const wanted = getComputedStyle(probe).backgroundImage;
+    probe.remove();
+    return [getComputedStyle(element).backgroundImage, wanted];
   });
-  expect(bluish(band), `blue in the joined band: ${band}`).toBe(false);
+  expect(actual, 'the joined band keeps the colleague\'s tone').toBe(expected);
+  expect(actual).not.toBe('none');
 };
 
 const checkCanvasFoot = async (page: Page, viewport: Viewport) => {
@@ -136,7 +144,13 @@ const checkCanvasFoot = async (page: Page, viewport: Viewport) => {
     expect(pinned, `footer + continue area = ${pinned}px`).toBeLessThanOrEqual(120);
     await expect(page.getByRole('textbox', { name: /继续|Continue/ })).toHaveCount(0);
     await page.getByRole('button', { name: '继续改' }).click();
-    await expect(page.getByRole('textbox', { name: /继续|Continue/ })).toBeVisible();
+    const box = page.getByRole('textbox', { name: /继续|Continue/ });
+    await expect(box).toBeVisible();
+    // v3 w2 (round 3): opening moves focus into the text, and the open form can be folded back with 收起.
+    await expect(box).toBeFocused();
+    await page.getByRole('button', { name: '收起' }).click();
+    await expect(box).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '继续改' })).toBeFocused();
   } else {
     await expect(page.getByRole('button', { name: '继续改' })).toHaveCount(0);
     await expect(page.getByRole('textbox', { name: /继续|Continue/ })).toBeVisible();
@@ -149,6 +163,20 @@ const checkApprovalWaiting = async (page: Page) => {
   await expect(preview).toBeVisible();
   await expect(preview).toContainText('本周销售周报已经发到销售群');
   await expect(preview).not.toContainText('plaza_create_post');
+  // v3 w2 (round 3): the four-line clamp sits on an element with no padding of its own, so no part of a fifth line shows inside
+  // the quote's padding; the post here is long enough to clamp, so the clamped box is exactly four lines.
+  const clamp = await preview.evaluate((quote) => {
+    const holder = [quote, ...Array.from(quote.querySelectorAll('*'))]
+      .find((element) => getComputedStyle(element).getPropertyValue('-webkit-line-clamp') === '4') as HTMLElement | undefined;
+    if (!holder) return null;
+    const style = getComputedStyle(holder);
+    return { top: style.paddingTop, bottom: style.paddingBottom, height: holder.getBoundingClientRect().height,
+      line: parseFloat(style.lineHeight), cut: holder.scrollHeight > holder.clientHeight + 1 };
+  });
+  expect(clamp, 'one element carries the four-line clamp').not.toBeNull();
+  expect([clamp!.top, clamp!.bottom], 'the clamped element has no padding').toEqual(['0px', '0px']);
+  expect(Math.abs(clamp!.height - 4 * clamp!.line), `clamped height ${clamp!.height}px vs four lines of ${clamp!.line}px`).toBeLessThan(1.5);
+  expect(clamp!.cut, 'the post is long enough to be cut').toBe(true);
 };
 
 const checkApprovalDecided = async (page: Page, _viewport: Viewport) => {
@@ -172,6 +200,16 @@ const states: State[] = [
     ready: async (page) => { await expect(page.getByTestId('chat-artifacts-card')).toBeVisible(); },
   },
   { name: 'report-s3-canvas', scenario: 'report', act: tapResultCard, ready: async (page) => { await canvasVisible(page); }, check: checkCanvasFoot },
+  {
+    // v3 w2 (round 3): the form opened with 继续改 on a phone (on desktop it is open already).
+    name: 'report-s3-canvas-form', scenario: 'report',
+    act: async (page, viewport) => {
+      await tapResultCard(page, viewport);
+      await canvasVisible(page);
+      if (viewport.name === 'mobile') await page.getByRole('button', { name: '继续改' }).click();
+    },
+    ready: async (page) => { await expect(page.getByRole('textbox', { name: /继续|Continue/ })).toBeVisible(); },
+  },
   {
     name: 'weekly-s3-canvas', scenario: 'weekly', act: tapResultCard,
     ready: async (page) => {
@@ -249,7 +287,7 @@ const states: State[] = [
     check: checkLongNameCard,
   },
   {
-    name: 'hire-s2-run50', scenario: 'hire-long-done',
+    name: 'hire-s2-run50', scenario: 'hire-long-done', dark: true,
     ready: async (page) => { await expect(page.locator('.hr-blueprint-card.v3c-idc.is-joined')).toBeVisible(); },
     check: checkJoinedCard,
   },
@@ -302,6 +340,7 @@ for (const viewport of viewports) {
       test(`${state.name} ${viewport.name} dark`, async ({ page }) => {
         const { mock } = await open(page, state, viewport, 'dark');
         await page.screenshot({ path: `${OUT_DIR}/${state.name}-${viewport.name}-dark.png` });
+        if (state.check) await state.check(page, viewport);
         expect(mock.unmocked).toEqual([]);
       });
     }

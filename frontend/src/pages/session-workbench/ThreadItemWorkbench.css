@@ -787,7 +787,7 @@ button.v3-act-line:hover {
   overflow-wrap: anywhere;
 }
 
-/* "已记住…改": one quiet line, not a card. */
+/* "已记住…改 / 忘掉": one quiet line, not a card. */
 .v3-mem {
   display: flex;
   align-items: flex-start;
@@ -803,13 +803,39 @@ button.v3-act-line:hover {
   color: var(--muted);
 }
 
-/* The edit link flows with the text, so a narrow screen wraps both together under the icon. */
+/* The actions flow with the text, so a narrow screen wraps both flush under the icon. */
 .v3-mem > span {
   min-width: 0;
 }
 
-.v3-mem a {
-  margin-left: 8px;
+.v3-mem-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+}
+
+.v3-mem a,
+.v3-mem button {
+  color: var(--ink-2);
+  font-size: var(--fs-meta);
+  text-decoration: underline;
+  text-decoration-color: var(--rule-strong);
+  text-underline-offset: 3px;
+}
+
+.v3-mem button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  line-height: inherit;
+  cursor: pointer;
+}
+
+.v3-mem button:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 .v3-mem b {
@@ -817,12 +843,9 @@ button.v3-act-line:hover {
   font-weight: 500;
 }
 
-.v3-mem a {
-  color: var(--ink-2);
+.v3-mem-error {
+  color: var(--bad);
   font-size: var(--fs-meta);
-  text-decoration: underline;
-  text-decoration-color: var(--rule-strong);
-  text-underline-offset: 3px;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -7521,7 +7521,10 @@
     },
     "memory": {
       "saved": "Remembered: ",
-      "edit": "Edit"
+      "edit": "Edit",
+      "forget": "Forget",
+      "forgotten": "Forgotten: ",
+      "forgetFailed": "Could not forget this memory. Please try again."
     },
     "process": {
       "stepsLabel": "What I did",

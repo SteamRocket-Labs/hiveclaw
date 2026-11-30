@@ -19,7 +19,8 @@ export type MessageState =
   | 'stop-s1'
   | 'stop-s2'
   | 'fail-s1'
-  | 'memory-s1';
+  | 'memory-s1'
+  | 'memory-update';
 
 const RUN_ID = '9e57a9e7-0000-4000-8000-000000000031';
 const AGENT_ID = COLLEAGUES[0].id;
@@ -320,6 +321,26 @@ export function messageState(state: MessageState): StateData {
         ],
         active: false,
         now: `${DAY}T02:05:00Z`,
+      };
+    case 'memory-update':
+      return {
+        transcript: [
+          nativeUser(DAY, 1, '02:06:00', '记住：我写周报喜欢先放日期区间，再放结论'),
+          nativeRunEvent(DAY, 2, '02:06:01', 'queued'),
+          ...nativeToolPair(DAY, 3, '02:06:05', '02:06:06', 'search_memory', { query: '周报' }, { content: '## 你要求记住的内容\n- 周报先放结论再放正文' }),
+          ...nativeToolPair(DAY, 5, '02:06:07', '02:06:08', 'load_memory', { ids: ['memory-weekly-old'] }, { content: '## 你要求记住的内容\n- 周报先放结论再放正文' }),
+          ...nativeToolPair(DAY, 7, '02:06:10', '02:06:12', 'update_memory', {
+            memory_id: 'memory-weekly-old',
+            content: '原始参数文本',
+          }, {
+            content: 'Updated memory [feedback]: 写周报先放日期区间，再放结论',
+            remembered: { memory_id: 'memory-weekly-updated', text: '写周报先放日期区间，再放结论', agent_id: AGENT_ID },
+          }),
+          nativeAnswer(DAY, 9, '02:06:15', '记下了：以后写周报先放日期区间，再放结论。'),
+          nativeRunEvent(DAY, 10, '02:06:16', 'completed'),
+        ],
+        active: false,
+        now: `${DAY}T02:07:00Z`,
       };
   }
 }

@@ -76,7 +76,7 @@ export interface AgentChatMessage {
   toolTaskTerminalStatus?: string;
   /** Native tool steps: the result's own `duration_ms`, else the result's time minus the call's. */
   toolDurationMs?: number;
-  /** A successful save_memory result's typed `remembered` field; the one signal that a memory was saved. */
+  /** A successful memory write/update result's typed `remembered` field; the one signal that a memory was stored. */
   toolRemembered?: { memoryId?: string; text: string; agentId?: string };
   toolMeta?: ToolCallMeta | null;
 	  timestamp?: string;

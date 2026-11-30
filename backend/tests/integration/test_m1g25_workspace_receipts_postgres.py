@@ -127,6 +127,12 @@ async def test_replacement_retains_trusted_source_union_and_rechecks_revocation(
         response = await getattr(n.client, method)(f"/agents/{n.agent}/files/versions/{version['version_id']}/{action}",
             params={"path": path}, **({"json": {"expected_current_exists": True,
                 "expected_current_hash": hashlib.sha256(content.encode()).hexdigest()}} if method == "post" else {}))
+        if action != "restore":
+            # v3 w3 round 2: this file was made by PUT outside any conversation and its owner is the reader. The owner's own
+            # derived work stays usable in their private work after a source is revoked (RL1 group 3 A), so the older
+            # version opens for them; the source walk still refuses every other reader (test_v3w3_version_owner_read_postgres).
+            assert response.status_code == 200 and "Derived result" in response.text, response.text
+            continue
         assert response.status_code == 403 and "Derived result" not in response.text, response.text
     assert (n.root / path).read_text() == content
 

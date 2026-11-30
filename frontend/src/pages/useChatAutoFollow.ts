@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 
 /**
  * Heuristic window (ms) after a pointer/key interaction inside the scroll container
@@ -9,29 +9,42 @@ import { useEffect, type RefObject } from 'react';
 const USER_INTERACTION_SUPPRESS_MS = 800;
 
 /**
- * Follows the chat's own bottom rule (`isNearBottomRef`): while the member is at
- * the bottom, keeps the scroll container pinned when content grows asynchronously
- * (lazy cards, draft footers, images, late layout) or the container shrinks
- * (e.g. InflightBar appearing). Never moves when the member has scrolled up,
- * never undoes the member's own tap/key expansion inside the conversation, and
- * ignores height reductions or initial observation so smooth scrolls are undisturbed.
+ * Returns a stable `RefObject<HTMLDivElement | null>` whose `.current` setter acts as
+ * a callback ref: whenever React mounts `<div ref={chatContainerRef}>` it attaches a
+ * `ResizeObserver` and passive interaction listeners directly to that element, and
+ * whenever it unmounts (or remounts under the same session) it detaches and reattaches
+ * cleanly. Watches nothing on non-chat tabs (no `MutationObserver` on `document.body`)
+ * while keeping `chatContainerRef.current` working for every existing reader.
  */
 export function useChatAutoFollow(
-  containerRef: RefObject<HTMLDivElement | null>,
   isNearBottomRef: RefObject<boolean>,
-  rebindKey: string,
-): void {
-  useEffect(() => {
-    if (typeof ResizeObserver === 'undefined') return undefined;
-    let resizeObserver: ResizeObserver | null = null;
-    let mountObserver: MutationObserver | null = null;
-    let detachListeners: (() => void) | null = null;
+): RefObject<HTMLDivElement | null> {
+  const isNearBottomLatestRef = useRef(isNearBottomRef);
+  isNearBottomLatestRef.current = isNearBottomRef;
 
-    const attach = () => {
-      const container = containerRef.current;
-      if (!container) return false;
+  const stateRef = useRef<{
+    node: HTMLDivElement | null;
+    detach: (() => void) | null;
+    bind: (container: HTMLDivElement | null) => void;
+    refObject: RefObject<HTMLDivElement | null>;
+  } | null>(null);
+
+  if (!stateRef.current) {
+    const detachCurrent = () => {
+      stateRef.current?.detach?.();
+      if (stateRef.current) stateRef.current.detach = null;
+    };
+
+    const bind = (container: HTMLDivElement | null) => {
+      if (!stateRef.current) return;
+      if (container === stateRef.current.node && (container === null || stateRef.current.detach !== null)) {
+        return;
+      }
+      detachCurrent();
+      stateRef.current.node = container;
+      if (!container || typeof ResizeObserver === 'undefined') return;
       const content = container.querySelector<HTMLElement>('.session-tui-history-content') ?? container.firstElementChild;
-      if (!content) return false;
+      if (!content) return;
 
       let lastScrollHeight = container.scrollHeight;
       let lastClientHeight = container.clientHeight;
@@ -41,18 +54,14 @@ export function useChatAutoFollow(
       };
       container.addEventListener('pointerdown', noteUserInteraction, { passive: true });
       container.addEventListener('keydown', noteUserInteraction, { passive: true });
-      detachListeners = () => {
-        container.removeEventListener('pointerdown', noteUserInteraction);
-        container.removeEventListener('keydown', noteUserInteraction);
-      };
 
-      resizeObserver = new ResizeObserver(() => {
+      const resizeObserver = new ResizeObserver(() => {
         const nextScrollHeight = container.scrollHeight;
         const nextClientHeight = container.clientHeight;
         const grew = nextScrollHeight > lastScrollHeight || nextClientHeight < lastClientHeight;
         lastScrollHeight = nextScrollHeight;
         lastClientHeight = nextClientHeight;
-        if (!grew || !isNearBottomRef.current) return;
+        if (!grew || !isNearBottomLatestRef.current.current) return;
         if (Date.now() - lastUserInteractionAt < USER_INTERACTION_SUPPRESS_MS) return;
         if (nextScrollHeight - container.scrollTop - nextClientHeight > 1) {
           container.scrollTop = nextScrollHeight;
@@ -60,24 +69,35 @@ export function useChatAutoFollow(
       });
       resizeObserver.observe(content);
       resizeObserver.observe(container);
-      return true;
+
+      stateRef.current.detach = () => {
+        resizeObserver.disconnect();
+        container.removeEventListener('pointerdown', noteUserInteraction);
+        container.removeEventListener('keydown', noteUserInteraction);
+      };
     };
 
-    // AgentChatSection is lazy-loaded, so containerRef.current may mount after this effect runs.
-    if (!attach() && typeof MutationObserver !== 'undefined' && document.body) {
-      mountObserver = new MutationObserver(() => {
-        if (attach()) {
-          mountObserver?.disconnect();
-          mountObserver = null;
-        }
-      });
-      mountObserver.observe(document.body, { childList: true, subtree: true });
+    const refObject = {} as { current: HTMLDivElement | null };
+    Object.defineProperty(refObject, 'current', {
+      enumerable: true,
+      configurable: true,
+      get: () => stateRef.current?.node ?? null,
+      set: (node: HTMLDivElement | null) => bind(node),
+    });
+
+    stateRef.current = { node: null, detach: null, bind, refObject };
+  }
+
+  useEffect(() => {
+    const state = stateRef.current;
+    if (state?.node && !state.detach) {
+      state.bind(state.node);
     }
-
     return () => {
-      mountObserver?.disconnect();
-      resizeObserver?.disconnect();
-      detachListeners?.();
+      stateRef.current?.detach?.();
+      if (stateRef.current) stateRef.current.detach = null;
     };
-  }, [containerRef, isNearBottomRef, rebindKey]);
+  }, []);
+
+  return stateRef.current.refObject;
 }

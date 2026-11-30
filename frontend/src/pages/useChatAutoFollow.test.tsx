@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { cleanup, render } from '@testing-library/react';
-import { useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useChatAutoFollow } from './useChatAutoFollow';
@@ -24,9 +23,8 @@ function setMetrics(el: HTMLElement, scrollHeight: number, clientHeight: number,
   el.scrollTop = scrollTop;
 }
 
-function Harness({ isNearBottom, rebindKey }: { isNearBottom: { current: boolean }; rebindKey: string }) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  useChatAutoFollow(containerRef, isNearBottom, rebindKey);
+function Harness({ isNearBottom }: { isNearBottom: { current: boolean } }) {
+  const containerRef = useChatAutoFollow(isNearBottom);
   return (
     <div ref={containerRef} className="session-tui-history">
       <div className="session-tui-history-frame">
@@ -45,11 +43,12 @@ describe('useChatAutoFollow', () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it('pins to bottom when content grows or viewport shrinks while isNearBottom is true', () => {
     const isNearBottom = { current: true };
-    const { container } = render(<Harness isNearBottom={isNearBottom} rebindKey="chat:s1:1" />);
+    const { container } = render(<Harness isNearBottom={isNearBottom} />);
     const scroller = container.querySelector('.session-tui-history') as HTMLElement;
     const observer = FakeResizeObserver.instances[0];
     expect(observer.observed).toHaveLength(2);
@@ -72,7 +71,7 @@ describe('useChatAutoFollow', () => {
 
   it('never moves scrollTop when isNearBottom is false (member scrolled up)', () => {
     const isNearBottom = { current: false };
-    const { container } = render(<Harness isNearBottom={isNearBottom} rebindKey="chat:s1:1" />);
+    const { container } = render(<Harness isNearBottom={isNearBottom} />);
     const scroller = container.querySelector('.session-tui-history') as HTMLElement;
     const observer = FakeResizeObserver.instances[0];
 
@@ -86,7 +85,7 @@ describe('useChatAutoFollow', () => {
 
   it('does not touch scrollTop on height reductions (never fights smooth scrolls or collapsing folds)', () => {
     const isNearBottom = { current: true };
-    const { container } = render(<Harness isNearBottom={isNearBottom} rebindKey="chat:s1:1" />);
+    const { container } = render(<Harness isNearBottom={isNearBottom} />);
     const scroller = container.querySelector('.session-tui-history') as HTMLElement;
     const observer = FakeResizeObserver.instances[0];
 
@@ -98,44 +97,77 @@ describe('useChatAutoFollow', () => {
     expect(scroller.scrollTop).toBe(480);
   });
 
-  it('attaches once containerRef mounts asynchronously (lazy AgentChatSection)', async () => {
-    const isNearBottom = { current: true };
-    function LazyHarness({ show }: { show: boolean }) {
-      const containerRef = useRef<HTMLDivElement>(null);
-      useChatAutoFollow(containerRef, isNearBottom, 'chat:s1:1');
-      return show ? (
-        <div ref={containerRef} className="session-tui-history">
-          <div className="session-tui-history-content">messages</div>
-        </div>
-      ) : null;
+  it('does not follow growth within the short window after a tap or key press inside the container (Item A)', () => {
+    vi.useFakeTimers();
+    try {
+      const isNearBottom = { current: true };
+      const { container } = render(<Harness isNearBottom={isNearBottom} />);
+      const scroller = container.querySelector('.session-tui-history') as HTMLElement;
+      const observer = FakeResizeObserver.instances[0];
+
+      setMetrics(scroller, 1200, 600, 600);
+      observer.trigger();
+
+      // Member taps inside the conversation (e.g. expanding 完整设定 or 做了 N 步) -> 600px growth must not move scrollTop.
+      scroller.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      setMetrics(scroller, 1800, 600, 600);
+      observer.trigger();
+      expect(scroller.scrollTop).toBe(600);
+
+      // Same 600px growth after the suppression window (with no tap) follows to the bottom.
+      vi.advanceTimersByTime(900);
+      setMetrics(scroller, 2400, 600, 600);
+      observer.trigger();
+      expect(scroller.scrollTop).toBe(2400);
+    } finally {
+      vi.useRealTimers();
     }
-
-    const { container, rerender } = render(<LazyHarness show={false} />);
-    expect(FakeResizeObserver.instances).toHaveLength(0);
-
-    rerender(<LazyHarness show={true} />);
-    await Promise.resolve();
-    expect(FakeResizeObserver.instances).toHaveLength(1);
-
-    const scroller = container.querySelector('.session-tui-history') as HTMLElement;
-    setMetrics(scroller, 600, 600, 0);
-    FakeResizeObserver.instances[0].trigger();
-    setMetrics(scroller, 680, 600, 0);
-    FakeResizeObserver.instances[0].trigger();
-    expect(scroller.scrollTop).toBe(680);
   });
 
-  it('disconnects on unmount and rebinds when rebindKey changes', () => {
+  it('uses no MutationObserver on document.body when unmounted and reattaches on remount under the same session (Item B)', () => {
+    const observeSpy = vi.spyOn(MutationObserver.prototype, 'observe');
     const isNearBottom = { current: true };
-    const { rerender, unmount } = render(<Harness isNearBottom={isNearBottom} rebindKey="chat:s1:0" />);
-    expect(FakeResizeObserver.instances).toHaveLength(1);
-    const first = FakeResizeObserver.instances[0];
+    let capturedRef: { current: HTMLDivElement | null } | null = null;
+    function RemountHarness({ mode }: { mode: 'none' | 'first' | 'second' }) {
+      const containerRef = useChatAutoFollow(isNearBottom);
+      capturedRef = containerRef;
+      if (mode === 'none') return <div>settings tab</div>;
+      return (
+        <div key={mode} ref={containerRef} className="session-tui-history">
+          <div className="session-tui-history-content">{mode}</div>
+        </div>
+      );
+    }
 
-    rerender(<Harness isNearBottom={isNearBottom} rebindKey="chat:s2:1" />);
-    expect(first.disconnected).toBe(true);
+    const { container, rerender, unmount } = render(<RemountHarness mode="none" />);
+    expect(observeSpy).not.toHaveBeenCalled();
+    expect(FakeResizeObserver.instances).toHaveLength(0);
+    expect(capturedRef!.current).toBeNull();
+
+    rerender(<RemountHarness mode="first" />);
+    expect(FakeResizeObserver.instances).toHaveLength(1);
+    const firstObserver = FakeResizeObserver.instances[0];
+    expect(capturedRef!.current).toBe(container.querySelector('.session-tui-history'));
+
+    // Unmount and mount a new container under the SAME session (no rebindKey at all).
+    rerender(<RemountHarness mode="none" />);
+    expect(firstObserver.disconnected).toBe(true);
+    expect(capturedRef!.current).toBeNull();
+
+    rerender(<RemountHarness mode="second" />);
     expect(FakeResizeObserver.instances).toHaveLength(2);
+    const secondObserver = FakeResizeObserver.instances[1];
+    expect(secondObserver.disconnected).toBe(false);
+
+    const scroller = container.querySelector('.session-tui-history') as HTMLElement;
+    expect(capturedRef!.current).toBe(scroller);
+    setMetrics(scroller, 600, 600, 0);
+    secondObserver.trigger();
+    setMetrics(scroller, 1200, 600, 0);
+    secondObserver.trigger();
+    expect(scroller.scrollTop).toBe(1200);
 
     unmount();
-    expect(FakeResizeObserver.instances[1].disconnected).toBe(true);
+    expect(secondObserver.disconnected).toBe(true);
   });
 });

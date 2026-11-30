@@ -1477,7 +1477,8 @@ function AgentDetailInner() {
 
     const [createdAgentId, setCreatedAgentId] = useState<string | null>(null);
     const chatEndRef = useRef<HTMLDivElement>(null);
-    const chatContainerRef = useRef<HTMLDivElement>(null);
+    const isNearBottom = useRef(true);
+    const chatContainerRef = useChatAutoFollow(isNearBottom);
     const chatInputRef = useRef<HTMLTextAreaElement>(null);
 
     // Settings form local state
@@ -1774,7 +1775,6 @@ function AgentDetailInner() {
     }, [canLoadAgentScopedData, activeTab, id, activeSession?.id, activeSession?.operator_view, activeOperatorSessionAuthorized, activeSession?.is_pending_session_lookup, sessionAccessError, operatorAuthorityScope]);
 
     // Smart scroll: only auto-scroll if user is at the bottom
-    const isNearBottom = useRef(true);
     const isFirstLoad = useRef(true);
     const [showScrollBtn, setShowScrollBtn] = useState(false);
     // Read-only history scroll-to-bottom
@@ -1838,7 +1838,6 @@ function AgentDetailInner() {
             chatEndRef.current.scrollIntoView({ behavior: 'instant' as ScrollBehavior });
         }
     }, [chatMessages]);
-    useChatAutoFollow(chatContainerRef, isNearBottom, `${activeTab}:${activeSession?.id ?? ''}:${chatMessages.length > 0 ? 1 : 0}`);
 
     // Auto-focus input when switching sessions
     useEffect(() => {

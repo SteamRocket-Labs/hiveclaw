@@ -155,6 +155,7 @@ vi.mock('../../components/AppDialogs', () => ({
 }));
 
 import WorkspaceDigitalEmployeesSection from './WorkspaceDigitalEmployeesSection';
+import { AGENT_DETAIL_TABS, getAgentDetailHashTab, isSessionWorkbenchRoute } from '../agent-detail/agentDetailPolicy';
 
 describe('WorkspaceDigitalEmployeesSection', () => {
   beforeEach(() => {
@@ -226,6 +227,39 @@ describe('WorkspaceDigitalEmployeesSection', () => {
     expect(markup).toContain('Deactivate');
     expect(markup).toContain('Change owner');
     expect(markup).toContain('System protected');
+  });
+
+  it('hidden item 15: gives an admin an entry to a colleague’s conversations that opens the existing admin session browser, and says viewing is audited', () => {
+    const markup = renderToStaticMarkup(<WorkspaceDigitalEmployeesSection selectedTenantId="tenant-1" />);
+
+    const active = markup.split('AI Product Manager')[1].split('</tr>')[0];
+    expect(active).toContain('View conversations');
+    expect(active).toContain('href="/agents/agent-1?manage=true#chat"');
+    expect(active).toContain('href="/agents/agent-1"'); // Detail is unchanged
+    const inactive = markup.split('Resting analyst')[1].split('</tr>')[0];
+    expect(inactive).toContain('href="/agents/inactive-employee?manage=true#chat"');
+    // the protected system employee has no entry
+    const protectedRow = markup.split('href="/agents/hr-agent-1"')[1].split('</tr>')[0];
+    expect(protectedRow).not.toContain('View conversations');
+    expect(markup).toContain('Viewing is recorded in the audit log.');
+
+    // The link lands on the chat tab in management mode, which is where AgentDetail lists every
+    // person's conversations for an administrator (not the personal chat workbench).
+    const target = new URL('/agents/agent-1?manage=true#chat', 'http://hive.test');
+    expect(getAgentDetailHashTab(target.hash, AGENT_DETAIL_TABS)).toBe('chat');
+    expect(isSessionWorkbenchRoute('chat', target.search)).toBe(false);
+  });
+
+  it('hidden item 15: platform administrators get the same entry; plain members never see it', () => {
+    auth.role = 'platform_admin';
+    expect(renderToStaticMarkup(<WorkspaceDigitalEmployeesSection selectedTenantId="tenant-1" />))
+      .toContain('href="/agents/agent-1?manage=true#chat"');
+
+    auth.role = 'member';
+    const memberMarkup = renderToStaticMarkup(<WorkspaceDigitalEmployeesSection selectedTenantId="tenant-1" />);
+    expect(memberMarkup).not.toContain('View conversations');
+    expect(memberMarkup).not.toContain('manage=true');
+    expect(memberMarkup).not.toContain('recorded in the audit log');
   });
 
   it('keeps plain members out of the company employee management surface', () => {

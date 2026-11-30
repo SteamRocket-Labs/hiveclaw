@@ -3261,6 +3261,8 @@
       "save": "保存",
       "saving": "保存中...",
       "saved": "已保存",
+      "saveFailed": "保存设置失败，请重试。",
+      "saveForbidden": "没有权限保存这项修改。想换模型，请联系公司管理员。",
       "sessionPermissionDefault": {
         "title": "新对话默认模式",
         "description": "选择这个员工开启新对话时默认使用的权限模式。",
@@ -7092,7 +7094,7 @@
         "identitySaveFailed": "保存失败，请重试。",
         "model": "模型",
         "modelManageDesc": "从公司已启用的模型里选择，或跟随公司默认。",
-        "modelReadonlyDesc": "需要这位同事的管理权限才能换。",
+        "modelReadonlyDesc": "公司管理员给它选的。想换，跟管理员说一声。",
         "modelSaveFailed": "更换模型失败，请重试。",
         "modelUnset": "使用公司默认模型",
         "adminSet": "管理员设",

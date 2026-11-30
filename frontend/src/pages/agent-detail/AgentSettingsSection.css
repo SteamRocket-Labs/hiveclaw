@@ -587,3 +587,39 @@
 .agent-settings-hook-receipt small {
   color: var(--warning);
 }
+
+/* ── Read-only model row (non-admin viewers) ────────────── */
+
+.agent-settings-model-readonly {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.agent-settings-model-readonly-main {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.agent-settings-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--text-row);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  flex: none;
+}
+
+.agent-settings-lock svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

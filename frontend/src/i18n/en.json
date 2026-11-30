@@ -3258,6 +3258,8 @@
       "save": "Save",
       "saving": "Saving...",
       "saved": "Saved",
+      "saveFailed": "Could not save settings. Please try again.",
+      "saveForbidden": "You do not have permission to save this change. Ask a company admin if you want to switch the model.",
       "sessionPermissionDefault": {
         "title": "New conversation default",
         "description": "Choose the permission mode used when this employee starts a new conversation.",
@@ -7092,7 +7094,7 @@
         "identitySaveFailed": "Could not save identity. Please try again.",
         "model": "Model",
         "modelManageDesc": "Choose from enabled company models, or follow the company default.",
-        "modelReadonlyDesc": "Requires manage permission for this colleague to change.",
+        "modelReadonlyDesc": "Chosen by your company admin. Ask an admin if you want to switch.",
         "modelSaveFailed": "Could not save model. Please try again.",
         "modelUnset": "Company default model",
         "adminSet": "Admin set",

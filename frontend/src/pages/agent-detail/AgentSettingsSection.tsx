@@ -11,8 +11,10 @@ import { triggerApi } from '../../api/domains/triggers';
 import AgentActionPolicyCard from './AgentActionPolicyCard';
 import './AgentSettingsSection.css';
 import CommandEnvironment from '../../components/CommandEnvironment';
+import { isScopedBusinessAdminForAgent } from '../../roles';
 import { useAuthStore } from '../../stores';
 import { useAssistantAgentId } from '../assistant/assistantScope';
+import { SettingsIcon } from '../my-settings/settingsIcons';
 
 type AgentSettingsForm = {
   primary_model_id: string;
@@ -207,6 +209,8 @@ export default function AgentSettingsSection({
   const [operatorGrantReason, setOperatorGrantReason] = React.useState('');
   const [operatorGrantSaving, setOperatorGrantSaving] = React.useState(false);
   const [operatorGrantError, setOperatorGrantError] = React.useState('');
+  const [modelTouched, setModelTouched] = React.useState({ primary: false, fallback: false });
+  const canChangeModel = isScopedBusinessAdminForAgent(user, agent);
   const { data: permissionData, isLoading: permissionsLoading } = useQuery({
     queryKey: ['agent-permissions', agentId],
     queryFn: () => agentApi.getPermissions(agentId),
@@ -225,13 +229,24 @@ export default function AgentSettingsSection({
   });
 
   React.useEffect(() => {
+    setModelTouched({ primary: false, fallback: false });
+  }, [agentId]);
+
+  React.useEffect(() => {
     setPatrolForm(persistedPatrolForm);
     setPatrolPlanDecisionPending(false);
   }, [persistedPatrolForm]);
 
+  const savedPrimaryModelId = agent?.primary_model_id || '';
+  const savedFallbackModelId = agent?.fallback_model_id || '';
+  const primaryModelChanged =
+    canChangeModel && modelTouched.primary && settingsForm.primary_model_id !== savedPrimaryModelId;
+  const fallbackModelChanged =
+    canChangeModel && modelTouched.fallback && settingsForm.fallback_model_id !== savedFallbackModelId;
+
   const hasChanges =
-    settingsForm.primary_model_id !== (agent?.primary_model_id || '') ||
-    settingsForm.fallback_model_id !== (agent?.fallback_model_id || '') ||
+    primaryModelChanged ||
+    fallbackModelChanged ||
     settingsForm.max_triggers !== ((agent as any)?.max_triggers ?? 20) ||
     settingsForm.min_poll_interval_min !== ((agent as any)?.min_poll_interval_min ?? 5) ||
     settingsForm.webhook_rate_limit !== ((agent as any)?.webhook_rate_limit ?? 5) ||
@@ -249,9 +264,7 @@ export default function AgentSettingsSection({
     onSetSettingsSaving(true);
     onSetSettingsError('');
     try {
-      const result: any = await agentApi.update(agentId, {
-        primary_model_id: settingsForm.primary_model_id || null,
-        fallback_model_id: settingsForm.fallback_model_id || null,
+      const payload: Record<string, unknown> = {
         max_triggers: settingsForm.max_triggers,
         min_poll_interval_min: settingsForm.min_poll_interval_min,
         webhook_rate_limit: settingsForm.webhook_rate_limit,
@@ -261,9 +274,17 @@ export default function AgentSettingsSection({
         smart_model_routing: settingsForm.smart_model_routing_enabled
           ? { enabled: true, max_simple_chars: 160, max_simple_words: 28 }
           : null,
-      } as any);
+      };
+      if (primaryModelChanged) {
+        payload.primary_model_id = settingsForm.primary_model_id || null;
+      }
+      if (fallbackModelChanged) {
+        payload.fallback_model_id = settingsForm.fallback_model_id || null;
+      }
+      const result: any = await agentApi.update(agentId, payload as any);
       queryClient.setQueryData(['agent', agentId], (current: any) => ({ ...(current || {}), ...(result || {}) }));
       queryClient.invalidateQueries({ queryKey: ['agent', agentId] });
+      setModelTouched({ primary: false, fallback: false });
       onResetSettingsInit();
 
       const clamped = result?._clamped_fields;
@@ -282,7 +303,18 @@ export default function AgentSettingsSection({
       onSetSettingsSaved(true);
       setTimeout(() => onSetSettingsSaved(false), 2000);
     } catch (e: any) {
-      onSetSettingsError(e?.message || 'Failed to save');
+      if (e?.status === 403 || e?.response?.status === 403) {
+        onSetSettingsError(
+          t(
+            'agent.settings.saveForbidden',
+            'You do not have permission to save this change. Ask a company admin if you want to switch the model.',
+          ),
+        );
+      } else {
+        onSetSettingsError(
+          e?.message || t('agent.settings.saveFailed', 'Could not save settings. Please try again.'),
+        );
+      }
     } finally {
       onSetSettingsSaving(false);
     }
@@ -771,62 +803,107 @@ export default function AgentSettingsSection({
       <div className="card agent-settings-card">
         <h4 className="agent-settings-card-title">{t('agent.settings.modelConfig')}</h4>
         <div className="agent-settings-field-col">
-          <div>
-            <label className="agent-settings-label">{t('agent.settings.primaryModel')}</label>
-            <select
-              className="input"
-              value={settingsForm.primary_model_id}
-              onChange={(e) => onSettingsFormChange((f) => ({ ...f, primary_model_id: e.target.value }))}
-            >
-              <option value="">--</option>
-              {llmModels.filter((m: any) => m.enabled || m.id === settingsForm.primary_model_id).map((m: any) => (
-                <option key={m.id} value={m.id}>
-                  {m.label} ({m.provider}/{m.model}){!m.enabled ? ` [${t('enterprise.llm.disabled', 'Disabled')}]` : ''}
-                </option>
-              ))}
-            </select>
-            {settingsForm.primary_model_id && llmModels.some((m: any) => m.id === settingsForm.primary_model_id && !m.enabled) && (
-              <div className="agent-settings-hint agent-settings-hint-error">
-                {t('agent.settings.modelDisabledWarning', 'This model has been disabled by admin. The agent will automatically use the fallback model.')}
+          {canChangeModel ? (
+            <>
+              <div>
+                <label className="agent-settings-label">{t('agent.settings.primaryModel')}</label>
+                <select
+                  className="input"
+                  value={settingsForm.primary_model_id}
+                  onChange={(e) => {
+                    setModelTouched((prev) => ({ ...prev, primary: true }));
+                    onSettingsFormChange((f) => ({ ...f, primary_model_id: e.target.value }));
+                  }}
+                >
+                  <option value="">--</option>
+                  {llmModels.filter((m: any) => m.enabled || m.id === settingsForm.primary_model_id).map((m: any) => (
+                    <option key={m.id} value={m.id}>
+                      {m.label} ({m.provider}/{m.model}){!m.enabled ? ` [${t('enterprise.llm.disabled', 'Disabled')}]` : ''}
+                    </option>
+                  ))}
+                </select>
+                {settingsForm.primary_model_id && llmModels.some((m: any) => m.id === settingsForm.primary_model_id && !m.enabled) && (
+                  <div className="agent-settings-hint agent-settings-hint-error">
+                    {t('agent.settings.modelDisabledWarning', 'This model has been disabled by admin. The agent will automatically use the fallback model.')}
+                  </div>
+                )}
+                {!settingsForm.primary_model_id && settingsForm.fallback_model_id && (() => {
+                  const fb = llmModels.find((m: any) => m.id === settingsForm.fallback_model_id);
+                  return fb ? (
+                    <div className="agent-settings-hint agent-settings-hint-accent">
+                      {t('agent.settings.usingFallback', { model: fb.label })}
+                    </div>
+                  ) : null;
+                })()}
+                {!settingsForm.primary_model_id && !settingsForm.fallback_model_id && llmModels.length > 0 && (
+                  <div className="agent-settings-hint agent-settings-hint-warning">
+                    {t('agent.settings.noModelWarning')}
+                  </div>
+                )}
+                <div className="agent-settings-hint">{t('agent.settings.primaryModel')}</div>
               </div>
-            )}
-            {!settingsForm.primary_model_id && settingsForm.fallback_model_id && (() => {
-              const fb = llmModels.find((m: any) => m.id === settingsForm.fallback_model_id);
-              return fb ? (
-                <div className="agent-settings-hint agent-settings-hint-accent">
-                  {t('agent.settings.usingFallback', { model: fb.label })}
+              <div>
+                <label className="agent-settings-label">{t('agent.settings.fallbackModel')}</label>
+                <select
+                  className="input"
+                  value={settingsForm.fallback_model_id}
+                  onChange={(e) => {
+                    setModelTouched((prev) => ({ ...prev, fallback: true }));
+                    onSettingsFormChange((f) => ({ ...f, fallback_model_id: e.target.value }));
+                  }}
+                >
+                  <option value="">--</option>
+                  {llmModels.filter((m: any) => m.enabled || m.id === settingsForm.fallback_model_id).map((m: any) => (
+                    <option key={m.id} value={m.id}>
+                      {m.label} ({m.provider}/{m.model}){!m.enabled ? ` [${t('enterprise.llm.disabled', 'Disabled')}]` : ''}
+                    </option>
+                  ))}
+                </select>
+                {settingsForm.fallback_model_id && llmModels.some((m: any) => m.id === settingsForm.fallback_model_id && !m.enabled) && (
+                  <div className="agent-settings-hint agent-settings-hint-error">
+                    {t('agent.settings.modelDisabledWarning', 'This model has been disabled by admin. The agent will automatically use the fallback model.')}
+                  </div>
+                )}
+                <div className="agent-settings-hint">{t('agent.settings.fallbackModel')}</div>
+              </div>
+            </>
+          ) : (() => {
+            const currentPrimary = llmModels.find((m: any) => m.id === savedPrimaryModelId);
+            const currentFallback = llmModels.find((m: any) => m.id === savedFallbackModelId);
+            const primaryLabel =
+              currentPrimary?.label
+              || currentPrimary?.model
+              || t('v3Settings.colleague.abilities.modelUnset', 'Company default model');
+            const fallbackLabel = currentFallback?.label || currentFallback?.model || '';
+            return (
+              <div className="agent-settings-model-readonly">
+                <div className="agent-settings-model-readonly-main">
+                  <div className="agent-settings-inset-name">{primaryLabel}</div>
+                  {fallbackLabel && (
+                    <div className="agent-settings-hint">
+                      {t('agent.settings.fallbackModel')}: {fallbackLabel}
+                    </div>
+                  )}
+                  <div className="agent-settings-hint">
+                    {t(
+                      'v3Settings.colleague.abilities.modelReadonlyDesc',
+                      'Chosen by your company admin. Ask an admin if you want to switch.',
+                    )}
+                  </div>
+                  {savedPrimaryModelId && llmModels.some((m: any) => m.id === savedPrimaryModelId && !m.enabled) && (
+                    <div className="agent-settings-hint agent-settings-hint-error">
+                      {t('agent.settings.modelDisabledWarning', 'This model has been disabled by admin. The agent will automatically use the fallback model.')}
+                    </div>
+                  )}
                 </div>
-              ) : null;
-            })()}
-            {!settingsForm.primary_model_id && !settingsForm.fallback_model_id && llmModels.length > 0 && (
-              <div className="agent-settings-hint agent-settings-hint-warning">
-                {t('agent.settings.noModelWarning')}
+                <span className="agent-settings-lock">
+                  <SettingsIcon name="lock" />
+                  <span>{t('v3Settings.colleague.abilities.adminSet', 'Admin set')}</span>
+                </span>
               </div>
-            )}
-            <div className="agent-settings-hint">{t('agent.settings.primaryModel')}</div>
-          </div>
-          <div>
-            <label className="agent-settings-label">{t('agent.settings.fallbackModel')}</label>
-            <select
-              className="input"
-              value={settingsForm.fallback_model_id}
-              onChange={(e) => onSettingsFormChange((f) => ({ ...f, fallback_model_id: e.target.value }))}
-            >
-              <option value="">--</option>
-              {llmModels.filter((m: any) => m.enabled || m.id === settingsForm.fallback_model_id).map((m: any) => (
-                <option key={m.id} value={m.id}>
-                  {m.label} ({m.provider}/{m.model}){!m.enabled ? ` [${t('enterprise.llm.disabled', 'Disabled')}]` : ''}
-                </option>
-              ))}
-            </select>
-            {settingsForm.fallback_model_id && llmModels.some((m: any) => m.id === settingsForm.fallback_model_id && !m.enabled) && (
-              <div className="agent-settings-hint agent-settings-hint-error">
-                {t('agent.settings.modelDisabledWarning', 'This model has been disabled by admin. The agent will automatically use the fallback model.')}
-              </div>
-            )}
-            <div className="agent-settings-hint">{t('agent.settings.fallbackModel')}</div>
-          </div>
-          {settingsForm.fallback_model_id && (
+            );
+          })()}
+          {(canChangeModel ? settingsForm.fallback_model_id : savedFallbackModelId) && (
             <div className="agent-settings-inset-row">
               <div className="agent-settings-inset-grow">
                 <div className="agent-settings-inset-name">{t('agent.settings.smartRouting', 'Smart Model Routing')}</div>

@@ -12,7 +12,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
-import { COLLEAGUES, SESSION_ID, mockMemberApp } from './mockApi';
+import { COLLEAGUES, SESSION_ID, USER_ID, mockMemberApp } from './mockApi';
 import { mockLibraryApi } from './library.mocks';
 import { mockMessageState } from './messages.mocks';
 import { emptyConversation, inflightWork, manyColleagues, soloColleague } from './shell.mocks';
@@ -567,6 +567,98 @@ test('the first message after 新建对话 creates the new conversation and not 
     expect(posts[0], `attempt ${attempt}: the post creates a conversation`).toMatch(/\/sessions\/runs$/);
     expect(posts.some((path) => path.includes(SESSION_ID)), `attempt ${attempt}: the previous conversation got nothing`).toBe(false);
   }
+});
+
+// v3 w2 (item 6): loading text left on screen (run 50). A conversation that is already running, opened by its address
+// (the phone in run 50), showed the thread's own 「正在加载对话…」, a second one under it from the live connection, and a
+// plan card reading 「待办 · 正在加载工作状态… · 要几分钟」, before there was any plan. The footer line stayed after the
+// messages had loaded. There is one loading state now (the thread's) and it goes with the messages.
+for (const viewport of viewports) {
+  test(`a running conversation opened by address shows one loading state ${viewport.name}`, async ({ page }) => {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+    const mock = await mockMemberApp(page, { theme: 'light' });
+    await mockMessageState(page, 'report-s1');
+    // The reads of a running conversation are still on the way; the live connection is not ready yet.
+    await page.route(/\/sessions\/[^/]+\/transcript(\?.*)?$/, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 2_500));
+      await route.fallback();
+    });
+    await page.route(/\/sessions\/[^/]+\/work-ledger(\?.*)?$/, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 3_500));
+      await route.fallback();
+    });
+    await page.routeWebSocket('**/ws/**', () => undefined);
+    await page.goto(mock.paths.conversation);
+    await page.getByTestId('session-workbench').waitFor({ timeout: 90_000 });
+
+    const loading = page.getByTestId('session-loading-state');
+    await expect(loading).toHaveCount(1);
+    const bodyText = await page.locator('body').innerText();
+    expect(bodyText.match(/正在加载/g)?.length, 'one loading line while the messages load').toBe(1);
+    await expect(page.getByTestId('chat-work-ledger-dock'), 'no plan card until there is a plan').toHaveCount(0);
+    await expect(page.getByTestId('session-transport-status')).toHaveCount(0);
+    await page.screenshot({ path: `${W2_DIR}/loading-running-${viewport.name}.png` });
+
+    // The messages have loaded: nothing says "loading" any more, although the live connection is still not ready.
+    await expect(page.getByText('读这个文件，写一份简短的销售分析报告给我')).toBeVisible({ timeout: 10_000 });
+    await expect(loading).toHaveCount(0);
+    await expect(page.locator('body')).not.toContainText('正在加载');
+    expect(mock.unmocked).toEqual([]);
+  });
+}
+
+// v3 w2 (item 6): the sender's own screen. After the first send from a new conversation the message is there at once,
+// and the first seconds of the new conversation show no loading text and no plan card.
+test('the first send from a new conversation shows the message at once and no loading text', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  const mock = await mockMemberApp(page, { theme: 'light' });
+  const newId = '8e57a9e7-0000-4000-8000-000000000099';
+  const text = '帮我写一份周报';
+  const newSession = {
+    id: newId, agent_id: COLLEAGUES[0].id, user_id: USER_ID, title: '', source_channel: 'web', session_kind: 'human_chat',
+    created_at: '2026-11-29T09:00:00Z', last_message_at: '2026-11-29T09:00:00Z', message_count: 1, permission_mode: 'default',
+    is_current_user_session: true, read_only: false, operator_view: false,
+  };
+  let created = false;
+  await page.route(/\/api\/agents\/[^/]+\/sessions(\?.*)?$/, (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    return route.fulfill({ json: created ? [newSession] : [] });
+  });
+  await page.route(/\/api\/agents\/sessions\/sidebar(\?.*)?$/, (route) => route.fulfill({ json: [] }));
+  await page.route(/\/api\/agents\/[^/]+\/sessions\/runs$/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1_200));
+    created = true;
+    await route.fulfill({
+      status: 201,
+      json: { session: newSession, run: { run_id: 'run-new-1', status: 'running', can_cancel: true, created_at: '2026-11-29T09:00:01Z', started_at: '2026-11-29T09:00:01Z' } },
+    });
+  });
+  const slow = (pattern: RegExp, body: unknown, ms: number) => page.route(pattern, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, ms));
+    await route.fulfill({ json: body as never });
+  });
+  await slow(new RegExp(`/sessions/${newId}/transcript`), [], 4_000);
+  await slow(new RegExp(`/sessions/${newId}/work-ledger`), {
+    schema: 'agent_work_ledger_view.v1', session_id: newId, status: 'in_progress', todo_items: [], verification: [], progress: [], failures: [],
+    findings: [], evidence_refs: [], counts: { todos_total: 0, todos_complete: 0, todos_open: 0 },
+  }, 4_000);
+  await page.routeWebSocket('**/ws/**', () => undefined);
+  await page.goto(`/agents/${COLLEAGUES[0].id}#chat`);
+  const input = page.getByTestId('session-composer-input');
+  await expect(input).toBeVisible({ timeout: 90_000 });
+  await page.waitForTimeout(800);
+  await input.fill(text);
+  await page.keyboard.press('Enter');
+  await expect(page.getByText(text), 'the message is there at once').toBeVisible({ timeout: 1_000 });
+  await expect.poll(() => created, { message: 'the new conversation was created' }).toBe(true);
+  await page.waitForTimeout(800);
+  await expect(page.getByText(text)).toBeVisible();
+  await expect(page.getByTestId('chat-work-ledger-dock'), 'no plan card until there is a plan').toHaveCount(0);
+  await expect(page.locator('body')).not.toContainText('正在加载');
+  await page.screenshot({ path: `${W2_DIR}/first-send-mobile.png` });
+  expect(mock.unmocked).toEqual([]);
 });
 
 // Login: no prototype state; calm card on the page colour with the HiveClaw lockup.

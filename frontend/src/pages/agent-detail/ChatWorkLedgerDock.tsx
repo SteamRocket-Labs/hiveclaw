@@ -132,20 +132,11 @@ export default function ChatWorkLedgerDock({
     retry: live ? 3 : false,
   });
   const data = preferRuntimeLedger ? runtimeQuery.data : (sessionData ?? runtimeQuery.data);
-  const isLoading = sessionQuery.isLoading || (runtimeQueryEnabled && runtimeQuery.isLoading);
-  const todoItems = data?.todo_items ?? [];
-  const displayItems = isLoading
-    ? [
-        {
-          id: 'work-ledger-loading',
-          title: t('agent.chat.workLedger.loading', 'Loading work state...'),
-          status: 'pending',
-          required: false,
-        },
-      ]
-    : todoItems;
+  // v3 w2: no card until there is a plan. While the ledger loaded, a stand-in row made a one-task card with the long-task
+  // note ("待办 · 正在加载工作状态… · 要几分钟") in the first seconds of every new conversation (run 50).
+  const displayItems = data?.todo_items ?? [];
 
-  if ((!data && !isLoading) || displayItems.length === 0) {
+  if (displayItems.length === 0) {
     return null;
   }
   const counts = taskCounts(displayItems);

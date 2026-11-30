@@ -3045,7 +3045,6 @@
         "current": "Current",
         "next": "Next",
         "todos": "todos",
-        "loading": "Loading work state...",
         "loadFailed": "Work ledger is not available yet.",
         "todoTitle": "Todo",
         "openSuffix": "open",

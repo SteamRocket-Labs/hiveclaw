@@ -14,6 +14,12 @@ describe('SessionTransportStatus', () => {
     expect(renderToStaticMarkup(<SessionTransportStatus phase="connected" />)).toBe('');
   });
 
+  // v3 w2: 'initializing' is the first live connection starting, not the conversation loading. The thread has its own
+  // loading state; a second "loading" line under it stayed on screen after the messages had loaded (run 50).
+  it('renders no second loading line while the first live connection starts', () => {
+    expect(renderToStaticMarkup(<SessionTransportStatus phase="initializing" />)).toBe('');
+  });
+
   it('offers a manual reconnect without implying that the durable task stopped', () => {
     const reconnecting = renderToStaticMarkup(
       <SessionTransportStatus phase="reconnecting" attempt={2} onReconnect={vi.fn()} />,

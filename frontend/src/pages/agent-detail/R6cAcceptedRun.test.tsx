@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import zh from '../../i18n/zh.json';
 import { translateFromCatalog } from '../../test/i18nMock';
+import { saveShowProcessDetail } from '../../utils/processDetailPreference';
 import AgentChatSection from './AgentChatSection';
 import { applyTranscriptEvent, createEmptyTranscriptReplayState, type AgentChatMessage } from './chatRuntime';
 import { buildThreadTimeline } from '../session-workbench/timelineModel';
@@ -15,12 +16,13 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({
   i18n: { language: 'zh' },
 }) }));
 vi.mock('./ToolAccounts', () => ({ default: () => null }));
-afterEach(cleanup);
+afterEach(() => { cleanup(); saveShowProcessDetail(false); });
 
 const failed: AgentChatMessage = { id: 'input', role: 'user', content: '保留原任务',
   timestamp: '2026-11-09T00:00:00Z', sendState: 'failed', sendError: '消息未发送，请重试。', retrySend: () => {} };
 
 it.each([undefined, 'accepted-run'])('shows running block, header, panel and stop after a server frame, run id: %s', run_id => {
+  saveShowProcessDetail(true); // v3 w2: a member's rail mounts only with 显示详细过程 on
   const initial = { ...createEmptyTranscriptReplayState(), messages: [failed] };
   const accepted = applyTranscriptEvent(initial, { type: 'thinking', content: '正在检查资料。', run_id });
   const ref = React.createRef<any>();

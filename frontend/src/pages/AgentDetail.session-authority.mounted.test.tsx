@@ -8,6 +8,7 @@ import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react
 import { ApiError } from '../api/core';
 import { ccParityApi } from '../api/domains/ccParity';
 import type { ChatSession, SessionRun } from '../api/domains/chat';
+import { saveShowProcessDetail } from '../utils/processDetailPreference';
 import ArtifactContinuation from './agent-detail/ArtifactContinuation';
 import { StructuredToolResultBody } from './agent-detail/StructuredToolResult';
 import zh from '../i18n/zh.json';
@@ -303,7 +304,7 @@ beforeEach(() => {
   mocks.messageStore = null;
 });
 
-afterEach(() => { cleanup(); mocks.activeRunQueryClient?.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
+afterEach(() => { cleanup(); mocks.activeRunQueryClient?.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); saveShowProcessDetail(false); });
 
 it('reuses one input id for three failed retries on the child conversation answer control', async () => {
   mocks.sessionId = 'child-session';
@@ -1262,6 +1263,8 @@ async function receiveRunEvents(events: ReturnType<typeof activeRunEvent>[], tra
 }
 
 function expectMemberRunState(state: string) {
+  // v3 w2: a member's rail mounts only with 显示详细过程 on; turning it on re-renders the mounted page.
+  act(() => saveShowProcessDetail(true));
   if (screen.getByTestId('session-runtime-panel').classList.contains('is-collapsed')) {
     fireEvent.click(screen.getByTestId('session-runtime-collapse-toggle'));
   }

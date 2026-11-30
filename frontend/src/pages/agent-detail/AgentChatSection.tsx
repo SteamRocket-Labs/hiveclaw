@@ -978,6 +978,7 @@ function AgentChatSection({
   const operatorView = activeSession?.operator_view === true;
   const normalizedOperatorReason = operatorReason.trim();
   const operatorReadEnabled = !operatorView || Boolean(isAdmin && normalizedOperatorReason);
+  const showRuntimePanel = useShowProcessDetail() || operatorView; // v3 w2: members see the rail only with 显示详细过程 on
   const sessionAuthorityMode = operatorView ? 'operator' : 'owner';
   const operatorReasonQueryKey = operatorView ? [normalizedOperatorReason] : [];
   const sessionOperatorOptions = operatorSessionRequestOptions(operatorView, normalizedOperatorReason);
@@ -2363,7 +2364,7 @@ function AgentChatSection({
       {/* v3-cards canvas end */}
       {/* v3-cards: 详细记录 drawer, opened by openDetailedRecord() from the message list or the failure card */}
       <DetailedRecordDrawer messages={visibleTimeline} sessionId={activeSessionId} live={sessionWorkLedgerLive} />
-      {activeSession && operatorReadEnabled ? (
+      {activeSession && operatorReadEnabled && showRuntimePanel ? (
         <SessionRuntimePanel
           messages={visibleTimeline}
           sessionWorkbench={sessionWorkbench}

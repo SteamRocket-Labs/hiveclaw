@@ -409,6 +409,15 @@ function findElementByTestId(node: React.ReactNode, testId: string): React.React
   throw new Error(`Unable to find ${testId}`);
 }
 
+// v3 w2: a member's rail mounts only with 显示详细过程 on, and renderToStaticMarkup reads the server snapshot (off).
+// The five ordinary-user rail tests set this flag to read the rail they are about; everything else keeps the default.
+const processDetail = vi.hoisted(() => ({ on: false }));
+vi.mock('../../utils/processDetailPreference', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../utils/processDetailPreference')>()),
+  useShowProcessDetail: () => processDetail.on,
+}));
+afterEach(() => { processDetail.on = false; });
+
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string, fallbackOrOptions?: string | Record<string, unknown>, options?: Record<string, unknown>) => {
@@ -3946,6 +3955,7 @@ describe('AgentDetail extracted sections', () => {
   });
 
   it('keeps raw tool-produced workspace artifacts out of user-facing delivery cards', () => {
+    processDetail.on = true; // v3 w2: the member's rail is mounted only with 显示详细过程 on
     const markup = renderToStaticMarkup(
       <AgentChatSection
         agent={{ id: 'agent-1', name: 'Release Bot' }}
@@ -4342,6 +4352,7 @@ describe('AgentDetail extracted sections', () => {
   });
 
   it('keeps child session runtime evidence behind the collapsed ordinary-user rail', () => {
+    processDetail.on = true; // v3 w2: the member's rail is mounted only with 显示详细过程 on
     const markup = renderToStaticMarkup(
       <AgentChatSection
         agent={{ id: 'agent-1', name: 'Release Bot' }}
@@ -5180,6 +5191,7 @@ describe('AgentDetail extracted sections', () => {
   });
 
   it('keeps the ordinary-user runtime rail collapsed with glanceable live counts on first render', () => {
+    processDetail.on = true; // v3 w2: the member's rail is mounted only with 显示详细过程 on
     const markup = renderToStaticMarkup(
       <AgentChatSection
         agent={{ id: 'agent-1', name: 'Runtime Bot' }}
@@ -5365,6 +5377,7 @@ describe('AgentDetail extracted sections', () => {
   });
 
   it('omits repeated artifact counts and keeps the ordinary-user rail collapsed by default', () => {
+    processDetail.on = true; // v3 w2: the member's rail is mounted only with 显示详细过程 on
     const markup = renderToStaticMarkup(
       <AgentChatSection
         agent={{ id: 'agent-1', name: 'Runtime Bot' }}
@@ -5471,6 +5484,7 @@ describe('AgentDetail extracted sections', () => {
   });
 
   it('keeps one-shot Sub-agent worker detail behind the collapsed ordinary-user rail', () => {
+    processDetail.on = true; // v3 w2: the member's rail is mounted only with 显示详细过程 on
     const markup = renderToStaticMarkup(
       <AgentChatSection
         agent={{ id: 'agent-1', name: 'Runtime Bot' }}

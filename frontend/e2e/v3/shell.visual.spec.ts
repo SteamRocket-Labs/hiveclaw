@@ -14,6 +14,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { COLLEAGUES, mockMemberApp } from './mockApi';
 import { mockLibraryApi } from './library.mocks';
+import { mockMessageState } from './messages.mocks';
 import { emptyConversation, inflightWork, manyColleagues, soloColleague } from './shell.mocks';
 
 const OUT_DIR = '/Users/rocky243/hiveclaw-evidence/p1/ui-v3/shell-fix';
@@ -475,6 +476,59 @@ for (const viewport of viewports) {
     expect(mock.unmocked, 'every /api request of this screen should be mocked').toEqual([]);
   });
 }
+
+// v3 w2 (item 2): a member's conversation shows the conversation only. The collapsed 工作区 rail used to sit at the right
+// edge of every conversation and, at 390, narrowed the composer until its placeholder wrapped. The rail comes back with
+// 我的设置 › 显示 › 显示详细过程 (checked at desktop). hello-s1 and report-s3 are the two states run 50 shot with the rail.
+for (const viewport of viewports) {
+  for (const state of ['hello-s1', 'report-s3'] as const) {
+    test(`${state} has no workspace rail and a one-line placeholder ${viewport.name}`, async ({ page }) => {
+      await mkdir(W2_DIR, { recursive: true });
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+      const mock = await mockMemberApp(page, { theme: 'light' });
+      if (state === 'hello-s1') {
+        await soloColleague(page);
+        await emptyConversation(page);
+      } else {
+        await mockMessageState(page, 'report-s3');
+      }
+      await page.goto(mock.paths.conversation);
+      const input = page.getByTestId('session-composer-input');
+      await expect(input).toBeVisible({ timeout: 90_000 }); // a cold dev server compiles the app on first load
+      if (state === 'report-s3') await expect(page.getByText('报告写好了：20 单')).toBeVisible();
+      await page.waitForLoadState('networkidle');
+      await expect(page.getByTestId('session-runtime-panel'), 'no workspace rail in a member conversation').toHaveCount(0);
+      await expect(page.locator('.session-runtime-collapsed-label'), 'nor its 工作区 label at the right edge').toHaveCount(0);
+      const fit = await input.evaluate((el: HTMLTextAreaElement) => {
+        const cs = getComputedStyle(el);
+        const ctx = document.createElement('canvas').getContext('2d')!;
+        ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+        return {
+          placeholder: el.placeholder,
+          text: Math.ceil(ctx.measureText(el.placeholder).width),
+          room: Math.floor(el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)),
+        };
+      });
+      expect(fit.text, `the placeholder "${fit.placeholder}" fits on one line`).toBeLessThanOrEqual(fit.room);
+      await page.screenshot({ path: `${W2_DIR}/${state}-${viewport.name}.png` });
+      await noHorizontalScroll(page);
+      expect(mock.unmocked).toEqual([]);
+    });
+  }
+}
+
+test('report-s3 with 显示详细过程 on brings the workspace rail back', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  await page.addInitScript(() => localStorage.setItem('hc.showProcessDetail', '1'));
+  const mock = await mockMemberApp(page, { theme: 'light' });
+  await mockMessageState(page, 'report-s3');
+  await page.goto(mock.paths.conversation);
+  await expect(page.getByText('报告写好了：20 单')).toBeVisible();
+  await expect(page.getByTestId('session-runtime-panel')).toHaveCount(1);
+  expect(mock.unmocked).toEqual([]);
+});
 
 // Login: no prototype state; calm card on the page colour with the HiveClaw lockup.
 for (const viewport of viewports) {

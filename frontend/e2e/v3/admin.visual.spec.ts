@@ -53,10 +53,10 @@ const STATES: AdminStateSpec[] = [
       await expect(page.getByText('周报助手')).toBeVisible();
       await expect(page.getByText('公司默认')).toBeVisible();
       // v3 w2: an admin can open a colleague's conversations from here; viewing is audited
-      // v3 w3: row actions sit behind the per-row 更多 menu so the 1440 table fits without clipping
+      // v3 w3: row actions sit behind the per-row 更多 menu (role="menu"/"menuitem") so the 1440 table fits without clipping
       const row = page.locator('tr', { hasText: '周报助手' });
       await row.getByRole('button', { name: '更多' }).click();
-      await expect(row.getByRole('link', { name: '查看对话' })).toHaveAttribute('href', /\/agents\/[^/]+\?manage=true#chat$/);
+      await expect(row.getByRole('menuitem', { name: '查看对话' })).toHaveAttribute('href', /\/agents\/[^/]+\?manage=true#chat$/);
       await page.keyboard.press('Escape');
       await expect(page.getByText('查看会记进审计日志', { exact: false })).toBeVisible();
     },

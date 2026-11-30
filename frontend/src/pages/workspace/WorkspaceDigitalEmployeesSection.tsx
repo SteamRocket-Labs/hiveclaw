@@ -47,6 +47,160 @@ function EmployeeUsage({ agentId }: { agentId: string }) {
     </span>;
 }
 
+function EmployeeRowMenu({
+    agent,
+    protectedAgent,
+    isOwnAssistant,
+    canChangeModel,
+    deactivatePending,
+    onChangeModel,
+    onChangeOwner,
+    onDeactivate,
+}: {
+    agent: Agent;
+    protectedAgent: boolean;
+    isOwnAssistant: boolean;
+    canChangeModel: boolean;
+    deactivatePending: boolean;
+    onChangeModel: (trigger: HTMLButtonElement | null) => void;
+    onChangeOwner: (trigger: HTMLButtonElement | null) => void;
+    onDeactivate: (trigger: HTMLButtonElement | null) => void;
+}) {
+    const { t } = useTranslation();
+    const [open, setOpen] = useState(false);
+    const [opensUp, setOpensUp] = useState(false);
+    const hostRef = useRef<HTMLDivElement>(null);
+    const triggerRef = useRef<HTMLButtonElement>(null);
+
+    useEffect(() => {
+        if (!open) return undefined;
+        const onPointerDown = (event: PointerEvent) => {
+            if (hostRef.current && !hostRef.current.contains(event.target as Node)) {
+                setOpen(false);
+            }
+        };
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                setOpen(false);
+                triggerRef.current?.focus();
+            }
+        };
+        document.addEventListener('pointerdown', onPointerDown);
+        document.addEventListener('keydown', onKeyDown);
+        return () => {
+            document.removeEventListener('pointerdown', onPointerDown);
+            document.removeEventListener('keydown', onKeyDown);
+        };
+    }, [open]);
+
+    const toggle = () => {
+        if (open) {
+            setOpen(false);
+            triggerRef.current?.focus();
+            return;
+        }
+        const rect = triggerRef.current?.getBoundingClientRect();
+        if (rect && typeof window !== 'undefined') {
+            const spaceBelow = window.innerHeight - rect.bottom;
+            setOpensUp(spaceBelow < 220 && rect.top > spaceBelow);
+        } else {
+            setOpensUp(false);
+        }
+        setOpen(true);
+    };
+
+    return (
+        <div
+            ref={hostRef}
+            className="ws-employees-menu-host"
+            onBlur={(event) => {
+                if (open && !hostRef.current?.contains(event.relatedTarget as Node | null)) {
+                    setOpen(false);
+                }
+            }}
+        >
+            <button
+                ref={triggerRef}
+                type="button"
+                className="ui-icon-btn ws-employees-more-btn"
+                aria-label={t('v3Admin.employees.moreActions', 'More')}
+                aria-haspopup="menu"
+                aria-expanded={open}
+                onClick={toggle}
+            >
+                <IconDots size={17} stroke={1.75} />
+            </button>
+            <div
+                className={`ws-employees-menu${open && opensUp ? ' is-up' : ''}`}
+                role="menu"
+                hidden={!open}
+            >
+                <Link
+                    to={`/agents/${agent.id}`}
+                    role="menuitem"
+                    className="ws-employees-menu-item"
+                    onClick={() => setOpen(false)}
+                >
+                    {t('employees.actions.detail', 'Detail')}
+                </Link>
+                {/* The existing admin session browser; the audit entry is written there, not here. */}
+                {!protectedAgent && !isOwnAssistant && (
+                    <Link
+                        to={`/agents/${agent.id}?manage=true#chat`}
+                        role="menuitem"
+                        className="ws-employees-menu-item"
+                        onClick={() => setOpen(false)}
+                    >
+                        {t('v3Admin.employees.viewConversations', 'View conversations')}
+                    </Link>
+                )}
+                {canChangeModel && (
+                    <button
+                        type="button"
+                        role="menuitem"
+                        className="ws-employees-menu-item"
+                        onClick={() => {
+                            setOpen(false);
+                            onChangeModel(triggerRef.current);
+                        }}
+                    >
+                        {t('v3Admin.employees.changeModel', 'Change model')}
+                    </button>
+                )}
+                <button
+                    type="button"
+                    role="menuitem"
+                    className="ws-employees-menu-item"
+                    onClick={() => {
+                        setOpen(false);
+                        onChangeOwner(triggerRef.current);
+                    }}
+                >
+                    {t('workspace.digitalEmployees.changeOwner', 'Change owner')}
+                </button>
+                {!agent.deactivated_at && (protectedAgent ? (
+                    <span className="v3a-meta ws-employees-menu-note ws-employees-protected">
+                        {t('workspace.digitalEmployees.systemProtected', 'System protected')}
+                    </span>
+                ) : (
+                    <button
+                        type="button"
+                        role="menuitem"
+                        className="ws-employees-menu-item is-danger ws-employees-del"
+                        onClick={() => {
+                            setOpen(false);
+                            onDeactivate(triggerRef.current);
+                        }}
+                        disabled={deactivatePending}
+                    >
+                        {t('workspace.digitalEmployees.deactivateEmployeeButton', 'Deactivate')}
+                    </button>
+                ))}
+            </div>
+        </div>
+    );
+}
+
 export default function WorkspaceDigitalEmployeesSection({ selectedTenantId }: WorkspaceDigitalEmployeesSectionProps) {
     const { t } = useTranslation();
     const queryClient = useQueryClient();
@@ -60,42 +214,18 @@ export default function WorkspaceDigitalEmployeesSection({ selectedTenantId }: W
     const [ownerCandidatesLoading, setOwnerCandidatesLoading] = useState(false);
     const [modelAgent, setModelAgent] = useState<Agent | null>(null);
     const [selectedModelId, setSelectedModelId] = useState('');
-    const [openMenuAgentId, setOpenMenuAgentId] = useState<string | null>(null);
-    const [menuOpensUp, setMenuOpensUp] = useState(false);
-    const openMenuHostRef = useRef<HTMLDivElement | null>(null);
-    const openMenuTriggerRef = useRef<HTMLButtonElement | null>(null);
+    const dialogReturnFocusRef = useRef<HTMLButtonElement | null>(null);
+    const dialogOpen = Boolean(modelAgent || ownershipAgent);
+    const prevDialogOpenRef = useRef(false);
 
     useEffect(() => {
-        if (!openMenuAgentId) return undefined;
-        const onPointerDown = (event: MouseEvent) => {
-            if (openMenuHostRef.current && !openMenuHostRef.current.contains(event.target as Node)) {
-                setOpenMenuAgentId(null);
-            }
-        };
-        const onKeyDown = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') {
-                setOpenMenuAgentId(null);
-                openMenuTriggerRef.current?.focus();
-            }
-        };
-        document.addEventListener('mousedown', onPointerDown);
-        document.addEventListener('keydown', onKeyDown);
-        return () => {
-            document.removeEventListener('mousedown', onPointerDown);
-            document.removeEventListener('keydown', onKeyDown);
-        };
-    }, [openMenuAgentId]);
-
-    const toggleRowMenu = (agentId: string, trigger: HTMLButtonElement) => {
-        if (openMenuAgentId === agentId) {
-            setOpenMenuAgentId(null);
-            return;
+        if (prevDialogOpenRef.current && !dialogOpen) {
+            const target = dialogReturnFocusRef.current;
+            dialogReturnFocusRef.current = null;
+            if (target?.isConnected) target.focus();
         }
-        const rect = trigger.getBoundingClientRect();
-        setMenuOpensUp(typeof window !== 'undefined' && rect.bottom + 240 > window.innerHeight);
-        openMenuTriggerRef.current = trigger;
-        setOpenMenuAgentId(agentId);
-    };
+        prevDialogOpenRef.current = dialogOpen;
+    }, [dialogOpen]);
 
     const { data: hrAgent } = useQuery({
         queryKey: ['hr-agent', selectedTenantId],
@@ -258,7 +388,7 @@ export default function WorkspaceDigitalEmployeesSection({ selectedTenantId }: W
 
     const isSystemProtectedAgent = (agent: Agent) => agent.id === hrAgent?.id || agent.name === '__system_hr__';
 
-    const handleDeactivateAgent = async (agent: Agent) => {
+    const handleDeactivateAgent = async (agent: Agent, trigger: HTMLButtonElement | null = null) => {
         if (isSystemProtectedAgent(agent)) return;
         const confirmed = await requestAppConfirm({
             title: t('workspace.digitalEmployees.deactivateEmployeeTitle', 'Deactivate digital employee'),
@@ -270,11 +400,20 @@ export default function WorkspaceDigitalEmployeesSection({ selectedTenantId }: W
             confirmLabel: t('workspace.digitalEmployees.deactivateEmployeeButton', 'Deactivate'),
             danger: true,
         });
-        if (!confirmed) return;
-        deactivateAgentMutation.mutate(agent.id);
+        const restoreFocus = () => {
+            if (trigger?.isConnected) trigger.focus();
+        };
+        if (confirmed) {
+            deactivateAgentMutation.mutate(agent.id);
+        }
+        restoreFocus();
+        if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+            window.requestAnimationFrame(restoreFocus);
+        }
     };
 
-    const openOwnershipModal = async (agent: Agent) => {
+    const openOwnershipModal = async (agent: Agent, trigger: HTMLButtonElement | null = null) => {
+        dialogReturnFocusRef.current = trigger;
         setOwnershipAgent(agent);
         setNewOwnerId('');
         setOwnershipReason('');
@@ -304,7 +443,8 @@ export default function WorkspaceDigitalEmployeesSection({ selectedTenantId }: W
         });
     };
 
-    const openModelModal = (agent: Agent) => {
+    const openModelModal = (agent: Agent, trigger: HTMLButtonElement | null = null) => {
+        dialogReturnFocusRef.current = trigger;
         setModelAgent(agent);
         setSelectedModelId(agent.primary_model_id || defaultModel?.id || '');
     };
@@ -484,82 +624,16 @@ export default function WorkspaceDigitalEmployeesSection({ selectedTenantId }: W
                                                         {t('workspace.digitalEmployees.restoreEmployeeButton', 'Restore')}
                                                     </button>
                                                 )}
-                                                <div
-                                                    className="ws-employees-menu-host"
-                                                    ref={openMenuAgentId === agent.id ? openMenuHostRef : undefined}
-                                                >
-                                                    <button
-                                                        type="button"
-                                                        className="ui-icon-btn ws-employees-more-btn"
-                                                        aria-label={t('v3Admin.employees.moreActions', 'More')}
-                                                        aria-haspopup="menu"
-                                                        aria-expanded={openMenuAgentId === agent.id}
-                                                        onClick={(event) => toggleRowMenu(agent.id, event.currentTarget)}
-                                                    >
-                                                        <IconDots size={17} stroke={1.75} />
-                                                    </button>
-                                                    <div
-                                                        className={`ws-employees-menu${openMenuAgentId === agent.id && menuOpensUp ? ' is-up' : ''}`}
-                                                        hidden={openMenuAgentId !== agent.id}
-                                                    >
-                                                        <Link
-                                                            to={`/agents/${agent.id}`}
-                                                            className="ws-employees-menu-item"
-                                                            onClick={() => setOpenMenuAgentId(null)}
-                                                        >
-                                                            {t('employees.actions.detail', 'Detail')}
-                                                        </Link>
-                                                        {/* The existing admin session browser; the audit entry is written there, not here. */}
-                                                        {!protectedAgent && !isOwnAssistant && (
-                                                            <Link
-                                                                to={`/agents/${agent.id}?manage=true#chat`}
-                                                                className="ws-employees-menu-item"
-                                                                onClick={() => setOpenMenuAgentId(null)}
-                                                            >
-                                                                {t('v3Admin.employees.viewConversations', 'View conversations')}
-                                                            </Link>
-                                                        )}
-                                                        {!agent.deactivated_at && enabledModels.length > 0 && (
-                                                            <button
-                                                                type="button"
-                                                                className="ws-employees-menu-item"
-                                                                onClick={() => {
-                                                                    setOpenMenuAgentId(null);
-                                                                    openModelModal(agent);
-                                                                }}
-                                                            >
-                                                                {t('v3Admin.employees.changeModel', 'Change model')}
-                                                            </button>
-                                                        )}
-                                                        <button
-                                                            type="button"
-                                                            className="ws-employees-menu-item"
-                                                            onClick={() => {
-                                                                setOpenMenuAgentId(null);
-                                                                void openOwnershipModal(agent);
-                                                            }}
-                                                        >
-                                                            {t('workspace.digitalEmployees.changeOwner', 'Change owner')}
-                                                        </button>
-                                                        {!agent.deactivated_at && (protectedAgent ? (
-                                                            <span className="v3a-meta ws-employees-menu-note ws-employees-protected">
-                                                                {t('workspace.digitalEmployees.systemProtected', 'System protected')}
-                                                            </span>
-                                                        ) : (
-                                                            <button
-                                                                type="button"
-                                                                className="ws-employees-menu-item is-danger ws-employees-del"
-                                                                onClick={() => {
-                                                                    setOpenMenuAgentId(null);
-                                                                    void handleDeactivateAgent(agent);
-                                                                }}
-                                                                disabled={deactivateAgentMutation.isPending}
-                                                            >
-                                                                {t('workspace.digitalEmployees.deactivateEmployeeButton', 'Deactivate')}
-                                                            </button>
-                                                        ))}
-                                                    </div>
-                                                </div>
+                                                <EmployeeRowMenu
+                                                    agent={agent}
+                                                    protectedAgent={protectedAgent}
+                                                    isOwnAssistant={isOwnAssistant}
+                                                    canChangeModel={!agent.deactivated_at && enabledModels.length > 0}
+                                                    deactivatePending={deactivateAgentMutation.isPending}
+                                                    onChangeModel={(trigger) => openModelModal(agent, trigger)}
+                                                    onChangeOwner={(trigger) => void openOwnershipModal(agent, trigger)}
+                                                    onDeactivate={(trigger) => void handleDeactivateAgent(agent, trigger)}
+                                                />
                                             </div>
                                         </td>
                                     </tr>

@@ -76,6 +76,13 @@ async function setupRun51AdminEmployees(page: Page) {
       },
     }),
   );
+  await page.route(/^.*\/api\/agents\/[^/]+\/handover-candidates(\?.*)?$/, (route) =>
+    route.fulfill({
+      json: [
+        { id: USER_ID, display_name: 'test123admin', email: 'test123admin@example.com' },
+      ],
+    }),
+  );
   await page.route(/^.*\/api\/agents\/?(\?.*)?$/, (route) => {
     if (route.request().method() !== 'GET') return route.fallback();
     return route.fulfill({
@@ -200,24 +207,72 @@ for (const viewport of viewports) {
 
     await page.screenshot({ path: `${OUT_DIR}/admin-s3-${viewport.name}.png` });
 
-    // Every action stays reachable on an active non-own row (either inline or via its 更多 menu).
+    // Every action stays reachable on an active non-own row via its 更多 role="menu" popover.
     const activeRow = page.locator('table.ws-employees-table tbody tr', { hasText: '[E2E] 第五十一轮助手' });
     const moreBtn = activeRow.getByRole('button', { name: '更多' });
-    if ((await moreBtn.count()) > 0) {
-      await moreBtn.click();
-    }
-    await expect(activeRow.getByRole('link', { name: '详情' })).toBeVisible();
-    await expect(activeRow.getByRole('link', { name: '查看对话' })).toHaveAttribute('href', /\/agents\/[^/]+\?manage=true#chat$/);
-    await expect(activeRow.getByRole('button', { name: '换模型' })).toBeVisible();
-    await expect(activeRow.getByRole('button', { name: '更换负责人' })).toBeVisible();
-    await expect(activeRow.getByRole('button', { name: '停用' })).toBeVisible();
-    if ((await moreBtn.count()) > 0) {
-      await page.keyboard.press('Escape');
-    }
+    await moreBtn.click();
+    const menu = activeRow.getByRole('menu');
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: '详情' })).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: '查看对话' })).toHaveAttribute('href', /\/agents\/[^/]+\?manage=true#chat$/);
+    await expect(menu.getByRole('menuitem', { name: '换模型' })).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: '更换负责人' })).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: '停用' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(moreBtn).toBeFocused();
 
     // Deactivated row keeps Restore directly visible and secondary actions reachable.
     const inactiveRow = page.locator('table.ws-employees-table tbody tr', { hasText: '旧版报价助手' });
     await expect(inactiveRow.getByRole('button', { name: '恢复' })).toBeVisible();
+
+    expect(mock.unmocked).toEqual([]);
+  });
+}
+
+for (const height of [900, 640] as const) {
+  test(`item B: last row 更多 menu opens inside viewport, last item is clickable, and Tab closes it (1440x${height})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height });
+    await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+    const mock = await mockMemberApp(page, { theme: 'light', admin: true, lang: 'zh' });
+    await setupRun51AdminEmployees(page);
+
+    await page.goto('/enterprise/digital-employees');
+    await expect(page.locator('table.ws-employees-table').getByText('旧版报价助手')).toBeVisible();
+    await page.waitForLoadState('networkidle');
+
+    // Scroll to the bottom so the last row sits near the bottom edge of the viewport (especially at 640px height).
+    const lastRow = page.locator('table.ws-employees-table tbody tr').last();
+    await lastRow.scrollIntoViewIfNeeded();
+    const lastMore = lastRow.getByRole('button', { name: '更多' });
+    await lastMore.click();
+
+    const menu = lastRow.getByRole('menu');
+    await expect(menu).toBeVisible();
+    const menuBox = (await menu.boundingBox())!;
+    expect(menuBox.y, `menu top inside viewport (1440x${height})`).toBeGreaterThanOrEqual(0);
+    expect(menuBox.y + menuBox.height, `menu bottom inside viewport (1440x${height})`).toBeLessThanOrEqual(height + 1);
+    expect(menuBox.x + menuBox.width, `menu right inside viewport (1440x${height})`).toBeLessThanOrEqual(1440 + 1);
+
+    // Tabbing past the last menuitem closes the menu.
+    const items = menu.getByRole('menuitem');
+    const itemCount = await items.count();
+    expect(itemCount).toBeGreaterThanOrEqual(2);
+    const lastItem = items.last();
+    await lastItem.focus();
+    await page.keyboard.press('Tab');
+    await expect(menu).toBeHidden();
+
+    // Reopen and click the last item (更换负责人), then close the modal and verify focus returns to 更多.
+    await lastMore.click();
+    await expect(menu).toBeVisible();
+    const lastItemBox = (await lastItem.boundingBox())!;
+    expect(lastItemBox.y + lastItemBox.height).toBeLessThanOrEqual(height + 1);
+    await lastItem.click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(lastMore).toBeFocused();
 
     expect(mock.unmocked).toEqual([]);
   });
@@ -254,19 +309,25 @@ const RUN51_PREVIEW_PAYLOAD = JSON.stringify({
   missing_gates: [],
 });
 
-function run51InitialTranscript() {
+function run51InitialTranscript(earlier: string[] = []) {
   const now = new Date(Date.now() - 22_000).toISOString();
+  const offset = earlier.length;
   return [
+    ...earlier.map((text, idx) => ({
+      ...nativeUser(idx + 1, text),
+      occurred_at: now,
+      persisted_at: now,
+    })),
     {
-      ...nativeUser(1, '[E2E] 帮我建一个数字员工，叫「[E2E] 第五十一轮助手」，负责整理每周销售数据；建好后让它先用一句话介绍自己能做什么'),
+      ...nativeUser(offset + 1, '[E2E] 帮我建一个数字员工，叫「[E2E] 第五十一轮助手」，负责整理每周销售数据；建好后让它先用一句话介绍自己能做什么'),
       occurred_at: now,
       persisted_at: now,
     },
     {
       schema: 'hive.session_event',
       schema_version: 2,
-      event_id: '00000000-0000-4000-9000-000000000002',
-      sequence: 2,
+      event_id: `00000000-0000-4000-9000-${String(offset + 2).padStart(12, '0')}`,
+      sequence: offset + 2,
       tenant_id: TENANT_ID,
       scope: RUN_SCOPE,
       item_id: 'run-51',
@@ -283,8 +344,8 @@ function run51InitialTranscript() {
     {
       schema: 'hive.session_event',
       schema_version: 2,
-      event_id: '00000000-0000-4000-9000-000000000003',
-      sequence: 3,
+      event_id: `00000000-0000-4000-9000-${String(offset + 3).padStart(12, '0')}`,
+      sequence: offset + 3,
       tenant_id: TENANT_ID,
       scope: ROUND_SCOPE,
       item_id: 'narration-51',
@@ -303,14 +364,14 @@ function run51InitialTranscript() {
   ];
 }
 
-function run51LiveBlueprintEvents() {
+function run51LiveBlueprintEvents(offset = 0) {
   const now = new Date().toISOString();
   return [
     {
       schema: 'hive.session_event',
       schema_version: 2,
-      event_id: '00000000-0000-4000-9000-000000000004',
-      sequence: 4,
+      event_id: `00000000-0000-4000-9000-${String(offset + 4).padStart(12, '0')}`,
+      sequence: offset + 4,
       tenant_id: TENANT_ID,
       scope: ROUND_SCOPE,
       item_id: 'call-bp-51',
@@ -333,8 +394,8 @@ function run51LiveBlueprintEvents() {
     {
       schema: 'hive.session_event',
       schema_version: 2,
-      event_id: '00000000-0000-4000-9000-000000000005',
-      sequence: 5,
+      event_id: `00000000-0000-4000-9000-${String(offset + 5).padStart(12, '0')}`,
+      sequence: offset + 5,
       tenant_id: TENANT_ID,
       scope: ROUND_SCOPE,
       item_id: 'result-bp-51',
@@ -480,4 +541,192 @@ for (const viewport of viewports) {
 
     expect(mock.unmocked).toEqual([]);
   });
+}
+
+const EARLIER_MESSAGES = [
+  '第一条更早的消息：' + '上周的销售周报我已经看过了，有几个地方想再对一下数字。'.repeat(4),
+  '第二条更早的消息：' + '华东区的回款数字和财务那边的对不上，麻烦再核一遍。'.repeat(4),
+  '第三条更早的消息：' + '另外下周一的例会材料也要提前准备好。'.repeat(4),
+];
+
+for (const viewport of viewports) {
+  test(`item A: completed name card buttons (和它说话 / 撤销) are fully visible on arrival at bottom (${viewport.name})`, async ({ page }) => {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+    const mock = await mockMemberApp(page, { theme: 'light', lang: 'zh' });
+    const initialTranscript = run51InitialTranscript(EARLIER_MESSAGES);
+    await mockCards(page, {
+      ...SCENARIOS['hire-long'],
+      transcript: initialTranscript,
+      draft: 'completed',
+    });
+
+    await page.route(/^.*\/api\/agents\/sessions\/sidebar(\?.*)?$/, (route) => route.fulfill({ json: [] }));
+
+    let pushLiveCard: (() => void) | null = null;
+    await page.routeWebSocket('**/ws/**', (socket) => {
+      socket.onMessage((message) => {
+        let payload: Record<string, unknown> | null = null;
+        try { payload = JSON.parse(String(message)) as Record<string, unknown>; } catch { payload = null; }
+        if (payload?.type === 'ping') socket.send(JSON.stringify({ type: 'pong' }));
+        if (payload?.type === 'session.subscribe') {
+          socket.send(JSON.stringify({
+            type: 'session.ready',
+            schema_version: 2,
+            session_id: SESSION_ID,
+            subscription_id: 'v3-fit-completed',
+            accepted_after_sequence: payload.cursor_mode === 'live_tail' ? initialTranscript.length : Number(payload.after_sequence || 0),
+            last_committed_sequence: initialTranscript.length,
+            connection_attempt_id: payload.connection_attempt_id,
+          }));
+          pushLiveCard = () => {
+            for (const event of run51LiveBlueprintEvents(EARLIER_MESSAGES.length)) {
+              socket.send(JSON.stringify(event));
+            }
+          };
+        }
+      });
+    });
+
+    await page.route('**/hr-creation-drafts/**', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      return route.fulfill({
+        json: {
+          blueprint_id: DRAFT_ID,
+          blueprint_version: 1,
+          draft_status: 'completed',
+          creation_state: 'created',
+          created_agent_id: '7e57a9e7-0000-4000-8000-0000000000aa',
+          blueprint: {},
+          provisioning_steps: [],
+        },
+      });
+    });
+
+    await page.goto(mock.paths.conversation);
+    await expect(page.getByText('我来创建这个数字员工，并在建成后让它做自我介绍。')).toBeVisible();
+    await expect.poll(() => Boolean(pushLiveCard)).toBe(true);
+    await page.waitForTimeout(250);
+
+    pushLiveCard!();
+
+    const talkBtn = page.locator('.hr-blueprint-card.v3c-idc footer a', { hasText: '和它说话' });
+    const undoBtn = page.locator('.hr-blueprint-card.v3c-idc footer button', { hasText: '撤销' });
+    await expect(talkBtn).toBeVisible();
+    await expect(undoBtn).toBeVisible();
+    await page.waitForTimeout(250);
+
+    const geometry = await page.evaluate(() => {
+      const history = document.querySelector<HTMLElement>('.session-tui-history');
+      const composer = document.querySelector<HTMLElement>('.session-tui-composer');
+      const talk = document.querySelector<HTMLElement>('.hr-blueprint-card.v3c-idc footer a');
+      const undo = document.querySelector<HTMLElement>('.hr-blueprint-card.v3c-idc footer button');
+      if (!history || !composer || !talk || !undo) return null;
+      const hRect = history.getBoundingClientRect();
+      const cRect = composer.getBoundingClientRect();
+      return {
+        historyTop: hRect.top,
+        historyBottom: hRect.bottom,
+        composerTop: cRect.top,
+        talkTop: talk.getBoundingClientRect().top,
+        talkBottom: talk.getBoundingClientRect().bottom,
+        undoTop: undo.getBoundingClientRect().top,
+        undoBottom: undo.getBoundingClientRect().bottom,
+      };
+    });
+
+    expect(geometry).not.toBeNull();
+    expect(geometry!.talkTop).toBeGreaterThanOrEqual(geometry!.historyTop);
+    expect(geometry!.talkBottom).toBeLessThanOrEqual(geometry!.historyBottom + 1);
+    expect(geometry!.talkBottom).toBeLessThanOrEqual(geometry!.composerTop + 1);
+    expect(geometry!.undoTop).toBeGreaterThanOrEqual(geometry!.historyTop);
+    expect(geometry!.undoBottom).toBeLessThanOrEqual(geometry!.historyBottom + 1);
+    expect(geometry!.undoBottom).toBeLessThanOrEqual(geometry!.composerTop + 1);
+
+    expect(mock.unmocked).toEqual([]);
+  });
+}
+
+for (const scrollUpPx of [60, 100] as const) {
+  for (const viewport of viewports) {
+    test(`item A: scrolled up ${scrollUpPx}px before card arrives does not move the view (${viewport.name})`, async ({ page }) => {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+      const mock = await mockMemberApp(page, { theme: 'light', lang: 'zh' });
+      // Enough earlier messages so the conversation overflows both 390x844 and 1440x900 viewports.
+      const earlier = [...EARLIER_MESSAGES, ...EARLIER_MESSAGES];
+      const initialTranscript = run51InitialTranscript(earlier);
+      await mockCards(page, {
+        ...SCENARIOS['hire-long'],
+        transcript: initialTranscript,
+        draft: 'awaiting_confirmation',
+      });
+
+      let pushLiveCard: (() => void) | null = null;
+      await page.routeWebSocket('**/ws/**', (socket) => {
+        socket.onMessage((message) => {
+          let payload: Record<string, unknown> | null = null;
+          try { payload = JSON.parse(String(message)) as Record<string, unknown>; } catch { payload = null; }
+          if (payload?.type === 'ping') socket.send(JSON.stringify({ type: 'pong' }));
+          if (payload?.type === 'session.subscribe') {
+            socket.send(JSON.stringify({
+              type: 'session.ready',
+              schema_version: 2,
+              session_id: SESSION_ID,
+              subscription_id: `v3-fit-up-${scrollUpPx}`,
+              accepted_after_sequence: payload.cursor_mode === 'live_tail' ? initialTranscript.length : Number(payload.after_sequence || 0),
+              last_committed_sequence: initialTranscript.length,
+              connection_attempt_id: payload.connection_attempt_id,
+            }));
+            pushLiveCard = () => {
+              for (const event of run51LiveBlueprintEvents(earlier.length)) {
+                socket.send(JSON.stringify(event));
+              }
+            };
+          }
+        });
+      });
+
+      await page.route('**/hr-creation-drafts/**', async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        return route.fulfill({
+          json: {
+            blueprint_id: DRAFT_ID,
+            blueprint_version: 1,
+            draft_status: 'awaiting_confirmation',
+            created_agent_id: null,
+            blueprint: {},
+            provisioning_steps: [],
+          },
+        });
+      });
+
+      await page.goto(mock.paths.conversation);
+      await expect(page.getByText('我来创建这个数字员工，并在建成后让它做自我介绍。')).toBeVisible();
+      await expect.poll(() => Boolean(pushLiveCard)).toBe(true);
+      await page.waitForTimeout(300);
+
+      // Member scrolls up before the card arrives.
+      const historyBox = (await page.locator('.session-tui-history').boundingBox())!;
+      await page.mouse.move(historyBox.x + historyBox.width / 2, historyBox.y + historyBox.height / 2);
+      await page.mouse.wheel(0, -scrollUpPx);
+      await page.waitForTimeout(300);
+
+      const beforeTop = await page.evaluate(() => document.querySelector<HTMLElement>('.session-tui-history')!.scrollTop);
+      const beforeDist = await page.evaluate(() => {
+        const h = document.querySelector<HTMLElement>('.session-tui-history')!;
+        return h.scrollHeight - h.scrollTop - h.clientHeight;
+      });
+      expect(beforeDist, `pre-arrival scroll-up actually left the bottom (${viewport.name})`).toBeGreaterThanOrEqual(scrollUpPx - 10);
+
+      pushLiveCard!();
+      await expect(page.locator('.hr-blueprint-card.v3c-idc footer .btn-primary')).toHaveText('就这样，建吧');
+      await page.waitForTimeout(400);
+
+      const afterTop = await page.evaluate(() => document.querySelector<HTMLElement>('.session-tui-history')!.scrollTop);
+      expect(Math.abs(afterTop - beforeTop), `scrollTop jumped from ${beforeTop} to ${afterTop} after scrolling up ${scrollUpPx}px (${viewport.name})`).toBeLessThanOrEqual(1);
+
+      expect(mock.unmocked).toEqual([]);
+    });
+  }
 }

@@ -92,9 +92,9 @@ it.each(['deactivate', 'end tracking'])('B8 identifies the owner-localized assis
   const names = await screen.findAllByText('张三的助理');
   const row = names.map(name => name.closest('tr')).find(Boolean)!;
   if (action === 'deactivate') {
-    // v3 w3: row management actions moved into the per-row More menu so the 1440 table never clips actions
+    // v3 w3: row management actions moved into the per-row More menu (role="menuitem") so the 1440 table never clips actions
     fireEvent.click(within(row).getByRole('button', { name: '更多' }));
-    fireEvent.click(within(row).getByRole('button', { name: '停用' }));
+    fireEvent.click(within(row).getByRole('menuitem', { name: '停用' }));
   } else {
     fireEvent.click(screen.getByRole('button', { name: '结束已停用请求人的任务跟踪' }));
   }

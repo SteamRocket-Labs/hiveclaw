@@ -21,7 +21,7 @@
   font-size: var(--fs-ui);
 }
 
-.ws-employees-table-wrap {
+.v3a-table-wrap.ws-employees-table-wrap {
   overflow: visible;
 }
 
@@ -87,22 +87,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-}
-
-@media (max-width: 760px) {
-  .ws-employees-table td {
-    max-width: 100%;
-    min-width: 0;
-  }
-
-  .ws-employees-table td:first-child .v3a-person {
-    max-width: 100%;
-  }
-
-  .ws-employees-name,
-  .ws-employees-role {
-    max-width: 100%;
   }
 }
 

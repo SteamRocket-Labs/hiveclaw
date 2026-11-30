@@ -301,8 +301,8 @@ const STATES: StateSpec[] = [
           expect(box!.x + box!.width).toBeLessThanOrEqual(Math.min(1440, tableBox!.x + tableBox!.width + 1));
         }
         await moreButtons.first().click();
-        await expect(tableCard.getByRole('button', { name: '更换负责人', exact: true })).toBeVisible();
-        await expect(tableCard.getByRole('button', { name: '停用', exact: true })).toBeVisible();
+        await expect(tableCard.getByRole('menuitem', { name: '更换负责人', exact: true })).toBeVisible();
+        await expect(tableCard.getByRole('menuitem', { name: '停用', exact: true })).toBeVisible();
         await page.keyboard.press('Escape');
       }
     },

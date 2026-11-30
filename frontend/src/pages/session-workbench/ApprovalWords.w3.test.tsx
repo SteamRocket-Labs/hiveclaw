@@ -144,28 +144,30 @@ const summary = () => document.querySelector('details.v3c-receipt-fold summary')
 const clock = formatClock(DECIDED_AT, 'zh');
 
 describe('the decided record says what the member decided', () => {
-  it('an approved plaza post reads 已同意发出 with no tool result present, keeps the click minute, and opens to the scope line', () => {
+  it('an approved plaza post reads 已同意发出 · <clock> with no tool result present, and opens to the scope line', () => {
     useAuthStore.setState({ user: { id: viewer } as never });
     render(<ThreadItemRenderer item={itemFor(record(decided('plaza_create_post', 'allow_once')))} />);
-    expect(summary()).toContain('已同意发出');
+    // v3 w3: the label states the decision, so the time part is only the clock
+    expect(summary()).toBe(`已同意发出· ${clock}`);
     expect(summary()).not.toContain('已发到公司广场');
-    expect(summary()).toContain(`你批准于 ${clock}`);
+    expect(summary()).not.toContain('批准于');
     expect(summary()).not.toContain('已允许');
     expect(document.querySelector('.v3c-receipt-body')?.textContent).toContain('只允许了这一次');
   });
 
-  it('a refused plaza post reads 没有发 · 你选了先别发', () => {
+  it('a refused plaza post reads 没有发 · 你选了先别发 · <clock>', () => {
     useAuthStore.setState({ user: { id: viewer } as never });
     render(<ThreadItemRenderer item={itemFor(record(decided('plaza_create_post', 'deny')))} />);
-    expect(summary()).toContain('没有发 · 你选了先别发');
-    expect(summary()).toContain(`你拒绝于 ${clock}`);
+    // v3 w3: the label states the decision, so the time part is only the clock
+    expect(summary()).toBe(`没有发 · 你选了先别发· ${clock}`);
+    expect(summary()).not.toContain('拒绝于');
     expect(document.querySelector('details.v3c-receipt-fold')?.classList.contains('is-no')).toBe(true);
     expect(document.querySelector('.v3c-receipt-body')?.textContent).toContain('没有执行，也没有改动任何东西');
   });
 
-  it('does not say 你选了 when the viewer is not known to be the one who chose', () => {
+  it('keeps 拒绝于 <clock> when the viewer is not known to be the one who chose (the label does not say who refused)', () => {
     render(<ThreadItemRenderer item={itemFor(record(decided('plaza_create_post', 'deny')))} />);
-    expect(summary()).toContain('没有发');
+    expect(summary()).toBe(`没有发· 拒绝于 ${clock}`);
     expect(summary()).not.toContain('你选了');
   });
 
@@ -242,7 +244,8 @@ describe('the decided record says what the member decided', () => {
       item_type: 'approval_decision', item_status: 'succeeded', actor_type: 'user',
       event_type: 'permission_resolved', type: 'permission_resolved', role: 'system', audience: 'user',
       content: '', user_summary: '', parts: [], evidence_refs: [],
-      item_data: { permission_request_id: 'perm-legacy-1', action: 'allow_once', approver_id: viewer },
+      // v3 w3 (r3): backend thread_items.py:865 clears approver_id in the member's view.
+      item_data: { permission_request_id: 'perm-legacy-1', action: 'allow_once', approver_id: null },
       metadata: { status: 'succeeded', permission_request_id: 'perm-legacy-1' },
       created_at: DECIDED_AT,
     } as unknown as ChatTranscriptEventPayload;
@@ -250,8 +253,8 @@ describe('the decided record says what the member decided', () => {
     const decisionMsg = afterDec.messages.find(m => m.eventType === 'permission_resolved');
     expect(decisionMsg?.threadItem).toBeTruthy();
     render(<ThreadItemRenderer item={decisionMsg!.threadItem!} />);
-    expect(summary()).toContain('已同意发出');
-    expect(summary()).toContain(`你批准于 ${clock}`);
+    // v3 w3: the label states the decision, so the time part is only the clock
+    expect(summary()).toBe(`已同意发出· ${clock}`);
   });
 
   it('a request that expired with no decision (v2 cancelled) reads 没有处理 · 已过期 with its time and never says 批准于', () => {

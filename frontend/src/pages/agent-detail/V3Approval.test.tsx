@@ -33,10 +33,8 @@ describe('v3 permission receipt', () => {
     const receipt = document.querySelector('details.v3c-receipt-fold') as HTMLDetailsElement;
     expect(receipt).toBeTruthy();
     expect(receipt.open).toBe(false);
-    // v3 w3 (ask): the record says what was done; an item with no tool name reads Step approved (was Allowed · this time).
-    expect(receipt.querySelector('summary')?.textContent).toContain('Step approved');
-    // v3 fix: the backend clears approver_id in the member's view, so nobody is named when the approver is unknown.
-    expect(receipt.querySelector('summary')?.textContent).toContain('Approved at 14:02');
+    // v3 w3: the label states the decision, so the time part is only the clock
+    expect(receipt.querySelector('summary')?.textContent).toBe('Step approved· 14:02');
     expect(receipt.querySelector('summary')?.textContent).not.toContain('You approved');
     expect(receipt.querySelector('.v3c-receipt-body')?.textContent).toContain('Allowed once');
     expect(receipt.classList.contains('is-no')).toBe(false);
@@ -68,25 +66,28 @@ describe('v3 permission receipt says you only for the viewer', () => {
   it('writes you when the approver is the viewer', () => {
     useAuthStore.setState({ user: { id: 'viewer-1' } as never });
     render(<ThreadItemRenderer item={decision('allow_once', { approver_id: 'viewer-1' })} />);
-    expect(summary()).toContain('You approved at 14:02');
+    // v3 w3: the label states the decision, so the time part is only the clock
+    expect(summary()).toBe('Step approved· 14:02');
   });
 
   it('names nobody when the approver is someone else, or is not in the view', () => {
     useAuthStore.setState({ user: { id: 'viewer-1' } as never });
     const { unmount } = render(<ThreadItemRenderer item={decision('allow_once', { approver_id: 'someone-else' })} />);
-    expect(summary()).toContain('Approved at 14:02');
+    // v3 w3: the label states the decision, so the time part is only the clock
+    expect(summary()).toBe('Step approved· 14:02');
     expect(summary()).not.toContain('You approved');
     unmount();
     // The member's view has no approver_id at all (backend thread_items clears it): the viewer is not assumed.
     render(<ThreadItemRenderer item={decision('deny')} />);
-    expect(summary()).toContain('Declined at 14:02');
+    expect(summary()).toBe('Not done· Declined at 14:02');
     expect(summary()).not.toContain('You declined');
   });
 
   it('keeps you for a decline the viewer made', () => {
     useAuthStore.setState({ user: { id: 'viewer-1' } as never });
     render(<ThreadItemRenderer item={decision('deny', { approver_id: 'viewer-1' })} />);
-    expect(summary()).toContain('You declined at 14:02');
+    // v3 w3: the label states the decision, so the time part is only the clock
+    expect(summary()).toBe('Not done · you chose Hold off· 14:02');
   });
 });
 
@@ -151,6 +152,21 @@ describe('v3 company approval card', () => {
     await screen.findByText('Succeeded');
     expect(document.querySelector('details.v3c-receipt-fold summary')?.textContent).toContain('Approved at 14:02');
     expect(document.querySelector('details.v3c-receipt-fold summary')?.textContent).not.toContain('You approved');
+  });
+
+  it('shows only the clock when the company approval label itself states Approved or Rejected', async () => {
+    useAuthStore.setState({ user: { id: 'viewer-1' } as never });
+    api.getApproval.mockResolvedValue({ id: 'x', status: 'approved', can_resolve: false,
+      resolved_at: '2026-11-29T14:02:00', resolved_by: 'viewer-1', details: { reason: 'Send the first task' } });
+    const { unmount } = renderCard();
+    await screen.findByText('Approved');
+    expect(document.querySelector('details.v3c-receipt-fold summary')?.textContent).toBe('Approved· 14:02');
+    unmount();
+    api.getApproval.mockResolvedValue({ id: 'x', status: 'rejected', can_resolve: false,
+      resolved_at: '2026-11-29T14:02:00', resolved_by: 'viewer-1', details: { reason: 'Send the first task' } });
+    renderCard();
+    await screen.findByText('Rejected');
+    expect(document.querySelector('details.v3c-receipt-fold summary')?.textContent).toBe('Rejected· 14:02');
   });
 
   it('keeps the waiting card when one poll fails: buttons wait and the retry note shows until the next poll works', async () => {

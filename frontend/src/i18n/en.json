@@ -7538,48 +7538,48 @@
           "allow": "Post it",
           "allowSession": "Post it; this conversation will not ask again about this same post",
           "deny": "Hold off",
-          "done": "Approved posting",
+          "done": "Approved to post",
           "notDone": "Not posted"
         },
         "plazaComment": {
           "allow": "Post the comment",
           "allowSession": "Post it; this conversation will not ask again about this same comment",
           "deny": "Hold off",
-          "done": "Approved posting",
+          "done": "Approved to post",
           "notDone": "Not posted"
         },
         "email": {
           "allow": "Send the email",
           "allowSession": "Send it; this conversation will not ask again about this same email",
           "deny": "Hold off",
-          "done": "Approved sending",
+          "done": "Approved to send",
           "notDone": "Not sent"
         },
         "message": {
           "allow": "Send the message",
           "allowSession": "Send it; this conversation will not ask again about this same message",
           "deny": "Hold off",
-          "done": "Approved sending",
+          "done": "Approved to send",
           "notDone": "Not sent"
         },
         "writeFile": {
           "allow": "Change the file",
           "allowSession": "Change it; this conversation will not ask again about this same change",
           "deny": "Hold off",
-          "done": "Approved change",
+          "done": "Approved to change",
           "notDone": "Not changed"
         },
         "runCommand": {
           "allow": "Run it",
           "allowSession": "Run it; this conversation will not ask again about this same command",
           "deny": "Hold off",
-          "done": "Approved running",
+          "done": "Approved to run",
           "notDone": "Not run"
         },
         "delete": {
           "allow": "Delete",
           "deny": "Hold off",
-          "done": "Approved deletion",
+          "done": "Approved to delete",
           "notDone": "Not deleted"
         },
         "neutral": {

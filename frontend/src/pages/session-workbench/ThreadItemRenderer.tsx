@@ -419,13 +419,13 @@ export function ThreadItemRenderer({
           ? `${words.notDone} · ${t('v3Cards.approval.youChose', 'you chose {{choice}}', { choice: words.deny })}`
           : words.notDone)
         : t('v3Cards.approval.expired', 'Not handled · expired');
-    const when = clock ? (
-      approved
-        ? t(byYou ? 'v3Cards.approval.youApprovedAt' : 'v3Cards.approval.approvedAt', byYou ? 'You approved at {{time}}' : 'Approved at {{time}}', { time: clock })
-        : denied
-          ? t(byYou ? 'v3Cards.approval.youDeclinedAt' : 'v3Cards.approval.declinedAt', byYou ? 'You declined at {{time}}' : 'Declined at {{time}}', { time: clock })
-          : clock
-    ) : '';
+    // v3 w3 (r3): when the label already states the decision (approved, refused by you, or expired), the time part is
+    // only the clock so the decision is never said twice. Only a refusal whose label does not say who refused keeps 拒绝于.
+    const when = clock
+      ? (denied && !byYou
+        ? t('v3Cards.approval.declinedAt', 'Declined at {{time}}', { time: clock })
+        : clock)
+      : '';
     const scope = action === 'allow_session'
       // v3 w3: the backend's session grant matches the exact tool and input (governance.py _has_exact_session_grant), so
       // "the same kind of step" claimed more than the system does.

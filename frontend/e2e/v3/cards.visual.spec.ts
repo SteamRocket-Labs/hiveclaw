@@ -198,13 +198,11 @@ const checkApprovalDecided = async (page: Page, _viewport: Viewport) => {
   const decided = new Date(APPROVAL_DECIDED_AT);
   const clock = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Shanghai' }).format(decided);
   expect(clock).toBe('18:14');
-  await expect(summary).toContainText(/你(批准|拒绝)于 18:14/);
-  // v3 w3 (ask, r2): the decision event is written before the tool runs, so an approved record states the member's decision
-  // (已同意发出) rather than claiming the post already landed on the plaza.
-  await expect(summary).toContainText('已同意发出');
+  // v3 w3: the label states the decision, so the time part is only the clock
+  await expect(summary).toHaveText('已同意发出· 18:14');
   await expect(summary).not.toContainText('已发到公司广场');
+  await expect(summary).not.toContainText('批准于');
   await expect(summary).not.toContainText('已允许');
-  await expect(summary).toContainText('18:14');
   await expect(summary).not.toContainText('18:12');
   // The chevron never sits alone on a line: it is level with the time it is grouped with (at 390 it had dropped below).
   const time = (await page.locator('details.v3c-receipt-fold .v3c-receipt-time').boundingBox())!;
@@ -346,8 +344,9 @@ const states: State[] = [
     ready: async (page) => { await expect(page.locator('details.v3c-receipt-fold.is-no')).toBeVisible(); },
     check: async (page) => {
       const summary = page.locator('details.v3c-receipt-fold summary');
-      await expect(summary).toContainText('没有发 · 你选了先别发');
-      await expect(summary).toContainText('你拒绝于 18:14');
+      // v3 w3: the label states the decision, so the time part is only the clock
+      await expect(summary).toHaveText('没有发 · 你选了先别发· 18:14');
+      await expect(summary).not.toContainText('拒绝于');
       await expect(summary).not.toContainText('已拒绝');
     },
   },

@@ -159,7 +159,8 @@
         "emptySearchSummaryFailed": "I've stopped searching, but I couldn't put together a reply. You can ask me to answer directly using the results so far.",
         "refusedResult": "This result couldn't be read safely this time, so I couldn't continue. You can ask me to arrange this work again.",
         "terminalTaskRead": "The colleague’s task ended without success, so I stopped checking it. You can ask me to arrange it again.",
-        "runningTaskRead": "The colleague is still working. This conversation will continue when the result arrives."
+        "runningTaskRead": "The colleague is still working. This conversation will continue when the result arrives.",
+        "resultNotChecked": "The result of this task has not been checked yet."
       },
       "permissionNeeded": "This needs your approval: {{tool}}.",
       "thisTool": "this tool",
@@ -949,10 +950,15 @@
     "failed": "Failed",
     "needs_reconciliation": "Needs admin attention",
     "needs_reapproval": "Needs reapproval",
+    "expired": "Expired",
     "unknown": "Status unavailable",
     "queued": "Queued"
   },
   "approvalRequest": {
+    "fold": "Details",
+    "onComputer": "Paired computer \"{{name}}\"",
+    "unknownColleague": "A colleague",
+    "askAgain": "This request is past its time limit. Confirming now does not run it; {{name}} will ask you again.",
     "reviewer": "Team reviewer",
     "chooseReviewer": "Choose a team lead",
     "authorizeReviewer": "Authorize for this approval",
@@ -968,6 +974,9 @@
       "path": "File",
       "command": "Command",
       "attachments": "Attachments"
+    },
+    "reasons": {
+      "localAgentOwnerApproval": "This work will go to a paired computer. It starts only after you confirm."
     }
   },
   "approvalContinuation": {

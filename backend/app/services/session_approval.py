@@ -95,8 +95,9 @@ async def session_approval_projection(approval, *, db, agent, user):
     from app.services.approval_service import can_resolve_approval
     from app.services.browser_human_approval import is_human_approval
 
+    # reason_code is a fixed code the page turns into its own sentence; it carries no personal data.
     details = {key: value for key, value in (approval.details or {}).items()
-        if key in {"reason", "summary", "command", "attachment_count"}}
+        if key in {"reason", "reason_code", "summary", "command", "attachment_count"}}
     if approval.tool_name in {"write_file", "fs_write"}:
         path = (approval.normalized_arguments or {}).get("path")
         if isinstance(path, str):
@@ -104,7 +105,7 @@ async def session_approval_projection(approval, *, db, agent, user):
     return {
         "id": str(approval.id), "status": approval.status, "action_type": approval.action_type,
         "agent_id": str(agent.id), "agent_name": agent.name, "created_at": approval.created_at,
-        "resolved_at": approval.resolved_at, "resolved_by": approval.resolved_by,
+        "expires_at": approval.expires_at, "resolved_at": approval.resolved_at, "resolved_by": approval.resolved_by,
         "tool_name": approval.tool_name, "execution_status": approval.execution_status,
         **({"execution_kind": "browser_human"} if is_human_approval(approval) else {}),
         "details": details,

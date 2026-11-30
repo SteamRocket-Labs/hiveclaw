@@ -5,9 +5,11 @@ import { useTranslation } from 'react-i18next';
 import { runtimeBudgetApi, type BudgetIncreaseInput, type BudgetLimitName, type TeamBudgetRun } from '../../api/domains/runtimeBudgets';
 import BudgetIncreaseRequestSummary, { useBudgetLimitLabels } from '../../components/BudgetIncreaseRequestSummary';
 import { useAuthStore } from '../../stores';
+import { useSharedAssistantName } from '../assistant/assistantScope';
 
 export default function TeamRuntimeBudgets({ teamId, tenantId }: { teamId: string; tenantId: string }) {
   const { t } = useTranslation();
+  const assistantName = useSharedAssistantName(tenantId);
   const labels = useBudgetLimitLabels();
   const userId = useAuthStore((state) => state.user?.id);
   const [offset, setOffset] = useState(0);
@@ -49,7 +51,7 @@ export default function TeamRuntimeBudgets({ teamId, tenantId }: { teamId: strin
     </div>}
     {query.isLoading && <p>{t('common.loading', 'Loading...')}</p>}
     {!query.isError && query.data?.runs.map((run) => <div key={run.id} className="card card-pad-sm">
-      <strong>{run.agent_name}</strong> · {runtimeStatusLabel(run.status, t)}
+      <strong>{assistantName(run.agent_name, run.agent_id)}</strong> · {runtimeStatusLabel(run.status, t)}
       <dl>{Object.entries(run.limits).map(([field, value]) => {
         const usage = run.usage[field.slice(4)];
         return <div key={field}><dt>{labels[field as BudgetLimitName]}</dt><dd>

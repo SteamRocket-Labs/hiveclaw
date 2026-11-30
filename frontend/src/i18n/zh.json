@@ -159,7 +159,8 @@
         "emptySearchSummaryFailed": "已停止继续搜索，但没能整理出答复。你可以让我根据目前的结果直接作答。",
         "refusedResult": "这份结果这次没法安全读取，我没能继续。你可以让我重新安排这项工作。",
         "terminalTaskRead": "同事那边的任务已经结束且没有成功，我没有再重复查询。你可以让我重新安排这项工作。",
-        "runningTaskRead": "同事正在处理，结果回来后会在这里继续。"
+        "runningTaskRead": "同事正在处理，结果回来后会在这里继续。",
+        "resultNotChecked": "这次任务的结果还没有核对完。"
       },
       "permissionNeeded": "需要你确认：{{tool}}。",
       "thisTool": "该工具",
@@ -925,9 +926,14 @@
     "failed": "执行失败",
     "needs_reconciliation": "需要管理员处理",
     "needs_reapproval": "需要重新审批",
+    "expired": "已过期",
     "unknown": "状态不可用"
   },
   "approvalRequest": {
+    "fold": "详情",
+    "onComputer": "已配对的电脑「{{name}}」",
+    "unknownColleague": "一位同事",
+    "askAgain": "这条已过确认时限。现在确认不会马上执行，{{name}}会再来请你确认一次。",
     "reviewer": "团队审批人",
     "chooseReviewer": "选择一位团队负责人",
     "authorizeReviewer": "授权处理本次审批",
@@ -943,6 +949,9 @@
       "path": "文件",
       "command": "命令",
       "attachments": "附件数"
+    },
+    "reasons": {
+      "localAgentOwnerApproval": "这项工作会交给一台已配对的电脑去做，确认后才会开始。"
     }
   },
   "approvalContinuation": {

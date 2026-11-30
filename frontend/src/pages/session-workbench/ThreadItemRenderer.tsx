@@ -13,7 +13,7 @@ import {
 } from '@tabler/icons-react';
 
 import type { ThreadItem, ThreadItemStatus, ThreadItemType } from '../../api/domains/threadItems.generated';
-import { runtimeFailurePresentation, type RuntimeFailurePresentation } from './runtimeFailurePresentation';
+import { runtimeFailurePresentation, storedFailureSentenceForMember, type RuntimeFailurePresentation } from './runtimeFailurePresentation';
 import { approvalActionLabel, approvalDecisionWords, isSimpleWorkspaceRead } from './approvalActionPresentation';
 import './ThreadItemWorkbench.css';
 import { formatClock, ReceiptFold } from '../agent-detail/ReceiptFold';
@@ -365,6 +365,7 @@ export function ThreadItemRenderer({
     : item.item_type === 'approval_request'
       && (item.audience === 'operator' || item.item_data.permission_request_id !== 'unknown')
     ? approvalSentence(item, t)
+    : item.item_type === 'error' ? storedFailureSentenceForMember(item.user_summary || item.content, t)
     : item.user_summary || item.content;
   // The fold is the card's only complete view of the arguments; every tool
   // that can ask for approval keeps it (X1-r2 ruling 1).

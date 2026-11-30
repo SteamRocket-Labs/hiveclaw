@@ -24,7 +24,7 @@ import { listWorkflowDefinitions, type WorkflowDefinitionRecord } from '../api/d
 import type { Agent } from '../types';
 import { WorkspaceBusinessTeams } from './workspace/WorkspaceBusinessTeams';
 import { useAuthStore } from '../stores';
-import { assistantNameForDisplay, assistantRoleForDisplay } from './assistant/assistantScope';
+import { assistantNameForDisplay, assistantRoleForDisplay, useSharedAssistantName } from './assistant/assistantScope';
 import {
   buildWakePolicyPayload,
   StaleWorkflowRefError,
@@ -60,6 +60,7 @@ export function planReviewHref(agentId: string): string {
 interface ApprovalHubRow {
   id: string;
   actionType: string;
+  agentId: string | null;
   agentName: string;
   status: string;
   createdAt: string | null;
@@ -569,17 +570,20 @@ async function collectDocumentRows(agents: Agent[]): Promise<DocumentHubRow[]> {
   return rows.flat().slice(0, 16);
 }
 
-async function collectApprovalRows(): Promise<ApprovalHubRow[]> {
+export async function collectApprovalRows(): Promise<ApprovalHubRow[]> {
   const approvals = await enterpriseApi.listApprovals();
   return (approvals as Array<Record<string, unknown>>).slice(0, 16).map((approval) => {
     const presentation = approvalExecutionPresentation({
       status: String(approval.status || 'pending'),
+      // The list flags a pending row past its deadline; like the 规则 page, it is no longer waiting.
+      expired: approval.expired === true,
       tool_name: typeof approval.tool_name === 'string' ? approval.tool_name : null,
       execution_status: typeof approval.execution_status === 'string' ? approval.execution_status : null,
     });
     return {
       id: String(approval.id || ''),
       actionType: String(approval.action_type || approval.action || 'approval'),
+      agentId: typeof approval.agent_id === 'string' ? approval.agent_id : null,
       agentName: String(approval.agent_name || approval.agent_id || 'Agent'),
       status: presentation.key,
       createdAt: typeof approval.created_at === 'string' ? approval.created_at : null,
@@ -621,6 +625,7 @@ function EmptyState({ children }: { children: ReactNode }) {
 
 export default function WorkspaceFeatureHub({ kind, initialAutomationCreateOpen = false }: WorkspaceFeatureHubProps) {
   const { t } = useTranslation();
+  const assistantName = useSharedAssistantName();
   const queryClient = useQueryClient();
   const currentUser = useAuthStore((state) => state.user);
   const copy = hubCopy[kind];
@@ -712,7 +717,7 @@ export default function WorkspaceFeatureHub({ kind, initialAutomationCreateOpen 
   const renderAutomationRows = (rows: AutomationHubRow[], emptyText: string) => (
     <div className="automation-task-list">
       {rows.length === 0 && <EmptyState>{emptyText}</EmptyState>}
-      {rows.map((row) => <AutomationRowSurface key={row.id} row={row} />)}
+      {rows.map((row) => <AutomationRowSurface key={row.id} row={{ ...row, agentName: assistantName(row.agentName, row.agentId) }} />)}
     </div>
   );
 
@@ -782,7 +787,7 @@ export default function WorkspaceFeatureHub({ kind, initialAutomationCreateOpen 
               >
                 {ownedAutomationAgents.map((agent: Agent) => (
                   <option key={agent.id} value={agent.id}>
-                    {agent.name || agent.id}
+                    {assistantName(agent.name || agent.id, agent.id)}
                   </option>
                 ))}
               </select>
@@ -1051,7 +1056,7 @@ export default function WorkspaceFeatureHub({ kind, initialAutomationCreateOpen 
                 <span className={`employee-status ${plan.status}`}>{plan.status}</span>
                 <span>
                   <strong>{plan.title}</strong>
-                  <small>{plan.agentName}{formatDate(plan.updatedAt) ? ` · ${formatDate(plan.updatedAt)}` : ''}</small>
+                  <small>{assistantName(plan.agentName, plan.agentId)}{formatDate(plan.updatedAt) ? ` · ${formatDate(plan.updatedAt)}` : ''}</small>
                 </span>
               </Link>
             ))}
@@ -1072,7 +1077,7 @@ export default function WorkspaceFeatureHub({ kind, initialAutomationCreateOpen 
           <div className="workbench-data-grid">
             {memoryRows.map((row) => (
               <Link key={row.agentId} to={row.href} className="workbench-data-card">
-                <strong>{row.agentName}</strong>
+                <strong>{assistantName(row.agentName, row.agentId)}</strong>
                 <div className="workbench-stat-grid">
                   <span><small>{t('featureHub.activeMemories', 'Memory entries')}</small><b>{row.active}</b></span>
                   <span><small>{t('featureHub.staleMemories', 'Failure modes (active)')}</small><b>{row.stale}</b></span>
@@ -1101,7 +1106,7 @@ export default function WorkspaceFeatureHub({ kind, initialAutomationCreateOpen 
                 <span className="employee-status">{file.type}</span>
                 <span>
                   <strong>{file.name}</strong>
-                  <small>{file.agentName} · {file.path} · {formatFileSize(file.size)}</small>
+                  <small>{assistantName(file.agentName, file.agentId)} · {file.path} · {formatFileSize(file.size)}</small>
                 </span>
               </Link>
             ))}
@@ -1122,10 +1127,10 @@ export default function WorkspaceFeatureHub({ kind, initialAutomationCreateOpen 
           <div className="workbench-aggregate-list">
             {approvalRows.map((approval) => (
               <Link key={approval.id} to="/enterprise/approvals" className="workbench-aggregate-row">
-                <span className={`employee-status ${approval.status}`}>{approval.status}</span>
+                <span className={`employee-status ${approval.status}`}>{t(`approvalExecution.${approval.status}`, approval.status)}</span>
                 <span>
                   <strong>{approval.actionType}</strong>
-                  <small>{approval.agentName}{formatDate(approval.createdAt) ? ` · ${formatDate(approval.createdAt)}` : ''}</small>
+                  <small>{assistantName(approval.agentName, approval.agentId)}{formatDate(approval.createdAt) ? ` · ${formatDate(approval.createdAt)}` : ''}</small>
                 </span>
               </Link>
             ))}

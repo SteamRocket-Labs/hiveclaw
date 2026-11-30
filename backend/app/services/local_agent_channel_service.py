@@ -2028,6 +2028,8 @@ async def _request_message_approval(db: AsyncSession, *, message: LocalAgentChan
         details={
             "requested_by": str(message.sender_user_id or message.owner_user_id),
             "reason": "Owner approval is required before dispatch to the trusted local runtime.",
+            # The admin page reads this code and shows its own plain-Chinese sentence; `reason` stays the audit text.
+            "reason_code": "local_agent_owner_approval",
             "origin": {"type": "local_agent_channel", "session_id": str(message.session_id), "source": source},
             "local_agent_message_id": str(message.id), "request_hash": message.request_hash,
             "replay_key": message.replay_key, "attachment_count": len(message.attachments_json or []),

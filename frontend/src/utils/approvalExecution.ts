@@ -1,5 +1,6 @@
 export type ApprovalExecutionLike = {
   status?: string | null;
+  expired?: boolean | null;
   tool_name?: string | null;
   execution_status?: string | null;
   execution_kind?: string | null;
@@ -55,12 +56,16 @@ const EXECUTION_PRESENTATIONS: Record<string, ApprovalExecutionPresentation> = {
     tone: 'warning',
     agentClassName: 'is-pending',
   },
+  // A pending row nobody can decide any more (past the age cap, or past its deadline with no tool): GET /enterprise/approvals
+  // flags it. A tool row past its deadline is not flagged: a decision on it is still honoured.
+  expired: { key: 'expired', label: 'Expired', tone: 'neutral', agentClassName: 'is-rejected' },
 };
 
 export function approvalExecutionPresentation(
   approval: ApprovalExecutionLike,
 ): ApprovalExecutionPresentation {
   const decisionStatus = String(approval.status || 'pending').trim().toLowerCase();
+  if (decisionStatus === 'pending' && approval.expired) return EXECUTION_PRESENTATIONS.expired;
   if (decisionStatus === 'pending' || decisionStatus === 'rejected') {
     return EXECUTION_PRESENTATIONS[decisionStatus];
   }

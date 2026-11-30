@@ -1,12 +1,7 @@
 import { useCallback } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { chatApi, type SidebarConversation } from '../../api/domains/chat';
-import {
-  useOpenConversationLiveStore,
-  useOpenConversationWaitingStore,
-  withOpenConversationLive,
-  withOpenConversationWaiting,
-} from '../../stores/openConversationWaiting';
+import { useOpenConversationLiveStore, withOpenConversationLive } from '../../stores/openConversationWaiting';
 import { SIDEBAR_CONVERSATIONS_QUERY_KEY } from './sidebarConversationQuery';
 
 /**
@@ -22,11 +17,10 @@ export function useSidebarConversations(
   agentIds: ReadonlySet<string>,
 ) {
   const sidebarTenantId = user?.role === 'platform_admin' ? currentTenant : user?.tenant_id;
-  const openConversationWaiting = useOpenConversationWaitingStore((state) => state.waiting);
   const openConversationLive = useOpenConversationLiveStore((state) => state.live);
   const select = useCallback(
-    (rows: SidebarConversation[]) => withOpenConversationLive(withOpenConversationWaiting(rows, openConversationWaiting), openConversationLive),
-    [openConversationWaiting, openConversationLive],
+    (rows: SidebarConversation[]) => withOpenConversationLive(rows, openConversationLive),
+    [openConversationLive],
   );
   return useQuery({
     queryKey: [...SIDEBAR_CONVERSATIONS_QUERY_KEY, user?.id, sidebarTenantId],

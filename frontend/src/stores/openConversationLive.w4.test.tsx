@@ -35,14 +35,44 @@ it('lays the header\'s state over the open conversation\'s row only, with the se
   expect(withOpenConversationLive(rows, live('running'))).toBe(rows);
 });
 
-it('shows a conversation that goes on or waits when its colleague\'s row points to an older one, without that one\'s preview, and leaves other endings alone', () => {
+it('shows a conversation that goes on, or waits while the server says its colleague is at work, when the colleague\'s row points to an older one, without that one\'s preview, and leaves other endings alone', () => {
   const rows = [row('bot', 'older', 'failed')];
-  const waiting = withOpenConversationLive(rows, live('waiting'));
-  expect(waiting).toEqual([{ agent_id: 'bot', session_id: 's1', state: 'waiting', preview: null, last_message_at: null }]);
+  // v3 w4 round 2: a wait is laid over the server's word only when one of the two says running (see the table below); an older
+  // conversation's failed row is the server's word, so it stands. It used to be replaced by this conversation's wait.
+  expect(withOpenConversationLive(rows, live('waiting'))).toBe(rows);
+  const running = [row('bot', 'older', 'running')];
+  expect(withOpenConversationLive(running, live('waiting'))).toEqual([{ agent_id: 'bot', session_id: 's1', state: 'waiting', preview: null, last_message_at: null }]);
+  expect(withOpenConversationLive(rows, live('running'))).toEqual([{ agent_id: 'bot', session_id: 's1', state: 'running', preview: null, last_message_at: null }]);
   expect(withOpenConversationLive([], live('running'))).toEqual([{ agent_id: 'bot', session_id: 's1', state: 'running', preview: null, last_message_at: null }]);
   // A finished or failed conversation says nothing about a row that is another conversation's.
   expect(withOpenConversationLive(rows, live('finished'))).toBe(rows);
   expect(withOpenConversationLive(rows, live('failed'))).toBe(rows);
+});
+
+// v3 w4 round 2: which state wins. The conversation's own state replaces the server's only when one of the two says running (在办);
+// otherwise the server's state stands, so a stale transcript can neither pin a done conversation to 等你决定 nor hide a real wait.
+it.each([
+  ['the server says running and the header waits: waiting (run 52)', 'running', 'waiting', 'waiting'],
+  ['the server says running and the header says finished: done (the run has ended, the read lags)', 'running', 'finished', null],
+  ['the server says done and the header waits: done (the transcript ends on an approval nobody can decide any more)', null, 'waiting', null],
+  ['the server says waiting and the header says finished: waiting (this tab\'s header is stale)', 'waiting', 'finished', 'waiting'],
+  ['the server says running and the header says failed: failed', 'running', 'failed', 'failed'],
+  ['the server says waiting and the header says running: running (the member decided here, the read lags)', 'waiting', 'running', 'running'],
+  ['the server says done and the header says running: running (a turn the read has not seen yet)', null, 'running', 'running'],
+  ['the server says failed and the header waits: failed', 'failed', 'waiting', 'failed'],
+] as const)('the open conversation\'s own row: %s', (_label, server, headerSays, shown) => {
+  const rows = [row('bot', 's1', server), row('beta', 'b1', 'running')];
+  const result = withOpenConversationLive(rows, live(headerSays));
+  expect(result.find((candidate) => candidate.agent_id === 'bot')?.state).toBe(shown);
+  expect(result.find((candidate) => candidate.agent_id === 'beta')).toBe(rows[1]);
+  // The server's preview and time stay on the row.
+  expect(result[0].preview).toBe('preview of s1');
+});
+
+it('leaves an older conversation\'s running row, with its preview, when the open newer conversation ends (the review\'s reproduced clobber)', () => {
+  const rows = [row('bot', 's-old', 'running')];
+  expect(withOpenConversationLive(rows, live('finished', 'bot', 's-new'))).toBe(rows);
+  expect(withOpenConversationLive(rows, live('failed', 'bot', 's-new'))).toBe(rows);
 });
 
 it('names the open conversation only when the server says it is the member\'s own direct conversation', () => {
@@ -55,6 +85,13 @@ it('names the open conversation only when the server says it is the member\'s ow
   expect(ownOpenConversation({ ...own, audience_kind: 'group' })).toBeNull();
   expect(ownOpenConversation({ ...own, operator_view: true })).toBeNull();
   expect(ownOpenConversation(null)).toBeNull();
+});
+
+it('does not name a draft conversation the client made before the server has one (is_draft, a draft: id)', () => {
+  const own = { id: 's1', agent_id: 'bot', is_current_user_session: true, audience_kind: 'direct', operator_view: false };
+  expect(ownOpenConversation({ ...own, is_draft: true } as never)).toBeNull();
+  expect(ownOpenConversation({ ...own, id: 'draft:2f8e8a52' })).toBeNull();
+  expect(ownOpenConversation({ ...own, id: 'draft:2f8e8a52', is_draft: true } as never)).toBeNull();
 });
 
 function mount(initial: { conversation: { agentId: string; sessionId: string } | null; status: string }) {
@@ -82,6 +119,18 @@ it('publishes the header\'s status as it changes, never passing through nothing,
   stop();
   mount({ conversation: null, status: 'waiting' });
   expect(current()).toBeNull();
+});
+
+it('asks the sidebar read once when the header leaves waiting, because the server may still say waiting, and for no other change', () => {
+  const { rerender, invalidateQueries } = mount({ conversation: s1, status: 'running' });
+  invalidateQueries.mockClear();
+  rerender({ conversation: s1, status: 'waiting' });
+  expect(invalidateQueries).not.toHaveBeenCalled();
+  rerender({ conversation: s1, status: 'running' });
+  expect(invalidateQueries).toHaveBeenCalledTimes(1);
+  expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['sidebar-conversations'] });
+  rerender({ conversation: s1, status: 'complete' });
+  expect(invalidateQueries).toHaveBeenCalledTimes(1);
 });
 
 it('removes the fact when the header leaves, and asks the sidebar read once so the row goes back to the server\'s word', () => {

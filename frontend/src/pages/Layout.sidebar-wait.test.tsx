@@ -2,6 +2,10 @@
 // v3 w3 (wait, item 2 and round 2 item B): while the open conversation waits for a decision, the sidebar row, the bar and the
 // in-flight list all say so from the moment the card shows, whatever the sidebar read answers, and go back when the member has
 // decided or left the page. The read's cache stays what the server said; the wait is a live fact laid over it.
+// v3 w4 round 2: the live fact is the conversation header's status (the wave-3 fact published from the phase is gone), so the page
+// below publishes it the way the header does: 'waiting' while the phase is awaiting_approval, 'complete' once the run is done,
+// 'running' otherwise. Each behaviour asserted here is as it was; where the one rule for which word wins (stores/openConversationWaiting)
+// changes a case it is said next to it.
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createInstance } from 'i18next';
@@ -14,7 +18,8 @@ import zh from '../i18n/zh.json';
 import { useAuthStore } from '../stores';
 import type { User } from '../types';
 import type { RuntimePhase } from './agent-detail/chatRuntime';
-import { useSidebarConversationRefresh } from './agent-detail/useSidebarConversationRefresh';
+import { useOpenConversationLiveStatus, useSidebarConversationRefresh } from './agent-detail/useSidebarConversationRefresh';
+import { ownOpenConversation } from '../stores/openConversationWaiting';
 import InflightBar from './layout/InflightBar';
 import Layout from './Layout';
 
@@ -47,11 +52,14 @@ function Conversation() {
   const navigate = useNavigate();
   const location = useLocation();
   const [phase, setPhase] = useState<RuntimePhase>('thinking');
-  useSidebarConversationRefresh(queryClient, member.id, { id: SESSION, agent_id: 'bot', user_id: open.own ? member.id : 'someone-else', is_current_user_session: open.own, audience_kind: 'direct', operator_view: false } as never, undefined, phase);
+  const session = { id: SESSION, agent_id: 'bot', user_id: open.own ? member.id : 'someone-else', is_current_user_session: open.own, audience_kind: 'direct', operator_view: false } as never;
+  useSidebarConversationRefresh(queryClient, member.id, session, undefined, phase);
+  useOpenConversationLiveStatus(queryClient, ownOpenConversation(session), phase === 'awaiting_approval' ? 'waiting' : phase === 'done' ? 'complete' : 'running');
   return (
     <div>
       <button type="button" onClick={() => setPhase('awaiting_approval')}>card arrives</button>
       <button type="button" onClick={() => setPhase('thinking')}>member decides</button>
+      <button type="button" onClick={() => setPhase('done')}>run ends</button>
       <button type="button" onClick={() => navigate('/knowledge')}>leave page</button>
       <output data-testid="where">{location.search}</output>
       <InflightBar />
@@ -154,9 +162,10 @@ it('goes back to what the read says once the member has decided', async () => {
   expect(screen.getByRole('button', { name: /在办 1/ }).textContent).not.toContain('等你');
 
   // Nothing left to do: the read says so and the row and the bar go away.
+  // v3 w4 round 2: the run's end is the header saying 完成 (it used to be the phase moving off the wait, which left the row to the read).
   server.rows = [row(null)];
   fireEvent.click(screen.getByRole('button', { name: 'card arrives' }));
-  fireEvent.click(screen.getByRole('button', { name: 'member decides' }));
+  fireEvent.click(screen.getByRole('button', { name: 'run ends' }));
   await waitFor(() => expect(rosterState(container)).toBeNull());
   expect(screen.queryByRole('button', { name: /在办|等你/ })).toBeNull();
 });

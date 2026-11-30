@@ -67,10 +67,14 @@ const answered: Item[] = [...asked, ['assistant_final', 'completed', { content: 
 
 // The conversation page, reduced to what this is about: the hooks AgentDetail runs with the live phase, and the real header
 // built from the transcript. The buttons stand for what arrives: the approval card, the phase moving on, the member's decision.
+// What the page starts with: a turn that has just been asked, or (a reload) a transcript as it was stored.
+const start = { items: asked, phase: 'thinking' as RuntimePhase, status: 'running' as string | undefined, row: 'bot' as string };
 function Conversation() {
-  const [items, setItems] = useState<Item[]>(asked);
-  const [phase, setPhase] = useState<RuntimePhase>('thinking');
-  const [status, setStatus] = useState<string | undefined>('running');
+  const [items, setItems] = useState<Item[]>(start.items);
+  const [phase, setPhase] = useState<RuntimePhase>(start.phase);
+  const [status, setStatus] = useState<string | undefined>(start.status);
+  // AgentDetail keeps its hooks on every tab; only the chat tab shows the header (AgentDetail.tsx: activeTab === 'chat').
+  const [chatTab, setChatTab] = useState(true);
   const messages = hydrateSessionTranscriptEvents(events(items), 0).messages;
   const model = buildThreadTimeline({ messages, activeSession: session as never, activeRunId: RUN.replaceAll('-', ''), activeRunStatus: status,
     runtimePhase: phase, isWaiting: false, isStreaming: phase === 'thinking' });
@@ -80,8 +84,9 @@ function Conversation() {
       <button type="button" onClick={() => { setItems(approvalAsked); setPhase('awaiting_approval'); setStatus('suspended'); }}>approval card arrives</button>
       <button type="button" onClick={() => { setPhase('done'); setStatus(undefined); }}>phase moves on</button>
       <button type="button" onClick={() => { setItems(answered); setPhase('done'); setStatus(undefined); }}>run ends</button>
-      <SessionWorkbenchHeader model={model.header} history={buildSessionHistoryProps({ agentId: 'bot', sessions: [session], loading: false, activeSession: session,
-        headerStatus: model.header.status, currentUserId: member.id, onNewSession: () => undefined, canManage: false })} />
+      <button type="button" onClick={() => setChatTab(false)}>leave the chat tab</button>
+      {chatTab && <SessionWorkbenchHeader model={model.header} history={buildSessionHistoryProps({ agentId: 'bot', sessions: [session], loading: false, activeSession: session,
+        headerStatus: model.header.status, currentUserId: member.id, onNewSession: () => undefined, canManage: false })} />}
       <InflightBar />
     </div>
   );
@@ -116,6 +121,7 @@ async function mount() {
 }
 
 beforeEach(() => {
+  Object.assign(start, { items: asked, phase: 'thinking', status: 'running' });
   server.reads = 0;
   server.hold = false;
   server.held = [];
@@ -192,4 +198,53 @@ it('stops saying 在办 in the row and the bar in the render in which the header
   // The other colleague is still at work, as the server says.
   expect(rowOf(container, 'beta')?.dataset.state).toBe('running');
   expect(screen.getByRole('button', { name: /在办 1/ }).textContent).not.toContain('等你');
+});
+
+// v3 w4 round 2: which state wins. The header's word replaces the server's only when one of the two says running.
+it('keeps a done conversation done after a reload although its transcript still ends on an approval nobody can decide any more', async () => {
+  // The approval expired (or was rejected without a continuation): the server's read says done, the stored transcript still says "asked".
+  Object.assign(start, { items: approvalAsked, phase: 'done', status: undefined });
+  server.rows = [row(null), row('running', 'beta')];
+  const { container } = await mount();
+  expect(headerChip()?.textContent).toBe('等你决定');
+  expect(rowOf(container, 'bot')).toBeNull();
+  expect(screen.queryByRole('button', { name: /等你 1/ })).toBeNull();
+  expect(screen.getByRole('button', { name: /在办 1/ }).textContent).not.toContain('等你');
+});
+
+it('keeps a wait the server reports although this tab\'s header still says the turn is done', async () => {
+  // Another tab started a turn that ended asking a company approval; this tab\'s transcript has not heard of it.
+  Object.assign(start, { items: answered, phase: 'done', status: undefined });
+  server.rows = [row('waiting'), row('running', 'beta')];
+  const { container } = await mount();
+  expect(headerChip()?.textContent).toBe('完成');
+  expect(rowOf(container, 'bot')?.dataset.state).toBe('waiting');
+  expect(rowOf(container, 'bot')?.querySelector('.v3-dot.is-honey')).not.toBeNull();
+  expect(screen.getByRole('button', { name: /等你 1/ }).querySelector('.is-honey')?.textContent).toBe('等你 1');
+});
+
+it('does not erase an older conversation\'s running row when the open newer conversation is done, whatever phase the page is in', async () => {
+  // The colleague's row still names an older conversation that is running; the open one is a newer conversation that is done.
+  Object.assign(start, { items: answered, phase: 'awaiting_approval', status: undefined });
+  server.rows = [{ ...row('running'), session_id: 'an-older-conversation', preview: 'an older task' }, row('running', 'beta')];
+  const { container } = await mount();
+  expect(headerChip()?.textContent).toBe('完成');
+  expect(rowOf(container, 'bot')?.dataset.state).toBe('running');
+  // The list still opens the older conversation with its own preview.
+  fireEvent.click(screen.getByRole('button', { name: /在办 2/ }));
+  expect(within(screen.getByRole('dialog')).getByText('an older task')).toBeTruthy();
+});
+
+it('shows the server\'s state again when the member leaves the chat tab while the conversation waits', async () => {
+  server.rows = [row('running'), row('running', 'beta')];
+  const { container } = await mount();
+  fireEvent.click(screen.getByRole('button', { name: 'approval card arrives' }));
+  expect(rowOf(container, 'bot')?.dataset.state).toBe('waiting');
+  // The phase stays awaiting_approval in AgentDetail\'s hooks while the header is gone: nothing may keep the wait on the row.
+  server.hold = true;
+  fireEvent.click(screen.getByRole('button', { name: 'leave the chat tab' }));
+  expect(screen.queryByTestId('session-workbench-header')).toBeNull();
+  expect(rowOf(container, 'bot')?.dataset.state).toBe('running');
+  expect(screen.queryByRole('button', { name: /等你 1/ })).toBeNull();
+  expect(screen.getByRole('button', { name: /在办 2/ })).toBeTruthy();
 });

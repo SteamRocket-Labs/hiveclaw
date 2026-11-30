@@ -1,0 +1,35 @@
+{
+  "active_segment_id": null,
+  "agent_id": "00000000-0000-4000-8000-0000000000a1",
+  "created_at": "2025-04-07T03:02:01.123456+00:00",
+  "event_record_schema_version": "t0.event-record.v2",
+  "last_event_hash": "4d482fb08b0a2f53f220e033a237b8d1cbda60c8a05085d8782029d1f5fe5923",
+  "legacy_imports": {},
+  "next_sequence": 4,
+  "projection_surface": "source.md",
+  "schema_version": "t0.session-ledger.v1",
+  "segments": [
+    {
+      "boundary_event_id": "evt_a307facdb10a448985fdb8170e12693d",
+      "boundary_id": "evt_a307facdb10a448985fdb8170e12693d",
+      "boundary_idempotency_key_sha256": null,
+      "boundary_sequence": 3,
+      "created_at": "2025-04-07T03:02:01.123456+00:00",
+      "events_path": "segments/seg-20250407T030201Z-7d456996/events.jsonl",
+      "last_event_hash": "4d482fb08b0a2f53f220e033a237b8d1cbda60c8a05085d8782029d1f5fe5923",
+      "origin": "session",
+      "path": "segments/seg-20250407T030201Z-7d456996/source.md",
+      "runtime_task_id": "任务一",
+      "seal_reason": "complete",
+      "sealed_at": "2025-04-07T03:03:01.123456+00:00",
+      "segment_id": "seg-20250407T030201Z-7d456996",
+      "start_event_id": "evt_d5ad86e12aa54038996047c362d4d762",
+      "state": "sealed",
+      "turn_id": "轮次一",
+      "user_prompt_submit_event_id": "evt_d5ad86e12aa54038996047c362d4d762"
+    }
+  ],
+  "session_id": "00000000-0000-4000-8000-0000000000b1",
+  "truth_surface": "events.jsonl",
+  "updated_at": "2025-04-07T03:03:01.123456+00:00"
+}

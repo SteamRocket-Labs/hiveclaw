@@ -1,11 +1,16 @@
 import hashlib
 import json
+import shutil
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
 
 from app.memory.t0 import ledger
+
+FIXTURE = Path(__file__).parent / "fixtures" / "t0_segment_v1"
+PINNED_SHA256 = "fd8a134ceb7bfcf00754d4eaaa67be9e0ab2f09a10bb210d5e24c0095d517d6d"
 
 
 @pytest.mark.parametrize("case", ["normal", "chinese_metadata", "large", "earlier_header"])
@@ -95,3 +100,29 @@ async def test_quarantined_markdown_preserves_t2_package_and_t3_evidence(tmp_pat
     assert receipt["processed_count"] == 1 and not receipt["skipped"]
     assert await build() == before
     assert not written.path.exists()
+
+
+def test_render_reproduces_the_bytes_a_past_writer_stored(tmp_path):
+    # v3 fix: every other test here compares the render with the *current* writer, so a change to
+    # _render_event_block or _segment_header would pass them while the bytes served for every segment
+    # already swept to quarantine (and the source_refs sha256 recorded in T2 packages) silently changed.
+    # The fixture is a segment produced by the writer as it was when sweeping was introduced, with
+    # Chinese text, a CR and nested metadata. If this fails, old swept segments would change: fix the
+    # renderer. Do not regenerate the fixture.
+    from app.services.storage_lifecycle import build_t0_projection_manifest
+
+    root = tmp_path / "agents"
+    shutil.copytree(FIXTURE, root, ignore=shutil.ignore_patterns(".gitattributes"))
+    path = next(root.rglob("source.md"))
+    stored = path.read_bytes()
+    assert hashlib.sha256(stored).hexdigest() == PINNED_SHA256
+    assert "你好 <朋友>".encode() not in stored and "你好 &lt;".encode() in stored and b"\r\n" in stored
+    index = json.loads((path.parents[2] / "index.json").read_bytes())
+    assert [row["segment_id"] for row in index["segments"]] == [path.parent.name]
+    rendered = ledger._render_segment_markdown(path, index["segments"][0])
+    assert rendered == stored and hashlib.sha256(rendered).hexdigest() == PINNED_SHA256
+    manifest = build_t0_projection_manifest(root)
+    assert [row["sha256"] for row in manifest["candidates"]] == [PINNED_SHA256]
+    path.unlink()
+    assert ledger.read_t0_segment_markdown(path) == stored
+    assert not path.exists()

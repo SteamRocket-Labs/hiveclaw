@@ -1,0 +1,2 @@
+# Pinned bytes: never let git rewrite line endings (the stored text contains a CR).
+* -text

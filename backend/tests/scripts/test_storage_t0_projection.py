@@ -8,7 +8,7 @@ import pytest
 from app.memory.t0 import ledger
 from app.scripts import storage_lifecycle as cli
 from app.services.storage_lifecycle import StorageManifestMismatchError
-from tests.scripts.test_storage_staging import _reviewed, _run
+from tests.scripts.test_storage_staging import _after_grace, _reviewed, _run
 
 
 def _segment(root, agent, *, sealed=True):
@@ -63,7 +63,7 @@ async def test_projection_dry_run_counts_and_restore_exact_bytes(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_projection_apply_and_sweep_require_current_proof(tmp_path):
+async def test_projection_apply_and_sweep_require_current_proof(tmp_path, monkeypatch):
     root, agent = tmp_path / "agents", uuid4()
     good, changed, reopened, damaged = [_segment(root, agent) for _ in range(4)]
     mark = await _run(root, "t0-projection", "--dry-run")
@@ -80,10 +80,13 @@ async def test_projection_apply_and_sweep_require_current_proof(tmp_path):
     assert changed.path.read_bytes() == b"independently edited" and reopened.path.is_file()
     archived = next((root / ".storage_lifecycle/quarantine").rglob(damaged.segment_id)) / "source.md"
     assert archived.read_bytes() == original
-    sweep = await _run(root, "t0-projection-sweep", "--dry-run", *args)
-    assert sweep["candidate_count"] == 2 and not good.path.exists()
-    damaged.jsonl_path.unlink()
-    swept = await _run(root, "t0-projection-sweep", "--apply", *_reviewed(tmp_path, sweep), "--confirm")
+    # v3 fix: a sweep now refuses projections quarantined less than the grace ago, so this sweep runs
+    # after it. Every assertion below is unchanged; the grace itself has its own test.
+    with _after_grace(monkeypatch):
+        sweep = await _run(root, "t0-projection-sweep", "--dry-run", *args)
+        assert sweep["candidate_count"] == 2 and not good.path.exists()
+        damaged.jsonl_path.unlink()
+        swept = await _run(root, "t0-projection-sweep", "--apply", *_reviewed(tmp_path, sweep), "--confirm")
     assert swept["processed_count"] == 1 and len(swept["skipped"]) == 1
     assert archived.read_bytes() == original
     assert not list((root / ".storage_lifecycle/quarantine").rglob(good.segment_id))
@@ -132,3 +135,28 @@ async def test_unreproducible_or_unproven_files_survive_a_reviewed_apply(tmp_pat
     report = await _run(root, "t0-projection", "--apply", *_reviewed(tmp_path, mark), "--confirm")
     assert report["processed_count"] == 0 and len(report["skipped"]) == 1
     assert event.path.read_bytes() == before[event.path]
+
+
+@pytest.mark.asyncio
+async def test_projection_sweep_waits_for_the_quarantine_grace(tmp_path, monkeypatch):
+    root = tmp_path / "agents"
+    segment = _segment(root, uuid4())
+    original = segment.path.read_bytes()
+    mark = await _run(root, "t0-projection", "--dry-run")
+    args = _reviewed(tmp_path, mark)
+    assert (await _run(root, "t0-projection", "--apply", *args, "--confirm"))["processed_count"] == 1
+    archived = next((root / ".storage_lifecycle/quarantine").rglob(segment.segment_id)) / "source.md"
+    early = await _run(root, "t0-projection-sweep", "--dry-run", *args)
+    assert early["candidate_count"] == 0
+    assert {hold["reason"] for hold in early["holds"]} == {"quarantine_grace_not_elapsed"}
+    with _after_grace(monkeypatch):
+        due = await _run(root, "t0-projection-sweep", "--dry-run", *args)
+    assert due["candidate_count"] == 1
+    # A manifest reviewed after the grace is still refused when applied before it.
+    refused = await _run(root, "t0-projection-sweep", "--apply", *_reviewed(tmp_path, due), "--confirm")
+    assert refused["processed_count"] == 0
+    assert {item["reason"] for item in refused["skipped"]} == {"quarantine_grace_not_elapsed"}
+    assert archived.read_bytes() == original
+    with _after_grace(monkeypatch):
+        swept = await _run(root, "t0-projection-sweep", "--apply", *_reviewed(tmp_path, due), "--confirm")
+    assert swept["processed_count"] == 1 and not archived.exists()

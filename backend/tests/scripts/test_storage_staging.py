@@ -1,11 +1,13 @@
 import json
 import shutil
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
 
 from app.scripts import storage_lifecycle as cli
+from app.services import storage_lifecycle as lifecycle
 from app.services.storage_lifecycle import StorageManifestMismatchError
 
 
@@ -69,6 +71,15 @@ def _reviewed(tmp_path, manifest):
     return ["--manifest", str(path), "--manifest-sha256", manifest["manifest_sha256"]]
 
 
+@contextmanager
+def _after_grace(monkeypatch):
+    """Run the lifecycle clock one minute past the quarantine grace (a sweep reads no other clock)."""
+    real = lifecycle._now
+    with monkeypatch.context() as patch:
+        patch.setattr(lifecycle, "_now", lambda value=None: real(value) + lifecycle.DEFAULT_QUARANTINE_GRACE + timedelta(minutes=1))
+        yield
+
+
 @pytest.mark.asyncio
 async def test_staging_cli_marks_only_finished_duplicates_and_restores_them(tmp_path, committed_job):
     root, job, package = committed_job
@@ -108,7 +119,7 @@ async def test_staging_cli_marks_only_finished_duplicates_and_restores_them(tmp_
 
 
 @pytest.mark.asyncio
-async def test_staging_apply_and_sweep_recheck_current_copies(tmp_path, committed_job):
+async def test_staging_apply_and_sweep_recheck_current_copies(tmp_path, committed_job, monkeypatch):
     root, job, package = committed_job
     mark = await _run(root, "staging", "--dry-run", "--older-than-days", "30")
     assert mark["candidate_count"] == 3
@@ -116,10 +127,13 @@ async def test_staging_apply_and_sweep_recheck_current_copies(tmp_path, committe
     (job / "summary.candidate.md").write_text("changed after mark")
     applied = await _run(root, "staging", "--apply", *args, "--confirm")
     assert applied["processed_count"] == 2 and len(applied["skipped"]) == 1
-    sweep = await _run(root, "staging-sweep", "--dry-run", *args)
-    assert sweep["candidate_count"] == 2
-    (package / "review.md").unlink()
-    result = await _run(root, "staging-sweep", "--apply", *_reviewed(tmp_path, sweep), "--confirm")
+    # v3 fix: a sweep now refuses copies quarantined less than the grace ago, so this sweep runs after
+    # it. Every assertion below is unchanged; the grace itself is covered by the test after this one.
+    with _after_grace(monkeypatch):
+        sweep = await _run(root, "staging-sweep", "--dry-run", *args)
+        assert sweep["candidate_count"] == 2
+        (package / "review.md").unlink()
+        result = await _run(root, "staging-sweep", "--apply", *_reviewed(tmp_path, sweep), "--confirm")
     assert result["processed_count"] == 1 and len(result["skipped"]) == 1
     (job / "review.candidate.md").write_text("new work")
     assert (await _run(root, "staging-restore", "--apply", *args, "--confirm"))["processed_count"] == 0
@@ -183,3 +197,27 @@ async def test_concurrent_replacement_keeps_the_new_draft(tmp_path, committed_jo
     report = await _run(root, "staging", "--apply", *_reviewed(tmp_path, mark), "--confirm")
     assert report["processed_count"] == 2 and report["skipped"][0]["reason"] == "draft_changed_during_quarantine"
     assert (job / "summary.candidate.md").read_text() == "concurrent draft"
+
+
+@pytest.mark.asyncio
+async def test_staging_sweep_waits_for_the_quarantine_grace(tmp_path, committed_job, monkeypatch):
+    root, job, package = committed_job
+    mark = await _run(root, "staging", "--dry-run", "--older-than-days", "30")
+    args = _reviewed(tmp_path, mark)
+    assert (await _run(root, "staging", "--apply", *args, "--confirm"))["processed_count"] == 3
+    quarantined = list((root / ".storage_lifecycle/quarantine").rglob("*.candidate.md"))
+    assert len(quarantined) == 3
+    early = await _run(root, "staging-sweep", "--dry-run", *args)
+    assert early["candidate_count"] == 0
+    assert {hold["reason"] for hold in early["holds"]} == {"quarantine_grace_not_elapsed"}
+    with _after_grace(monkeypatch):
+        due = await _run(root, "staging-sweep", "--dry-run", *args)
+    assert due["candidate_count"] == 3
+    # A manifest reviewed after the grace is still refused when applied before it.
+    refused = await _run(root, "staging-sweep", "--apply", *_reviewed(tmp_path, due), "--confirm")
+    assert refused["processed_count"] == 0
+    assert {item["reason"] for item in refused["skipped"]} == {"quarantine_grace_not_elapsed"}
+    assert all(path.is_file() for path in quarantined)
+    with _after_grace(monkeypatch):
+        swept = await _run(root, "staging-sweep", "--apply", *_reviewed(tmp_path, due), "--confirm")
+    assert swept["processed_count"] == 3 and not any(path.exists() for path in quarantined)

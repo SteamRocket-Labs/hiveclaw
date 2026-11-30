@@ -1070,15 +1070,31 @@ def _check_copy(family, item, path, physical_copy, cutoff):
             raise ValueError("reviewed_projection_changed")
 
 
+def _require_quarantine_grace(root, run_id, family, now):
+    # Copies have no journal to date the move, so the quarantine apply's receipt does. A re-apply of the
+    # same manifest rewrites it later, which only lengthens the wait. A missing receipt refuses the sweep.
+    receipt = root / ".storage_lifecycle" / "runs" / f"{run_id}.{family}-quarantine.json"
+    try:
+        quarantined = _parse_timestamp(json.loads(receipt.read_bytes()).get("finished_at"))
+    except (OSError, ValueError, AttributeError):
+        quarantined = None
+    if quarantined is None:
+        raise ValueError("quarantine_time_unknown")
+    if now < quarantined + DEFAULT_QUARANTINE_GRACE:
+        raise ValueError("quarantine_grace_not_elapsed")
+
+
 def build_copy_sweep_manifest(data_root, manifest, *, expected_manifest_sha256, family):
     root = Path(data_root).resolve()
     run_id, cutoff = _copy_binding(root, manifest, expected_manifest_sha256, family, "quarantine")
     candidates, holds = [], []
+    current = _now()
     for item in manifest["candidates"]:
         try:
             _, path, archived = _copy_paths(root, item, run_id, family)
             if not archived.exists():
                 continue
+            _require_quarantine_grace(root, run_id, family, current)
             _check_copy(family, item, path, archived, cutoff)
             candidates.append(item)
         except (ValueError, OSError, RuntimeError) as exc:
@@ -1108,6 +1124,7 @@ def apply_copy_cleanup(data_root, manifest, *, expected_manifest_sha256, family,
         raise StorageLifecycleError("unsupported copy operation")
     run_id, cutoff = _copy_binding(root, manifest, expected_manifest_sha256, family, "sweep" if action == "sweep" else "quarantine")
     processed, skipped = [], []
+    current = _now()
     for item in manifest["candidates"]:
         try:
             agent, draft, archived = _copy_paths(root, item, run_id, family)
@@ -1134,6 +1151,7 @@ def apply_copy_cleanup(data_root, manifest, *, expected_manifest_sha256, family,
                         _restore_draft(archived, draft)
                         raise
                 else:
+                    _require_quarantine_grace(root, run_id, family, current)
                     _check_copy(family, item, draft, archived, cutoff)
                     archived.unlink()
                 if action != "quarantine":

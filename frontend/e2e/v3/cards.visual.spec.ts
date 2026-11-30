@@ -282,11 +282,30 @@ const states: State[] = [
   {
     name: 'hire-s1', scenario: 'hire-draft',
     ready: async (page) => { await expect(page.locator('.hr-blueprint-card.v3c-idc')).toBeVisible(); },
+    // v3 w3 (ask, item 3): the waiting card already draws the created colleague's tone and glyph (uuid5 of DRAFT_ID).
+    check: async (page) => {
+      const card = page.locator('.hr-blueprint-card.v3c-idc');
+      await expect(card).toHaveClass(/\btone-1\b/);
+      await expect(card.locator('.ui-avatar')).toHaveAttribute('data-glyph', 'wave');
+      await expect(card.locator('.ui-avatar')).toHaveClass(/\bui-avatar-t1\b/);
+    },
     frame: showNameCard,
   },
   {
     name: 'hire-s2', scenario: 'hire-done',
-    ready: async (page) => { await expect(page.locator('.hr-blueprint-card.v3c-idc')).toBeVisible(); },
+    ready: async (page) => { await expect(page.locator('.hr-blueprint-card.v3c-idc.is-joined')).toBeVisible(); },
+    // v3 w3 (ask, item 3): the joined card keeps the exact same avatar as the waiting card and the roster row for 周报助手.
+    check: async (page, viewport) => {
+      const card = page.locator('.hr-blueprint-card.v3c-idc.is-joined');
+      await expect(card).toHaveClass(/\btone-1\b/);
+      await expect(card.locator('.ui-avatar')).toHaveAttribute('data-glyph', 'wave');
+      await expect(card.locator('.ui-avatar')).toHaveClass(/\bui-avatar-t1\b/);
+      if (viewport.name === 'desktop') {
+        const rosterAvatar = page.locator('.v3-roster-row', { hasText: '周报助手' }).locator('.ui-avatar');
+        await expect(rosterAvatar).toHaveAttribute('data-glyph', 'wave');
+        await expect(rosterAvatar).toHaveClass(/\bui-avatar-t1\b/);
+      }
+    },
     frame: showNameCard,
   },
   {

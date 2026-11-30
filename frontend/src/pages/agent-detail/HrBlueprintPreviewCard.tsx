@@ -12,6 +12,7 @@ import { useAuthStore } from '../../stores';
 import Avatar, { avatarToneIndex } from '../../components/ui/Avatar';
 import './HrBlueprintPreviewCard.css';
 import { blueprintStatusLabel } from './hrCreationStatus';
+import { predictedHrCreatedAgentId } from './hrCreationIdentity';
 import { buildNewSessionDraftNavigation } from './newSessionNavigation';
 import { agentDuty } from '../../utils/agentDuty';
 
@@ -280,8 +281,14 @@ export function HrBlueprintPreviewCard({ agentId, preview, onSendMessage }: HrBl
   const openEmployee = createdAgentId && durableAction !== 'retry';
   const joined = status === 'completed' && !stopped;
   const pillTone = joined ? 'joined' : status === 'awaiting_confirmation' && !stopped ? 'waiting' : undefined;
-  // The created colleague's own id keeps the tone it will wear in the sidebar; before that the draft id does.
-  const identityId = createdAgentId || preview.blueprintId || canonicalPreview.name || 'new';
+  // v3 w3 (ask, item 3): the roster/header avatar hashes agent.id, and hr_provisioning_runner.py derives agent.id
+  // deterministically as uuid5(NAMESPACE_URL, `hive://hr-creation/${draft.id}`). Predicting it keeps one avatar from the
+  // waiting card to the joined colleague; createdAgentId stays authoritative once the colleague exists.
+  const identityId = createdAgentId
+    || predictedHrCreatedAgentId(draft?.blueprint_id || preview.blueprintId)
+    || preview.blueprintId
+    || canonicalPreview.name
+    || 'new';
   // The preview's mission is the whole generated role description; the card shows its one-line duty.
   const duty = agentDuty({ name: canonicalPreview.name, role_description: canonicalPreview.mission });
 

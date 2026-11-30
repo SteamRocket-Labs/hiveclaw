@@ -15,8 +15,10 @@ export const REPORT_ID = 'artifact-report';
 export const REPORT_PATH = 'workspace/sales-analysis.md';
 export const WEEKLY_ID = 'artifact-weekly';
 export const WEEKLY_PATH = 'workspace/reports/weekly-11-22.md';
-export const DRAFT_ID = 'draft-weekly-0001';
-export const NEW_AGENT_ID = '7e57a9e7-0000-4000-8000-000000000099';
+// v3 w3 (ask, item 3): DRAFT_ID is a real UUID and NEW_AGENT_ID is uuid5(NAMESPACE_URL, `hive://hr-creation/${DRAFT_ID}`),
+// matching backend/app/services/hr_provisioning_runner.py:468 so the waiting card, joined card, and roster share one avatar.
+export const DRAFT_ID = '7e57d4a7-0000-4000-8000-000000000002';
+export const NEW_AGENT_ID = '58980f3b-8f3b-561f-a1bf-158855a60116';
 
 type Json = Record<string, unknown>;
 
@@ -525,6 +527,29 @@ export async function mockCards(page: Page, scenario: Scenario): Promise<CardsHa
         blueprint_id: DRAFT_ID, blueprint_version: 1, draft_status: scenario.draft, creation_state: done ? 'created' : undefined,
         created_agent_id: done ? NEW_AGENT_ID : null, blueprint: {}, provisioning_steps: [],
       });
+    }
+
+    // v3 w3 (ask, item 3): after creation, the roster row for 周报助手 carries the created colleague's real id (NEW_AGENT_ID).
+    if (method === 'GET' && /^\/api\/agents\/?$/.test(path) && scenario.draft === 'completed') {
+      return fulfillJson(route, COLLEAGUES.map((colleague, index) => ({
+        tenant_id: 't-lab-0000-0000-0000-000000000001',
+        id: index === 1 ? NEW_AGENT_ID : colleague.id,
+        name: colleague.name,
+        role_description: colleague.role,
+        role_revision: 'a'.repeat(64),
+        bio: '',
+        status: index === 1 ? 'running' : 'idle',
+        creator_id: USER_ID,
+        owner_user_id: USER_ID,
+        deactivated_at: null,
+        is_expired: false,
+        access_level: 'manage',
+        is_owner: true,
+        primary_model_id: 'model-claude',
+        model_label: 'Claude',
+        created_at: '2026-11-29T09:00:00Z',
+        updated_at: '2026-11-29T09:00:00Z',
+      })));
     }
 
     // Files: the canvas, its versions and the original.

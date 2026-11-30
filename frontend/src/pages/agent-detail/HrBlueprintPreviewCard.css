@@ -277,6 +277,13 @@
   font-weight: 500;
 }
 
+/* Waiting for the member is the one colour (§6): honey, as the approval card's. */
+.v3c-idc .hr-blueprint-status.is-waiting {
+  background: var(--honey-tint);
+  box-shadow: inset 0 0 0 1px var(--honey-line);
+  color: var(--honey) !important;
+}
+
 /* Joined is a done state: ink with a small check, and the band goes ink too (§6: only honey is a colour; the
    colleague's own avatar keeps its tone). */
 .v3c-idc .hr-blueprint-status.is-joined {
@@ -294,39 +301,6 @@
   color: var(--ink-2);
   font-size: 13px;
   line-height: 1.6;
-}
-
-/* The duty is one or two lines; "Show all" opens the whole text. */
-.hr-blueprint-duty {
-  display: grid;
-  gap: 4px;
-  justify-items: start;
-}
-
-.v3c-idc .hr-blueprint-mission:not(.is-open) {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-}
-
-.v3c-idc .hr-blueprint-mission.is-open {
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-
-.hr-blueprint-duty-toggle {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  cursor: pointer;
-  font: inherit;
-  font-size: var(--fs-meta);
-  text-decoration: underline;
-  text-decoration-color: var(--rule);
-  text-underline-offset: 3px;
 }
 
 /* The long sections (who can use it, what it hands in, boundaries, configuration) wait behind one fold. */

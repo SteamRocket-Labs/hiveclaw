@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
-// v3 w2 (cards, item 1): the name card shows a short duty (one tap to the whole text), the avatar the colleague list
-// draws, the long sections folded, and a joined colleague in ink with a small check (run 50, hire-s1 / hire-s2).
+// v3 w2 (cards, item 1): the name card's layout and colour only (run 50, hire-s1 / hire-s2): the long sections wait in one
+// fold so the name, the duty slot and the buttons fit a phone, waiting for the member is honey, and a joined colleague
+// is ink with a small check. The duty text and the avatar belong to the identity slice and are not asserted here.
 import { readFileSync } from 'node:fs';
 import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -15,14 +16,12 @@ vi.mock('react-i18next', () => ({
 vi.mock('../../api/domains/hrCreation', () => ({ hrCreationApi: hr }));
 
 import { HrBlueprintPreviewCard } from './HrBlueprintPreviewCard';
-import { colleagueAvatarInitial } from '../../utils/colleagueAvatar';
 import type { HrPreviewToolResult } from './toolResultEnvelope';
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 // Run 50: the blueprint's role_description (sent as summary.mission) is the whole generated duty text.
-const FIRST_SENTENCE = '你是「[E2E] 第五十轮助手」，面向销售团队的每周销售数据整理数字员工。';
-const LONG_DUTY = `${FIRST_SENTENCE}职责范围：在用户已授权的数据源与数据范围内，收集、清洗并汇总每周销售数据，识别本周主线，归并同类事项，把碎片化的任务、进展、问题、数据整理成逻辑连贯的中文周报草稿与结构化汇总表。工作方式：以可回溯的事实为先，所有结论都能指回原始数据；对统计口径一致且基期数据齐全的核心指标说明同比与环比变化。`;
+const LONG_DUTY = `你是「[E2E] 第五十轮助手」，面向销售团队的每周销售数据整理数字员工。职责范围：在用户已授权的数据源与数据范围内，收集、清洗并汇总每周销售数据，识别本周主线，归并同类事项，把碎片化的任务、进展、问题、数据整理成逻辑连贯的中文周报草稿与结构化汇总表。工作方式：以可回溯的事实为先，所有结论都能指回原始数据；对统计口径一致且基期数据齐全的核心指标说明同比与环比变化。`;
 
 const preview: HrPreviewToolResult = {
   kind: 'hr_preview', blueprintId: 'draft-w2', blueprintVersion: 1, blueprintHash: 'h', status: 'awaiting_confirmation',
@@ -48,54 +47,6 @@ const rule = (selector: string) => {
   return css.slice(css.indexOf('{', start), css.indexOf('}', start));
 };
 
-describe('the duty line', () => {
-  it('shows the first sentence of the real duty text, and one tap shows the whole of it', async () => {
-    mount('awaiting_confirmation');
-    await screen.findByRole('button', { name: /Looks good, create it/ });
-    const duty = () => document.querySelector('.hr-blueprint-mission') as HTMLElement;
-    expect(duty().textContent).toBe(FIRST_SENTENCE);
-    expect(duty().textContent).not.toContain('职责范围');
-    fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
-    expect(duty().textContent).toBe(LONG_DUTY);
-    fireEvent.click(screen.getByRole('button', { name: 'Show less' }));
-    expect(duty().textContent).toBe(FIRST_SENTENCE);
-  });
-
-  it('is clamped to two lines in the stylesheet until it is opened', () => {
-    const clamp = rule('.v3c-idc .hr-blueprint-mission:not(.is-open)');
-    expect(clamp).toMatch(/-webkit-line-clamp:\s*2/);
-    expect(rule('.v3c-idc .hr-blueprint-mission.is-open')).not.toMatch(/line-clamp/);
-  });
-
-  it('has no toggle when the whole duty already fits', async () => {
-    mount('awaiting_confirmation', { mission: '每周一整理销售数据，写好周报草稿给你看。' });
-    await screen.findByRole('button', { name: /Looks good, create it/ });
-    expect(screen.queryByRole('button', { name: 'Show all' })).toBeNull();
-  });
-
-  it('leaves text without a full stop whole instead of cutting it', async () => {
-    mount('awaiting_confirmation', { mission: '每周一整理销售数据' });
-    await screen.findByRole('button', { name: /Looks good, create it/ });
-    expect(document.querySelector('.hr-blueprint-mission')?.textContent).toBe('每周一整理销售数据');
-  });
-});
-
-describe('the avatar is the colleague list\'s', () => {
-  it('draws 第 for "[E2E] 第五十轮助手", not the bracket', async () => {
-    mount('awaiting_confirmation');
-    await screen.findByRole('button', { name: /Looks good, create it/ });
-    expect(document.querySelector('.hr-blueprint-card .ui-avatar')?.textContent).toBe('第');
-  });
-
-  // The rows below are the colleague list's own cases (AppSidebar.new-session.mounted.test.tsx).
-  it.each([
-    ['[E2E] 白鹭-8 助手', '白'], ['[QA] [E2E] 周报助手', '周'],
-    ['🤖 AI算力研究员', 'A'], ['  周报助手', '周'], ['[]', '?'],
-  ])('uses the first real character of %s', (name, character) => {
-    expect(colleagueAvatarInitial(name)).toBe(character);
-  });
-});
-
 describe('the card fits a phone screen', () => {
   it('keeps the long sections inside one closed fold and the name, duty and buttons outside it', async () => {
     mount('awaiting_confirmation');
@@ -106,10 +57,45 @@ describe('the card fits a phone screen', () => {
     for (const text of [/Who can use it/, /Hands in/, /Boundaries/]) {
       expect(screen.getByText(text).closest('details')).toBe(fold);
     }
+    // The duty slot is whatever the card renders there; it stays outside the fold with the name and the buttons.
     for (const outside of [confirm, screen.getByRole('button', { name: 'Reject' }), screen.getByText('[E2E] 第五十轮助手'),
       document.querySelector('.hr-blueprint-mission') as HTMLElement]) {
       expect(outside.closest('details')).toBeNull();
     }
+  });
+
+  it('keeps the first thing and the buttons in the DOM order name, duty, first thing, fold, buttons', async () => {
+    mount('awaiting_confirmation');
+    await screen.findByRole('button', { name: /Looks good, create it/ });
+    const order = ['h3', '.hr-blueprint-mission', '.hr-blueprint-boundaries', 'details.hr-blueprint-more', 'footer .btn-primary']
+      .map((selector) => document.querySelector(`.hr-blueprint-card ${selector}`) as HTMLElement);
+    order.forEach((node) => expect(node).toBeTruthy());
+    for (let i = 1; i < order.length; i += 1) {
+      expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+});
+
+describe('waiting for the member is the one colour', () => {
+  it('marks the pill waiting only while the card asks for a confirmation', async () => {
+    mount('awaiting_confirmation');
+    await screen.findByRole('button', { name: /Looks good, create it/ });
+    const pill = document.querySelector('.hr-blueprint-status') as HTMLElement;
+    expect(pill.classList.contains('is-waiting')).toBe(true);
+    expect(pill.classList.contains('is-joined')).toBe(false);
+  });
+
+  it('is not waiting once the colleague joined', async () => {
+    mount('completed');
+    await waitFor(() => expect(document.querySelector('.hr-blueprint-card')?.classList.contains('is-joined')).toBe(true));
+    expect(document.querySelector('.hr-blueprint-status')?.classList.contains('is-waiting')).toBe(false);
+  });
+
+  it('is honey in the stylesheet, from the honey tokens only, never the accent', () => {
+    const waiting = rule('.v3c-idc .hr-blueprint-status.is-waiting');
+    expect(waiting).toMatch(/color:\s*var\(--honey\)/);
+    expect(waiting).toMatch(/var\(--honey-tint\)/);
+    expect(waiting).not.toMatch(/accent|blue|#[0-9a-f]{3,8}\b|rgb/i);
   });
 });
 

@@ -10,7 +10,6 @@ import { ApiError } from '../../api/core';
 import { parsePreviewAgentBlueprintResult, type HrPreviewToolResult } from './toolResultEnvelope';
 import { useAuthStore } from '../../stores';
 import Avatar, { avatarToneIndex } from '../../components/ui/Avatar';
-import { colleagueAvatarInitial } from '../../utils/colleagueAvatar';
 import './HrBlueprintPreviewCard.css';
 import { blueprintStatusLabel } from './hrCreationStatus';
 import { buildNewSessionDraftNavigation } from './newSessionNavigation';
@@ -51,40 +50,12 @@ function PreviewList({ label, items }: { label: string; items: unknown[] }) {
 
 type Translate = (key: string, fallback: string) => string;
 
-/** A duty line longer than this does not fit its two clamped lines on a phone, so it gets the full-text toggle. */
-const DUTY_CLAMP_CHARS = 56;
-
-/** The first sentence of the real duty text (blueprint role_description, sent as summary.mission): the blueprint
- * has no shorter duty field. Ends at the first full stop; text with none is returned whole. */
-function firstSentence(text: string): string {
-  const trimmed = text.trim();
-  const match = /^[\s\S]*?(?:[。！？!?]|\.(?=\s|$))/.exec(trimmed);
-  return (match ? match[0] : trimmed).trim();
-}
-
-/** The duty in one or two lines; one tap shows the whole text. */
-function DutyLine({ text, t }: { text: string; t: Translate }) {
-  const [open, setOpen] = useState(false);
-  const full = text.trim();
-  const short = firstSentence(full);
-  const hasMore = short !== full || short.length > DUTY_CLAMP_CHARS;
+/** The state pill (§6): waiting for the member is honey, the only colour; a colleague that joined reads in ink with a
+ * small check, never a colour. */
+function StatusPill({ tone, children }: { tone?: 'joined' | 'waiting'; children: React.ReactNode }) {
   return (
-    <div className="hr-blueprint-duty">
-      <p className={`hr-blueprint-mission${open ? ' is-open' : ''}`}>{open ? full : short}</p>
-      {hasMore && (
-        <button type="button" className="hr-blueprint-duty-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
-          {open ? t('v3Cards.hire.dutyLess', 'Show less') : t('v3Cards.hire.dutyMore', 'Show all')}
-        </button>
-      )}
-    </div>
-  );
-}
-
-/** The state pill. A colleague that joined reads in ink with a small check (§6: done is ink, never a colour). */
-function StatusPill({ joined, children }: { joined: boolean; children: React.ReactNode }) {
-  return (
-    <span className={`hr-blueprint-status${joined ? ' is-joined' : ''}`}>
-      {joined && <IconCheck size={13} stroke={2.2} aria-hidden="true" />}
+    <span className={`hr-blueprint-status${tone ? ` is-${tone}` : ''}`}>
+      {tone === 'joined' && <IconCheck size={13} stroke={2.2} aria-hidden="true" />}
       {children}
     </span>
   );
@@ -303,20 +274,19 @@ export function HrBlueprintPreviewCard({ agentId, preview, onSendMessage }: HrBl
   const canRevise = canReviseOrReject && canonicalPreview.authorizationMode !== 'policy_direct';
   const canCancel = canLoad && ['confirmed', 'creating', 'provisioning'].includes(status);
   const openEmployee = createdAgentId && durableAction !== 'retry';
+  const joined = status === 'completed' && !stopped;
+  const pillTone = joined ? 'joined' : status === 'awaiting_confirmation' && !stopped ? 'waiting' : undefined;
   // The created colleague's own id keeps the tone it will wear in the sidebar; before that the draft id does.
   const identityId = createdAgentId || preview.blueprintId || canonicalPreview.name || 'new';
-  // The same letter the colleague list draws for this colleague, never the "[" of a "[tag] name".
-  const avatarName = colleagueAvatarInitial(canonicalPreview.name || '');
-  const joined = status === 'completed' && !stopped;
 
   if (canonicalPreview.authorizationMode === 'policy_direct' && status && status !== 'awaiting_confirmation') {
     const conversation = createdAgentId ? buildNewSessionDraftNavigation(createdAgentId) : null;
     return <article className={`hr-blueprint-card v3c-idc tone-${avatarToneIndex(identityId)}${joined ? ' is-joined' : ''}`}>
       <div className="v3c-idc-band" aria-hidden="true" />
-      <header><Avatar id={identityId} name={avatarName} size="lg" className="v3c-idc-av" /><div><h3>{canonicalPreview.name}</h3></div>
-        <StatusPill joined={joined}>{stopped ? t('agent.chat.toolResults.createdBotStopped', 'Stopped') : statusLabel}</StatusPill>
+      <header><Avatar id={identityId} name={canonicalPreview.name || '?'} size="lg" className="v3c-idc-av" /><div><h3>{canonicalPreview.name}</h3></div>
+        <StatusPill tone={pillTone}>{stopped ? t('agent.chat.toolResults.createdBotStopped', 'Stopped') : statusLabel}</StatusPill>
       </header>
-      {canonicalPreview.mission && <DutyLine text={canonicalPreview.mission} t={t} />}
+      {canonicalPreview.mission && <p className="hr-blueprint-mission">{canonicalPreview.mission}</p>}
       {status === 'rejected' && <p>{t('agent.chat.toolResults.creationRejected', 'No digital employee was created. What would you like to change?')}</p>}
       {actionError && <p role="alert">{actionError}</p>}
       {status === 'failed' && <p role="alert">{companyFailure || t('agent.chat.toolResults.creationFailed', 'Creation failed. Please retry.')}</p>}
@@ -338,17 +308,17 @@ export function HrBlueprintPreviewCard({ agentId, preview, onSendMessage }: HrBl
     <article className={`hr-blueprint-card v3c-idc tone-${avatarToneIndex(identityId)}${joined ? ' is-joined' : ''}`}>
       <div className="v3c-idc-band" aria-hidden="true" />
       <header>
-        <Avatar id={identityId} name={avatarName} size="lg" className="v3c-idc-av" />
+        <Avatar id={identityId} name={canonicalPreview.name || '?'} size="lg" className="v3c-idc-av" />
         <div>
           <span>{canonicalPreview.authorizationMode === 'policy_direct'
             ? t('agent.chat.toolResults.directCreationTitle', 'Employee creation')
             : t('agent.chat.toolResults.blueprintPreviewTitle', 'Agent Blueprint Preview')}</span>
           <h3>{canonicalPreview.name || t('agent.chat.toolResults.unnamedAgent', 'Unnamed digital employee')}</h3>
         </div>
-        <StatusPill joined={joined}>{statusLabel}</StatusPill>
+        <StatusPill tone={pillTone}>{statusLabel}</StatusPill>
       </header>
 
-      {canonicalPreview.mission && <DutyLine text={canonicalPreview.mission} t={t} />}
+      {canonicalPreview.mission && <p className="hr-blueprint-mission">{canonicalPreview.mission}</p>}
       {canonicalPreview.explicitFirstTask && (
         <section className="hr-blueprint-boundaries">
           <h4>{t('agent.chat.toolResults.explicitFirstTask', 'Your first task')}</h4>

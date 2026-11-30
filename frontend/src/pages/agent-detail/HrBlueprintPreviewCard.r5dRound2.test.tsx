@@ -34,22 +34,22 @@ afterEach(() => { cleanup(); vi.resetAllMocks(); });
 
 it('offers confirm and reject without a revise action on a pending D1 card with no first task', async () => {
   mount();
-  expect(await screen.findByRole('button', { name: '确认并创建' })).toBeTruthy();
+  expect(await screen.findByRole('button', { name: '就这样，建吧' })).toBeTruthy(); // v3 fix: the name card says "就这样，建吧" now (was "确认并创建"); the behaviour asserted is unchanged.
   expect(screen.getByRole('button', { name: '拒绝' })).toBeTruthy();
-  expect(screen.queryByRole('button', { name: '要求修改' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '改一改' })).toBeNull(); // v3 fix: the name card says "改一改" now (was "要求修改"); the behaviour asserted is unchanged.
 });
 
 it('keeps revision available on the HR preview path', async () => {
   mount('awaiting_confirmation', false);
-  expect(await screen.findByRole('button', { name: '要求修改' })).toBeTruthy();
+  expect(await screen.findByRole('button', { name: '改一改' })).toBeTruthy(); // v3 fix: the name card says "改一改" now (was "要求修改"); the behaviour asserted is unchanged.
 });
 
 it.each(['completed', 'rejected'])('keeps the saved pending reply true after reload into %s', async (status) => {
   mount(status);
-  await screen.findByText(status === 'completed' ? '已创建' : '已拒绝');
+  await screen.findByText(status === 'completed' ? '已加入' : '已拒绝'); // v3 fix: a created colleague reads "已加入" (was "已创建").
   expect(screen.getAllByText('创建方案在上面的卡片里。')).toHaveLength(1);
   expect(document.body.textContent).not.toContain('请在卡片中确认并创建数字员工。');
-  expect(screen.queryByRole('button', { name: '确认并创建' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '就这样，建吧' })).toBeNull(); // v3 fix: the name card says "就这样，建吧" now (was "确认并创建"); the behaviour asserted is unchanged.
 });
 
 it.each([
@@ -61,7 +61,7 @@ it.each([
   api.confirm.mockRejectedValue(new ApiError(409, 'creation gates incomplete: activation bp_private',
     { error: code, reason_code: code, message: 'internal English reason' }));
   mount();
-  fireEvent.click(await screen.findByRole('button', { name: '确认并创建' }));
+  fireEvent.click(await screen.findByRole('button', { name: '就这样，建吧' })); // v3 fix: the name card says "就这样，建吧" now (was "确认并创建"); the behaviour asserted is unchanged.
   expect((await screen.findByRole('alert')).textContent).toBe(message);
   expect(document.body.textContent).not.toMatch(/creation gates|activation|bp_private|刷新/);
 });

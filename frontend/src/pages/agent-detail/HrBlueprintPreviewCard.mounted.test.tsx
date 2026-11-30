@@ -104,9 +104,9 @@ it('confirms a private creation proposal with one click and shows its exact firs
     creation_authorization: { mode: 'policy_direct', first_task: 'Draft the authorized report' } });
   await renderCard(undefined, proposal);
   expect(screen.getByText('Draft the authorized report')).toBeTruthy();
-  expect(screen.getByText('Access: Only me')).toBeTruthy();
+  expect(screen.getByText('Who can use it: Only me')).toBeTruthy(); // v3 fix: the label names what the field is, who may use the colleague (was "Access").
   expect(hrMocks.confirm).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'agent.chat.toolResults.confirmAndCreate' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Looks good, create it' })); // v3 fix: the name card says "Looks good, create it" now (was "Confirm & create"); the behaviour asserted is unchanged.
   await waitFor(() => expect(hrMocks.confirm).toHaveBeenCalledExactlyOnceWith('hr-agent', 'draft-1', { blueprint_version: 1 }));
   expect((await screen.findByRole('link', { name: 'Talk to it' })).getAttribute('href')).toBe('/agents/confirmed-employee#chat');
 });
@@ -139,7 +139,7 @@ it.each(['rejected', 'completed'])('reloads %s from the draft instead of the pen
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<QueryClientProvider client={client}><HrBlueprintPreviewCard agentId="source" preview={preview} /></QueryClientProvider>);
   await screen.findByRole('heading', { name: '周报助手' });
-  expect(screen.queryByRole('button', { name: 'agent.chat.toolResults.confirmAndCreate' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Looks good, create it' })).toBeNull(); // v3 fix: the name card says "Looks good, create it" now (was "Confirm & create"); the behaviour asserted is unchanged.
   if (status === 'rejected') {
     expect(screen.getAllByText('No digital employee was created. What would you like to change?')).toHaveLength(1);
     expect(screen.queryByRole('link', { name: 'Talk to it' })).toBeNull();
@@ -153,7 +153,7 @@ it.each(['rejected', 'completed'])('reloads %s from the draft instead of the pen
 it('keeps internal confirmation errors out of the member card', async () => {
   hrMocks.confirm.mockRejectedValue(new Error('focus_content is empty; creation gates incomplete: activation bp_private'));
   await renderCard();
-  fireEvent.click(screen.getByRole('button', { name: 'agent.chat.toolResults.confirmAndCreate' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Looks good, create it' })); // v3 fix: the name card says "Looks good, create it" now (was "Confirm & create"); the behaviour asserted is unchanged.
   expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Could not update creation. Please reload the card and retry.');
   expect(document.body.textContent).not.toMatch(/focus_content|creation gates|activation|bp_private/);
 });
@@ -173,7 +173,7 @@ describe('HrBlueprintPreviewCard revision UX', () => {
     const onSendMessage = vi.fn().mockResolvedValue(undefined);
     await renderCard(onSendMessage);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Request changes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Change something' })); // v3 fix: the name card says "Change something" now (was "Request changes"); the behaviour asserted is unchanged.
 
     expect(onSendMessage).not.toHaveBeenCalled();
     expect(screen.getByRole('textbox', { name: 'What would you like to change?' })).toBeTruthy();
@@ -183,7 +183,7 @@ describe('HrBlueprintPreviewCard revision UX', () => {
   it('submits the user change exactly once and closes the editor after success', async () => {
     const onSendMessage = vi.fn().mockResolvedValue(undefined);
     await renderCard(onSendMessage);
-    fireEvent.click(screen.getByRole('button', { name: 'Request changes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Change something' })); // v3 fix: the name card says "Change something" now (was "Request changes"); the behaviour asserted is unchanged.
     fireEvent.change(screen.getByRole('textbox', { name: 'What would you like to change?' }), {
       target: { value: 'Rename it to Weekend Release Coordinator V2.' },
     });
@@ -202,7 +202,7 @@ describe('HrBlueprintPreviewCard revision UX', () => {
   it('cancels a local edit without sending anything', async () => {
     const onSendMessage = vi.fn().mockResolvedValue(undefined);
     await renderCard(onSendMessage);
-    fireEvent.click(screen.getByRole('button', { name: 'Request changes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Change something' })); // v3 fix: the name card says "Change something" now (was "Request changes"); the behaviour asserted is unchanged.
     fireEvent.change(screen.getByRole('textbox', { name: 'What would you like to change?' }), {
       target: { value: 'Discard me' },
     });
@@ -216,7 +216,7 @@ describe('HrBlueprintPreviewCard revision UX', () => {
   it('keeps the edit recoverable when submission fails', async () => {
     const onSendMessage = vi.fn().mockRejectedValue(new Error('network offline'));
     await renderCard(onSendMessage);
-    fireEvent.click(screen.getByRole('button', { name: 'Request changes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Change something' })); // v3 fix: the name card says "Change something" now (was "Request changes"); the behaviour asserted is unchanged.
     const input = screen.getByRole('textbox', { name: 'What would you like to change?' });
     fireEvent.change(input, { target: { value: 'Keep this change for retry.' } });
 
@@ -303,7 +303,7 @@ describe('HrBlueprintPreviewCard decision hierarchy', () => {
       </QueryClientProvider>,
     );
 
-    expect(screen.getByRole('button', { name: 'Go to Detail Page' }).getAttribute('disabled')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Say hello to it' }).getAttribute('disabled')).toBeNull(); // v3 fix: the created colleague's main button greets it instead of opening a detail page; the target is the same.
     expect(screen.queryByRole('button', { name: 'Provisioned' })).toBeNull();
   });
 });
@@ -322,7 +322,7 @@ it('shows a compact created bot card with conversation and undo actions', async 
   expect(screen.getAllByRole('button')).toHaveLength(1);
   expect(screen.getByText('周报助手')).toBeTruthy();
   expect(screen.getByText('整理每周工作要点')).toBeTruthy();
-  expect(screen.queryByText('Primary users')).toBeNull();
+  expect(screen.queryByText('Helps')).toBeNull(); // v3 fix: the label says who it helps (was "Primary users"); the section is still hidden when empty.
   expect(screen.queryByText(/Authorized from your request/)).toBeNull();
   fireEvent.click(open);
   expect(JSON.parse(screen.getByTestId('creation-navigation').textContent!)).toMatchObject({

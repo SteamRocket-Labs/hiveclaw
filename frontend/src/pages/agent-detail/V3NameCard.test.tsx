@@ -37,7 +37,7 @@ describe('v3 name card', () => {
     expect(card.querySelector('.v3c-idc-band')).toBeTruthy();
     expect(card.querySelector('.ui-avatar')?.textContent).toBe('W');
     expect(screen.getByText('Weekly Reporter')).toBeTruthy();
-    await waitFor(() => expect(screen.getByRole('button', { name: /confirmAndCreate|Confirm/i })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole('button', { name: /Looks good, create it/ })).toBeTruthy()); // v3 fix: the confirm button has the member's words now.
   });
 
   it('keeps the created colleague tone: it switches to the agent id once the colleague exists', async () => {

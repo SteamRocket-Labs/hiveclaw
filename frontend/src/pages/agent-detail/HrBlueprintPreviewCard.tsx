@@ -73,13 +73,6 @@ function permissionScopeLabel(scope: string | null, t: Translate): string | null
   return t('agent.chat.toolResults.scopeUnavailable', 'Access needs review');
 }
 
-function riskLabel(risk: string | null, t: Translate): string | null {
-  if (!risk) return null;
-  if (risk === 'standard') return t('agent.chat.toolResults.riskStandard', 'Standard');
-  if (risk === 'high') return t('agent.chat.toolResults.riskHigh', 'High');
-  return t('agent.chat.toolResults.riskUnavailable', 'Needs review');
-}
-
 type ProvisioningStep = NonNullable<HrCreationDraft['provisioning_steps']>[number];
 
 function provisioningStepLabel(step: ProvisioningStep, t: Translate): string {
@@ -161,11 +154,12 @@ export function HrBlueprintPreviewCard({ agentId, preview, onSendMessage }: HrBl
   const canonicalPreview = draft && Object.keys(draft.blueprint || {}).length > 0
     ? parsePreviewAgentBlueprintResult({ status: 'preview', ...draft }) || preview
     : preview;
-  const statusLabel = status ? blueprintStatusLabel(status, t)
-    : !canLoad || isError ? t('agent.chat.toolResults.statusUnavailable', 'Status unavailable')
-      : t('common.loading');
+  // v3: a created colleague "joined"; the member never hears about creating or provisioning an employee.
+  const statusLabel = status === 'completed' ? t('v3Cards.hire.joined', 'Joined')
+    : status ? blueprintStatusLabel(status, t)
+      : !canLoad || isError ? t('agent.chat.toolResults.statusUnavailable', 'Status unavailable')
+        : t('common.loading');
   const scopeLabel = permissionScopeLabel(canonicalPreview.permissionScope, t);
-  const reviewRiskLabel = riskLabel(canonicalPreview.riskClass, t);
   const provisioningSteps = draft?.provisioning_steps || [];
   const hasConfigurationDetails = canonicalPreview.readyNow.length > 0
     || canonicalPreview.willInstall.length > 0
@@ -315,19 +309,21 @@ export function HrBlueprintPreviewCard({ agentId, preview, onSendMessage }: HrBl
         </section>
       )}
       <div className="hr-blueprint-facts">
-        {scopeLabel && <span>{t('agent.chat.toolResults.permissionScope', 'Access')}: {scopeLabel}</span>}
-        {reviewRiskLabel && <span>{t('agent.chat.toolResults.risk', 'Risk')}: {reviewRiskLabel}</span>}
+        {/* v3: the permission scope is who may use the colleague, so the label says that. The risk class is
+            only the label the drafting model declared (its one effect is that boundaries become required),
+            so there is nothing true to tell the member about it and the row is gone. */}
+        {scopeLabel && <span>{t('v3Cards.hire.fieldWho', 'Who can use it')}: {scopeLabel}</span>}
         {canonicalPreview.firstTaskAutostart !== null && !canonicalPreview.explicitFirstTask && (
           <span>
-            {t('agent.chat.toolResults.firstTaskStart', 'First task')}:{' '}
+            {t('v3Cards.hire.fieldFirst', 'First thing')}:{' '}
             {canonicalPreview.firstTaskAutostart
-              ? t('agent.chat.toolResults.firstTaskAutostartEnabled', 'starts automatically on creation')
-              : t('agent.chat.toolResults.firstTaskAutostartDisabled', 'none on creation — stands by until requested')}
+              ? t('v3Cards.hire.firstStarts', 'starts as soon as it joins')
+              : t('v3Cards.hire.firstWaits', 'nothing yet, it waits for you')}
           </span>
         )}
       </div>
-      <PreviewList label={t('agent.chat.toolResults.primaryUsers', 'Primary users')} items={canonicalPreview.primaryUsers} />
-      <PreviewList label={t('agent.chat.toolResults.coreOutputs', 'Core outputs')} items={canonicalPreview.coreOutputs} />
+      <PreviewList label={t('v3Cards.hire.fieldFor', 'Helps')} items={canonicalPreview.primaryUsers} />
+      <PreviewList label={t('v3Cards.hire.fieldDelivers', 'Hands in')} items={canonicalPreview.coreOutputs} />
       {canonicalPreview.firstMission && !canonicalPreview.explicitFirstTask && canonicalPreview.authorizationMode !== 'policy_direct' && (
         <section className="hr-blueprint-boundaries">
           <h4>{t('agent.chat.toolResults.firstMission', 'First mission')}</h4>
@@ -424,7 +420,7 @@ export function HrBlueprintPreviewCard({ agentId, preview, onSendMessage }: HrBl
           onClick={openEmployee ? () => location.assign(`/agents/${createdAgentId}`) : runDurableAction}
         >
           {openEmployee
-            ? t('hrChat.goToAgent')
+            ? t('v3Cards.hire.greet', 'Say hello to it')
             : confirmMutation.isPending
               ? t('common.confirming')
               : retryMutation.isPending
@@ -432,18 +428,18 @@ export function HrBlueprintPreviewCard({ agentId, preview, onSendMessage }: HrBl
                 : durableAction === 'retry'
                   ? firstTask ? t('agent.chat.toolResults.retryFirstTask', 'Retry first task') : t('agent.chat.toolResults.retryProvisioning')
                   : durableAction === 'confirm'
-                    ? t('agent.chat.toolResults.confirmAndCreate')
+                    ? t('v3Cards.hire.confirm', 'Looks good, create it')
                     : ['confirmed', 'creating'].includes(status)
                       ? t('agent.chat.toolResults.provisioning')
                       : statusLabel}
         </button>
         {createdAgentId && durableAction === 'retry' && (
           <button type="button" className="btn btn-secondary" onClick={() => location.assign(`/agents/${createdAgentId}`)}>
-            {t('hrChat.goToAgent')}
+            {t('v3Cards.hire.greet', 'Say hello to it')}
           </button>
         )}
         {canReviseOrReject && canonicalPreview.authorizationMode !== 'policy_direct' && <button type="button" className="btn btn-secondary" disabled={!canRevise || busy || !onSendMessage || revisionOpen} onClick={() => setRevisionOpen(true)}>
-          {t('agent.chat.toolResults.requestChanges', 'Request changes')}
+          {t('v3Cards.hire.change', 'Change something')}
         </button>}
         {canReviseOrReject && <button type="button" className="btn btn-ghost" disabled={busy || revisionOpen} onClick={reject}>
           {t('common.reject', 'Reject')}

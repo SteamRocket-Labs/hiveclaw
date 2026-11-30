@@ -343,8 +343,11 @@ it.each([
     // v3: the step row never claims a save. Only the backend's own success receipt ("已记住：…") adds the
     // separate quiet memory line; held, rejected and errored saves add nothing.
     expect(container.querySelector('[data-testid="run-disclosure-step"]')?.textContent).not.toContain('已记住');
-    if (_case === 'success') expect(container.querySelector('[data-testid="run-memory-note"]')?.textContent).toContain('已记住：X');
-    else expect(container.textContent).not.toContain('已记住');
+    // v3 fix: the line is read from the backend's typed `remembered` field (native results only). A legacy
+    // envelope has only the receipt's Chinese words, which no longer prove a save, so the success receipt adds
+    // no line here; the native-shaped proof is RunDisclosureBlock.v3fix.test.tsx.
+    if (_case === 'success') expect(container.querySelector('[data-testid="run-memory-note"]')).toBeNull();
+    expect(container.textContent).not.toContain('已记住');
     expect(container.textContent).not.toMatch(/\[Held\]|\[Rejected\]|\[Error\]|Saved memory/);
     expect(JSON.stringify(messages)).toBe(before);
     unmount();

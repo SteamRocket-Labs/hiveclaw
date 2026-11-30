@@ -482,17 +482,14 @@ function stepNarration(step: RunStepSnapshot): string {
   return step.kind === 'reasoning' ? proseText(step) : '';
 }
 
-/** A saved memory the member can see: the typed save_memory call whose result is
- * the backend's own success receipt ("已记住：<what was saved>"). A rejected, held,
- * skipped or failed save returns a bracketed notice instead and is not one; the
- * step's arguments alone never prove a save (X3b ruling). */
+/** A saved memory the member can see: a finished step whose result carries the backend's typed
+ * `remembered` field (only a successful save_memory result does). A rejected, held, skipped or
+ * failed save has none; the step's arguments and the receipt's words never prove a save (X3b ruling). */
 function savedMemoryText(step: RunStepSnapshot): string | null {
-  if (toolNameOf(step) !== 'save_memory' || step.status !== 'done') return null;
-  const result = (step.details as { result?: unknown } | null)?.result;
-  if (typeof result !== 'string') return null;
-  const receipt = /^已记住[：:]\s*([\s\S]+)$/.exec(result.trim());
-  if (!receipt) return null;
-  const text = receipt[1].trim().replace(/\s+/g, ' ');
+  const remembered = (step.details as { remembered?: { text?: unknown } } | null)?.remembered;
+  if (step.status !== 'done' || typeof remembered?.text !== 'string') return null;
+  const text = remembered.text.trim().replace(/\s+/g, ' ');
+  if (!text) return null;
   return text.length > 120 ? `${text.slice(0, 119)}…` : text;
 }
 

@@ -1,0 +1,99 @@
+// @vitest-environment jsdom
+// v3 fix slice (messages): repairs found by the independent review. Every case that is about step
+// state, duration or the memory line starts from native Session V2 events, projected the way the real
+// conversation projects them, and not from a hand-built legacy runtime_step.
+import { cleanup, render } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+import zh from '../../i18n/zh.json';
+import { translateFromCatalog } from '../../test/i18nMock';
+import { saveShowProcessDetail } from '../../utils/processDetailPreference';
+import { buildRunTimelineFromMessages } from './chatDisclosureReducer';
+import type { RunTimelineSnapshot } from './chatDisclosureReducer';
+import { nativeToolPair, projectNative } from './nativeRunTestHelpers';
+import RunDisclosureBlock from './RunDisclosureBlock';
+import { openRun } from './runDisclosureTestHelpers';
+
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (key: string, fallback?: string, values?: Record<string, unknown>) =>
+    translateFromCatalog(zh, key, fallback, values) }),
+}));
+
+beforeEach(() => { window.localStorage.clear(); });
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  saveShowProcessDetail(false);
+});
+
+function view(timeline: RunTimelineSnapshot, props: Partial<React.ComponentProps<typeof RunDisclosureBlock>> = {}) {
+  return render(<MemoryRouter><RunDisclosureBlock timeline={timeline} {...props} /></MemoryRouter>);
+}
+
+function nativeTimeline(events: ReturnType<typeof nativeToolPair>): RunTimelineSnapshot {
+  const timeline = buildRunTimelineFromMessages(projectNative(events));
+  if (!timeline) throw new Error('native_fixture_built_no_timeline');
+  return timeline;
+}
+
+// ---- item 1 (1.1): a native tool step has a duration -------------------------------------------
+
+it('gives a native tool step the time between its call and its result', () => {
+  const timeline = nativeTimeline(nativeToolPair({
+    sequence: 1, callAt: '01:00:05.000', resultAt: '01:00:07.500', tool: 'read_file', args: { path: 'workspace/uploads/sales.csv' },
+  }));
+  expect(timeline.steps.find((step) => (step.details as { toolName?: string }).toolName === 'read_file')?.durationMs).toBe(2500);
+  // A call that has not returned has no duration yet.
+  const running = nativeTimeline(nativeToolPair({
+    sequence: 1, callAt: '01:00:05.000', tool: 'read_file', args: { path: 'workspace/uploads/sales.csv' },
+  }));
+  expect(running.steps.find((step) => (step.details as { toolName?: string }).toolName === 'read_file')?.durationMs).toBeUndefined();
+});
+
+it('prefers the duration the result itself reports over the clock difference', () => {
+  const timeline = nativeTimeline(nativeToolPair({
+    sequence: 1, callAt: '01:00:05.000', resultAt: '01:00:07.500', tool: 'read_file', args: { path: 'workspace/uploads/sales.csv' },
+    resultPayload: { duration_ms: 1800 },
+  }));
+  expect(timeline.steps.find((step) => (step.details as { toolName?: string }).toolName === 'read_file')?.durationMs).toBe(1800);
+});
+
+it('shows the native step duration next to the tool and its arguments when the member asks for detail', () => {
+  saveShowProcessDetail(true);
+  const timeline = nativeTimeline(nativeToolPair({
+    sequence: 1, callAt: '01:00:05.000', resultAt: '01:00:07.500', tool: 'read_file', args: { path: 'workspace/uploads/sales.csv' },
+  }));
+  const { container } = view({ ...timeline, status: 'done' });
+  openRun(container);
+  const technical = container.querySelector('[data-testid="run-step-technical"]');
+  expect(technical?.textContent).toContain('read_file');
+  expect(technical?.textContent).toContain('2.5 秒');
+});
+
+// ---- item 8 (1.6): the memory line reads the typed field ----------------------------------------
+
+it('shows the memory line from the typed remembered field of a native save_memory result', () => {
+  const timeline = nativeTimeline(nativeToolPair({
+    sequence: 1, callAt: '01:00:05', resultAt: '01:00:06', tool: 'save_memory', args: { content: '每周一先看日报' },
+    // The receipt text is deliberately not the Chinese "已记住" prose: only the typed field may decide.
+    resultPayload: { content: 'Saved memory [user] (user): 每周一先看日报',
+      remembered: { memory_id: 'mem-1', text: '每周一先看日报', agent_id: 'agent-7' } },
+  }));
+  const { container } = view({ ...timeline, status: 'done' }, { agentId: 'agent-7' });
+  const note = container.querySelector('[data-testid="run-memory-note"]');
+  expect(note?.textContent).toContain('已记住：每周一先看日报');
+  expect(note?.querySelector('a')?.getAttribute('href')).toBe('/agents/agent-7/settings/rules');
+});
+
+it('claims no memory from the receipt words alone, or from a result without the typed field', () => {
+  for (const [tool, content] of [['save_memory', '已记住：X'], ['reconcile_memory_write', '已记住：X'],
+    ['save_memory', '[Held] medium: needs review'], ['save_memory', '[Rejected] high: cannot store']] as const) {
+    const timeline = nativeTimeline(nativeToolPair({
+      sequence: 1, callAt: '01:00:05', resultAt: '01:00:06', tool, args: { content: 'X' }, resultPayload: { content },
+    }));
+    const { container, unmount } = view({ ...timeline, status: 'done' }, { agentId: 'agent-7' });
+    expect(container.querySelector('[data-testid="run-memory-note"]'), `${tool}: ${content}`).toBeNull();
+    unmount();
+  }
+});

@@ -466,6 +466,12 @@ function kindForToolMessage(message: AgentChatMessage): RunStepKind {
   return 'tool';
 }
 
+/** A tool step's duration: the runtime step's own (legacy envelope), else the native projection's. */
+function toolStepDurationMs(message: AgentChatMessage): number | undefined {
+  if (message.toolMeta?.kind === 'runtime_step' && message.toolMeta.durationMs != null) return message.toolMeta.durationMs;
+  return message.toolDurationMs;
+}
+
 export function titleForToolMessage(message: Pick<AgentChatMessage, 'toolName'>): string {
   if (message.toolName === 'tool_search') return 'Loading tools';
   const name = (message.toolName || '').toLowerCase();
@@ -793,7 +799,7 @@ function buildStep(message: AgentChatMessage, index: number, allowLiveRunning: b
       status,
       startedAt: message.timestamp,
       completedAt: status === 'done' || status === 'blocked' ? message.timestamp : undefined,
-      durationMs: message.toolMeta?.kind === 'runtime_step' ? message.toolMeta.durationMs ?? undefined : undefined,
+      durationMs: toolStepDurationMs(message),
       summary,
       // Operators opening the step keep the original tool id next to args and
       // results; only the default title is localized (B2 r2).
@@ -805,6 +811,7 @@ function buildStep(message: AgentChatMessage, index: number, allowLiveRunning: b
         memberSummary: message.toolMemberSummary,
         taskTerminalStatus: message.toolTaskTerminalStatus,
         executionResult: message.sessionItem?.payload?.code_execution_result,
+        remembered: message.toolRemembered,
         meta: message.toolMeta,
       },
       visibility: message.toolMeta?.kind === 'runtime_step' && message.toolMeta.visibility !== 'redacted'

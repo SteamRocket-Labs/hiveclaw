@@ -231,3 +231,91 @@ describe('V3W3-TIDY Round 2 Item B: no requester line from non-existent backend 
     qc.clear();
   });
 });
+
+describe('V3W3-TIDY Round 2 Item C: single query source, error recovery, no governance_projection fallback', () => {
+  it('fetches reviews once across tab badge and pending view, and drops list and badge together on approve', async () => {
+    let reviews = [
+      {
+        id: 'rev-1',
+        source_format: 'mcp_server',
+        source_uri: 'https://mcp.notion.so/sse',
+        normalized_name: 'Notion',
+        status: 'review_required',
+      },
+      {
+        id: 'rev-2',
+        source_format: 'cc_plugin',
+        source_uri: 'https://github.com/org/finance-pack',
+        normalized_name: '财务报表扩展包',
+        status: 'review_required',
+      },
+    ];
+    extensionsMocks.listExternalCapabilityReviews.mockImplementation(async () => [...reviews]);
+    extensionsMocks.approveExternalCapabilityReview.mockImplementation(async (id: string) => {
+      reviews = reviews.filter((r) => r.id !== id);
+      return { id, status: 'approved' };
+    });
+
+    const { qc } = renderConnections('/enterprise/extensions?view=catalog');
+    expect(await screen.findByText('Notion')).toBeTruthy();
+
+    // Shared query key: only 1 fetch on initial mount (not 2).
+    expect(extensionsMocks.listExternalCapabilityReviews).toHaveBeenCalledTimes(1);
+    const pendingTab = screen.getByRole('tab', { name: /待审核/ });
+    expect(pendingTab.querySelector('.ui-count-badge')?.textContent).toBe('2');
+
+    const notionRow = screen.getByText('Notion').closest('[data-testid="pending-review-row"]') as HTMLElement;
+    fireEvent.click(within(notionRow).getByRole('button', { name: '通过' }));
+
+    await waitFor(() => {
+      expect(screen.queryByText('Notion')).toBeNull();
+      expect(pendingTab.querySelector('.ui-count-badge')?.textContent).toBe('1');
+    });
+    expect(screen.getAllByTestId('pending-review-row')).toHaveLength(1);
+    qc.clear();
+  });
+
+  it('shows an error state with retry instead of the empty sentence when the review list fails to load', async () => {
+    extensionsMocks.listExternalCapabilityReviews.mockRejectedValueOnce(new Error('network down'));
+
+    const { qc } = renderConnections('/enterprise/extensions?view=catalog');
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).not.toContain('目前没有等待你审核的申请。');
+    expect(screen.queryByText('目前没有等待你审核的申请。')).toBeNull();
+
+    extensionsMocks.listExternalCapabilityReviews.mockResolvedValueOnce([
+      {
+        id: 'rev-1',
+        source_format: 'mcp_server',
+        source_uri: 'https://mcp.notion.so/sse',
+        normalized_name: 'Notion',
+        status: 'review_required',
+      },
+    ]);
+
+    fireEvent.click(screen.getByRole('button', { name: '重试' }));
+    expect(await screen.findByText('Notion')).toBeTruthy();
+    const pendingTab = screen.getByRole('tab', { name: /待审核/ });
+    await waitFor(() => expect(pendingTab.querySelector('.ui-count-badge')?.textContent).toBe('1'));
+    qc.clear();
+  });
+
+  it('does not fall back to governance_projection.components_by_type when normalized_manifest.components is absent', async () => {
+    extensionsMocks.listExternalCapabilityReviews.mockResolvedValue([
+      {
+        id: 'rev-gov',
+        source_format: 'cc_plugin',
+        source_uri: 'https://github.com/org/pack',
+        normalized_name: 'Gov Only Pack',
+        status: 'review_required',
+        governance_projection: { components_by_type: { skill: 4, hook: 2 } },
+      },
+    ]);
+
+    const { container, qc } = renderCatalog('pending');
+    expect(await screen.findByText('Gov Only Pack')).toBeTruthy();
+    expect(container.textContent).not.toContain('4 个技能');
+    expect(container.textContent).not.toContain('含自动检查');
+    qc.clear();
+  });
+});

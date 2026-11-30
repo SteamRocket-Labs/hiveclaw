@@ -4333,6 +4333,7 @@
       "approvedCatalog": "Approved extensions",
       "catalogEmpty": "No approved external extensions yet.",
       "noPendingReviews": "Nothing is waiting for your review right now.",
+      "pendingLoadFailed": "Could not load pending reviews. Please try again.",
       "marketplaceSources": "External sources",
       "marketplaceEntries": "Available imports",
       "marketplaceSourceNamePlaceholder": "Source name",

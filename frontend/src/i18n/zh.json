@@ -4362,6 +4362,7 @@
       "approvedCatalog": "已批准的扩展",
       "catalogEmpty": "还没有已批准的外部扩展。",
       "noPendingReviews": "目前没有等待你审核的申请。",
+      "pendingLoadFailed": "待审核列表暂时加载失败，请重试。",
       "marketplaceSources": "外部来源",
       "marketplaceEntries": "可导入的扩展",
       "marketplaceSourceNamePlaceholder": "来源名称",

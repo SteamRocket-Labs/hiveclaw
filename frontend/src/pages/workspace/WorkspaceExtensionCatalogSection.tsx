@@ -1,5 +1,5 @@
 import { type FormEvent, useContext, useEffect, useState } from 'react';
-import { QueryClientContext } from '@tanstack/react-query';
+import { QueryClientContext, useQuery } from '@tanstack/react-query';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
@@ -135,20 +135,12 @@ function reviewDescription(review: ExternalCapabilityReviewSummary): string | nu
 function reviewComponentCounts(review: ExternalCapabilityReviewSummary): Record<string, number> {
   const counts: Record<string, number> = {};
   const components = review.normalized_manifest?.components;
-  if (Array.isArray(components) && components.length > 0) {
+  if (Array.isArray(components)) {
     for (const item of components) {
       if (item && typeof item === 'object') {
         const kind = String((item as Record<string, unknown>).component_type ?? 'other');
         counts[kind] = (counts[kind] ?? 0) + 1;
       }
-    }
-    return counts;
-  }
-  const byType = review.governance_projection?.components_by_type;
-  if (byType && typeof byType === 'object' && !Array.isArray(byType)) {
-    for (const [kind, rawCount] of Object.entries(byType as Record<string, unknown>)) {
-      const n = Number(rawCount);
-      if (Number.isFinite(n) && n > 0) counts[kind] = n;
     }
   }
   return counts;
@@ -315,19 +307,20 @@ export function LegacyPackMigrationPanel({ report, running, onDryRun }: LegacyPa
 
 export interface WorkspaceExtensionCatalogSectionProps {
   view?: 'pending' | 'sources';
+  selectedTenantId?: string;
 }
 
 export default function WorkspaceExtensionCatalogSection({
   view = 'pending',
+  selectedTenantId = '',
 }: WorkspaceExtensionCatalogSectionProps) {
   const { t } = useTranslation();
   const queryClient = useContext(QueryClientContext);
   const [catalog, setCatalog] = useState<ExternalExtensionCatalogEntry[]>([]);
-  const [reviews, setReviews] = useState<ExternalCapabilityReviewSummary[]>([]);
   const [marketplaceSources, setMarketplaceSources] = useState<ExternalMarketplaceSource[]>([]);
   const [marketplaceEntries, setMarketplaceEntries] = useState<ExternalMarketplaceEntry[]>([]);
   const [legacyMigrationReport, setLegacyMigrationReport] = useState<LegacyPackMigrationReport | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [sourcesLoading, setSourcesLoading] = useState(view === 'sources');
   const [approvingReviewId, setApprovingReviewId] = useState<string | null>(null);
   const [rejectingReviewId, setRejectingReviewId] = useState<string | null>(null);
   const [revokingSnapshotId, setRevokingSnapshotId] = useState<string | null>(null);
@@ -341,39 +334,43 @@ export default function WorkspaceExtensionCatalogSection({
   const [sourceConfigJson, setSourceConfigJson] = useState(EMPTY_MANUAL_SOURCE_CONFIG);
   const [showAddSource, setShowAddSource] = useState(false);
 
-  const loadData = async () => {
-    setLoading(true);
+  const pendingReviewsQuery = useQuery({
+    queryKey: ['v3-admin-ext-reviews', selectedTenantId],
+    queryFn: () => extensionsApi.listExternalCapabilityReviews(),
+    enabled: view === 'pending',
+    retry: false,
+  });
+
+  const loadSourcesData = async () => {
+    setSourcesLoading(true);
     try {
-      if (view === 'pending') {
-        const reviewEntries = await extensionsApi.listExternalCapabilityReviews();
-        setReviews(reviewEntries);
-      } else {
-        const [
-          catalogEntries,
-          marketplaceSourceEntries,
-          marketplaceCandidateEntries,
-          legacyMigrationDryRun,
-        ] = await Promise.all([
-          extensionsApi.listExternalExtensionCatalog(),
-          extensionsApi.listMarketplaceSources(),
-          extensionsApi.listMarketplaceEntries(),
-          extensionsApi.dryRunLegacyPackMigration(),
-        ]);
-        setCatalog(catalogEntries);
-        setMarketplaceSources(marketplaceSourceEntries);
-        setMarketplaceEntries(marketplaceCandidateEntries);
-        setLegacyMigrationReport(legacyMigrationDryRun);
-      }
+      const [
+        catalogEntries,
+        marketplaceSourceEntries,
+        marketplaceCandidateEntries,
+        legacyMigrationDryRun,
+      ] = await Promise.all([
+        extensionsApi.listExternalExtensionCatalog(),
+        extensionsApi.listMarketplaceSources(),
+        extensionsApi.listMarketplaceEntries(),
+        extensionsApi.dryRunLegacyPackMigration(),
+      ]);
+      setCatalog(catalogEntries);
+      setMarketplaceSources(marketplaceSourceEntries);
+      setMarketplaceEntries(marketplaceCandidateEntries);
+      setLegacyMigrationReport(legacyMigrationDryRun);
     } catch (error) {
       console.error(error);
       showAppToast(t('enterprise.extensions.catalogLoadFailed', 'Failed to load external extensions'), 'error');
     } finally {
-      setLoading(false);
+      setSourcesLoading(false);
     }
   };
 
   useEffect(() => {
-    void loadData();
+    if (view === 'sources') {
+      void loadSourcesData();
+    }
   }, [view]);
 
   const runLegacyMigrationDryRun = async () => {
@@ -421,7 +418,7 @@ export default function WorkspaceExtensionCatalogSection({
       setSourceType('manual');
       setSourceUri(marketplaceSourceDefaults('manual').uri);
       setSourceConfigJson(marketplaceSourceDefaults('manual').config);
-      await loadData();
+      await loadSourcesData();
     } catch (error) {
       console.error(error);
       showAppToast(t('enterprise.extensions.marketplaceSourceCreateFailed', 'Failed to add external source'), 'error');
@@ -442,7 +439,7 @@ export default function WorkspaceExtensionCatalogSection({
     try {
       await extensionsApi.syncMarketplaceSource(source.id);
       showAppToast(t('enterprise.extensions.marketplaceSourceSynced', 'External source synced'), 'success');
-      await loadData();
+      await loadSourcesData();
     } catch (error) {
       console.error(error);
       showAppToast(t('enterprise.extensions.marketplaceSourceSyncFailed', 'Failed to sync external source'), 'error');
@@ -451,9 +448,11 @@ export default function WorkspaceExtensionCatalogSection({
     }
   };
 
-  const invalidatePendingCounts = () => {
-    void queryClient?.invalidateQueries({ queryKey: ['admin-pending-counts'] });
-    void queryClient?.invalidateQueries({ queryKey: ['v3-admin-ext-reviews'] });
+  const invalidatePendingCounts = async () => {
+    await Promise.all([
+      queryClient?.invalidateQueries({ queryKey: ['admin-pending-counts'] }),
+      queryClient?.invalidateQueries({ queryKey: ['v3-admin-ext-reviews'] }),
+    ]);
   };
 
   const submitMarketplaceEntry = async (entry: ExternalMarketplaceEntry) => {
@@ -461,8 +460,8 @@ export default function WorkspaceExtensionCatalogSection({
     try {
       await extensionsApi.submitMarketplaceEntryForReview(entry.id);
       showAppToast(t('enterprise.extensions.marketplaceEntrySubmitted', 'Submitted for review'), 'success');
-      invalidatePendingCounts();
-      await loadData();
+      await invalidatePendingCounts();
+      await loadSourcesData();
     } catch (error) {
       console.error(error);
       showAppToast(t('enterprise.extensions.marketplaceEntrySubmitFailed', 'Failed to submit for review'), 'error');
@@ -476,8 +475,7 @@ export default function WorkspaceExtensionCatalogSection({
     try {
       await extensionsApi.approveExternalCapabilityReview(review.id);
       showAppToast(t('enterprise.extensions.reviewApproved', 'Review approved'), 'success');
-      invalidatePendingCounts();
-      await loadData();
+      await invalidatePendingCounts();
     } catch (error) {
       console.error(error);
       showAppToast(t('enterprise.extensions.reviewApproveFailed', 'Failed to approve review'), 'error');
@@ -491,8 +489,7 @@ export default function WorkspaceExtensionCatalogSection({
     try {
       await extensionsApi.rejectExternalCapabilityReview(review.id, { reason: 'Rejected from workspace catalog review' });
       showAppToast(t('enterprise.extensions.reviewRejected', 'Review rejected'), 'success');
-      invalidatePendingCounts();
-      await loadData();
+      await invalidatePendingCounts();
     } catch (error) {
       console.error(error);
       showAppToast(t('enterprise.extensions.reviewRejectFailed', 'Failed to reject review'), 'error');
@@ -506,8 +503,8 @@ export default function WorkspaceExtensionCatalogSection({
     try {
       await extensionsApi.revokeExternalCapabilitySnapshot(entry.snapshot_id);
       showAppToast(t('enterprise.extensions.snapshotRevoked', 'Approval revoked'), 'success');
-      invalidatePendingCounts();
-      await loadData();
+      await invalidatePendingCounts();
+      await loadSourcesData();
     } catch (error) {
       console.error(error);
       showAppToast(t('enterprise.extensions.snapshotRevokeFailed', 'Failed to revoke approval'), 'error');
@@ -516,12 +513,30 @@ export default function WorkspaceExtensionCatalogSection({
     }
   };
 
-  if (loading) {
-    return <div className="workspace-extension-catalog-loading">{t('common.loading', 'Loading...')}</div>;
-  }
-
   if (view === 'pending') {
-    const pendingReviews = reviews.filter((review) => review.status === 'review_required');
+    if (pendingReviewsQuery.isLoading) {
+      return <div className="workspace-extension-catalog-loading">{t('common.loading', 'Loading...')}</div>;
+    }
+    if (pendingReviewsQuery.isError) {
+      return (
+        <section className="workspace-extension-catalog" data-testid="workspace-extension-catalog">
+          <div className="v3a-callout-row" role="alert">
+            <span className="v3a-callout-body">
+              {t('enterprise.extensions.pendingLoadFailed', 'Could not load pending reviews. Please try again.')}
+            </span>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => void pendingReviewsQuery.refetch()}
+            >
+              {t('common.retry', 'Retry')}
+            </button>
+          </div>
+        </section>
+      );
+    }
+    const reviewEntries = Array.isArray(pendingReviewsQuery.data) ? pendingReviewsQuery.data : [];
+    const pendingReviews = reviewEntries.filter((review) => review.status === 'review_required');
     return (
       <section className="workspace-extension-catalog" data-testid="workspace-extension-catalog">
         {pendingReviews.length === 0 ? (
@@ -589,6 +604,10 @@ export default function WorkspaceExtensionCatalogSection({
         )}
       </section>
     );
+  }
+
+  if (sourcesLoading) {
+    return <div className="workspace-extension-catalog-loading">{t('common.loading', 'Loading...')}</div>;
   }
 
   const reviewableMarketplaceEntries = new Set(

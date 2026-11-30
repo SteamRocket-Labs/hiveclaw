@@ -138,7 +138,7 @@ export default function WorkspaceExtensionsSection({ selectedTenantId }: Workspa
         {activeSubview === 'catalog' && (
           <div className="v3a-sec" data-testid="workspace-extensions-catalog-view">
             <p className="v3a-meta">{t('v3Admin.connections.pendingIntro', 'Member connection requests and imported skills/extensions require your approval before use.')}</p>
-            <WorkspaceExtensionCatalogSection view="pending" />
+            <WorkspaceExtensionCatalogSection view="pending" selectedTenantId={selectedTenantId} />
           </div>
         )}
 

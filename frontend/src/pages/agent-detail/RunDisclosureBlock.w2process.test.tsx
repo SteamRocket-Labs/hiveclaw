@@ -181,3 +181,48 @@ it('only a stopped run offers to carry on', () => {
   expect(container.querySelector('[data-testid="run-stop-continue"]')).toBeNull();
   expect(container.querySelector('[data-testid="run-stop-footer"]')).toBeNull();
 });
+
+// v3 w2 item 5: the summary line and the opened list count the same things.
+const countsOf = (container: HTMLElement) => (container.querySelector('.v3-act-parts')?.textContent || '').trim();
+
+it('the summary line counts what the opened list says: a read-back of a written file is not another look', () => {
+  const { container } = view({ ...reportRun(), status: 'done' });
+  // Run 50 said 看了 3 份文件 above a list of 看了 2 份 and 核对了 1 份.
+  expect(countsOf(container)).toBe('看了 2 份文件 · 写了 1 份文件 · 跑了 1 条命令');
+  openRun(container);
+  expect(stepSentences(container)).toEqual([
+    '看了 2 份文件：sales-run50.csv、price-list.csv', '跑了 analyze.py', '写了 sales-run50-analysis.md', '核对了 sales-run50-analysis.md',
+  ]);
+});
+
+it('counts files once per name in a row, in the summary and in the list', () => {
+  const timeline = buildRunTimelineFromMessages([
+    call('r1', 'read_file', { path: 'workspace/a.csv' }, 1),
+    call('r2', 'read_file', { path: 'workspace/a.csv', offset: 10 }, 2),
+    call('r3', 'read_file', { path: 'workspace/b.csv' }, 3),
+  ]);
+  expect(timeline.summary).toEqual({ files: 2, searches: 0, commands: 0 });
+  const { container } = view({ ...timeline, status: 'done' });
+  expect(countsOf(container)).toBe('看了 2 份文件');
+  openRun(container);
+  expect(stepSentences(container)).toEqual(['看了 2 份文件：a.csv、b.csv']);
+});
+
+it('does not count a call that did not finish as something the run did', () => {
+  const timeline = buildRunTimelineFromMessages([
+    call('r1', 'read_file', { path: 'workspace/a.csv' }, 1),
+    call('c1', 'run_command', { command: 'python3 workspace/x.py' }, 2, { eventStatus: 'failed', toolResult: '{"exit_code":1}' }),
+    call('c2', 'run_command', { command: 'python3 workspace/y.py' }, 3, { toolResult: '' }),
+  ]);
+  // The failed and the unconfirmed command keep their own rows in the list, so the summary leaves them out.
+  expect(timeline.summary).toEqual({ files: 1, searches: 0, commands: 0 });
+});
+
+it('a file the run wrote and then read is not counted as read, and a read before the write still is', () => {
+  const timeline = buildRunTimelineFromMessages([
+    call('r0', 'read_file', { path: 'workspace/notes.md' }, 1),
+    call('w1', 'write_file', { path: 'workspace/notes.md' }, 2),
+    call('r1', 'read_file', { path: 'workspace/notes.md' }, 3),
+  ]);
+  expect(timeline.summary).toEqual({ files: 1, searches: 0, commands: 0, writes: 1 });
+});

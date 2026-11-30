@@ -28,7 +28,7 @@ import { assistantReplyForDisplay } from './CanonicalCardAssistantSupplement';
 import { toolStepLabel as localizedToolName } from './toolStepLabel';
 import { fileReadFailureForDisplay, toolFailureForDisplay, toolOutputForDisplay } from './toolFailurePresentation';
 import { memberFilename, memberToolSummaryFromRecord, memberToolSummarySentence, memberSummaryWithArgs } from './memberToolSummary';
-import { commandExecutionOutcome, stepDelegationStillInProgress, stepFileAction } from './chatDisclosureReducer';
+import { commandOutcome, groupFinishedSteps, stepDelegationStillInProgress, stepFile, stepFileAction, stepIsUnconfirmed, type ListItem, type StepGroup } from './chatDisclosureReducer';
 import { openDetailedRecord } from './DetailedRecordDrawer';
 import { useAuthStore } from '../../stores';
 import { useShowProcessDetail } from '../../utils/processDetailPreference';
@@ -184,10 +184,6 @@ function stepWaitingForColleague(step: RunStepSnapshot): boolean {
     && !['waiting_approval', 'waiting_budget_approval'].includes(summary?.status || '');
 }
 
-function stepIsUnconfirmed(step: RunStepSnapshot): boolean {
-  return (step.details as { memberSummary?: { state?: string } } | null)?.memberSummary?.state === 'unknown';
-}
-
 function StepIcon({ kind, running, status, unconfirmed, colleagueWaiting }: { kind: RunStepKind; running: boolean; status?: RunStepSnapshot['status']; unconfirmed?: boolean; colleagueWaiting?: boolean }) {
   const { t } = useTranslation();
   const size = 14;
@@ -232,26 +228,6 @@ function ColleagueConversationLink({ metadata }: { metadata: Record<string, unkn
       <Link to={`/agents/${agentId}/sessions/${sessionId}`}>{t('agent.chat.disclosure.openColleagueConversation', 'Open this colleague\'s conversation')}</Link>
     </p>
   );
-}
-
-function commandOutcome(details: unknown): 'done' | 'failed' | 'unknown' | null {
-  const record = details && typeof details === 'object' ? details as Record<string, unknown> : {};
-  // X3c r2: the typed execution result goes through the one shared predicate
-  // the step status uses, so the sentence and the marker never diverge.
-  const typed = commandExecutionOutcome(record.executionResult);
-  if (typed !== null) return typed;
-  const values = [details, record.result, record.rawResult];
-  const records = values.flatMap(value => {
-    if (typeof value === 'string') {
-      try { value = JSON.parse(value); } catch { return []; }
-    }
-    return value && typeof value === 'object' && !Array.isArray(value) ? [value as Record<string, unknown>] : [];
-  });
-  if (records.some(value => value.timed_out === true || value.ok === false || value.error || value.error_class)) return 'unknown';
-  const exitCodes = records.flatMap(value => typeof value.exit_code === 'number' && Number.isFinite(value.exit_code)
-    ? [value.exit_code] : []);
-  if (exitCodes.some(code => code !== 0)) return 'failed';
-  return exitCodes.includes(0) ? 'done' : null;
 }
 
 function isToolStep(step: RunStepSnapshot): boolean {
@@ -662,70 +638,7 @@ function ProcessRow({ step, detail, resultPreview, viewerOwnsSession }: { step: 
 // it lives on the live line while the run goes, and only the answer is a reply.
 // ---------------------------------------------------------------------------
 
-type GroupIntent = 'read' | 'check' | 'write' | 'edit' | 'search' | 'run';
-interface StepGroup { intent: GroupIntent; count: number; names: string[] }
-type ListItem = { kind: 'group'; id: string; group: StepGroup } | { kind: 'step'; step: RunStepSnapshot };
-
-const SCRIPT_FILE = /\.(?:py|js|mjs|cjs|ts|sh|bash|rb|sql)$/i;
 const MAX_GROUP_NAMES = 3;
-
-/** The file a file step touched, as its base name: the backend's typed summary names it first (settled events carry no
- * arguments), else the path argument. Used only to tell files apart; what is shown goes through `memberFilename`. */
-function stepFile(step: RunStepSnapshot): string | undefined {
-  const details = step.details as { memberSummary?: { filename?: unknown }; args?: Record<string, unknown> } | null;
-  const raw = [details?.memberSummary?.filename, details?.args?.path, details?.args?.file_path]
-    .find((value): value is string => typeof value === 'string' && value.trim() !== '');
-  return raw?.trim().split(/[/\\]/).pop() || undefined;
-}
-
-/** The script a shell command ran when its arguments name one. The command text itself is never shown. */
-function ranScript(step: RunStepSnapshot): string | undefined {
-  const command = (step.details as { args?: { command?: unknown } } | null)?.args?.command;
-  if (typeof command !== 'string') return undefined;
-  const script = command.split(/\s+/).map((part) => part.replace(/^["']+|["']+$/g, '')).find((part) => SCRIPT_FILE.test(part));
-  return memberFilename(script);
-}
-
-/** What a finished step was for, or null when it keeps its own row (failed, unconfirmed, or no plain name for it).
- * Reading back a file this run wrote is a check, not another look. */
-function groupIntent(step: RunStepSnapshot, written: Set<string>): GroupIntent | null {
-  if (step.status !== 'done' || stepIsUnconfirmed(step)) return null;
-  if ((step.details as { memberSummary?: { state?: string } } | null)?.memberSummary?.state === 'not_done') return null;
-  const action = stepFileAction(step);
-  if (action === 'file_read') {
-    const file = stepFile(step);
-    return file && written.has(file) ? 'check' : 'read';
-  }
-  if (action === 'file_write') return 'write';
-  if (action === 'file_edit') return 'edit';
-  if (step.kind === 'search') return 'search';
-  if (step.kind === 'command' && commandOutcome(step.details) === 'done') return 'run';
-  return null;
-}
-
-/** Neighbouring steps with the same purpose become one row; the same file twice in a row counts once. */
-function groupFinishedSteps(steps: RunStepSnapshot[]): ListItem[] {
-  const written = new Set<string>();
-  const items: ListItem[] = [];
-  let seen = new Set<string>();
-  for (const step of steps) {
-    const intent = groupIntent(step, written);
-    if (!intent) { items.push({ kind: 'step', step }); continue; }
-    const file = stepFile(step);
-    if ((intent === 'write' || intent === 'edit') && file) written.add(file);
-    const name = intent === 'run' ? ranScript(step) : intent === 'search' ? undefined : memberFilename(file);
-    const key = intent === 'run' || intent === 'search' || !file ? step.id : file;
-    const last = items[items.length - 1];
-    if (last?.kind === 'group' && last.group.intent === intent) {
-      if (!seen.has(key)) { seen.add(key); last.group.count += 1; }
-      if (name && !last.group.names.includes(name)) last.group.names.push(name);
-    } else {
-      seen = new Set([key]);
-      items.push({ kind: 'group', id: step.id, group: { intent, count: 1, names: name ? [name] : [] } });
-    }
-  }
-  return items;
-}
 
 /** "a.md、b.md" with the rest folded into "等". */
 function joinNames(names: string[], t: TFunction): string {

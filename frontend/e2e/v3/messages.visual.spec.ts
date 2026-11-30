@@ -90,6 +90,8 @@ const scenarios: Scenario[] = [
         '写了 销售分析报告.md',
         '核对了 销售分析报告.md',
       ]);
+      // v3 w2: the summary line counts what the list says (run 50 said 看了 3 份文件 above a list of 看了 2 份 + 核对了 1 份).
+      await expect(line.locator('.v3-act-parts')).toHaveText('看了 2 份文件 · 写了 1 份文件 · 跑了 1 条命令');
       const steps = block(page);
       await expect(steps).not.toContainText("I'll read the sales data");
       await expect(steps).not.toContainText('正在读取');

@@ -73,9 +73,9 @@ export default function RulesSection({
   });
 
   const approvalsQuery = useQuery({
-    queryKey: ['agent-approvals', agent.id],
+    queryKey: ['agent-approvals', user?.id, agent.id],
     queryFn: () => agentApi.getApprovals(agent.id),
-    enabled: Boolean(agent.id) && canManage,
+    enabled: Boolean(agent.id && user?.id) && canManage,
   });
 
   const memories = memoriesQuery.data ?? [];

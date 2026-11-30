@@ -147,3 +147,40 @@ it('shows a time on an expired row in the history: when it ran out, else when it
   const times = Array.from(container.querySelectorAll('.agent-approvals-time-sm')).map((cell) => cell.textContent);
   expect(times).toEqual([new Date('2026-11-08T04:30:00+00:00').toLocaleString(), new Date('2026-11-01T05:00:00+00:00').toLocaleString()]);
 });
+
+// v3 w4 round 3: the list is what this caller may read and decide (`can_decide`), so its cache entry is theirs: a second member who signs
+// in on the same page session must not be shown the first member's rows, not even until their own read answers.
+function twoMembers(ui: ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const show = (user: User) => {
+    useAuthStore.setState({ user });
+    return render(<QueryClientProvider client={client}><MemoryRouter>{ui}</MemoryRouter></QueryClientProvider>);
+  };
+  return show;
+}
+
+it('does not count the previous member\'s approvals for the next member while the next member\'s read is on its way', async () => {
+  const show = twoMembers(<RulesSection agent={agent} canManage canManagePermissions />);
+  api.getApprovals.mockResolvedValue([{ ...waitingRow, can_decide: true }]);
+  show(owner);
+  expect(await screen.findByRole('button', { name: '待处理审批 (1)' })).toBeTruthy();
+  cleanup();
+  api.getApprovals.mockReturnValue(new Promise(() => undefined));
+  show({ ...owner, id: 'u-2' });
+  await waitFor(() => expect(api.getApprovals).toHaveBeenCalledTimes(2));
+  await screen.findByText('什么时候问你');
+  expect(screen.queryByRole('button', { name: /待处理审批/ })).toBeNull();
+});
+
+it('does not list the previous member\'s approvals, or their buttons, for the next member while the next member\'s read is on its way', async () => {
+  const show = twoMembers(<AgentApprovalsSection agentId={agent.id} />);
+  api.getApprovals.mockResolvedValue([{ ...waitingRow, can_decide: true }]);
+  show(owner);
+  expect(await screen.findByText('1 项待审批')).toBeTruthy();
+  cleanup();
+  api.getApprovals.mockReturnValue(new Promise(() => undefined));
+  show({ ...owner, id: 'u-2' });
+  await waitFor(() => expect(api.getApprovals).toHaveBeenCalledTimes(2));
+  expect(screen.queryByText(/项待审批/)).toBeNull();
+  expect(screen.queryByRole('button', { name: '批准' })).toBeNull();
+});

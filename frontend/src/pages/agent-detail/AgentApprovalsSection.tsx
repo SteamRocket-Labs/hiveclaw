@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 
 import { agentApi } from '../../api/domains/agents';
+import { useAuthStore } from '../../stores';
 import ApprovalRequestSummary from '../../components/ApprovalRequestSummary';
 import ApprovalReviewerControls, { type ApprovalReviewerState } from '../../components/ApprovalReviewerControls';
 import {
@@ -30,8 +31,10 @@ type AgentApproval = ApprovalExecutionLike & ApprovalRequestLike & ApprovalRevie
 export default function AgentApprovalsSection({ agentId }: AgentApprovalsSectionProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  // The list says which rows this caller can decide, so its cache entry is theirs (the key names the user, as RulesSection's does).
+  const userId = useAuthStore((state) => state.user?.id);
   const { data: approvals = [], refetch: refetchApprovals } = useQuery({
-    queryKey: ['agent-approvals', agentId],
+    queryKey: ['agent-approvals', userId, agentId],
     queryFn: () => agentApi.getApprovals(agentId),
     enabled: !!agentId,
     refetchInterval: 15000,

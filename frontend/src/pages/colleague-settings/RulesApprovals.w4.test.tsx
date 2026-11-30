@@ -37,6 +37,8 @@ vi.mock('../assistant/assistantScope', () => ({
   useAssistantAgentId: () => 'agent-me',
   useAssistantTenant: (fallback: string | null) => fallback || 't-1',
   assistantNameForDisplay: (name: string) => name,
+  // v3 w4 integration: RulesSection now names the assistant through useSharedAssistantName (names slice).
+  useSharedAssistantName: () => (name: string) => name,
   PLATFORM_ASSISTANT_ROLE: 'platform_assistant',
 }));
 

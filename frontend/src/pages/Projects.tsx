@@ -9,7 +9,7 @@ import { projectsApi, type ProjectDetail, type ProjectEntry, type ProjectScope, 
 import type { Agent } from '../types';
 import type { FileItem, FileEditorState } from '../components/FileBrowser';
 import { useAuthStore } from '../stores';
-import { assistantNameForDisplay } from './assistant/assistantScope';
+import { useSharedAssistantName } from './assistant/assistantScope';
 import AgentWorkspaceSection from './agent-detail/AgentWorkspaceSection';
 import './Projects.css';
 
@@ -256,6 +256,7 @@ export function ProjectWorkbench({ scope, projectId }: { scope: ProjectScope; pr
 function ProjectSourcePicker({ scope, disabled, onAdd }: { scope: ProjectScope; disabled: boolean;
   onAdd: (input: { target_kind: 'workspace_file' | 'session'; agent_id: string; path?: string; session_id?: string; section: string }) => void }) {
   const { t } = useTranslation();
+  const assistantName = useSharedAssistantName(scope.tenantId);
   const [agents, setAgents] = useState<Agent[]>([]);
   const [agent, setAgent] = useState('');
   const [kind, setKind] = useState<'workspace_file' | 'session'>('workspace_file');
@@ -281,7 +282,7 @@ function ProjectSourcePicker({ scope, disabled, onAdd }: { scope: ProjectScope; 
   return <section className="project-source-picker"><h3>{t('projects.addSource')}</h3>
     <label>{t('projects.employee')}<select className="form-select" value={agent} disabled={disabled}
       onChange={event => { setAgent(event.target.value); setPath('workspace'); }}><option value="">{t('projects.chooseEmployee')}</option>
-      {agents.map(row => <option key={row.id} value={row.id}>{assistantNameForDisplay(row.name, t('assistant.title', 'My Assistant'))}</option>)}</select></label>
+      {agents.map(row => <option key={row.id} value={row.id}>{assistantName(row.name, row.id, row.creator_username ?? null)}</option>)}</select></label>
     <select className="form-select" aria-label={t('projects.sourceKind')} value={kind} disabled={disabled} onChange={event => setKind(event.target.value as typeof kind)}>
       <option value="workspace_file">{t('projects.files')}</option><option value="session">{t('projects.works')}</option></select>
     <label>{t('projects.section')}<input className="form-input" value={section} disabled={disabled} maxLength={100} onChange={event => setSection(event.target.value)} /></label>

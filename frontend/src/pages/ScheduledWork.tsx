@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { agentApi } from '../api/domains/agents';
 import { triggerApi } from '../api/domains/triggers';
 import { useAuthStore } from '../stores';
-import { assistantNameForDisplay, useAssistantTenant } from './assistant/assistantScope';
+import { useAssistantTenant, useSharedAssistantName } from './assistant/assistantScope';
 import { triggerScheduleLabel } from './agent-detail/wakePolicyForm';
 import { SettingsIcon } from './my-settings/settingsIcons';
 import './my-settings/settingsPlace.css';
@@ -19,6 +19,7 @@ export default function ScheduledWork({ agentId, embedded = false }: ScheduledWo
   const { t } = useTranslation();
   const user = useAuthStore((state) => state.user);
   const tenant = useAssistantTenant(user?.tenant_id || null);
+  const assistantName = useSharedAssistantName(tenant);
   const client = useQueryClient();
   const queryKey = ['my-scheduled-work', user?.id, tenant, agentId];
   const [updatingId, setUpdatingId] = useState<string>();
@@ -74,7 +75,7 @@ export default function ScheduledWork({ agentId, embedded = false }: ScheduledWo
       {tasks.isPending && <p className="v3-meta">{t('common.loading')}</p>}
       {tasks.data?.unavailable.map((agent) => (
         <p className="v3-banner error" role="alert" key={agent.id}>
-          {t('memberSettings.botFailed', { name: assistantNameForDisplay(agent.name, t('assistant.title', 'My Assistant')) })}
+          {t('memberSettings.botFailed', { name: assistantName(agent.name, agent.id, agent.creator_username ?? null) })}
         </p>
       ))}
       {tasks.data?.items.length === 0 && tasks.data.unavailable.length === 0 && (
@@ -101,7 +102,7 @@ export default function ScheduledWork({ agentId, embedded = false }: ScheduledWo
                 <span className="v3-li-main">
                   <b>{task.display_title || task.name}</b>
                   <span>
-                    {assistantNameForDisplay(task.agent.name, t('assistant.title', 'My Assistant'))} · {scheduleText}
+                    {assistantName(task.agent.name, task.agent.id, task.agent.creator_username ?? null)} · {scheduleText}
                   </span>
                   {isPaused && <span className="v3-meta">{t('memberSettings.stopped')}</span>}
                 </span>

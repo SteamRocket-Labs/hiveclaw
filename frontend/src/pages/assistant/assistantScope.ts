@@ -1,10 +1,33 @@
 /** Compare the scope captured before a request with the scope after it returns. */
 
-import { useSyncExternalStore } from 'react';
+import { createContext, useContext, useSyncExternalStore } from 'react';
+import * as ReactQuery from '@tanstack/react-query';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { assistantApi } from '../../api/domains/assistant';
 import { useAuthStore } from '../../stores';
+
+const EMPTY_QUERY_CLIENT_CONTEXT = createContext<ReactQuery.QueryClient | undefined>(undefined);
+let fallbackQueryClient: ReactQuery.QueryClient | undefined;
+function getOptionalQueryClientContext(): React.Context<ReactQuery.QueryClient | undefined> | undefined {
+  try {
+    return ReactQuery.QueryClientContext;
+  } catch {
+    return undefined;
+  }
+}
+function getFallbackQueryClient(): ReactQuery.QueryClient | undefined {
+  if (!fallbackQueryClient) {
+    try {
+      if (typeof ReactQuery.QueryClient === 'function') {
+        fallbackQueryClient = new ReactQuery.QueryClient({ defaultOptions: { queries: { retry: false } } });
+      }
+    } catch {
+      return undefined;
+    }
+  }
+  return fallbackQueryClient;
+}
 
 /** Localize the platform default before the binding request has resolved. */
 export function assistantNameForDisplay(name: string, assistantLabel: string): string {
@@ -76,10 +99,16 @@ export function assistantBindingQuery(userId: string | null, tenantId: string | 
 export function useAssistantAgentId(user: { id?: string; tenant_id?: string | null; role?: string } | null, company?: string) {
   const homeTenant = useAssistantTenant(user?.role === 'platform_admin' ? null : user?.tenant_id ?? null);
   const tenantId = company ?? homeTenant;
-  const { data } = useQuery({
-    ...assistantBindingQuery(user?.id || null, tenantId || null, user?.role || null),
-    enabled: Boolean(user?.id && tenantId),
-  });
+  const queryClientContext = getOptionalQueryClientContext();
+  const existingClient = useContext(queryClientContext ?? EMPTY_QUERY_CLIENT_CONTEXT);
+  const hasProvider = Boolean(existingClient) || !queryClientContext;
+  const { data } = useQuery(
+    {
+      ...assistantBindingQuery(user?.id || null, tenantId || null, user?.role || null),
+      enabled: Boolean(user?.id && tenantId && hasProvider),
+    },
+    existingClient ?? (queryClientContext ? getFallbackQueryClient() : undefined),
+  );
   return data?.agent?.id || null;
 }
 

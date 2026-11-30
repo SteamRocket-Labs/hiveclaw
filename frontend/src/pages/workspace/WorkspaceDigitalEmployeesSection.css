@@ -49,6 +49,22 @@
   white-space: nowrap;
 }
 
+@media (max-width: 760px) {
+  .ws-employees-table .v3a-person {
+    flex-wrap: nowrap;
+    width: 100%;
+  }
+
+  .ws-employees-name-stack {
+    flex: 1;
+  }
+
+  .ws-employees-name,
+  .ws-employees-role {
+    max-width: 100%;
+  }
+}
+
 @media (min-width: 761px) {
   .ws-employees-table {
     table-layout: fixed;

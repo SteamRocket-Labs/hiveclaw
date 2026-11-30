@@ -258,6 +258,22 @@ function isToolStep(step: RunStepSnapshot): boolean {
   return Boolean(toolNameOf(step) || ['tool', 'file', 'search', 'command'].includes(step.kind));
 }
 
+/** A script is named only where the arguments literally say so: run_skill_tool's `script`, or a run_command
+ * whose whole command starts `python3 name.py`. Nothing else of the command is read, so no shell text can show. */
+const SCRIPT_RUNNER = /^(?:[\w./-]*\/)?(?:python3?|node|bash|sh)\s+([\w./-]+\.(?:py|js|mjs|sh))(?:\s|$)/;
+
+function commandRanSentence(toolName: string | null, details: unknown, t: TFunction): string {
+  const args = (details as { args?: Record<string, unknown> } | null)?.args;
+  const script = toolName === 'run_skill_tool' ? args?.script
+    : toolName === 'run_command' && typeof args?.command === 'string' ? SCRIPT_RUNNER.exec(args.command.trim())?.[1]
+    : undefined;
+  const file = memberFilename(script);
+  if (file) return t('agent.chat.disclosure.ranScript', 'Ran the script “{{file}}”', { file });
+  return toolName === 'execute_code'
+    ? t('agent.chat.disclosure.ranCode', 'Ran a short script')
+    : t('agent.chat.disclosure.ranCommand', 'Ran a command');
+}
+
 /** The one plain sentence a tool step is shown as: the v3 row label and the
  * expanded body both read it, so a step is never written out twice. */
 function toolStepSentence(step: RunStepSnapshot, t: TFunction): string {
@@ -328,6 +344,8 @@ function toolStepSentence(step: RunStepSnapshot, t: TFunction): string {
     const outcome = command ? commandOutcome(step.details) : null;
     const summary = command && outcome !== null ? null : toolOutputForDisplay(step.details, t, step.status, !command);
     if (summary) return summary;
+    // v3 w2: a command that ran through says what it did; the check mark already says it worked.
+    if (command && outcome === 'done') return commandRanSentence(toolName, step.details, t);
     const details = step.details as { args?: Record<string, unknown>; result?: unknown } | null;
     const path = step.kind === 'file' ? details?.args?.path ?? details?.args?.file_path : null;
     const file = memberFilename(path);
@@ -341,7 +359,6 @@ function toolStepSentence(step: RunStepSnapshot, t: TFunction): string {
       return t('agent.chat.toolResults.memberSummary.fileWriteNamed', 'Wrote the file “{{filename}}”.', { filename: file });
     }
     const status = outcome === 'unknown' ? t('agent.chat.disclosure.resultUnconfirmed', 'The outcome is unconfirmed.')
-      : outcome === 'done' ? t('agent.chat.disclosure.resultSucceeded', 'Succeeded')
       : outcome === 'failed' || step.status === 'failed'
         ? command ? runtimeStatusLabel('failed', t)
           : t('agent.chat.disclosure.failure.generic', 'The operation did not complete; the outcome is unconfirmed.')

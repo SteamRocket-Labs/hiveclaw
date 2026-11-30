@@ -57,7 +57,8 @@ it('summarizes command execution while keeping raw output internal', () => {
   }] }} />);
   // v3: the run's line opens one plain row per step; there is no per-step toggle.
   openRun(container);
-  expect(container.textContent).toContain('运行命令。成功');
+  // v3 w2: a command that ran through reads "ran a command" and no longer repeats 成功 (the check says it).
+  expect(container.textContent).toContain('运行了一条命令');
   expect(container.textContent).not.toContain('已返回结果');
   expect(container.textContent).not.toMatch(/106|wc -l|exit/);
   expect(container.querySelector('.session-tui-exec-output')).toBeNull();

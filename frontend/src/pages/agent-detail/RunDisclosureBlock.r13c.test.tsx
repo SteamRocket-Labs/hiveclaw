@@ -10,6 +10,9 @@ import { consumeSessionEnvelope, projectSessionEventStoreToMessages } from './se
 import RunDisclosureBlock from './RunDisclosureBlock';
 import { openRun } from './runDisclosureTestHelpers';
 
+// v3 w2: a command that ran through reads "ran a command" and no longer repeats 成功; failure and unconfirmed keep their status.
+const commandSentence = (status: string) => (status === '成功' ? '运行了一条命令' : `运行命令。${status}`);
+
 vi.mock('react-i18next', () => ({ useTranslation: () => ({
   t: (key: string, fallback?: string, values?: Record<string, unknown>) => translateFromCatalog(zh, key, fallback, values),
 }) }));
@@ -40,7 +43,7 @@ it.each([
   // v3: the run's line opens its flat rows; there is no per-step or tool-group toggle.
   openRun(container);
   // Stdout containing <tool_error> can mark an exit-0 call failed; recorded facts decide the outcome.
-  expect(container.querySelector('p')?.textContent).toBe(`运行命令。${status}`);
+  expect(container.querySelector('p')?.textContent).toBe(commandSentence(status));
   expect(container.textContent).not.toContain('PRIVATE_LOG');
 });
 
@@ -80,7 +83,7 @@ it.each([
       fireEvent.click(toggle);
     }
   }
-  expect(container.querySelector('p')?.textContent).toBe(`运行命令。${status}`);
+  expect(container.querySelector('p')?.textContent).toBe(commandSentence(status));
   expect(container.textContent).not.toContain(stdout);
   expect(container.textContent).not.toMatch(/PRIVATE_|wc -l|exit_code|timed_out/);
   expect(JSON.stringify(messages)).toBe(before);

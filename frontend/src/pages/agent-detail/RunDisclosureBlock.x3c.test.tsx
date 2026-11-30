@@ -113,7 +113,8 @@ it('marks a non-zero-exit command failed with the accessible marker; a zero exit
   expect(failedRow?.querySelector('[role="img"][aria-label="未完成"]')).toBeTruthy();
   expect(failedRow?.textContent).toContain('运行命令');
   expect(failedRow?.textContent).toContain('失败');
-  expect(rows.some((row) => row.getAttribute('data-status') === 'done' && row.textContent?.includes('运行命令'))).toBe(true);
+  // v3 w2: a command that ran through reads "运行了一条命令" (no 成功); only the failed row keeps 运行命令 and its status.
+  expect(rows.some((row) => row.getAttribute('data-status') === 'done' && row.textContent?.includes('运行了一条命令'))).toBe(true);
   // The timeline agrees: a failed command step is a failed step, not done.
   expect(timeline.steps.some((step) => step.status === 'failed')).toBe(true);
 });

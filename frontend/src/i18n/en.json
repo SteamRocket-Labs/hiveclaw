@@ -7474,7 +7474,14 @@
       "searches_other": "Searched the web {{count}} times",
       "commands": "Ran {{count}} commands",
       "commands_one": "Ran {{count}} command",
-      "commands_other": "Ran {{count}} commands"
+      "commands_other": "Ran {{count}} commands",
+      "plazaRead": "Looked at the Plaza posts",
+      "plazaPosts": "Posted {{count}} posts",
+      "plazaPosts_one": "Posted {{count}} post",
+      "plazaPosts_other": "Posted {{count}} posts",
+      "steps": "Did {{count}} steps",
+      "steps_one": "Did {{count}} step",
+      "steps_other": "Did {{count}} steps"
     },
     "live": {
       "doing": "Working on: {{what}}",
@@ -7502,7 +7509,8 @@
         "check_other": "Checked {{count}} files",
         "withNames": "{{what}}: {{names}}",
         "separator": ", ",
-        "andMore": "{{names}} and more"
+        "andMore": "{{names}} and more",
+        "times": "{{what}} ({{times}} times)"
       }
     },
     "stuck": {

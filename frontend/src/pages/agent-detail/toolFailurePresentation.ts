@@ -88,6 +88,12 @@ export function toolFailureForDisplay(details: unknown, t: TFunction, status: Ru
   return t(`agent.chat.disclosure.failure.${kind}`, 'The operation did not complete; the outcome is unconfirmed.');
 }
 
+/** Whether the row would word this result as a failure: the one decision `toolFailureForDisplay` makes, without the words,
+ * so a count of what went well cannot disagree with the sentence under it. */
+export function reportsToolFailure(details: unknown, status: RunStepStatus): boolean {
+  return toolFailureForDisplay(details, ((key: string, fallback?: string) => fallback ?? key) as unknown as TFunction, status) !== null;
+}
+
 /** Project known platform envelopes, including the JSON lines in memory results. */
 export function toolOutputForDisplay(details: unknown, t: TFunction, status: RunStepStatus, projectLines = true): string | null {
   const failure = toolFailureForDisplay(details, t, status);

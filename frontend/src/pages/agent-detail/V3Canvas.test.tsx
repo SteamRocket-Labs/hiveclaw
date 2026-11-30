@@ -5,10 +5,12 @@ import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../../api/core';
+import * as dialogs from '../../components/AppDialogs';
 import { fileApi } from '../../api/domains/files';
 import { ArtifactCards, ArtifactPreviewPanel } from './ArtifactSurface';
 import { latestResultArtifact, rememberCanvasClosed, useAutoOpenResult } from './useAutoOpenResult';
 import type { AgentChatMessage, ChatArtifactPart } from './chatRuntime';
+import { versionFailure } from './artifactPresentation';
 
 const translate = (_key: string, fallback?: string | Record<string, unknown>, options?: Record<string, unknown>) => {
   const values = (typeof fallback === 'object' ? fallback : options) || {};
@@ -201,10 +203,10 @@ describe('v3 canvas version that stays shut', () => {
       { version_id: 'v1', created_at: '2026-11-17T09:00:00Z', state: 'available' as const, size: 4000, content_hash: 'h1', restorable: true },
     ],
   };
-  async function pickOlderVersion(error: unknown, artifact: ChatArtifactPart = report, content = 'NEW BODY') {
+  async function pickOlderVersion(error: unknown, artifact: ChatArtifactPart = report, content = 'NEW BODY', preview: Record<string, unknown> = {}) {
     vi.spyOn(fileApi, 'versions').mockResolvedValue(twoVersions);
     vi.spyOn(fileApi, 'readVersion').mockRejectedValue(error);
-    render(<ArtifactPreviewPanel preview={{ artifact, content, usingSnapshot: true }} agentId="bot" onClose={vi.fn()} t={translate as never} />);
+    render(<ArtifactPreviewPanel preview={{ artifact, content, usingSnapshot: true, ...preview }} agentId="bot" onClose={vi.fn()} onDownload={vi.fn()} t={translate as never} />);
     const select = await screen.findByRole('combobox', { name: 'Version' }) as HTMLSelectElement;
     fireEvent.change(select, { target: { value: 'v1' } });
     return { select, failed: await screen.findByTestId('canvas-preview-failed') };
@@ -263,5 +265,139 @@ describe('v3 canvas version that stays shut', () => {
     fireEvent.click(within(failed).getByRole('button', { name: 'Back to delivery' }));
     await waitFor(() => expect(screen.queryByTestId('canvas-preview-failed')).toBeNull());
     expect(select.value).toBe('');
+  });
+
+  // v3 w3 round 2: the failure is mapped by family (a source refusal or problem, the file itself gone, this version's own
+  // saved copy missing, anything else), the canvas never shows the server's English, and there is one next step.
+  const serverEnglish = 'Server said this in English';
+  const canvasText = () => screen.getByTestId('session-artifact-preview-inspector').textContent ?? '';
+
+  it.each([
+    ['original_source_access_denied', 403, 'source'], ['original_source_changed', 503, 'source'],
+    ['original_source_unavailable', 503, 'source'], ['content_source_access_denied', 403, 'source'],
+    ['content_source_revoked', 403, 'source'], ['content_source_changed', 403, 'source'],
+    ['content_source_unavailable', 503, 'source'], ['content_source_authority_unavailable', 503, 'source'],
+    ['workspace_content_unverified', 403, 'source'], ['skill_input_unverified', 403, 'source'],
+    ['workspace_resource_not_found', 404, 'gone'],
+    ['workspace_version_unavailable', 503, 'missing'], ['workspace_file_version_unavailable', 409, 'missing'],
+    ['version_not_found', 404, 'missing'],
+    ['workspace_resource_changed', 409, 'unknown'], ['workspace_storage_unavailable', 503, 'unknown'],
+    ['workspace_resource_forbidden', 403, 'unknown'], ['rate_limited', 429, 'unknown'],
+  ])('maps %s (%i) to the %s family', (code, status, family) => {
+    expect(versionFailure(refusal(status, code, serverEnglish))).toBe(family);
+  });
+
+  it('maps a bare 404, a refusal with no code and a lost connection', () => {
+    expect(versionFailure(new ApiError(404, 'File version not found', 'File version not found'))).toBe('missing');
+    expect(versionFailure(new ApiError(403, 'No access', 'No access'))).toBe('unknown');
+    expect(versionFailure(new ApiError(0, 'Network request failed', new TypeError('failed')))).toBe('unknown');
+    expect(versionFailure(new Error('boom'))).toBe('unknown');
+  });
+
+  it.each([
+    ['original_source_unavailable', 503], ['content_source_authority_unavailable', 503], ['content_source_revoked', 403],
+    ['workspace_content_unverified', 403], ['skill_input_unverified', 403],
+  ])('says the source is the problem for %s, not the bare line', async (code, status) => {
+    const { failed } = await pickOlderVersion(refusal(status, code, serverEnglish));
+    expect(failed.textContent).toContain('was removed, withdrawn or changed, or you no longer have access to it');
+    expect(failed.textContent).not.toContain('could not be opened');
+    expect(canvasText()).not.toContain(serverEnglish);
+    expect(canvasText()).not.toContain(code);
+  });
+
+  it('says the file is no longer there, and does not offer the current file that would fail the same way', async () => {
+    const { select, failed } = await pickOlderVersion(refusal(404, 'workspace_resource_not_found', serverEnglish));
+    expect(failed.textContent).toContain('This file is no longer there, so this version cannot be opened.');
+    expect(failed.textContent).not.toContain('saved copy');
+    expect(canvasText()).not.toContain(serverEnglish);
+    // Neither the failure panel nor the footer offers Open current file.
+    expect(screen.queryAllByRole('button', { name: 'Open current file' })).toHaveLength(0);
+    fireEvent.click(within(failed).getByRole('button', { name: 'Back to delivery' }));
+    await waitFor(() => expect(screen.queryByTestId('canvas-preview-failed')).toBeNull());
+    expect(select.value).toBe('');
+    expect(screen.getAllByRole('button', { name: 'Open current file' })).toHaveLength(1);
+  });
+
+  it('keeps the existing saved-copy sentence and a next step for the missing family', async () => {
+    const { failed } = await pickOlderVersion(refusal(503, 'workspace_version_unavailable', serverEnglish));
+    expect(failed.textContent).toContain('saved copy is missing or no longer complete');
+    expect(within(failed).getAllByRole('button', { name: 'Open current file' })).toHaveLength(1);
+    expect(canvasText()).not.toContain(serverEnglish);
+  });
+
+  it.each([
+    ['a conflict with no family', refusal(409, 'workspace_resource_changed', serverEnglish)],
+    ['an unlisted server error', refusal(500, 'something_new_failed', serverEnglish)],
+  ])('keeps the plain failure line and a step that can succeed for %s', async (_name, error) => {
+    const { failed } = await pickOlderVersion(error);
+    expect(within(failed).getByText('This version could not be opened.')).toBeTruthy();
+    expect(within(failed).getAllByRole('button', { name: 'Open current file' })).toHaveLength(1);
+    expect(canvasText()).not.toContain(serverEnglish);
+  });
+
+  it('shows one Open current file while a version stays shut, not one in the panel and another in the footer', async () => {
+    const { failed } = await pickOlderVersion(refusal(403, 'original_source_access_denied', serverEnglish));
+    expect(screen.getAllByRole('button', { name: 'Open current file' })).toHaveLength(1);
+    expect(within(failed).getAllByRole('button', { name: 'Open current file' })).toHaveLength(1);
+    expect(document.querySelector('.v3c-canvas-foot button')).toBeNull();
+  });
+
+  it('leaves the failed version behind when the current file opens, so Back to delivery returns to the delivered one', async () => {
+    vi.spyOn(fileApi, 'read').mockResolvedValue({ path: report.path, content: 'CURRENT BODY', content_hash: 'h2' });
+    const { failed } = await pickOlderVersion(refusal(403, 'original_source_access_denied', serverEnglish));
+    fireEvent.click(within(failed).getByRole('button', { name: 'Open current file' }));
+    await screen.findByText('CURRENT BODY');
+    fireEvent.click(screen.getByRole('button', { name: 'Back to delivery' }));
+    await waitFor(() => expect(screen.getByText('NEW BODY').closest('[hidden]')).toBeNull());
+    expect(screen.queryByTestId('canvas-preview-failed')).toBeNull();
+    expect((screen.getByRole('combobox', { name: 'Version' }) as HTMLSelectElement).value).toBe('');
+  });
+
+  it('never shows the preview error text where a failed version is explained', async () => {
+    const { failed } = await pickOlderVersion(refusal(403, 'content_source_access_denied', serverEnglish), report, 'NEW BODY',
+      { error: 'Raw preview error in English' });
+    expect(failed.textContent).toContain('was removed, withdrawn or changed');
+    expect(canvasText()).not.toContain('Raw preview error in English');
+    expect(canvasText()).not.toContain(serverEnglish);
+  });
+
+  it('hides the download while the selected version loads or has failed, and brings it back on the delivery', async () => {
+    vi.spyOn(fileApi, 'versions').mockResolvedValue(twoVersions);
+    let fail!: (error: unknown) => void;
+    vi.spyOn(fileApi, 'readVersion').mockReturnValue(new Promise((_resolve, reject) => { fail = reject; }));
+    render(<ArtifactPreviewPanel preview={{ artifact: report, content: 'NEW BODY', usingSnapshot: true }} agentId="bot"
+      onClose={vi.fn()} onDownload={vi.fn()} t={translate as never} />);
+    const select = await screen.findByRole('combobox', { name: 'Version' }) as HTMLSelectElement;
+    expect(screen.getByRole('button', { name: /^Download/ })).toBeTruthy();
+    fireEvent.change(select, { target: { value: 'v1' } });
+    await screen.findByText('Loading');
+    expect(screen.queryByRole('button', { name: /^Download/ })).toBeNull();
+    await act(async () => fail(refusal(403, 'original_source_access_denied', serverEnglish)));
+    await screen.findByTestId('canvas-preview-failed');
+    expect(screen.queryByRole('button', { name: /^Download/ })).toBeNull();
+    fireEvent.change(select, { target: { value: '' } });
+    expect(screen.getByRole('button', { name: /^Download/ })).toBeTruthy();
+  });
+
+  it.each([
+    ['a source refusal', refusal(403, 'content_source_access_denied', serverEnglish), 'was removed, withdrawn or changed'],
+    ['a deleted file', refusal(404, 'workspace_resource_not_found', serverEnglish), 'This file is no longer there'],
+    ['an unlisted server error', refusal(500, 'something_new_failed', serverEnglish), 'This version could not be opened.'],
+    ['a plain error', new Error(serverEnglish), 'This version could not be opened.'],
+  ])('words a failed version download in plain words for %s, never the server message', async (_name, error, words) => {
+    const toast = vi.spyOn(dialogs, 'showAppToast').mockImplementation(() => {});
+    vi.spyOn(fileApi, 'versions').mockResolvedValue(twoVersions);
+    vi.spyOn(fileApi, 'readVersion').mockResolvedValue({ path: report.path, version_id: 'v1', state: 'available', content: 'OLD BODY', content_hash: 'h1', size: 8, is_binary: false });
+    vi.spyOn(fileApi, 'downloadVersion').mockRejectedValue(error);
+    render(<ArtifactPreviewPanel preview={{ artifact: report, content: 'NEW BODY', usingSnapshot: true }} agentId="bot"
+      onClose={vi.fn()} onDownload={vi.fn()} t={translate as never} />);
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Version' }), { target: { value: 'v1' } });
+    await screen.findByText('OLD BODY');
+    fireEvent.click(screen.getByRole('button', { name: /^Download/ }));
+    await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
+    const [message, kind] = toast.mock.calls[0];
+    expect(message).toContain(words);
+    expect(message).not.toContain(serverEnglish);
+    expect(kind).toBe('error');
   });
 });

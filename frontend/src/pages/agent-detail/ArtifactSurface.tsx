@@ -18,7 +18,7 @@ import './ArtifactContinuation.css';
 import './v3Cards.css';
 import { useArtifactVersions, type ArtifactVersionOption } from './useArtifactVersions';
 import { formatArtifactSize, getEffectiveArtifactPreviewKind, isPendingEmptyArtifactPreview,
-  isUserFacingDeliveryArtifact, artifactWorkspaceAgentId, versionFailure, type VersionFailure, type ArtifactDeliveryContext } from './artifactPresentation';
+  isUserFacingDeliveryArtifact, artifactWorkspaceAgentId, versionFailure, versionFailureText, type VersionFailure, type ArtifactDeliveryContext } from './artifactPresentation';
 export { formatArtifactSize, getEffectiveArtifactPreviewKind, getArtifactOpenMode, isPendingEmptyArtifactPreview,
   isUserFacingDeliveryArtifact, artifactWorkspaceAgentId, shortArtifactAgentId, artifactContributorLabel } from './artifactPresentation';
 export type { ArtifactOpenMode, ArtifactDeliveryContext } from './artifactPresentation';
@@ -184,11 +184,11 @@ export function ArtifactPreviewPanel({
   }, [versionId, workspaceAgentId, preview.artifact.path, authorityReason]);
   const versionLoading = Boolean(versionId) && versionBody?.id !== versionId;
   const versionFailed = Boolean(versionId) && versionBody?.id === versionId && versionBody.content === null;
-  const versionFailedText = versionBody?.failure === 'source'
-    ? t('v3Cards.canvas.versionSourceGone', 'The material this version was made from was removed, withdrawn or changed, or you no longer have access to it, so it cannot be opened.')
-    : versionBody?.failure === 'missing'
-      ? t('v3Cards.canvas.versionMissing', "This version's saved copy is missing or no longer complete, so it cannot be opened.")
-      : t('v3Cards.canvas.versionFailed', 'This version could not be opened.');
+  const versionFailedText = versionFailureText(versionBody?.failure, t);
+  // From a failed version the current file is the next step, except when the file itself is gone (it would fail the same way).
+  // The footer then holds no Open current file of its own: only one is shown at a time.
+  const failureOpensCurrent = Boolean(canOpenCurrent) && versionBody?.failure !== 'gone';
+  const footerOpensCurrent = Boolean(canOpenCurrent) && !versionFailed;
   const shownContent = versionId && versionBody?.id === versionId && versionBody.content !== null
     ? versionBody.content : preview.content;
   const versionLabel = (option: ArtifactVersionOption) => option.number !== null
@@ -206,7 +206,7 @@ export function ArtifactPreviewPanel({
           authorityReason ? { operatorView: true, reason: authorityReason } : undefined), preview.artifact.name);
       } catch (error) {
         showAppToast(t('agent.chat.artifacts.downloadFailed', 'Download failed: {{message}}', {
-          message: error instanceof Error ? error.message : String(error) }), 'error');
+          message: versionFailureText(versionFailure(error), t) }), 'error');
       }
       return;
     }
@@ -251,7 +251,7 @@ export function ArtifactPreviewPanel({
               <IconExternalLink size={16} />
             </a>
           )}
-          {onDownload && !currentFileOpen && (
+          {onDownload && !currentFileOpen && !versionFailed && !versionLoading && (
             <button
               type="button"
               className="v3c-icon-btn"
@@ -292,17 +292,17 @@ export function ArtifactPreviewPanel({
             </div>
           ) : preview.error || versionFailed ? (
             <div data-testid="canvas-preview-failed" style={{ display: 'grid', gap: '10px', fontSize: '12px', color: 'var(--bad)' }}>
-              <span>{preview.error || versionFailedText}</span>
+              <span>{versionFailed ? versionFailedText : preview.error}</span>
               {onRetry && !versionFailed && (
                 <button type="button" className="btn btn-secondary" onClick={onRetry} style={{ justifySelf: 'start' }}>
                   {t('common.retry', 'Retry')}
                 </button>
               )}
-              {/* The next step when a stored version stays shut: the current file where it can be opened, else the delivery. */}
+              {/* The next step when a stored version stays shut. Leaving the version behind lets Back to delivery reach the delivery. */}
               {versionFailed && (
                 <button type="button" className="btn btn-secondary" style={{ justifySelf: 'start' }}
-                  onClick={canOpenCurrent ? () => { setOpenedFile(fileIdentity); setShowCurrent(true); } : () => setVersionId('')}>
-                  {canOpenCurrent ? t('agent.chat.artifacts.openCurrentFile', 'Open current file')
+                  onClick={failureOpensCurrent ? () => { setVersionId(''); setOpenedFile(fileIdentity); setShowCurrent(true); } : () => setVersionId('')}>
+                  {failureOpensCurrent ? t('agent.chat.artifacts.openCurrentFile', 'Open current file')
                     : t('agent.chat.artifacts.backToDelivery', 'Back to delivery')}
                 </button>
               )}
@@ -353,7 +353,7 @@ export function ArtifactPreviewPanel({
           )}
           </div>
         </div>
-        {(hasOriginal || canOpenCurrent) && (
+        {(hasOriginal || footerOpensCurrent) && (
           <div className="v3c-canvas-foot">
             {hasOriginal && <>
               <span>{t('v3Cards.canvas.original', 'Original')}</span>
@@ -362,7 +362,7 @@ export function ArtifactPreviewPanel({
                 discover={preview.artifact.source === 'human_input'} />
             </>}
             <span className="v3c-grow" />
-            {canOpenCurrent && (
+            {footerOpensCurrent && (
               <button type="button" className="btn btn-sm btn-secondary" aria-pressed={currentFileOpen}
                 onClick={() => { setOpenedFile(fileIdentity); setShowCurrent(!currentFileOpen); }}>
                 {currentFileOpen

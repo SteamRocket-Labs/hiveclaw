@@ -7525,6 +7525,7 @@
       "original": "Original",
       "versionFailed": "This version could not be opened.",
       "versionSourceGone": "The material this version was made from was removed, withdrawn or changed, or you no longer have access to it, so it cannot be opened.",
+      "versionFileGone": "This file is no longer there, so this version cannot be opened.",
       "versionMissing": "This version's saved copy is missing or no longer complete, so it cannot be opened."
     },
     "approval": {

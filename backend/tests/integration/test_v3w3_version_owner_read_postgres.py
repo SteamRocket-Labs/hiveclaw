@@ -1,0 +1,284 @@
+"""An owner's older version of their own file still opens after its source is gone (UI v3 wave 3, RL1 group 3 A).
+
+The report is written in the owner's private session from one source and saved twice (v1, v2). The source then
+disappears the way a person can make it disappear: withdrawing the uploaded original, or the source owner revoking the
+read grant. The owner's read of v1 must behave like the newest version's read; every other reader and every outward
+path keeps today's answer for the same version.
+"""
+
+import hashlib
+import uuid
+from datetime import datetime, timezone
+from types import SimpleNamespace
+
+import pytest
+
+from app.database import pin_rls_tenant_context
+from tests.integration.test_m1g24_workspace_artifact_authority_postgres import native_workspace  # noqa: F401
+
+pytestmark = pytest.mark.usefixtures("migrated_pg_url")
+
+PATH = "workspace/sales-report.md"
+BODIES = ("# Weekly report v1\nnorth 100, south 250\n", "# Weekly report v2\nedited by the owner\n")
+CSV = b"region,amount\nnorth,100\nsouth,250\n"
+
+
+def _digest(value):
+    return hashlib.sha256(value if isinstance(value, bytes) else value.encode()).hexdigest()
+
+
+async def _member(n, owner_sessionmaker, *, role="member"):
+    from app.models.user import User
+
+    user = uuid.uuid4()
+    async with owner_sessionmaker() as db:
+        db.add(User(id=user, tenant_id=n.tenant, username=f"reader-{user.hex}", email=f"{user.hex}@fixture.test",
+            password_hash="fixture", display_name="Reader", role=role))
+        await db.commit()
+    return user
+
+
+def _act_as(n, user_id):
+    from app.core.security import get_current_user
+    from app.models.user import User
+
+    async def current_user():
+        async with n.app_user_sessionmaker() as db:
+            await pin_rls_tenant_context(db, n.tenant)
+            return await db.get(User, user_id)
+
+    n.client._transport.app.dependency_overrides[get_current_user] = current_user
+
+
+async def _seed_source(n, owner_sessionmaker, tmp_path, scenario):
+    """Return the dependency the product records, how the source goes away, and how it becomes unusable for everyone."""
+    if scenario == "withdrawn_upload":
+        from app.models.storage_blob import StorageBlob, StorageBlobRef
+        from app.services.original_source_lifecycle import withdraw_original_source
+        from app.services.upload_originals import REF_SCHEMA
+
+        digest, blob_id, ref_id = _digest(CSV), uuid.uuid4(), uuid.uuid4()
+        async with owner_sessionmaker() as db:
+            db.add(StorageBlob(id=blob_id, tenant_id=n.tenant, scope_type="tenant", kind="chat_upload",
+                retention_class="original", state="available", provider="durable", bucket="durable",
+                object_key=f"fixture/{blob_id}", content_sha256=digest, size_bytes=len(CSV), metadata_json={}))
+            await db.flush()
+            db.add(StorageBlobRef(id=ref_id, tenant_id=n.tenant, blob_id=blob_id, owner_type="chat_upload",
+                owner_id=str(ref_id), purpose="original_attachment", metadata_json={"schema": REF_SCHEMA,
+                    "owner_user_id": str(n.user), "agent_id": str(n.agent), "filename": "sales-run51.csv",
+                    "content_sha256": digest, "size_bytes": len(CSV), "draft_state": "bound"}))
+            await db.commit()
+
+        async def remove():
+            from app.models.user import User
+
+            async with n.app_user_sessionmaker() as db:
+                await pin_rls_tenant_context(db, n.tenant)
+                owner = await db.get(User, n.user)
+                await withdraw_original_source(db, user=owner, ref_id=ref_id, expected_content_sha256=digest)
+                await db.commit()
+
+        async def tamper():
+            async with owner_sessionmaker() as db:
+                (await db.get(StorageBlob, blob_id)).content_sha256 = "e" * 64
+                await db.commit()
+
+        return {"source_kind": "original_attachment", "source_id": str(ref_id), "source_version": digest}, remove, tamper
+
+    from app.models.knowledge import KnowledgeDocument, KnowledgeGrant
+
+    canonical = tmp_path / "source.md"
+    canonical.write_text("A colleague's private source")
+    digest = _digest(canonical.read_bytes())
+    document = KnowledgeDocument(id=uuid.uuid4(), tenant_id=n.tenant, scope_type="person", scope_id=n.foreign,
+        owner_user_id=n.foreign, source_kind="text", source_sha256="f" * 64, title="Source", status="ready",
+        canonical_md_path="source.md", canonical_md_sha256=digest)
+    grant = KnowledgeGrant(id=uuid.uuid4(), tenant_id=n.tenant, scope_id=n.foreign, resource_type="document",
+        resource_id=document.id, document_id=document.id, grantee_type="user", grantee_id=n.user, permission="read")
+    async with owner_sessionmaker() as db:
+        db.add(document)
+        await db.flush()
+        db.add(grant)
+        await db.commit()
+
+    async def remove():
+        async with owner_sessionmaker() as db:
+            (await db.get(KnowledgeGrant, grant.id)).revoked_at = datetime.now(timezone.utc)
+            await db.commit()
+
+    async def tamper():
+        canonical.write_text("The source was rewritten after the report used it")
+
+    return {"source_kind": "knowledge_document", "source_id": str(document.id), "source_version": digest}, remove, tamper
+
+
+@pytest.fixture(params=["withdrawn_upload", "revoked_grant"])
+async def derived(request, native_workspace, owner_sessionmaker, tmp_path):  # noqa: F811
+    """The owner's private-session report, saved as v1 and v2, both pinned to one recorded source."""
+    from app.models.organization_identity import ContentInputReceipt
+    from app.services.content_input_receipts import record_workspace_receipt
+    from app.services.workspace_receipt_versions import capture_receipt_version
+    from app.services.workspace_resource_authority import register_workspace_path
+
+    n = native_workspace
+    dependency, remove, tamper = await _seed_source(n, owner_sessionmaker, tmp_path, request.param)
+    target = n.root / PATH
+    receipts, previous = [], None
+    for body in BODIES:
+        target.write_text(body)
+        async with owner_sessionmaker() as db:
+            await register_workspace_path(db, tenant_id=n.tenant, agent_id=n.agent, path=PATH, owner_user_id=n.user,
+                root_session_id=n.session, source="fixture", content_hash=_digest(body))
+            if previous is not None:
+                previous = await db.get(ContentInputReceipt, previous.id)
+            receipt = record_workspace_receipt(db, n.tenant, n.agent, PATH, _digest(body), previous,
+                additional_dependencies=[dependency] if previous is None else [])
+            await db.commit()
+        capture_receipt_version(n.agent, PATH, receipt)
+        receipts.append(receipt)
+        previous = receipt
+    history = await n.client.get(f"/agents/{n.agent}/files/versions", params={"path": PATH})
+    assert history.status_code == 200, history.text
+    by_hash = {item["content_hash"]: item["version_id"] for item in history.json()["versions"]}
+    return SimpleNamespace(n=n, scenario=request.param, dependency=dependency, remove=remove, tamper=tamper,
+        receipts=receipts,
+        v1=by_hash[_digest(BODIES[0])], v2=by_hash[_digest(BODIES[1])], owner_sessionmaker=owner_sessionmaker)
+
+
+async def _version(n, version, action, **params):
+    return await n.client.get(f"/agents/{n.agent}/files/versions/{version}/{action}", params={"path": PATH, **params})
+
+
+async def test_owner_opens_an_older_version_after_its_source_is_gone(derived):
+    n = derived.n
+    for version, body in ((derived.v1, BODIES[0]), (derived.v2, BODIES[1])):
+        opened = await _version(n, version, "content")
+        assert opened.status_code == 200 and opened.json()["content"] == body, opened.text
+    await derived.remove()
+    for version, body in ((derived.v1, BODIES[0]), (derived.v2, BODIES[1])):
+        opened = await _version(n, version, "content")
+        assert opened.status_code == 200, opened.text
+        assert opened.json()["content"] == body and opened.json()["content_hash"] == _digest(body)
+        downloaded = await _version(n, version, "download")
+        assert downloaded.status_code == 200 and downloaded.content == body.encode(), downloaded.text
+    current = await n.client.get(f"/agents/{n.agent}/files/content", params={"path": PATH})
+    assert current.status_code == 200 and current.json()["content"] == BODIES[1], current.text
+
+
+@pytest.mark.parametrize("change", ["bytes", "missing"])
+async def test_owner_read_still_needs_the_version_s_own_stored_bytes(derived, change):
+    n = derived.n
+    await derived.remove()
+    cached = n.root / f"runtime_artifacts/workspace_content_versions/{derived.receipts[0].id}/files/{PATH.removeprefix('workspace/')}"
+    if change == "bytes":
+        cached.write_text("Rewritten history")
+    else:
+        cached.unlink()
+    for action in ("content", "download"):
+        refused = await _version(n, derived.v1, action)
+        assert refused.status_code == 503, refused.text
+        assert refused.json()["detail"]["code"] == "workspace_version_unavailable"
+        assert "Rewritten history" not in refused.text and BODIES[0] not in refused.text
+    # The untouched sibling version of the same file keeps opening for its owner.
+    assert (await _version(n, derived.v2, "content")).json()["content"] == BODIES[1]
+
+
+async def test_restore_of_an_older_version_stays_closed_to_its_owner(derived):
+    n = derived.n
+    await derived.remove()
+    restore = await n.client.post(f"/agents/{n.agent}/files/versions/{derived.v1}/restore", params={"path": PATH},
+        json={"expected_current_exists": True, "expected_current_hash": _digest(BODIES[1])})
+    assert restore.status_code == 403 and BODIES[0] not in restore.text, restore.text
+    assert (n.root / PATH).read_text() == BODIES[1]
+
+
+async def test_outward_readers_of_the_older_version_still_need_the_source(derived):
+    from app.models.user import User
+    from app.services.content_input_receipts import ContentInputReceiptError, validate_published_workspace_receipt
+    from app.services.workspace_receipt_versions import read_receipt_version, resolve_receipt_version
+
+    n = derived.n
+    await derived.remove()
+    async with n.app_user_sessionmaker() as db:
+        await pin_rls_tenant_context(db, n.tenant)
+        owner = await db.get(User, n.user)
+        # Publishing or sharing the version re-reads its source chain for the audience; nothing here is owner-only.
+        with pytest.raises(ContentInputReceiptError) as published:
+            await validate_published_workspace_receipt(db, n.tenant, owner, derived.receipts[0],
+                derived.receipts[0].content_sha256)
+        assert published.value.status_code == 403
+        # The service's default is the closed one: only an endpoint that proved the owner decision opens it.
+        for read in (resolve_receipt_version, read_receipt_version):
+            with pytest.raises(ContentInputReceiptError) as refused:
+                await read(db, n.tenant, n.agent, PATH, derived.v1, owner)
+            assert refused.value.status_code == 403
+
+
+READERS = ["stranger", "granted_reader", "operator", "org_admin"]
+# The answers the same older version gave on 22e133755 (see the red run in the slice report).
+TODAY = {
+    ("withdrawn_upload", "stranger"): (403, None),
+    ("withdrawn_upload", "granted_reader"): (403, "original_source_access_denied"),
+    ("withdrawn_upload", "operator"): (403, "original_source_access_denied"),
+    ("withdrawn_upload", "org_admin"): (200, None),
+    ("revoked_grant", "stranger"): (403, None),
+    ("revoked_grant", "granted_reader"): (403, "content_source_access_denied"),
+    ("revoked_grant", "operator"): (403, "content_source_access_denied"),
+    ("revoked_grant", "org_admin"): (200, None),
+}
+
+
+@pytest.mark.parametrize("reader", READERS)
+async def test_other_readers_keep_the_answer_the_older_version_gave_before(derived, owner_sessionmaker, reader):
+    from app.core.resource_authority import workspace_resource_id
+    from app.models.security_audit import ResourcePermission
+    from app.models.agent import AgentPermission
+
+    n = derived.n
+    await derived.remove()
+    user = await _member(n, owner_sessionmaker, role="org_admin" if reader == "org_admin" else "member")
+    params = {}
+    async with owner_sessionmaker() as db:
+        if reader in {"granted_reader", "operator"}:
+            db.add(AgentPermission(agent_id=n.agent, tenant_id=n.tenant, scope_type="user", scope_id=user,
+                access_level="use"))
+        if reader == "granted_reader":
+            db.add(ResourcePermission(tenant_id=n.tenant, principal_type="user", principal_id=user,
+                resource_type="workspace_file", resource_id=workspace_resource_id(n.agent, PATH), actions=["read"],
+                conditions={}))
+        if reader == "operator":
+            db.add(ResourcePermission(tenant_id=n.tenant, principal_type="user", principal_id=user,
+                resource_type="agent", resource_id=n.agent, actions=["operator.inspect"],
+                conditions={"operator_inspection": {"schema": "hive.agent.operator_inspection.v1"}}))
+            params = {"operator_view": "true", "operator_reason": "Checking the older version"}
+        await db.commit()
+    _act_as(n, user)
+    status, code = TODAY[(derived.scenario, reader)]
+    for action in ("content", "download"):
+        answer = await _version(n, derived.v1, action, **params)
+        assert answer.status_code == status, answer.text
+        if code is not None:
+            assert answer.json()["detail"]["code"] == code, answer.text
+        if status != 200:
+            assert BODIES[0] not in answer.text
+
+
+ADMIN_WHEN_SOURCE_CHANGED = {"withdrawn_upload": (503, "original_source_changed"), "revoked_grant": (403, "content_source_changed")}
+
+
+async def test_admin_inspection_still_walks_the_source_chain(derived, owner_sessionmaker):
+    """An administrator is not the owner: when the source itself is unusable for everyone, the admin's read fails."""
+    n = derived.n
+    await derived.remove()
+    await derived.tamper()
+    admin = await _member(n, owner_sessionmaker, role="org_admin")
+    _act_as(n, admin)
+    status, code = ADMIN_WHEN_SOURCE_CHANGED[derived.scenario]
+    for action in ("content", "download"):
+        refused = await _version(n, derived.v1, action)
+        assert refused.status_code == status and refused.json()["detail"]["code"] == code, refused.text
+        assert BODIES[0] not in refused.text
+    # The owner's read does not depend on the source (the rule), so the same version opens for them.
+    _act_as(n, n.user)
+    opened = await _version(n, derived.v1, "content")
+    assert opened.status_code == 200 and opened.json()["content"] == BODIES[0], opened.text

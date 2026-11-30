@@ -226,6 +226,16 @@ def _content_receipt_http_error(exc) -> HTTPException:
     )
 
 
+async def _owner_private_version_read(db: AsyncSession, user: User, decision) -> bool:
+    """RL1 owner rule for an older version: the reader's own private session made the file (not a grant, admin or operator view)."""
+    from app.core.resource_authority import is_private_resource_owner
+
+    session = await db.get(ChatSession, decision.root_session_id) if decision.root_session_id else None
+    return await is_private_resource_owner(
+        db, session, reader_id=user.id, authority_source=decision.authority_source
+    )
+
+
 def _workspace_content_hash(agent_id: uuid.UUID, path: str) -> str:
     from app.services.workspace_resource_authority import open_workspace_file
 
@@ -771,7 +781,7 @@ async def read_file_version(
 ):
     """Read the exact bytes of one authorized checkpoint version when textual."""
     normalized = _require_workspace_file_path(path)
-    _agent_access, _decision, sessions, _coverage_complete = await _authorized_workspace_version_sessions(
+    _agent_access, decision, sessions, _coverage_complete = await _authorized_workspace_version_sessions(
         agent_id=agent_id,
         path=normalized,
         action="read",
@@ -791,7 +801,8 @@ async def read_file_version(
         from app.services.workspace_receipt_versions import read_receipt_version
 
         version = await read_receipt_version(
-            db, _agent_access[0].tenant_id, agent_id, normalized, version_id, current_user
+            db, _agent_access[0].tenant_id, agent_id, normalized, version_id, current_user,
+            owner_read=await _owner_private_version_read(db, current_user, decision),
         )
         if version is None:
             version = await asyncio.to_thread(
@@ -844,7 +855,7 @@ async def download_file_version(
 ):
     """Download an authorized checkpoint file without exposing snapshot paths."""
     normalized = _require_workspace_file_path(path)
-    _agent_access, _decision, sessions, _coverage_complete = await _authorized_workspace_version_sessions(
+    _agent_access, decision, sessions, _coverage_complete = await _authorized_workspace_version_sessions(
         agent_id=agent_id,
         path=normalized,
         action="read",
@@ -864,7 +875,8 @@ async def download_file_version(
         from app.services.workspace_receipt_versions import read_receipt_version
 
         version = await read_receipt_version(
-            db, _agent_access[0].tenant_id, agent_id, normalized, version_id, current_user
+            db, _agent_access[0].tenant_id, agent_id, normalized, version_id, current_user,
+            owner_read=await _owner_private_version_read(db, current_user, decision),
         )
         if version is None:
             version = await asyncio.to_thread(

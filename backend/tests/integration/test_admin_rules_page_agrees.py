@@ -1,6 +1,7 @@
 """The 规则 page and the nav number agree: 确认 / 拒绝 are offered exactly on the rows the number counts."""
 
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from uuid import uuid4
 
 from fastapi import FastAPI
@@ -89,7 +90,6 @@ async def test_nav_number_equals_the_rows_the_page_offers_buttons_for(
     # The paired computer row carries the code the page turns into a Chinese sentence.
     local = next(r for r in rows if r["id"] in waiting_ids and r["action_type"] == "local_agent.execute")
     assert local["details"]["reason_code"] == "local_agent_owner_approval"
-
 
 
 def _page_app(app_user_sessionmaker, monkeypatch):
@@ -221,3 +221,29 @@ async def test_a_team_lead_gets_the_code_for_the_paired_computer_sentence(owner_
     assert listed["details"]["reason_code"] == "local_agent_owner_approval"
     # Nothing else about the request leaks through the projection.
     assert "content_length" not in listed["details"] and "origin" not in listed["details"]
+
+
+async def test_the_paired_computer_approval_row_carries_reason_code(owner_sessionmaker, monkeypatch):
+    # v3 w3: the tests above seed reason_code by hand; this one goes through the writer, so reverting its reason_code line fails.
+    from app.services.local_agent_channel_service import _request_message_approval
+
+    async def no_notify(*args, **kwargs):
+        return None
+
+    monkeypatch.setattr("app.services.notification_service.send_notification", no_notify)
+    tenant, user, agent, session_id, _ = await _seed_session(owner_sessionmaker)
+    message = SimpleNamespace(id=uuid4(), tenant_id=tenant, source_agent_id=agent, sender_user_id=user, owner_user_id=user,
+        session_id=session_id, request_hash="hash", replay_key="key", attachments_json=[], content="do the work",
+        approval_id=None, status="queued")
+    policy = SimpleNamespace(capability="local_agent.execute", conditions={}, source_policies=())
+    async with owner_sessionmaker() as db:
+        await _request_message_approval(db, message=message, source="web", policy=policy, snapshot_hash="snapshot")
+        await db.commit()
+
+    assert message.status == "waiting_approval"
+    async with owner_sessionmaker() as db:
+        stored = await db.get(ApprovalRequest, message.approval_id)
+    assert stored.action_type == "local_agent.execute"
+    assert stored.details["reason_code"] == "local_agent_owner_approval"
+    # The audit sentence stays beside the code.
+    assert stored.details["reason"] == "Owner approval is required before dispatch to the trusted local runtime."

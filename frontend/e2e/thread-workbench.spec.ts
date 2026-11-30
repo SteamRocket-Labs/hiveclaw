@@ -888,6 +888,9 @@ for (const viewport of [
   for (const scenario of ['idle', 'active'] as const) {
     test(`collapsed rail never obscures reading text ${scenario} ${viewport.name}`, async ({ page }) => {
       await page.setViewportSize(viewport);
+      // v3 w2: a member gets the rail only with 显示详细过程 on (contract §3; the panel unit tests pin the default), so
+      // the member here turns it on, as the v3 specs do; the geometry check is unchanged.
+      await page.addInitScript(() => localStorage.setItem('hc.showProcessDetail', '1'));
       const { consoleErrors } = await bootstrap(page, { audience: 'user', scenario });
       await expect(page.getByTestId('session-runtime-panel')).toHaveClass(/is-collapsed/);
       await scrollTimelineToBottom(page);
@@ -1183,6 +1186,10 @@ test('canonical assistant text becomes visible live without a refresh or a Think
     occurred_at: '2026-07-17T12:08:00Z',
     persisted_at: '2026-07-17T12:08:00Z',
   };
+  // v3 w2: with 显示详细过程 off, a run waiting for the member folds the colleague's words between calls out of its list
+  // (contract §4.2), and a member has no rail; the engineer's view keeps every row and the rail, so the live path is
+  // checked there. Every assertion below is unchanged.
+  await page.addInitScript(() => localStorage.setItem('hc.showProcessDetail', '1'));
   const { emitLiveSessionEvents } = await bootstrap(page, {
     audience: 'user',
     scenario: 'active',

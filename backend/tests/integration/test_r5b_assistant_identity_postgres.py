@@ -51,7 +51,8 @@ async def test_bound_assistant_uses_its_interface_name_and_a_natural_introductio
                 # The stored default keeps its language-matching introduction.
                 # v3 w5: the assistant uses no English product name for itself in replies (run 53 S4)
                 assert (
-                    'call yourself "我的助理" when writing Chinese; in any other language, use no proper name for yourself '
+                    'In member replies, instead of any name in Personality or Environment, call yourself "我的助理" '
+                    'when writing Chinese; in any other language, use no proper name for yourself '
                     'and simply say you are the member\'s assistant (for example "I\'m your assistant")'
                     in prompt
                 )

@@ -5344,7 +5344,9 @@
       "usageUnavailable": "暂时无法读取使用范围",
       "active": "在用",
       "inactive": "已停用",
-      "usageDepartment": "负责人、公司管理员及获授权部门成员"
+      "usageDepartment": "负责人、公司管理员及获授权部门成员",
+      "pairedComputerOwnerRole": "{{owner}}配对的电脑",
+      "pairedComputerRole": "已配对的电脑"
     },
     "quotas": {
       "tokenQuotas": "用量配额",

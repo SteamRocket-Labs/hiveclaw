@@ -102,6 +102,25 @@ def test_progress_instruction_names_the_members_language():
     assert "Write progress updates in the member's language." in build_behavior_contract_section()
 
 
+def test_first_progress_line_is_asked_for_in_the_members_language_not_the_prompts():
+    # v3 w2: run 50 showed "I'll read the sales data and build the analysis report." in a Chinese conversation.
+    # No such text exists in the repo, so it is model-authored under the only prompt that asks for a line
+    # before the first tool call; the language clause sat mid-bullet and the message field named no language.
+    from app.runtime.prompts.behavior import build_behavior_contract_section
+    from app.tools.decorator import get_all_registered_tools
+    from app.tools.handlers import work_ledger  # noqa: F401
+
+    behavior = build_behavior_contract_section()
+    assert "A Chinese message gets Chinese updates" in behavior
+    # Review: a single literal example sentence gets copied by weak models; describe the line instead.
+    assert "one short line on what you will do next" in behavior
+    assert "我先看一下文件" not in behavior
+    assert "even when the prompt, files and tool results are English" in behavior
+    meta = get_all_registered_tools()["report_progress"][0]
+    assert "Write the message in the member's language, even if tool results are English" in meta.description
+    assert "in the language the user writes in" in meta.parameters["properties"]["message"]["description"]
+
+
 def test_creation_tool_instructs_public_readiness_without_losing_identifiers():
     from app.tools.handlers.hr import create_employee_from_request
     from app.tools.decorator import get_all_registered_tools

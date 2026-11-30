@@ -81,6 +81,19 @@ class TestFieldRequirements:
 
 
 class TestFewShotExamples:
+    def test_blueprint_prompt_avoids_audit_phrases(self, prompt_text: str) -> None:
+        audit_phrases = ("如实说明", "口径", "待确认", "可回溯", "交付前自检")
+        assert not [phrase for phrase in audit_phrases if phrase in prompt_text]
+
+    def test_hr_source_has_none_of_the_audit_words(self) -> None:
+        # v3 w2: the old examples taught the audit voice; the previous prompt text lives with the receipt binding.
+        from pathlib import Path
+
+        from app.tools.handlers import hr
+
+        source = Path(hr.__file__).read_text(encoding="utf-8")
+        assert [word for word in ("如实说明", "口径", "待确认", "可回溯") if word in source] == []
+
     def test_has_two_full_examples(self, prompt_text: str) -> None:
         assert "Example 1" in prompt_text
         assert "Example 2" in prompt_text

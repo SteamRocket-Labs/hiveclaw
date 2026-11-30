@@ -95,7 +95,7 @@ def _has_write_scope(plan_id: str | None, runtime_task_id: str | None, session_i
             "properties": {
                 "message": {
                     "type": "string",
-                    "description": "The concise public progress update, authored by you for the user.",
+                    "description": "The concise public progress update, authored by you for the user, in the language the user writes in.",
                 },
             },
             "required": ["message"],

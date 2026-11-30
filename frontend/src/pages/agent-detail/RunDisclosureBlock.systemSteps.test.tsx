@@ -9,13 +9,14 @@ import { hydrateSessionTranscriptEvents } from './sessionEventConsumer';
 import { getRuntimeEventMessage, type ChatTranscriptEventPayload } from './chatRuntime';
 import { buildRunTimelineFromMessages } from './chatDisclosureReducer';
 import RunDisclosureBlock from './RunDisclosureBlock';
+import { saveShowProcessDetail } from '../../utils/processDetailPreference';
 
 const locale = vi.hoisted(() => ({ language: 'zh' }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({
   t: (key: string, fallback?: string, values?: Record<string, unknown>) =>
     translateFromCatalog(locale.language === 'zh' ? zh : en, key, fallback, values),
 }) }));
-afterEach(cleanup);
+afterEach(() => { cleanup(); saveShowProcessDetail(false); });
 
 function expand(container: HTMLElement) {
   for (const toggle of container.querySelectorAll<HTMLButtonElement>('.run-disclosure-header[aria-expanded="false"]')) {
@@ -85,6 +86,9 @@ it.each(['zh', 'en'])('localizes other member-visible system producers in %s and
   const messages = events.map((event, index) => getRuntimeEventMessage({ id: `event-${index}`,
     status: 'completed', tool_groups: ['filesystem'], ...event })!);
   expect(messages.every(Boolean)).toBe(true);
+  // v3 w2: a finished run's default list no longer lists the model's narration (it belongs to the live line);
+  // the detailed-process view still lists it, which is where "keeps model prose" is checked.
+  saveShowProcessDetail(true);
   const { container } = render(<RunDisclosureBlock timeline={buildRunTimelineFromMessages([
     ...messages, { role: 'assistant', content: 'Keep this exact model progress.', eventType: 'assistant_commentary' },
   ])} />);

@@ -49,12 +49,14 @@ describe('RunDisclosureBlock live-to-terminal presentation', () => {
       id: 'run-delivery-latency',
       status: 'running',
       startedAt: '2026-08-29T00:00:00Z',
+      // v3 w2: a finished run with only narration has nothing to report and draws no line, so the
+      // duration assertions below run on a step that is a real result (a file read).
       steps: [{
-        id: 'prose-1',
-        kind: 'prose',
-        title: 'Assistant update',
+        id: 'read-1',
+        kind: 'file',
+        title: 'Read file',
         status: 'running',
-        details: 'VISIBLE ANSWER',
+        details: { toolName: 'read_file', args: { path: 'workspace/uploads/a.csv' } },
         visibility: 'visible',
       }],
     };
@@ -85,12 +87,14 @@ describe('RunDisclosureBlock live-to-terminal presentation', () => {
       id: 'run-1',
       status: 'running',
       startedAt: '2026-08-29T00:00:00Z',
+      // v3 w2: a finished run with only narration has nothing to report and draws no line, so the
+      // duration assertions below run on a step that is a real result (a file read).
       steps: [{
-        id: 'prose-1',
-        kind: 'prose',
-        title: 'Assistant update',
+        id: 'read-1',
+        kind: 'file',
+        title: 'Read file',
         status: 'running',
-        details: 'VISIBLE ANSWER',
+        details: { toolName: 'read_file', args: { path: 'workspace/uploads/a.csv' } },
         visibility: 'visible',
       }],
     };

@@ -73,9 +73,10 @@ it('names the file of read, write and edit rows (base name only)', () => {
   ];
   const { container } = renderedRows(events);
   const text = container.textContent || '';
-  expect(text).toContain('读取了文件「sales-run19.csv」');
-  expect(text).toContain('已写入文件「weekly-report.md」');
-  expect(text).toContain('编辑了文件「weekly-report.md」');
+  // v3 w2: finished file steps are grouped past-tense rows named by base name ("看了 / 写了 / 改了 <file>").
+  expect(text).toContain('看了 sales-run19.csv');
+  expect(text).toContain('写了 weekly-report.md');
+  expect(text).toContain('改了 weekly-report.md');
   expect(text).not.toContain('workspace/');
   expect(text).not.toContain('uploads/');
 });
@@ -113,7 +114,8 @@ it('marks a non-zero-exit command failed with the accessible marker; a zero exit
   expect(failedRow?.querySelector('[role="img"][aria-label="未完成"]')).toBeTruthy();
   expect(failedRow?.textContent).toContain('运行命令');
   expect(failedRow?.textContent).toContain('失败');
-  expect(rows.some((row) => row.getAttribute('data-status') === 'done' && row.textContent?.includes('运行命令'))).toBe(true);
+  // v3 w2: a command that succeeded is the grouped row "跑了 1 条命令" (a failed one keeps its own row and sentence).
+  expect(rows.some((row) => row.getAttribute('data-status') === 'done' && row.textContent?.includes('跑了 1 条命令'))).toBe(true);
   // The timeline agrees: a failed command step is a failed step, not done.
   expect(timeline.steps.some((step) => step.status === 'failed')).toBe(true);
 });
@@ -127,7 +129,8 @@ it('never renders a secret-shaped filename (X3c r2)', () => {
   ];
   const { container } = renderedRows(events);
   const text = container.textContent || '';
-  expect(text).toContain('读取了文件「sales-run19.csv」');
+  // v3 w2: the readable file is the grouped row "看了 sales-run19.csv"; secret-shaped names still never show.
+  expect(text).toContain('看了 sales-run19.csv');
   expect(text).not.toContain('client_secret');
   expect(text).not.toContain('notes.txt?token');
 });
@@ -155,7 +158,8 @@ it('fs_write follows its mode: a delete is never a write sentence (X3c r2/r3)', 
   ];
   const { container } = renderedRows(events);
   const text = container.textContent || '';
-  expect(text).toContain('编辑了文件「weekly-report.md」');
+  // v3 w2: a finished edit is the grouped row "改了 <file>".
+  expect(text).toContain('改了 weekly-report.md');
   // r3: the delete row is titled and sentenced as 删除文件; neither its
   // expanded sentence nor its title says 写入. (The edit row's own title
   // staying Write file is the existing mapping.)
@@ -184,7 +188,8 @@ it('keeps the generic sentence for history rows written before X3c', () => {
     ...settledCall('web_fetch', { member_summary: { kind: 'web_fetch', state: 'done' } }),
   ]);
   const text = container.textContent || '';
-  expect(text).toContain('读取了文件');
+  // v3 w2: a finished read with no file name is the grouped row "看了 1 份文件".
+  expect(text).toContain('看了 1 份文件');
   expect(text).toContain('打开了网页');
   expect(text).not.toContain('「');
 });

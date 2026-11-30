@@ -28,7 +28,7 @@ import { assistantReplyForDisplay } from './CanonicalCardAssistantSupplement';
 import { toolStepLabel as localizedToolName } from './toolStepLabel';
 import { fileReadFailureForDisplay, toolFailureForDisplay, toolOutputForDisplay } from './toolFailurePresentation';
 import { memberFilename, memberToolSummaryFromRecord, memberToolSummarySentence, memberSummaryWithArgs } from './memberToolSummary';
-import { commandExecutionOutcome, stepDelegationStillInProgress } from './chatDisclosureReducer';
+import { commandExecutionOutcome, stepDelegationStillInProgress, stepFileAction } from './chatDisclosureReducer';
 import { openDetailedRecord } from './DetailedRecordDrawer';
 import { useAuthStore } from '../../stores';
 import { useShowProcessDetail } from '../../utils/processDetailPreference';
@@ -655,19 +655,140 @@ function ProcessRow({ step, detail, resultPreview, viewerOwnsSession }: { step: 
   );
 }
 
-function ProcessSteps({ steps, detail, resultPreview = false, viewerOwnsSession }: { steps: RunStepSnapshot[]; detail: boolean; resultPreview?: boolean; viewerOwnsSession?: boolean }) {
+// ---------------------------------------------------------------------------
+// A finished run's opened list (contract §4): what was done, grouped by what it
+// was for and written in the past tense ("看了 3 份文件", "写了 周报.md"), not one
+// row per call. Narration, what the colleague said between calls, is not a step:
+// it lives on the live line while the run goes, and only the answer is a reply.
+// ---------------------------------------------------------------------------
+
+type GroupIntent = 'read' | 'check' | 'write' | 'edit' | 'search' | 'run';
+interface StepGroup { intent: GroupIntent; count: number; names: string[] }
+type ListItem = { kind: 'group'; id: string; group: StepGroup } | { kind: 'step'; step: RunStepSnapshot };
+
+const SCRIPT_FILE = /\.(?:py|js|mjs|cjs|ts|sh|bash|rb|sql)$/i;
+const MAX_GROUP_NAMES = 3;
+
+/** The file a file step touched, as its base name: the backend's typed summary names it first (settled events carry no
+ * arguments), else the path argument. Used only to tell files apart; what is shown goes through `memberFilename`. */
+function stepFile(step: RunStepSnapshot): string | undefined {
+  const details = step.details as { memberSummary?: { filename?: unknown }; args?: Record<string, unknown> } | null;
+  const raw = [details?.memberSummary?.filename, details?.args?.path, details?.args?.file_path]
+    .find((value): value is string => typeof value === 'string' && value.trim() !== '');
+  return raw?.trim().split(/[/\\]/).pop() || undefined;
+}
+
+/** The script a shell command ran when its arguments name one. The command text itself is never shown. */
+function ranScript(step: RunStepSnapshot): string | undefined {
+  const command = (step.details as { args?: { command?: unknown } } | null)?.args?.command;
+  if (typeof command !== 'string') return undefined;
+  const script = command.split(/\s+/).map((part) => part.replace(/^["']+|["']+$/g, '')).find((part) => SCRIPT_FILE.test(part));
+  return memberFilename(script);
+}
+
+/** What a finished step was for, or null when it keeps its own row (failed, unconfirmed, or no plain name for it).
+ * Reading back a file this run wrote is a check, not another look. */
+function groupIntent(step: RunStepSnapshot, written: Set<string>): GroupIntent | null {
+  if (step.status !== 'done' || stepIsUnconfirmed(step)) return null;
+  if ((step.details as { memberSummary?: { state?: string } } | null)?.memberSummary?.state === 'not_done') return null;
+  const action = stepFileAction(step);
+  if (action === 'file_read') {
+    const file = stepFile(step);
+    return file && written.has(file) ? 'check' : 'read';
+  }
+  if (action === 'file_write') return 'write';
+  if (action === 'file_edit') return 'edit';
+  if (step.kind === 'search') return 'search';
+  if (step.kind === 'command' && commandOutcome(step.details) === 'done') return 'run';
+  return null;
+}
+
+/** Neighbouring steps with the same purpose become one row; the same file twice in a row counts once. */
+function groupFinishedSteps(steps: RunStepSnapshot[]): ListItem[] {
+  const written = new Set<string>();
+  const items: ListItem[] = [];
+  let seen = new Set<string>();
+  for (const step of steps) {
+    const intent = groupIntent(step, written);
+    if (!intent) { items.push({ kind: 'step', step }); continue; }
+    const file = stepFile(step);
+    if ((intent === 'write' || intent === 'edit') && file) written.add(file);
+    const name = intent === 'run' ? ranScript(step) : intent === 'search' ? undefined : memberFilename(file);
+    const key = intent === 'run' || intent === 'search' || !file ? step.id : file;
+    const last = items[items.length - 1];
+    if (last?.kind === 'group' && last.group.intent === intent) {
+      if (!seen.has(key)) { seen.add(key); last.group.count += 1; }
+      if (name && !last.group.names.includes(name)) last.group.names.push(name);
+    } else {
+      seen = new Set([key]);
+      items.push({ kind: 'group', id: step.id, group: { intent, count: 1, names: name ? [name] : [] } });
+    }
+  }
+  return items;
+}
+
+/** "a.md、b.md" with the rest folded into "等". */
+function joinNames(names: string[], t: TFunction): string {
+  const shown = names.slice(0, MAX_GROUP_NAMES).join(t('v3Messages.process.group.separator', ', '));
+  return names.length > MAX_GROUP_NAMES ? t('v3Messages.process.group.andMore', '{{names}} and more', { names: shown }) : shown;
+}
+
+function groupLabel({ intent, count, names }: StepGroup, t: TFunction): string {
+  if (count === 1 && names.length === 1) {
+    const [name] = names;
+    if (intent === 'read') return t('v3Messages.process.group.readNamed', 'Read {{name}}', { name });
+    if (intent === 'check') return t('v3Messages.process.group.checkNamed', 'Checked {{name}}', { name });
+    if (intent === 'write') return t('v3Messages.process.group.writeNamed', 'Wrote {{name}}', { name });
+    if (intent === 'edit') return t('v3Messages.process.group.editNamed', 'Edited {{name}}', { name });
+    if (intent === 'run') return t('v3Messages.process.group.runNamed', 'Ran {{name}}', { name });
+  }
+  const counted = intent === 'read' ? t('v3Messages.activity.files', 'Read {{count}} files', { count })
+    : intent === 'check' ? t('v3Messages.process.group.check', 'Checked {{count}} files', { count })
+    : intent === 'write' ? t('v3Messages.activity.writes', 'Wrote {{count}} files', { count })
+    : intent === 'edit' ? t('v3Messages.activity.edits', 'Edited {{count}} files', { count })
+    : intent === 'search' ? t('v3Messages.activity.searches', 'Searched the web {{count}} times', { count })
+    : t('v3Messages.activity.commands', 'Ran {{count}} commands', { count });
+  return names.length > 0 ? t('v3Messages.process.group.withNames', '{{what}}: {{names}}', { what: counted, names: joinNames(names, t) }) : counted;
+}
+
+/** A model's words between calls (not a runtime notice): shown on the live line, never as a finished step. */
+function isNarrationStep(step: RunStepSnapshot): boolean {
+  return isNarration(step) && getRunStepPresentation(step) !== 'surface';
+}
+
+/** The files a stopped run had already written or edited: real results the member keeps. */
+function keptFileNames(steps: RunStepSnapshot[]): string[] {
+  const names: string[] = [];
+  for (const step of steps) {
+    const action = step.status === 'done' ? stepFileAction(step) : undefined;
+    const name = action === 'file_write' || action === 'file_edit' ? memberFilename(stepFile(step)) : undefined;
+    if (name && !names.includes(name)) names.push(name);
+  }
+  return names;
+}
+
+function ProcessSteps({ steps, detail, resultPreview = false, viewerOwnsSession, grouped = false }: { steps: RunStepSnapshot[]; detail: boolean; resultPreview?: boolean; viewerOwnsSession?: boolean; grouped?: boolean }) {
   const { t } = useTranslation();
   if (steps.length === 0) return null;
+  const items: ListItem[] = grouped ? groupFinishedSteps(steps) : steps.map((step) => ({ kind: 'step' as const, step }));
   return (
     <>
       <ul className="v3-steps" aria-label={t('v3Messages.process.stepsLabel', 'What I did')}>
-        {steps.map((step) => (
-          step.kind === 'compaction'
+        {items.map((item) => {
+          if (item.kind === 'group') {
+            return (
+              <li key={item.id} data-testid="run-disclosure-step" data-presentation="tool_history" data-status="done" data-group={item.group.intent} className="v3-step run-tool-history-item">
+                <span className="v3-step-main"><p className="v3-step-text">{groupLabel(item.group, t)}</p></span>
+              </li>
+            );
+          }
+          const step = item.step;
+          return step.kind === 'compaction'
             ? <li key={step.id} className="v3-step"><span className="v3-step-main"><RunCompactionBoundary step={step} /></span></li>
             : step.kind === 'commentary' || step.kind === 'prose'
               ? <li key={step.id} className="v3-step v3-step-prose" data-status={step.status}><RunProse step={step} /></li>
-              : <ProcessRow key={step.id} step={step} detail={detail} resultPreview={resultPreview} viewerOwnsSession={viewerOwnsSession} />
-        ))}
+              : <ProcessRow key={step.id} step={step} detail={detail} resultPreview={resultPreview} viewerOwnsSession={viewerOwnsSession} />;
+        })}
       </ul>
       {/* The only way into the record from a run that went well: the engineer's view of every call. */}
       <button type="button" className="v3-step-record" data-testid="run-open-record" onClick={openDetailedRecord}>
@@ -847,6 +968,7 @@ function RunDisclosureBlockInner({
   viewerOwnsSession = false,
   agentId = null,
   onStop,
+  onContinue,
 }: {
   timeline: RunTimelineSnapshot;
   presentationKey?: string | null;
@@ -855,6 +977,8 @@ function RunDisclosureBlockInner({
   agentId?: string | null;
   /** Stops the run; offered on the stuck card. */
   onStop?: () => void;
+  /** Sends the member's short "carry on" message in this conversation; a stopped run offers it as 接着做. */
+  onContinue?: (message: string) => void;
 }) {
   const { t } = useTranslation();
   const detail = useShowProcessDetail();
@@ -992,7 +1116,11 @@ function RunDisclosureBlockInner({
   }
 
   const parts = activityParts(timeline.summary, t);
-  const hasRows = visibleSteps.length > 0;
+  // A finished run lists what was done, grouped; the colleague's words between calls are not steps.
+  // "显示详细过程" keeps every row, as the engineer's view.
+  const grouped = !detail;
+  const listSteps = grouped ? visibleSteps.filter((step) => !isNarrationStep(step)) : visibleSteps;
+  const hasRows = listSteps.length > 0;
   // A finished run with nothing to open or summarize adds no empty "done" line.
   if (timeline.status === 'idle') return null;
   if (timeline.status === 'done' && !hasRows && parts.length === 0 && !resultsKept) {
@@ -1008,6 +1136,13 @@ function RunDisclosureBlockInner({
     : tone === 'stop' ? t('v3Messages.activity.stopped', 'Stopped')
     : t('v3Messages.activity.notDone', 'Not finished');
 
+  // A stop is not a failure: say where it got to (the folded steps), what it kept, and how to go on.
+  const stopped = tone === 'stop';
+  const keptFiles = stopped ? keptFileNames(visibleSteps) : [];
+  const stopNote = keptFiles.length > 0 ? t('v3Messages.stop.kept', 'Kept: {{names}}', { names: joinNames(keptFiles, t) })
+    : stopped && !visibleSteps.some((step) => step.status === 'done' && !isNarration(step))
+      ? t('v3Messages.stop.nothingDone', 'Nothing was finished before it stopped.') : '';
+
   return wrap(
     <>
       <ActivityLine
@@ -1019,7 +1154,18 @@ function RunDisclosureBlockInner({
         expanded={showRows}
         onToggle={hasRows ? toggle : undefined}
       />
-      {showRows && <ProcessSteps steps={visibleSteps} detail={detail} resultPreview={resultsKept} viewerOwnsSession={viewerOwnsSession} />}
+      {showRows && <ProcessSteps steps={listSteps} detail={detail} resultPreview={resultsKept} viewerOwnsSession={viewerOwnsSession} grouped={grouped} />}
+      {stopped && (stopNote || onContinue) && (
+        <div className="v3-stop" data-testid="run-stop-footer">
+          {stopNote && <p className="v3-stop-note">{stopNote}</p>}
+          {onContinue && (
+            <button type="button" className="btn btn-secondary btn-sm" data-testid="run-stop-continue"
+              onClick={() => onContinue(t('v3Messages.stop.continueMessage', 'Please carry on from where you stopped.'))}>
+              {t('v3Messages.stop.continue', 'Carry on')}
+            </button>
+          )}
+        </div>
+      )}
       {memoryNotes}
       {!showRows && surfacedNotes.map((step) => <RunProse key={step.id} step={step} />)}
     </>,

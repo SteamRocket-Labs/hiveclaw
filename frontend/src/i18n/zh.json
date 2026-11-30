@@ -7348,7 +7348,20 @@
       "arguments": "参数",
       "duration": "用时",
       "stepSeconds": "{{seconds}} 秒",
-      "record": "详细记录"
+      "record": "详细记录",
+      "group": {
+        "readNamed": "看了 {{name}}",
+        "checkNamed": "核对了 {{name}}",
+        "writeNamed": "写了 {{name}}",
+        "editNamed": "改了 {{name}}",
+        "runNamed": "跑了 {{name}}",
+        "check": "核对了 {{count}} 份文件",
+        "check_one": "核对了 {{count}} 份文件",
+        "check_other": "核对了 {{count}} 份文件",
+        "withNames": "{{what}}：{{names}}",
+        "separator": "、",
+        "andMore": "{{names}} 等"
+      }
     },
     "stuck": {
       "title": "还在{{what}}，已经 {{elapsed}} 没有进展",
@@ -7356,6 +7369,12 @@
       "wait": "继续等",
       "stop": "先停下",
       "steps": "已经做了什么"
+    },
+    "stop": {
+      "kept": "留下了 {{names}}",
+      "nothingDone": "停下时还没有做完任何一步。",
+      "continue": "接着做",
+      "continueMessage": "请接着刚才停下的地方做完。"
     }
   },
   "v3Cards": {

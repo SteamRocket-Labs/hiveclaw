@@ -741,6 +741,24 @@ button.v3-act-line:hover {
   font-size: var(--fs-ui);
 }
 
+/* A stop is not a failure: one quiet note (what was kept) and the way to go on, under the line. */
+.v3-stop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: var(--fs-ui);
+  line-height: 1.5;
+}
+
+.v3-stop-note {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 /* "已记住…改": one quiet line, not a card. */
 .v3-mem {
   display: flex;

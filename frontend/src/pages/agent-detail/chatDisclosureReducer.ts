@@ -871,23 +871,28 @@ export function isAssistantAnswer(message: AgentChatMessage): boolean {
   return message.role === 'assistant';
 }
 
+/** What a finished file tool did to a file: read, wrote or edited it. One rule for the summary line and the grouped list. */
+export function stepFileAction(step: RunStepSnapshot): 'file_read' | 'file_write' | 'file_edit' | undefined {
+  const details = step.details as { toolName?: string; memberSummary?: { kind?: string } } | null;
+  if (['read_file', 'fs_read', 'read_document'].includes(String(details?.toolName))) return 'file_read';
+  if (details?.toolName === 'fs_write') {
+    const kind = details.memberSummary?.kind ?? 'file_write';
+    return kind === 'file_write' || kind === 'file_edit' ? kind : undefined;
+  }
+  if (['write_file', 'office_document_create'].includes(details?.toolName || '')) return 'file_write';
+  if (['edit_file', 'office_document_apply'].includes(details?.toolName || '')) return 'file_edit';
+  return undefined;
+}
+
 export function buildRunAggregateSummary(steps: RunStepSnapshot[]): RunAggregateSummary | undefined {
   // An interrupted call never returned a result, so it must not surface as a
   // counted completed action ("Searched the web N times") inside a stopped run.
   const completed = steps.filter((step) => step.status !== 'interrupted');
   const hiddenProcessTools = completed.filter((step) => step.presentation === 'tool_history');
-  const files = completed.filter((step) => step.status === 'done' && step.presentation !== 'external'
-    && ['read_file', 'fs_read', 'read_document'].includes(String((step.details as { toolName?: string } | null)?.toolName))).length;
   const searches = hiddenProcessTools.filter((step) => step.kind === 'search').length;
   const commands = hiddenProcessTools.filter((step) => step.kind === 'command').length;
-  const successfulFiles = completed.filter(step => step.status === 'done' && step.presentation !== 'external');
-  const fileActions = successfulFiles.map(step => {
-    const details = step.details as { toolName?: string; memberSummary?: { kind?: string } } | null;
-    if (details?.toolName === 'fs_write') return details.memberSummary?.kind ?? 'file_write';
-    if (['write_file', 'office_document_create'].includes(details?.toolName || '')) return 'file_write';
-    if (['edit_file', 'office_document_apply'].includes(details?.toolName || '')) return 'file_edit';
-    return undefined;
-  });
+  const fileActions = completed.filter(step => step.status === 'done' && step.presentation !== 'external').map(stepFileAction);
+  const files = fileActions.filter(kind => kind === 'file_read').length;
   const writes = fileActions.filter(kind => kind === 'file_write').length;
   const edits = fileActions.filter(kind => kind === 'file_edit').length;
   return files + writes + edits + searches + commands > 0

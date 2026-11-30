@@ -7348,7 +7348,20 @@
       "arguments": "Arguments",
       "duration": "Duration",
       "stepSeconds": "{{seconds}} s",
-      "record": "Detailed record"
+      "record": "Detailed record",
+      "group": {
+        "readNamed": "Read {{name}}",
+        "checkNamed": "Checked {{name}}",
+        "writeNamed": "Wrote {{name}}",
+        "editNamed": "Edited {{name}}",
+        "runNamed": "Ran {{name}}",
+        "check": "Checked {{count}} files",
+        "check_one": "Checked {{count}} file",
+        "check_other": "Checked {{count}} files",
+        "withNames": "{{what}}: {{names}}",
+        "separator": ", ",
+        "andMore": "{{names}} and more"
+      }
     },
     "stuck": {
       "title": "Still {{what}}; no progress for {{elapsed}}",
@@ -7356,6 +7369,12 @@
       "wait": "Keep waiting",
       "stop": "Stop for now",
       "steps": "What is done so far"
+    },
+    "stop": {
+      "kept": "Kept: {{names}}",
+      "nothingDone": "Nothing was finished before it stopped.",
+      "continue": "Carry on",
+      "continueMessage": "Please carry on from where you stopped."
     }
   },
   "v3Cards": {

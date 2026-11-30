@@ -193,6 +193,60 @@ describe('a finished line with rows but no words', () => {
     expect(stepRows(container)).toHaveLength(1);
   });
 
+  // Round 3 (review F1): the count says "did" only for a row whose own sentence says it went well.
+  const kind = (id: string, state: string, extra: Partial<AgentChatMessage> = {}) =>
+    call(id, 'web_fetch', { url: 'https://example.com/a' }, 1,
+      { toolMemberSummary: { kind: 'web_fetch', state, host: 'example.com' }, ...extra } as Partial<AgentChatMessage>);
+
+  it.each([
+    ['exit code 1', { toolRawResult: '{"exit_code":1}', toolResult: '{"exit_code":1}' }, '失败'],
+    ['timed out', { toolRawResult: '{"timed_out":true}', toolResult: '{"timed_out":true}' }, '结果尚未确认'],
+    ['plain output, no exit code', { toolRawResult: 'plain output', toolResult: 'plain output' }, '结果尚未确认'],
+  ])('a command that did not go well (%s) is not counted and its row says so', (_label, extra, said) => {
+    const { container } = view(finished([call('c1', 'run_command', { command: 'make' }, 1, extra as Partial<AgentChatMessage>)]));
+    expect(container.textContent).not.toContain('做了');
+    openRun(container);
+    expect(stepSentences(container)[0]).toContain(said);
+  });
+
+  it('a step still in progress or unconfirmed by the summary is not counted', () => {
+    const { container } = view(finished([kind('f1', 'in_progress')]));
+    expect(container.textContent).not.toContain('做了');
+    openRun(container);
+    expect(stepSentences(container)[0]).toContain('结果尚未确认');
+  });
+
+  it('a step whose result is a tool error is not counted', () => {
+    const result = '<tool_error>{"ok":false,"error_class":"timeout","tool_name":"get_current_time"}</tool_error>';
+    const { container } = view(finished([
+      call('t1', 'get_current_time', {}, 1, { toolResult: result, toolRawResult: result }),
+    ]));
+    expect(container.textContent).not.toContain('做了');
+  });
+
+  it('a kept-result or task notification is a notice, never a step', () => {
+    const notice = (id: string, continuation: string, manifest: unknown): RunStepSnapshot => ({
+      id, kind: 'event', status: 'done', title: 'Task notification', visibility: 'visible', presentation: 'surface',
+      details: '1 runtime result(s) ready in integration epoch 1 (terminal=1/expected=1).',
+      systemEvent: { type: 'agent_task_notification', metadata: { runtime_result_integration_page: true, continuation_status: continuation, item_count: 1, result_manifest: manifest } },
+    });
+    for (const step of [
+      notice('kept', 'denied', { items: [{ terminal_status: 'completed', result_size_bytes: 500, artifact_count: 0 }] }),
+      notice('ended', 'denied', { items: [{ terminal_status: 'killed', result_size_bytes: 30, artifact_count: 0 }] }),
+    ]) {
+      const { container, unmount } = view({ id: 'run', status: 'done', steps: [step] });
+      expect(container.textContent).not.toContain('做了');
+      unmount();
+    }
+  });
+
+  it('a stopped run with one good unnamed step and one stopped step reads 已停止 做了 1 步', () => {
+    const timeline = { ...finished([memory('m1', 1), clock('t1', 2, { eventStatus: 'cancelled' })]), status: 'cancelled' as const };
+    const { container } = view(timeline);
+    expect(container.querySelector('.v3-act-st')?.textContent).toBe('已停止');
+    expect(countsOf(container)).toBe('做了 1 步');
+  });
+
   it('has its English words, with 1 step and 2 steps', () => {
     expect(translateFromCatalog(en, 'v3Messages.activity.steps', 'x', { count: 1 })).toBe('Did 1 step');
     expect(translateFromCatalog(en, 'v3Messages.activity.steps', 'x', { count: 2 })).toBe('Did 2 steps');

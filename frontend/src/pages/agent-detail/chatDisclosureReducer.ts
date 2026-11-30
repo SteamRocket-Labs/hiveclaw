@@ -1,6 +1,7 @@
 import { isStreamingAssistantMessage, type AgentChatMessage } from './chatRuntime';
 import { memberFilename, memberHostFromUrl } from './memberToolSummary';
 import { isBetweenActions } from './runStepKinds';
+import { reportsToolFailure } from './toolFailurePresentation';
 
 export type RunStepKind =
   | 'reasoning'
@@ -942,10 +943,17 @@ function ranScript(step: RunStepSnapshot): string | undefined {
   return memberFilename(script);
 }
 
-/** A step that finished and said so: not failed, refused, stopped or unconfirmed. */
+/** A step that finished and whose own row says it went well. It asks the checks the row's sentence asks (the summary's
+ * state, the command's outcome, the tool-failure envelope), so a count of what was done never disagrees with its row.
+ * A task notification is a notice about work somewhere else, not a step of this run. */
 export function stepFinishedWell(step: RunStepSnapshot): boolean {
-  return step.status === 'done' && !stepIsUnconfirmed(step)
-    && (step.details as { memberSummary?: { state?: string } } | null)?.memberSummary?.state !== 'not_done';
+  if (step.status !== 'done' || step.systemEvent?.type === 'agent_task_notification') return false;
+  const details = step.details as { toolName?: unknown; memberSummary?: { state?: string } } | null;
+  const state = details?.memberSummary?.state;
+  if (state && state !== 'done') return false;
+  if (step.kind === 'command' || COMMAND_TOOLS.has(String(details?.toolName))) return commandOutcome(step.details) === 'done';
+  // A summary that says done is the row's sentence; without one the result may still be a failure envelope.
+  return state === 'done' || !reportsToolFailure(step.details, step.status);
 }
 
 /** What a finished step was for, or null when it keeps its own row (failed, unconfirmed, or no plain name for it).
@@ -964,7 +972,7 @@ function groupIntent(step: RunStepSnapshot, written: Set<string>): GroupIntent |
   if (toolName === 'plaza_get_new_posts') return 'plazaRead';
   if (toolName === 'plaza_create_post') return 'plazaPost';
   if (step.kind === 'search') return 'search';
-  if (step.kind === 'command' && commandOutcome(step.details) === 'done') return 'run';
+  if (step.kind === 'command') return 'run';
   return null;
 }
 

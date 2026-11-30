@@ -7434,6 +7434,9 @@
       "fieldAfter": "建好后",
       "fieldFor": "帮谁",
       "fieldDelivers": "交出什么",
+      "dutyMore": "全部职责",
+      "dutyLess": "收起",
+      "fullSetup": "完整设定",
       "firstStarts": "一加入就开始",
       "firstWaits": "先不做，等你吩咐"
     }

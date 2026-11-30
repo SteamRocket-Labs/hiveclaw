@@ -18,7 +18,7 @@ import './ArtifactContinuation.css';
 import './v3Cards.css';
 import { useArtifactVersions, type ArtifactVersionOption } from './useArtifactVersions';
 import { formatArtifactSize, getEffectiveArtifactPreviewKind, isPendingEmptyArtifactPreview,
-  isUserFacingDeliveryArtifact, artifactWorkspaceAgentId, type ArtifactDeliveryContext } from './artifactPresentation';
+  isUserFacingDeliveryArtifact, artifactWorkspaceAgentId, versionFailure, versionFailureText, type VersionFailure, type ArtifactDeliveryContext } from './artifactPresentation';
 export { formatArtifactSize, getEffectiveArtifactPreviewKind, getArtifactOpenMode, isPendingEmptyArtifactPreview,
   isUserFacingDeliveryArtifact, artifactWorkspaceAgentId, shortArtifactAgentId, artifactContributorLabel } from './artifactPresentation';
 export type { ArtifactOpenMode, ArtifactDeliveryContext } from './artifactPresentation';
@@ -170,7 +170,7 @@ export function ArtifactPreviewPanel({
   const versionOptions = useArtifactVersions({ agentId: workspaceAgentId || undefined, path: preview.artifact.path,
     contentHash: preview.artifact.contentHash, enabled: versionEnabled, authority: workspaceAuthority });
   const [versionId, setVersionId] = useState('');
-  const [versionBody, setVersionBody] = useState<{ id: string; content: string | null } | null>(null);
+  const [versionBody, setVersionBody] = useState<{ id: string; content: string | null; failure?: VersionFailure } | null>(null);
   const authorityReason = workspaceAuthority?.operatorView ? workspaceAuthority.reason : undefined;
   useEffect(() => { setVersionId(''); setVersionBody(null); }, [fileIdentity, preview.artifact.id, preview.artifact.snapshotHash]);
   useEffect(() => {
@@ -179,11 +179,18 @@ export function ArtifactPreviewPanel({
     fileApi.readVersion(workspaceAgentId, preview.artifact.path, versionId,
       authorityReason ? { operatorView: true, reason: authorityReason } : undefined)
       .then((version) => { if (live) setVersionBody({ id: versionId, content: version.content }); })
-      .catch(() => { if (live) setVersionBody({ id: versionId, content: null }); });
+      .catch((error) => { if (live) setVersionBody({ id: versionId, content: null, failure: versionFailure(error) }); });
     return () => { live = false; };
   }, [versionId, workspaceAgentId, preview.artifact.path, authorityReason]);
   const versionLoading = Boolean(versionId) && versionBody?.id !== versionId;
   const versionFailed = Boolean(versionId) && versionBody?.id === versionId && versionBody.content === null;
+  const versionFailedText = versionFailureText(versionBody?.failure, t);
+  // A failed version shows one Open current file (the panel's; the footer's steps aside), and none when the file is gone or
+  // access is refused, since reading it or continuing from it would fail the same way.
+  const noCurrentFile = versionFailed && (versionBody?.failure === 'gone' || versionBody?.failure === 'access');
+  const failureOpensCurrent = Boolean(canOpenCurrent) && !noCurrentFile;
+  const footerOpensCurrent = Boolean(canOpenCurrent) && !versionFailed;
+  const openCurrent = () => { setVersionId(''); setOpenedFile(fileIdentity); setShowCurrent(true); }; // clears the selected version too
   const shownContent = versionId && versionBody?.id === versionId && versionBody.content !== null
     ? versionBody.content : preview.content;
   const versionLabel = (option: ArtifactVersionOption) => option.number !== null
@@ -201,7 +208,7 @@ export function ArtifactPreviewPanel({
           authorityReason ? { operatorView: true, reason: authorityReason } : undefined), preview.artifact.name);
       } catch (error) {
         showAppToast(t('agent.chat.artifacts.downloadFailed', 'Download failed: {{message}}', {
-          message: error instanceof Error ? error.message : String(error) }), 'error');
+          message: versionFailureText(versionFailure(error), t) }), 'error');
       }
       return;
     }
@@ -246,7 +253,7 @@ export function ArtifactPreviewPanel({
               <IconExternalLink size={16} />
             </a>
           )}
-          {onDownload && !currentFileOpen && (
+          {onDownload && !currentFileOpen && !versionFailed && !versionLoading && (
             <button
               type="button"
               className="v3c-icon-btn"
@@ -286,11 +293,19 @@ export function ArtifactPreviewPanel({
               {t('common.loading', 'Loading')}
             </div>
           ) : preview.error || versionFailed ? (
-            <div style={{ display: 'grid', gap: '10px', fontSize: '12px', color: 'var(--bad)' }}>
-              <span>{preview.error || t('v3Cards.canvas.versionFailed', 'This version could not be opened.')}</span>
+            <div data-testid="canvas-preview-failed" style={{ display: 'grid', gap: '10px', fontSize: '12px', color: 'var(--bad)' }}>
+              <span>{versionFailed ? versionFailedText : preview.error}</span>
               {onRetry && !versionFailed && (
                 <button type="button" className="btn btn-secondary" onClick={onRetry} style={{ justifySelf: 'start' }}>
                   {t('common.retry', 'Retry')}
+                </button>
+              )}
+              {/* The next step when a stored version stays shut. Leaving the version behind lets Back to delivery reach the delivery. */}
+              {versionFailed && (
+                <button type="button" className="btn btn-secondary" style={{ justifySelf: 'start' }}
+                  onClick={failureOpensCurrent ? openCurrent : () => setVersionId('')}>
+                  {failureOpensCurrent ? t('agent.chat.artifacts.openCurrentFile', 'Open current file')
+                    : t('agent.chat.artifacts.backToDelivery', 'Back to delivery')}
                 </button>
               )}
             </div>
@@ -340,7 +355,7 @@ export function ArtifactPreviewPanel({
           )}
           </div>
         </div>
-        {(hasOriginal || canOpenCurrent) && (
+        {(hasOriginal || footerOpensCurrent) && (
           <div className="v3c-canvas-foot">
             {hasOriginal && <>
               <span>{t('v3Cards.canvas.original', 'Original')}</span>
@@ -349,9 +364,9 @@ export function ArtifactPreviewPanel({
                 discover={preview.artifact.source === 'human_input'} />
             </>}
             <span className="v3c-grow" />
-            {canOpenCurrent && (
+            {footerOpensCurrent && (
               <button type="button" className="btn btn-sm btn-secondary" aria-pressed={currentFileOpen}
-                onClick={() => { setOpenedFile(fileIdentity); setShowCurrent(!currentFileOpen); }}>
+                onClick={currentFileOpen ? () => setShowCurrent(false) : openCurrent}>
                 {currentFileOpen
                   ? t('agent.chat.artifacts.backToDelivery', 'Back to delivery')
                   : t('agent.chat.artifacts.openCurrentFile', 'Open current file')}
@@ -359,7 +374,7 @@ export function ArtifactPreviewPanel({
             )}
           </div>
         )}
-        {continuation && workspaceAgentId && preview.artifact.path.startsWith('workspace/') && !workspaceAuthority?.operatorView && (
+        {continuation && workspaceAgentId && preview.artifact.path.startsWith('workspace/') && !workspaceAuthority?.operatorView && !noCurrentFile && (
           <ArtifactContinuation key={`${fileIdentity}:${continuation.sessionId}`} artifact={preview.artifact}
             workspaceAgentId={workspaceAgentId} context={continuation} blocked={continuationBlocked}
             lastSavedHash={currentEditor?.lastSavedHash} />

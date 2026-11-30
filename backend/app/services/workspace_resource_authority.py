@@ -509,21 +509,21 @@ def write_workspace_file(workspace: Path, path: str, content: bytes, *, observat
         output.write(content)
 
 
-def _is_t0_segment_markdown(path: str) -> bool:
+def is_t0_segment_markdown(path: str) -> bool:
     parts = PurePosixPath(path).parts
     return (len(parts) == 7 and parts[:3] == ("memory", "t0", "sessions") and parts[4] == "segments"
             and parts[-1] == "source.md" and ".." not in parts)
 
 
 def workspace_read_backing_path(target: Path, path: str) -> Path:
-    if _is_t0_segment_markdown(path) and not target.exists():
+    if is_t0_segment_markdown(path) and not target.exists():
         return target.with_name("events.jsonl")
     return target
 
 
 @contextmanager
 def open_readable_workspace_file(workspace: Path, path: str):
-    if not _is_t0_segment_markdown(path):
+    if not is_t0_segment_markdown(path):
         with open_workspace_file(workspace, path) as stream:
             yield stream
         return

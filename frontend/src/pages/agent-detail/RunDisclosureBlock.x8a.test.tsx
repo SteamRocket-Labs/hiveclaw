@@ -8,6 +8,7 @@ import { hydrateSessionTranscriptEvents } from './sessionEventConsumer';
 import type { ChatTranscriptEventPayload } from './chatRuntime';
 import { buildRunTimelineFromMessages } from './chatDisclosureReducer';
 import RunDisclosureBlock from './RunDisclosureBlock';
+import { openRun } from './runDisclosureTestHelpers';
 
 const locale = vi.hoisted(() => ({ language: 'en' }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({
@@ -76,7 +77,8 @@ function transcript(sentence: SentenceCase): ChatTranscriptEventPayload[] {
 }
 
 function expand(container: HTMLElement) {
-  for (const button of container.querySelectorAll<HTMLButtonElement>('.run-disclosure-header[aria-expanded="false"]')) fireEvent.click(button);
+  // v3: the activity line opens the rows.
+  openRun(container);
 }
 
 it.each(sentences)('localizes $name from typed facts and preserves the model summary', sentence => {
@@ -90,8 +92,10 @@ it.each(sentences)('localizes $name from typed facts and preserves the model sum
     const { container, unmount } = render(<RunDisclosureBlock timeline={buildRunTimelineFromMessages(messages)} />);
     expand(container);
     const row = container.querySelector('[data-testid="run-disclosure-step"]')!;
-    expect(row.querySelector('.run-step-summary')?.textContent).toBe(language === 'zh' ? sentence.chinese : sentence.english);
-    for (const button of container.querySelectorAll<HTMLButtonElement>('.run-step-toggle[aria-expanded="false"]')) fireEvent.click(button);
+    // v3: the localized sentence is the end of the row's one label (there is no separate summary span).
+    const localized = language === 'zh' ? sentence.chinese : sentence.english;
+    expect(row.querySelector('.v3-step-label')?.textContent?.endsWith(` · ${localized}`)).toBe(true);
+    for (const button of container.querySelectorAll<HTMLButtonElement>('.v3-step-toggle[aria-expanded="false"]')) fireEvent.click(button);
     expect(row.querySelector('.md-content')?.textContent).toBe(language === 'zh' ? sentence.chinese : sentence.english);
     expect(container.querySelectorAll('[data-testid="run-disclosure-step"]')[1]
       .querySelector('.md-content')?.textContent).toBe(modelSummary);

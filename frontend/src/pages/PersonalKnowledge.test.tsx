@@ -18,11 +18,13 @@ vi.mock('react-i18next', () => ({
 }));
 
 vi.mock('react-router-dom', () => ({
-  Link: ({ to, children, className }: any) => (
-    <a href={to} className={className}>
+  Link: ({ to, children, className, ...rest }: any) => (
+    <a href={to} className={className} {...rest}>
       {children}
     </a>
   ),
+  // v3: PersonalKnowledge syncs active tab via ?tab=results|mine|pending|company.
+  useSearchParams: () => [new URLSearchParams('tab=mine'), vi.fn()],
 }));
 
 vi.mock('@tanstack/react-query', () => ({
@@ -282,78 +284,175 @@ vi.mock('../api/domains/knowledge', () => ({
 
 import PersonalKnowledge, {
   DocumentDetail,
-  GraphPanel,
   GrantsPanel,
   ImportJobs,
   InboxPanel,
-  ProposalReviewPanel,
   RevisionHistory,
   actionErrorCode,
 } from './PersonalKnowledge';
+import LibraryPendingTab from './personal-knowledge/LibraryPendingTab';
 
 describe('PersonalKnowledge', () => {
   beforeEach(() => {
     queryState.errors = {};
   });
 
-  it('renders the owner-level Personal KB workbench with horizontal sections instead of a nested rail', () => {
+  it('renders the v3 four-tab 资料 library shell and preserves novice-facing copy without internal jargon', () => {
     const html = renderToStaticMarkup(<PersonalKnowledge />);
 
-    expect(html).toContain('个人知识库');
-    expect(html).toContain('href="/knowledge/company"');
-    expect(html).toContain('打开公司知识库');
-    expect(html).toContain('收集箱');
-    expect(html).toContain('文库');
-    expect(html).toContain('知识网');
-    expect(html).toContain('画像');
-    expect(html).toContain('授权');
-    expect(html).toContain('Agent 提案');
+    // v3: /knowledge is unified into one 资料 page with four tabs (?tab=results|mine|pending|company);
+    // Graph (知识网) and Profile (画像) lanes are retired per RESULT.md §10 and 功能地图.
+    expect(html).toContain('资料');
+    expect(html).toContain('href="/knowledge?tab=results"');
+    expect(html).toContain('href="/knowledge?tab=mine"');
+    expect(html).toContain('href="/knowledge?tab=pending"');
+    expect(html).toContain('href="/knowledge?tab=company"');
+    expect(html).toContain('成果');
+    expect(html).toContain('我的资料');
+    expect(html).toContain('等你确认');
+    expect(html).toContain('公司知识');
+    expect(html).toContain('上传');
+    expect(html).toContain('搜索');
     expect(html).not.toContain('企业库（只读）');
     expect(html).not.toContain('/enterprise/memory');
-    expect(html).toContain('+ 添加');
-    expect(html).toContain('拖拽或选择文件');
-    // Novice-facing copy: no pipeline/owner-level/canonical jargon on the
-    // first screen or in lane helpers.
-    expect(html).toContain('个人资料库');
     expect(html).not.toContain('Owner 级别的一份真相');
     expect(html).not.toContain('canonical MD');
     expect(html).not.toContain('taste / profile');
     expect(html).not.toContain('投喂与管线');
     expect(html).not.toContain('摄取管线');
-    expect(html).toContain('PDF');
-    expect(html).toContain('Word / DOCX');
-    expect(html).toContain('md · txt');
-    // Only the vertically proven formats are advertised — no media, CSV, HTML.
-    expect(html).not.toContain('音频');
-    expect(html).not.toContain('视频');
-    expect(html).not.toContain('mp3 · wav');
-    expect(html).not.toContain('mp4 · mov');
-    expect(html).not.toContain('png · jpg');
-    expect(html).not.toContain('csv · html');
-    expect(html).toContain('URL 导入');
-    expect(html).toContain('upload.pdf');
-    // The degraded job renders a localized result label; the raw machine code
-    // never enters the DOM.
-    expect(html).toContain('部分索引');
-    expect(html).not.toContain('knowledge_extraction_failed');
-    expect(html).not.toContain('>degraded<');
-    expect(html).toContain('重建索引');
-    expect(html).toContain('禁止 Agent 检索');
-    expect(html).toContain('role="tablist"');
-    expect(html).toContain('personal-kb-tabs');
     expect(html).not.toContain('personal-kb-rail');
     expect(html).not.toContain('上传和 URL 转换继续走后端统一摄取能力后再打开');
     expect(html).toContain('Vitalik: Crypto x AI 应用的前景与挑战');
-    expect(html).toContain('kb://person/user-1/documents/doc-1');
-    expect(html).toContain('预测市场是 Crypto x AI 里信息聚合的样板。');
-    expect(html).toContain('源图片预览');
-    expect(html).toContain('112233.png');
     expect(html).not.toContain('/agents/agent-1/knowledge/personal');
   });
 
-  it('renders proposal evidence and reversible document history as owner-consumable control surfaces', () => {
+  it('keeps InboxPanel format guidance, degraded job labels, and DocumentDetail preview truthful', () => {
+    const inboxHtml = renderToStaticMarkup(
+      <InboxPanel
+        title=""
+        markdown=""
+        url=""
+        selectedFile={null}
+        jobs={[
+          {
+            job_id: 'job-1',
+            document_id: 'doc-1',
+            stage: 'indexed',
+            status: 'degraded',
+            artifact_hash: 'a'.repeat(64),
+            error_message: null,
+            attempt_count: 2,
+            metadata: { source_filename: 'upload.pdf', media_kind: 'document' },
+            created_at: '2026-07-01T00:00:00Z',
+            updated_at: '2026-07-01T00:10:00Z',
+            terminal: true,
+            retryable: false,
+            cancellable: false,
+            error_code: null,
+            max_attempts: 5,
+            lifecycle_status: 'completed',
+            result_status: 'degraded',
+            cancelled_at: null,
+          },
+        ]}
+        jobsLoading={false}
+        onTitleChange={vi.fn()}
+        onMarkdownChange={vi.fn()}
+        onUrlChange={vi.fn()}
+        onFileChange={vi.fn()}
+        onPasteSubmit={vi.fn()}
+        onFileSubmit={vi.fn()}
+        onUrlSubmit={vi.fn()}
+        onRetryJob={vi.fn()}
+        onCancelJob={vi.fn()}
+        onRetryJobsQuery={vi.fn()}
+        pastePending={false}
+        filePending={false}
+        urlPending={false}
+      />,
+    );
+
+    expect(inboxHtml).toContain('拖拽或选择文件');
+    expect(inboxHtml).toContain('PDF');
+    expect(inboxHtml).toContain('Word / DOCX');
+    expect(inboxHtml).toContain('md · txt');
+    // Only the vertically proven formats are advertised — no media, CSV, HTML.
+    expect(inboxHtml).not.toContain('音频');
+    expect(inboxHtml).not.toContain('视频');
+    expect(inboxHtml).not.toContain('mp3 · wav');
+    expect(inboxHtml).not.toContain('mp4 · mov');
+    expect(inboxHtml).not.toContain('png · jpg');
+    expect(inboxHtml).not.toContain('csv · html');
+    expect(inboxHtml).toContain('URL 导入');
+    expect(inboxHtml).toContain('upload.pdf');
+    expect(inboxHtml).toContain('部分索引');
+    expect(inboxHtml).not.toContain('knowledge_extraction_failed');
+    expect(inboxHtml).not.toContain('>degraded<');
+
+    const detailHtml = renderToStaticMarkup(
+      <DocumentDetail
+        document={{
+          document_id: 'doc-1',
+          title: 'Vitalik: Crypto x AI 应用的前景与挑战',
+          source_kind: 'link',
+          source_uri: 'https://example.com/vitalik-ai',
+          source_sha256: 'a'.repeat(64),
+          source_ref: 'kb://person/user-1/documents/doc-1',
+          canonical_md_path: 'persons/user-1/kb/doc.md',
+          status: 'ready',
+          sensitivity: 'internal',
+          agent_searchable: true,
+          segment_count: 14,
+          created_at: '2026-07-01T00:00:00Z',
+          updated_at: null,
+          metadata: {
+            tags: ['CryptoAI', 'MEV'],
+            media_kind: 'image',
+            source_filename: '112233.png',
+            source_mime_type: 'image/png',
+          },
+          segments: [
+            {
+              segment_id: 'seg-1',
+              position: 0,
+              heading_path: ['预测市场'],
+              content: '预测市场是 Crypto x AI 里信息聚合的样板。',
+              token_count: 12,
+            },
+          ],
+        }}
+        onRebuild={vi.fn()}
+        onToggleAgentSearchable={vi.fn()}
+        onArchive={vi.fn()}
+        onRestore={vi.fn()}
+        rebuildPending={false}
+        patchPending={false}
+        restorePending={false}
+        revisions={[]}
+        revisionsLoading={false}
+        rollbackPendingVersion={null}
+        onRollback={vi.fn()}
+        onRetryRevisions={vi.fn()}
+      />,
+    );
+
+    // v3 fix: plain-language detail actions and no internal token counts or Agent jargon.
+    expect(detailHtml).toContain('重新整理');
+    expect(detailHtml).toContain('不让同事参考');
+    expect(detailHtml).not.toContain('重建索引');
+    expect(detailHtml).not.toContain('禁止 Agent 检索');
+    expect(detailHtml).not.toContain('tok');
+    expect(detailHtml).toContain('预测市场是 Crypto x AI 里信息聚合的样板。');
+    expect(detailHtml).toContain('源图片预览');
+    expect(detailHtml).toContain('112233.png');
+  });
+
+  // v3 fix: GraphPanel and ProposalReviewPanel were dead code removed in v3 (知识网/画像 removed per RESULT.md line 133).
+  // Proposal review assertions now target the live LibraryPendingTab (等你确认).
+  it('renders live 等你确认 proposals and reversible document history without exposing raw enum jargon', () => {
     const proposalHtml = renderToStaticMarkup(
-      <ProposalReviewPanel
+      <LibraryPendingTab
+        agents={[{ id: 'agent-1', name: '我的助理', role_description: '', status: 'idle' } as never]}
         proposals={[
           {
             proposal_id: 'proposal-1',
@@ -385,8 +484,12 @@ describe('PersonalKnowledge', () => {
             updated_at: null,
           },
         ]}
+        isLoading={false}
+        error={null}
         busyProposalId={null}
+        filterQuery=""
         onDecision={vi.fn()}
+        onRetry={vi.fn()}
       />,
     );
     const revisionHtml = renderToStaticMarkup(
@@ -414,57 +517,17 @@ describe('PersonalKnowledge', () => {
       />,
     );
 
-    expect(proposalHtml).toContain('Escalate SEV-1 incidents immediately.');
-    expect(proposalHtml).toContain('artifact://incident-42');
-    expect(proposalHtml).toContain('批准并写入');
-    expect(proposalHtml).toContain('拒绝');
-    // The proposal's sensitivity renders as plain language, not the raw enum.
-    expect(proposalHtml).toContain('公开');
+    expect(proposalHtml).toContain('想存：Incident response');
+    expect(proposalHtml).toContain('Preserve a verified operating rule.');
+    expect(proposalHtml).toContain('查看内容');
+    expect(proposalHtml).toContain('>存<');
+    expect(proposalHtml).toContain('>不存<');
     expect(proposalHtml).not.toContain('PL1_public');
-    // Destination keeps the exact collection slug behind a plain label;
-    // review state and ruling are localized, raw enum jargon is gone.
-    expect(proposalHtml).toContain('保存到: operations');
-    expect(proposalHtml).toContain('等待你审阅');
-    expect(proposalHtml).toContain('需要你审阅');
     expect(proposalHtml).not.toContain('>ask<');
     expect(proposalHtml).not.toContain('>pending<');
     expect(revisionHtml).toContain('版本 1');
     expect(revisionHtml).toContain('Owner approved proposal');
     expect(revisionHtml).toContain('回滚到此版本');
-  });
-
-  it('renders graph counters and entity details in plain language with exact values kept', () => {
-    const html = renderToStaticMarkup(
-      <GraphPanel
-        graph={{
-          entities: [
-            {
-              entity_id: 'entity-1',
-              canonical_name: 'Crypto x AI',
-              entity_type: 'topic',
-              aliases: ['CryptoAI'],
-              description: 'Intersection of crypto and AI.',
-              confidence: 0.92,
-              source_refs: [{ document_id: 'doc-1', segment_id: 'seg-1' }],
-            },
-          ],
-          links: [],
-          assertions: [],
-        }}
-      />,
-    );
-
-    // Counters use the page's own plain glosses, not schema nouns.
-    expect(html).toContain('1 个人与主题');
-    expect(html).toContain('0 个关联');
-    expect(html).toContain('0 条陈述');
-    // The free-form entity type value stays exact behind a plain label;
-    // extraction confidence reads as a percentage.
-    expect(html).toContain('类型: topic');
-    expect(html).toContain('可信度: 92%');
-    expect(html).not.toContain('entities');
-    expect(html).not.toContain('assertions');
-    expect(html).not.toContain('0.92');
   });
 
   it('renders every authority binding required for an autonomous or cross-principal grant', () => {

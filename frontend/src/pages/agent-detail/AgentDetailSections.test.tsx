@@ -2023,12 +2023,12 @@ describe('AgentDetail extracted sections', () => {
     expect(markup).toContain('session-tui-message-row session-tui-message-row-user');
     expect(markup).toContain('session-tui-message-row session-tui-message-row-assistant');
     expect(markup).toContain('session-tui-message-bubble');
-    expect(markup).toContain('data-testid="run-disclosure-block"');
-    expect(markup).toContain('Done');
+    // v3: a run whose only content is private reasoning draws no "Done" line (no empty process block);
+    // the reasoning itself stays out of the default view.
+    expect(markup).not.toContain('data-testid="run-disclosure-block"');
     expect(markup).toContain('Checkpoint trail updated.');
     expect(markup).not.toContain('Thinking');
     expect(markup).not.toContain('I checked the current branch state.');
-    expect(markup).toContain('aria-expanded="false"');
     expect(markup).not.toContain('rgba(16,185,129');
     expect(markup).not.toContain('147, 130, 220');
   });
@@ -6074,7 +6074,10 @@ describe('AgentDetail extracted sections', () => {
     );
 
     expect(markup).toContain('btn-stop-generation');
-    expect(markup).toContain('btn-primary');
+    // v3: the send button no longer carries the legacy btn-primary class; it is identified by its test id and is enabled
+    // here because a follow-up is typed.
+    expect(markup).toContain('data-testid="session-composer-send"');
+    expect(markup).not.toMatch(/data-testid="session-composer-send"[^>]*disabled=""/);
     expect(markup).toContain('send');
   });
 
@@ -6236,16 +6239,17 @@ describe('AgentDetail extracted sections', () => {
     expect(composerIndex).toBeGreaterThanOrEqual(0);
     expect(shellIndex).toBeGreaterThan(composerIndex);
     expect(menuIndex).toBeGreaterThan(shellIndex);
-    expect(markup).toContain('Plan Mode');
-    expect(markup).toContain('Goal mode');
-    expect(markup).toContain('Scheduled task');
-    expect(markup).toContain('Upload file');
+    // v3: the "+" menu is relabeled (Upload, Project files, Show me the plan first, Keep going until done, How to work this time) and no longer offers a scheduled task.
+    expect(markup).toContain('Show me the plan first');
+    expect(markup).toContain('Keep going until done');
+    expect(markup).not.toContain('Scheduled task');
+    expect(markup).toContain('Upload');
     expect(markup).toContain('data-testid="session-composer-action-plan-switch"');
     expect(markup).toContain('data-testid="session-composer-action-goal-switch"');
     expect(markup).not.toContain('data-testid="session-composer-action-schedule-switch"');
     expect(markup).toContain('role="switch"');
     expect(markup).toContain('aria-checked="false"');
-    expect(markup).toContain('Project files');
+    expect(markup).toContain('Project files'); // v3 fix: the original assertion is back; the v3 label "Pick from Library" opened the project picker, not the Library
     expect(markup).toContain('Approve for me');
     expect(markup).toContain('Ask first');
     expect(markup).toContain('Full access');

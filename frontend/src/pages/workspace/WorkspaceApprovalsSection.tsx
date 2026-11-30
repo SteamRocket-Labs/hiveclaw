@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 import { enterpriseApi } from '../../api/domains/enterprise';
 import ApprovalRequestSummary from '../../components/ApprovalRequestSummary';
+import { Button } from '../../components/ui';
 import { approvalContinuationPresentation, approvalExecutionPresentation } from '../../utils/approvalExecution';
 import type { ApprovalRequestLike } from '../../utils/approvalRequestPresentation';
 import { useAuthStore } from '../../stores';
@@ -47,6 +48,7 @@ export default function WorkspaceApprovalsSection({
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey });
       queryClient.invalidateQueries({ queryKey: ['notifications-unread'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-pending-counts'] });
     },
   });
 
@@ -56,9 +58,9 @@ export default function WorkspaceApprovalsSection({
       {(list.isError || resolveApproval.isError) && (
         <div role="alert">
           <p>{t('featureHub.businessTeams.retry', 'Could not save this change. Refresh and try again.')}</p>
-          <button type="button" className="btn btn-ghost" onClick={() => { resolveApproval.reset(); void list.refetch(); }}>
+          <Button variant="ghost" size="sm" onClick={() => { resolveApproval.reset(); void list.refetch(); }}>
             {t('featureHub.businessTeams.refresh', 'Refresh')}
-          </button>
+          </Button>
         </div>
       )}
       {(approvals as WorkspaceApproval[]).map((approval) => {
@@ -87,20 +89,22 @@ export default function WorkspaceApprovalsSection({
           </div>
           {approval.status === 'pending' ? (
             <div style={{ display: 'flex', gap: '8px' }}>
-              <button
-                className="btn btn-primary"
+              <Button
+                variant="primary"
+                size="sm"
                 onClick={() => resolveApproval.mutate({ id: approval.id, action: 'approve' })}
                 disabled={resolveApproval.isPending}
               >
                 {t('common.confirm', 'Confirm')}
-              </button>
-              <button
-                className="btn btn-danger"
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
                 onClick={() => resolveApproval.mutate({ id: approval.id, action: 'reject' })}
                 disabled={resolveApproval.isPending}
               >
                 {t('common.reject', 'Reject')}
-              </button>
+              </Button>
             </div>
           ) : (
             <span className={`badge badge-${presentation.tone}`}>

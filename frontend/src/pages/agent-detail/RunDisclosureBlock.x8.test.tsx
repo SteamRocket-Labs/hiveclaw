@@ -5,6 +5,7 @@ import en from '../../i18n/en.json';
 import zh from '../../i18n/zh.json';
 import { translateFromCatalog } from '../../test/i18nMock';
 import RunDisclosureBlock from './RunDisclosureBlock';
+import { openRun } from './runDisclosureTestHelpers';
 import { buildRunTimelineFromMessages } from './chatDisclosureReducer';
 import { getRuntimeEventMessage } from './chatRuntime';
 import { hydrateSessionTranscriptEvents } from './sessionEventConsumer';
@@ -17,6 +18,8 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({
 afterEach(() => { cleanup(); locale.language = 'zh'; });
 
 function expand(container: HTMLElement) {
+  // v3: the run's line opens the flat rows; a row with more to say opens on its own toggle.
+  openRun(container);
   for (let level = 0; level < 3; level++) {
     for (const button of container.querySelectorAll<HTMLButtonElement>('button[aria-expanded="false"]')) fireEvent.click(button);
     for (const details of container.querySelectorAll('details')) details.open = true;
@@ -82,11 +85,12 @@ it.each((['zh', 'en'] as const).flatMap(language => tools.flatMap(([toolName, ch
     { activeRun: state === 'running' });
     const { container, unmount } = render(<RunDisclosureBlock timeline={timeline} />);
     expand(container);
-    const heading = container.querySelector('.run-step-title, .run-tool-history-title');
-    expect([...heading?.childNodes || []].filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent).join('')).toBe(title);
-    expect(container.querySelector('p')?.textContent).toBe(sentence);
-    const group = container.querySelector('.run-tool-group-label');
-    if (state === 'running' || state === 'done') expect(group?.textContent).toContain(title);
+    // v3: one plain row per call (no separate title span, no tool-group label). A running call reads as the
+    // live sentence naming the action; a finished one reads as its sentence exactly.
+    const row = container.querySelector('[data-testid="run-disclosure-step"]');
+    expect(container.querySelectorAll('[data-testid="run-disclosure-step"]')).toHaveLength(1);
+    if (state === 'running') expect(row?.textContent).toContain(title);
+    else expect(row?.querySelector('p')?.textContent).toBe(sentence);
     expect(container.textContent).not.toMatch(/处理请求|其他操作|本次操作：读取文件|Tool\. Result returned/);
     unmount();
   });

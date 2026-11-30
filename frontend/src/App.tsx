@@ -14,6 +14,7 @@ import { get, ApiError } from './api/core';
 import { ProtectedRoute, WorkspaceGuard, ScopedAdminGuard, CompanyBusinessGuard, AdminGuard } from './guards';
 import { WORKSPACE_SETTINGS_SECTIONS } from './surfaces/workspace/sections';
 import AppDialogs from './components/AppDialogs';
+import { applyThemePreference, readThemePreference } from './utils/themeMode';
 
 const Login = lazy(() => import('./pages/Login'));
 const OidcCallback = lazy(() => import('./pages/OidcCallback'));
@@ -42,6 +43,10 @@ const AdminCompanies = lazy(() => import('./pages/AdminCompanies'));
 const AppLayout = lazy(() => import('./surfaces/app/AppLayout'));
 const WorkspaceLayout = lazy(() => import('./surfaces/workspace/WorkspaceLayout'));
 const AdminLayout = lazy(() => import('./surfaces/admin/AdminLayout'));
+// v3-settings imports start
+const MySettings = lazy(() => import('./pages/my-settings/MySettings'));
+const ColleagueSettings = lazy(() => import('./pages/colleague-settings/ColleagueSettings'));
+// v3-settings imports end
 
 function RouteFallback() {
     const { t } = useTranslation();
@@ -100,8 +105,7 @@ export default function App() {
     const revalidationInFlightRef = useRef(false);
 
     useEffect(() => {
-        const savedTheme = localStorage.getItem('theme') || 'light';
-        document.documentElement.setAttribute('data-theme', savedTheme);
+        applyThemePreference(readThemePreference());
 
         // Cold-start revalidation pins the member/org-admin home tenant exactly
         // like setAuth does, but never writes a company for a platform
@@ -208,6 +212,12 @@ export default function App() {
                         <Route path="agents/:id/sessions/:sessionId" element={<AgentDetail />} />
                         <Route path="agents/:id/chat" element={<Chat />} />
                         <Route path="messages" element={<Messages />} />
+                        {/* v3-settings routes start */}
+                        <Route path="settings" element={<MySettings />} />
+                        <Route path="settings/:section" element={<MySettings />} />
+                        <Route path="agents/:id/settings" element={<ColleagueSettings />} />
+                        <Route path="agents/:id/settings/:section" element={<ColleagueSettings />} />
+                        {/* v3-settings routes end */}
                     </Route>
 
                     {/* ─── Workspace surface ─── */}
@@ -225,6 +235,10 @@ export default function App() {
                         <Route path="tools" element={<Navigate to="extensions" replace />} />
                         <Route path="skills" element={<Navigate to="extensions" replace />} />
                         <Route path="subagents" element={<Navigate to="extensions" replace />} />
+                        {/* v3-admin routes start */}
+                        <Route path="connections" element={<Navigate to="extensions" replace />} />
+                        <Route path="rules" element={<Navigate to="approvals" replace />} />
+                        {/* v3-admin routes end */}
                     </Route>
                     <Route
                         path="/invitations"

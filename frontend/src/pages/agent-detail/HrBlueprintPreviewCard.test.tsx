@@ -61,12 +61,12 @@ describe('HrBlueprintPreviewCard', () => {
     expect(markup).toContain('Investment team');
     expect(markup).toContain('Landscape brief');
     expect(markup).toContain('Prepare a landscape brief.');
-    expect(markup).toContain('Confirm &amp; create');
-    expect(markup).toContain('Request changes');
+    expect(markup).toContain('Looks good, create it'); // v3 fix: the name card says "Looks good, create it" now (was "Confirm & create"); the behaviour asserted is unchanged.
+    expect(markup).toContain('Change something'); // v3 fix: the name card says "Change something" now (was "Request changes"); the behaviour asserted is unchanged.
     expect(markup).toContain('Reject');
     expect(markup).not.toContain('sha256:canonical');
     expect(markup).not.toContain('78b5d739-2c18-4a4a-aa65-42b858b8c188');
-    const primaryButton = markup.match(/<button[^>]*>Confirm &amp; create<\/button>/)?.[0] || '';
+    const primaryButton = markup.match(/<button[^>]*>Looks good, create it<\/button>/)?.[0] || ''; // v3 fix: the name card says "Looks good, create it" now (was "Confirm & create"); the behaviour asserted is unchanged.
     expect(primaryButton).not.toContain('disabled');
   });
 
@@ -76,23 +76,23 @@ describe('HrBlueprintPreviewCard', () => {
         <HrBlueprintPreviewCard agentId="hr-agent" preview={{ ...preview, firstTaskAutostart: false }} />
       </QueryClientProvider>,
     );
-    expect(disabledMarkup).toContain('First task');
-    expect(disabledMarkup).toContain('none on creation — stands by until requested');
+    expect(disabledMarkup).toContain('Once it joins'); // v3 fix: the chip reads "Once it joins" (was "First task"): it says whether work starts on its own, and "First thing" labels the first mission below it.
+    expect(disabledMarkup).toContain('nothing yet, it waits for you'); // v3 fix: plain words for the same fact (no first task runs on creation).
 
     const enabledMarkup = renderToStaticMarkup(
       <QueryClientProvider client={new QueryClient()}>
         <HrBlueprintPreviewCard agentId="hr-agent" preview={preview} />
       </QueryClientProvider>,
     );
-    expect(enabledMarkup).toContain('starts automatically on creation');
+    expect(enabledMarkup).toContain('starts as soon as it joins'); // v3 fix: plain words for the same fact (the first task starts on creation).
 
     const legacyMarkup = renderToStaticMarkup(
       <QueryClientProvider client={new QueryClient()}>
         <HrBlueprintPreviewCard agentId="hr-agent" preview={{ ...preview, firstTaskAutostart: null }} />
       </QueryClientProvider>,
     );
-    expect(legacyMarkup).not.toContain('stands by until requested');
-    expect(legacyMarkup).not.toContain('starts automatically on creation');
+    expect(legacyMarkup).not.toContain('it waits for you'); // v3 fix: same negative check on the plain words: a legacy preview without the fact shows neither sentence.
+    expect(legacyMarkup).not.toContain('starts as soon as it joins'); // v3 fix: same negative check on the plain words.
   });
 
   it('maps UI actions directly to durable APIs without a model-message handoff', () => {

@@ -960,22 +960,40 @@ export default function WorkspaceFeatureHub({ kind, initialAutomationCreateOpen 
           </div>
           <div className="feature-link-list">
             {kind === 'memory' && (
-              <Link to="/enterprise/memory" className="feature-link-row">
-                <IconShieldCheck size={18} stroke={1.7} />
-                <span>
-                  <strong>{t('featureHub.memoryGovernance', 'Memory governance')}</strong>
-                  <small>{t('featureHub.memoryGovernanceDesc', 'Retention, hygiene, and governed write policy')}</small>
-                </span>
-              </Link>
+              <>
+                <Link to="/knowledge?tab=mine" className="feature-link-row">
+                  <IconBrain size={18} stroke={1.7} />
+                  <span>
+                    <strong>{t('v3Library.hub.openLibraryMine', 'Open Library › My files')}</strong>
+                    <small>{t('v3Library.hub.openLibraryMineDesc', 'View saved notes, chat attachments, and submit items to company knowledge')}</small>
+                  </span>
+                </Link>
+                <Link to="/enterprise/memory" className="feature-link-row">
+                  <IconShieldCheck size={18} stroke={1.7} />
+                  <span>
+                    <strong>{t('featureHub.memoryGovernance', 'Memory governance')}</strong>
+                    <small>{t('featureHub.memoryGovernanceDesc', 'Retention, hygiene, and governed write policy')}</small>
+                  </span>
+                </Link>
+              </>
             )}
             {kind === 'documents' && (
-              <Link to={primaryAgent ? `/agents/${primaryAgent.id}#office` : '/agents'} className="feature-link-row">
-                <IconFileText size={18} stroke={1.7} />
-                <span>
-                  <strong>{t('featureHub.officeRuntime', 'Office runtime')}</strong>
-                  <small>{t('featureHub.officeRuntimeDesc', 'Browser document editing backed by agent workspace files')}</small>
-                </span>
-              </Link>
+              <>
+                <Link to="/knowledge?tab=results" className="feature-link-row">
+                  <IconFileText size={18} stroke={1.7} />
+                  <span>
+                    <strong>{t('v3Library.hub.openLibraryResults', 'Open Library › Results')}</strong>
+                    <small>{t('v3Library.hub.openLibraryResultsDesc', 'Browse colleague deliverables by colleague, view versions, and save to My files')}</small>
+                  </span>
+                </Link>
+                <Link to={primaryAgent ? `/agents/${primaryAgent.id}#office` : '/agents'} className="feature-link-row">
+                  <IconFileText size={18} stroke={1.7} />
+                  <span>
+                    <strong>{t('featureHub.officeRuntime', 'Office runtime')}</strong>
+                    <small>{t('featureHub.officeRuntimeDesc', 'Browser document editing backed by agent workspace files')}</small>
+                  </span>
+                </Link>
+              </>
             )}
             {kind === 'plans' && (
               <Link to={primaryAgent ? planReviewHref(primaryAgent.id) : '/agents'} className="feature-link-row">

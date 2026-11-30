@@ -1,35 +1,13 @@
 /* ═══════════════════════════════════════════════════════
-   WorkspaceDigitalEmployeesSection — 静态样式迁出（P4 长尾）
-   规范: docs/frontend-design-refinement-2026-07-03.md §3
-   前缀 .ws-employees-*；表行无边框 + hover 一档（§3.3）
+   WorkspaceDigitalEmployeesSection — v3 styles ("墨与蜜")
    ═══════════════════════════════════════════════════════ */
-
-.ws-employees-page {
-  max-width: 960px;
-}
-
-.ws-employees-card {
-  margin-bottom: var(--space-4);
-}
 
 .ws-employees-head {
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: var(--space-3);
-  margin-bottom: var(--space-3);
-}
-
-.ws-employees-title {
-  font-size: var(--text-title);
-  font-weight: 600;
-  margin: 0;
-}
-
-.ws-employees-desc {
-  font-size: var(--text-body);
-  color: var(--text-secondary);
-  margin: var(--space-1) 0 0;
+  gap: 12px;
 }
 
 .ws-employees-create {
@@ -37,130 +15,120 @@
 }
 
 .ws-employees-loading {
-  padding: var(--space-4) 0;
-  color: var(--text-secondary);
+  padding: 28px 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: var(--fs-ui);
 }
 
-/* ── Table — 无边框行，header hairline，hover 一档 ──── */
-
-.ws-employees-table-wrap {
-  overflow-x: auto;
-}
-
-.ws-employees-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--text-body);
-}
-
-.ws-employees-thead-row {
-  color: var(--text-secondary);
-  border-bottom: 1px solid var(--border-subtle);
-}
-
-.ws-employees-th {
-  text-align: left;
-  padding: var(--space-2) 6px;
-}
-
-.ws-employees-th-right {
-  text-align: right;
-  padding: var(--space-2) 6px;
-}
-
-.ws-employees-row {
-  transition: background var(--transition-fast);
-}
-
-.ws-employees-row:hover {
-  background: var(--bg-hover);
-}
-
-.ws-employees-td {
-  padding: 10px 6px;
-  vertical-align: top;
-}
-
-.ws-employees-td-right {
-  padding: 10px 6px;
-  vertical-align: top;
-  text-align: right;
+.ws-employees-name-stack {
+  display: inline-grid;
+  gap: 1px;
+  min-width: 0;
 }
 
 .ws-employees-name {
-  font-weight: 600;
+  font-weight: 500;
+  color: var(--ink);
 }
 
 .ws-employees-role {
-  max-width: 460px;
-  font-size: var(--text-row);
-  color: var(--text-secondary);
+  max-width: 17rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@media (min-width: 761px) {
+  .ws-employees-table th,
+  .ws-employees-table td:nth-child(4),
+  .ws-employees-table td:nth-child(5),
+  .ws-employees-table td:nth-child(6),
+  .ws-employees-table td:nth-child(7) {
+    white-space: nowrap;
+  }
 }
 
 .ws-employees-owner-name {
-  font-weight: 500;
-}
-
-.ws-employees-owner-email {
-  max-width: 220px;
-  margin-top: 2px;
-  overflow: hidden;
-  color: var(--text-tertiary);
-  font-size: var(--text-meta);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: var(--fs-ui);
+  color: var(--ink);
 }
 
 .ws-employees-actions {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
-}
-
-.ws-employees-protected {
-  font-size: var(--text-row);
-  color: var(--text-tertiary);
+  justify-content: flex-end;
+  gap: 4px;
+  flex-wrap: nowrap;
 }
 
 .ws-employees-del {
-  color: var(--error);
+  color: var(--bad);
+}
+
+.ws-employees-protected {
+  white-space: nowrap;
+  padding: 0 6px;
+}
+
+.ws-employees-recall {
+  align-items: flex-start;
+}
+
+.ws-employees-recall-desc {
+  margin: 4px 0 8px;
+  font-size: var(--fs-meta);
+  color: var(--ink-2);
+}
+
+.ws-employees-recall-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.ws-employees-recall-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ws-employees-deactivated-link {
+  font-weight: 500;
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--rule-strong);
+  text-underline-offset: 3px;
+}
+
+.ws-employees-recall-btns {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
 }
 
 .ws-employees-owner-modal {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
+  display: grid;
+  gap: 14px;
 }
 
 .ws-employees-owner-note {
   margin: 0;
-  color: var(--text-secondary);
-  font-size: var(--text-row);
-  line-height: 1.55;
+  font-size: var(--fs-ui);
+  color: var(--ink-2);
 }
 
 .ws-employees-owner-reason {
-  min-height: 96px;
+  min-height: 76px;
   resize: vertical;
+  width: 100%;
 }
 
 .ws-employees-owner-empty {
-  padding: var(--space-3);
-  border-radius: var(--radius-md);
-  background: var(--warning-subtle);
-  color: var(--warning);
-  font-size: var(--text-row);
-}
-
-@media (max-width: 720px) {
-  .ws-employees-head, .ws-employees-actions { flex-wrap: wrap; }
-  .ws-employees-table thead { display: none; }
-  .ws-employees-row { display: block; padding: 12px 0; border-bottom: 1px solid var(--border-subtle); }
-  .ws-employees-td, .ws-employees-td-right { display: block; padding: 4px 0; text-align: left; }
-  .ws-employees-td[data-label] { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 8px; }
-  .ws-employees-td[data-label]::before { content: attr(data-label); color: var(--text-secondary); }
-  .ws-employees-name, .ws-employees-role { white-space: normal; overflow-wrap: anywhere; }
+  font-size: var(--fs-meta);
+  color: var(--muted);
 }

@@ -6,6 +6,7 @@ import en from '../../i18n/en.json';
 import rows from '../../test/fixtures/x3dRun19Rows.json';
 import { translateFromCatalog } from '../../test/i18nMock';
 import RunDisclosureBlock from './RunDisclosureBlock';
+import { openRun } from './runDisclosureTestHelpers';
 import { buildRunTimelineFromMessages, stepDelegationStillInProgress } from './chatDisclosureReducer';
 import { consumeSessionEnvelope, hydrateSessionTranscriptEvents, projectSessionEventStoreToMessages } from './sessionEventConsumer';
 import { applyTranscriptToSessionRuntime, type SessionTranscriptApplierDeps } from './sessionTranscriptApplier';
@@ -384,7 +385,10 @@ it('X3d r3-1 uses the existing Chinese title for a retained terminal delegation 
     details: '同事已完成这项工作。', systemEvent: { type: 'runtime_action_started',
       metadata: { action_kind: 'a2a_delegation', status: 'completed', runtime_task_id: 'live-task', child_session_id: 'colleague-session' } },
   }] }} />);
-  expect(container.querySelector('.run-step-title')?.textContent).toBe('委派工作');
+  // v3: the live line opens the row; the row's label is the localized title (there is no separate title span).
+  openRun(container);
+  // The row reads title · preview, so the localized title leads the row.
+  expect(container.querySelector('.v3-step-label')?.textContent).toMatch(/^委派工作 · /);
   expect(container.textContent).not.toContain('Delegate work');
 });
 

@@ -12,6 +12,8 @@ Examples:
     python -m app.scripts.storage_lifecycle sweep --dry-run --json
     python -m app.scripts.storage_lifecycle sweep --apply --manifest <path> \
         --confirm --manifest-sha256 <sha256>
+    python -m app.scripts.storage_lifecycle staging --dry-run --older-than-days 30 --json
+    python -m app.scripts.storage_lifecycle t0-projection --dry-run --json
 """
 
 from __future__ import annotations
@@ -30,9 +32,13 @@ from app.database import async_session, enter_rls_bypass
 from app.models.agent import Agent
 from app.services import agent_asset_transaction as asset_tx
 from app.services.storage_lifecycle import (
+    apply_copy_cleanup,
     apply_transaction_backfill,
     apply_transaction_quarantine,
     apply_transaction_sweep,
+    build_copy_sweep_manifest,
+    build_staging_manifest,
+    build_t0_projection_manifest,
     build_transaction_backfill_manifest,
     build_transaction_gc_manifest,
     build_transaction_sweep_manifest,
@@ -89,6 +95,14 @@ def _render(payload: dict[str, Any], *, full_json: bool) -> str:
             "manifest_sha256",
             "candidate_count",
             "candidate_bytes",
+            "kept_different_count",
+            "kept_different_bytes",
+            "kept_active_count",
+            "kept_active_bytes",
+            "kept_legacy_count",
+            "kept_legacy_bytes",
+            "kept_unproven_count",
+            "kept_unproven_bytes",
             "processed_count",
             "processed_bytes",
             "receipt_path",
@@ -121,10 +135,12 @@ async def _run(args: argparse.Namespace) -> dict[str, Any]:
         if args.apply:
             _require_apply_confirmation(args)
             manifest = _load_manifest(args.manifest)
+            binds_tenant = any(row.get("classification") == "finalized_tenant_binding" for row in manifest["candidates"])
             return apply_transaction_backfill(
                 data_root,
                 manifest,
                 expected_manifest_sha256=args.manifest_sha256,
+                agent_tenants=await _authoritative_agent_tenants() if binds_tenant else None,
             )
         tenants = await _authoritative_agent_tenants()
         payload = build_transaction_backfill_manifest(data_root, agent_tenants=tenants)
@@ -166,6 +182,26 @@ async def _run(args: argparse.Namespace) -> dict[str, Any]:
         payload["artifact_path"] = str(artifact)
         return payload
 
+    if hasattr(args, "copy_family"):
+        if args.apply:
+            _require_apply_confirmation(args)
+            return apply_copy_cleanup(
+                data_root, _load_manifest(args.manifest), expected_manifest_sha256=args.manifest_sha256,
+                family=args.copy_family, action=args.action,
+            )
+        if args.action == "sweep":
+            return build_copy_sweep_manifest(
+                data_root, _load_manifest(args.manifest), expected_manifest_sha256=args.manifest_sha256,
+                family=args.copy_family,
+            )
+        if args.action == "restore":
+            raise SystemExit(f"{args.command} requires --apply --confirm")
+        if args.copy_family == "t0_projection":
+            return build_t0_projection_manifest(data_root)
+        if args.older_than_days is None or args.older_than_days < 0:
+            raise SystemExit("staging dry run requires a nonnegative --older-than-days")
+        return build_staging_manifest(data_root, older_than_days=args.older_than_days)
+
     raise SystemExit(f"unsupported command: {args.command}")
 
 
@@ -205,6 +241,16 @@ def build_parser() -> argparse.ArgumentParser:
     sweep = subparsers.add_parser("sweep", help="Physically delete quarantined payload after grace.")
     _add_dry_run_apply_arguments(sweep)
     _add_trailing_json_argument(sweep)
+    staging = subparsers.add_parser("staging", help="Mark or quarantine verified duplicate drafts of finished T2 jobs.")
+    staging.add_argument("--older-than-days", type=int, help="Minimum age since job completion for a dry run.")
+    projection = subparsers.add_parser("t0-projection", help="Mark or quarantine reproducible Markdown of sealed T0 segments.")
+    for family, name, mark in (("staging", "staging", staging), ("t0_projection", "t0-projection", projection)):
+        restore_copy = subparsers.add_parser(f"{name}-restore", help=f"Restore copies from a reviewed {name} quarantine.")
+        sweep_copy = subparsers.add_parser(f"{name}-sweep", help=f"Mark or remove still-reproducible {name} copies.")
+        for operation, action in ((mark, "quarantine"), (restore_copy, "restore"), (sweep_copy, "sweep")):
+            operation.set_defaults(copy_family=family, action=action)
+            _add_dry_run_apply_arguments(operation)
+            _add_trailing_json_argument(operation)
     return parser
 
 

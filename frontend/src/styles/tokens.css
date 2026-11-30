@@ -1,134 +1,222 @@
 /* ═══════════════════════════════════════════════════════
-   HiveClaw — Design Tokens (唯一权威)
-   规范: docs/frontend-design-refinement-2026-07-03.md §3
-   原则: 克制但精致 — 窄字号谱系 / 灰阶为主 / 阴影只属于浮层
+   HiveClaw — Design Tokens (唯一权威) · v3 "墨与蜜"
+   设计源: research/2026-11-28-ui-after-v1/design.html (CSS 8–146) + RESULT.md §6–7
+   原则: 暖白纸面 / 近黑墨色是行动色 / 蜜色只表示"这件事在等你" /
+         同事用渐变头像色 / 卡片 14、输入框 24 / 消息正文 15px
+
+   两层命名:
+   1. 语义 token (--page --paper --surface --ink --muted --rule --honey --btn --t1-from …)
+      新代码只用这一层，名字与值取自原型，保持稳定。
+   2. 旧变量名 (--bg-primary --text-secondary --accent-primary …) 全部保留，
+      指向语义 token，让既有页面不改一行就带上新外观。新代码禁用。
+
+   主题: 浅色在 :root / [data-theme="light"]；深色在 [data-theme="dark"]，
+         以及系统为深色且用户没有显式选浅色时的 :root。
+         显式选择写 data-theme；"跟随系统"= 移除该属性。
    ═══════════════════════════════════════════════════════ */
 
+/* ── Light（默认） ────────────────────────────────────── */
 :root,
-[data-theme="dark"] {
-  /* ── Colors — Dark ────────────────────────────────── */
-  --bg-primary: #0a0a0f;
-  --bg-secondary: #111119;
-  --bg-tertiary: #18181f;
-  --bg-elevated: #1c1c26;
-  --bg-hover: #22222e;
-  --bg-active: #2a2a3a;
-
-  --border-default: #26263a;
-  --border-subtle: #1e1e30;
-  --border-strong: #35354a;
-
-  --text-primary: #e1e1e8;
-  --text-secondary: #8b8b9e;
-  /* Metadata is smaller than body copy and therefore keeps AA contrast. */
-  --text-tertiary: #8b8b9e;
-  --text-inverse: #0a0a0f;
-
-  --accent-primary: #e1e1e8;
-  --accent-hover: #ffffff;
-  --accent-subtle: rgba(225, 225, 232, 0.08);
-  --accent-text: #c0c0cc;
-
-  --focus-ring: rgba(225, 225, 232, 0.4);
-
-  --success: #22c55e;
-  --success-subtle: rgba(34, 197, 94, 0.12);
-  --warning: #f59e0b;
-  --warning-subtle: rgba(245, 158, 11, 0.12);
-  --error: #ef4444;
-  --error-subtle: rgba(239, 68, 68, 0.12);
-  --info: #3b82f6;
-
-  /* Status colors */
-  --status-running: #22c55e;
-  --status-idle: #8b8b9e;
-  --status-stopped: #5c5c70;
-  --status-error: #ef4444;
-
-  /* ── Shadows — 只属于浮层；面内元素零阴影 ─────────── */
-  --shadow-popover: 0 4px 16px rgba(0, 0, 0, 0.4);
-  --shadow-modal: 0 16px 48px rgba(0, 0, 0, 0.5);
-  --shadow-focus: 0 0 0 2px var(--focus-ring);
-
-  /* 兼容别名 — 迁移期间存在，P5 删除（新代码禁用） */
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
-  --shadow-md: var(--shadow-popover);
-  --shadow-lg: var(--shadow-modal);
-
-  /* Notification bar */
-  --notification-bar-bg: var(--accent-primary);
-  --notification-bar-text: #0a0a0f;
-  --notification-bar-close-hover: rgba(10, 10, 15, 0.15);
+[data-theme="light"],
+.login-page {
+  /* Surfaces */
+  --page: #F3F3F1;
+  --paper: #FAFAF9;
+  --surface: #FFFFFF;
+  --sunken: #F3F3F2;
+  --bubble: #F1F1EF;
+  --hover: rgba(20, 20, 15, 0.045);
+  --active: rgba(20, 20, 15, 0.07);
+  /* Text */
+  --ink: #1A1A19;
+  --ink-2: #45453F;
+  --muted: #6C6B65; /* v3 fix: was #73726C (4.35:1 on --sunken, 4.1:1 on a 6% ink thread card); now 5.35 surface / 5.12 paper / 4.81 sunken / 4.56 on the 6% ink card tint */
+  --faint: #ABAAA4;
+  /* Lines */
+  --rule: rgba(20, 20, 15, 0.08);
+  --rule-strong: rgba(20, 20, 15, 0.14);
+  /* Meaning */
+  --honey: #B45309;
+  --honey-soft: #F59E0B;
+  --honey-tint: #FFF7EA;
+  --honey-line: rgba(217, 119, 6, 0.34);
+  --run: #3F3F3A;
+  --run-tint: #EEEEEB;
+  --ok: #3F3F3A;
+  --ok-tint: #EEEEEB;
+  --focus: #2E6AE0;
+  --bad: #C4382E;
+  --bad-tint: #FDF0EF;
+  --bad-line: rgba(196, 56, 46, 0.28);
+  --stop: #85847E;
+  --btn: #1A1A19;
+  --btn-ink: #FFFFFF;
+  --btn-hover: #33332F;
+  /* Depth */
+  --shadow-xs: 0 1px 2px rgba(20, 20, 15, 0.05);
+  --shadow-sm: 0 1px 2px rgba(20, 20, 15, 0.04), 0 4px 14px rgba(20, 20, 15, 0.05);
+  --shadow-md: 0 2px 6px rgba(20, 20, 15, 0.04), 0 14px 36px rgba(20, 20, 15, 0.09);
+  --shadow-lg: 0 1px 2px rgba(20, 20, 15, 0.04), 0 10px 28px rgba(20, 20, 15, 0.06), 0 36px 90px rgba(20, 20, 15, 0.11);
+  /* Identity tones: gradient for the avatar, tint + text for chips and bands. */
+  --ink-from: #4A4A45; --ink-to: #141413;
+  --t1-from: #34B5A5; --t1-to: #0F766E; --t1-tint: #E3F3F0; --t1-fg: #0F6A61;
+  --t2-from: #6A98F2; --t2-to: #2C5BC8; --t2-tint: #E8EEFC; --t2-fg: #2A52AF;
+  --t3-from: #A487EE; --t3-to: #6B47C8; --t3-tint: #EFEAFC; --t3-fg: #5A3CAE;
+  --t4-from: #F08AA2; --t4-to: #C2416A; --t4-tint: #FCE9EE; --t4-fg: #A33558;
+  --t5-from: #74C584; --t5-to: #2E8746; --t5-tint: #E7F4E9; --t5-fg: #2C6E3E;
+  --t6-from: #B0B3BA; --t6-to: #6A6F78; --t6-tint: #EEEFF1; --t6-fg: #4B5059;
+  /* Scrim behind modals and drawers. Not in the prototype (its .scrim is a 0.16 wash inside the window);
+     full-viewport modals need more. */
+  --scrim: rgba(20, 20, 15, 0.34);
+  color-scheme: light;
 }
 
-[data-theme="light"] {
-  /* ── Colors — Light（warm-tinted neutrals，与 dark 等量） ── */
-  --bg-primary: #fafaf9;
-  --bg-secondary: #f5f5f3;
-  --bg-tertiary: #efeeec;
-  --bg-elevated: #ffffff;
-  --bg-hover: #ededeb;
-  --bg-active: #e5e4e1;
+/* ── Dark: explicit choice ───────────────────────────── */
+[data-theme="dark"] {
+  --page: #0C0C0D; --paper: #131314; --surface: #18181A; --sunken: #222224; --bubble: #262628;
+  --hover: rgba(255, 255, 255, 0.05); --active: rgba(255, 255, 255, 0.085);
+  --ink: #EDEDEB; --ink-2: #C8C8C4; --muted: #929297; --faint: #5E5E63;
+  --rule: rgba(255, 255, 255, 0.08); --rule-strong: rgba(255, 255, 255, 0.15);
+  --honey: #F2B25C; --honey-soft: #F2B25C; --honey-tint: rgba(242, 178, 92, 0.09); --honey-line: rgba(242, 178, 92, 0.36);
+  --run: #D4D4D0; --run-tint: rgba(255, 255, 255, 0.07); --focus: #7FA6F8;
+  --ok: #D4D4D0; --ok-tint: rgba(255, 255, 255, 0.07);
+  --bad: #F28A80; --bad-tint: rgba(242, 138, 128, 0.10); --bad-line: rgba(242, 138, 128, 0.32);
+  --stop: #9A9A9E; --btn: #EDEDEB; --btn-ink: #121213; --btn-hover: #FFFFFF;
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35), 0 4px 14px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 2px 6px rgba(0, 0, 0, 0.35), 0 14px 36px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 1px 2px rgba(0, 0, 0, 0.4), 0 36px 90px rgba(0, 0, 0, 0.6);
+  --ink-from: #5C5C58; --ink-to: #2A2A28;
+  --t1-from: #2A9C8E; --t1-to: #0C5F58; --t1-tint: rgba(52, 181, 165, 0.14); --t1-fg: #7FD6C8;
+  --t2-from: #5684E0; --t2-to: #2448A3; --t2-tint: rgba(106, 152, 242, 0.15); --t2-fg: #A4C0F8;
+  --t3-from: #8D70DA; --t3-to: #5634A8; --t3-tint: rgba(164, 135, 238, 0.15); --t3-fg: #C8B5F5;
+  --t4-from: #D9708A; --t4-to: #9E3052; --t4-tint: rgba(240, 138, 162, 0.14); --t4-fg: #F4A9BB;
+  --t5-from: #5FAE70; --t5-to: #236A37; --t5-tint: rgba(116, 197, 132, 0.14); --t5-fg: #9FDBA9;
+  --t6-from: #8A8E96; --t6-to: #4E525A; --t6-tint: rgba(176, 179, 186, 0.13); --t6-fg: #C7CAD0;
+  --scrim: rgba(0, 0, 0, 0.55);
+  color-scheme: dark;
+}
 
-  --border-default: #dddcd8;
-  --border-subtle: #e8e7e4;
-  --border-strong: #cccbc6;
+/* ── Dark: follow the system (no explicit light choice) ─ */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --page: #0C0C0D; --paper: #131314; --surface: #18181A; --sunken: #222224; --bubble: #262628;
+    --hover: rgba(255, 255, 255, 0.05); --active: rgba(255, 255, 255, 0.085);
+    --ink: #EDEDEB; --ink-2: #C8C8C4; --muted: #929297; --faint: #5E5E63;
+    --rule: rgba(255, 255, 255, 0.08); --rule-strong: rgba(255, 255, 255, 0.15);
+    --honey: #F2B25C; --honey-soft: #F2B25C; --honey-tint: rgba(242, 178, 92, 0.09); --honey-line: rgba(242, 178, 92, 0.36);
+    --run: #D4D4D0; --run-tint: rgba(255, 255, 255, 0.07); --focus: #7FA6F8;
+    --ok: #D4D4D0; --ok-tint: rgba(255, 255, 255, 0.07);
+    --bad: #F28A80; --bad-tint: rgba(242, 138, 128, 0.10); --bad-line: rgba(242, 138, 128, 0.32);
+    --stop: #9A9A9E; --btn: #EDEDEB; --btn-ink: #121213; --btn-hover: #FFFFFF;
+    --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35), 0 4px 14px rgba(0, 0, 0, 0.3);
+    --shadow-md: 0 2px 6px rgba(0, 0, 0, 0.35), 0 14px 36px rgba(0, 0, 0, 0.5);
+    --shadow-lg: 0 1px 2px rgba(0, 0, 0, 0.4), 0 36px 90px rgba(0, 0, 0, 0.6);
+    --ink-from: #5C5C58; --ink-to: #2A2A28;
+    --t1-from: #2A9C8E; --t1-to: #0C5F58; --t1-tint: rgba(52, 181, 165, 0.14); --t1-fg: #7FD6C8;
+    --t2-from: #5684E0; --t2-to: #2448A3; --t2-tint: rgba(106, 152, 242, 0.15); --t2-fg: #A4C0F8;
+    --t3-from: #8D70DA; --t3-to: #5634A8; --t3-tint: rgba(164, 135, 238, 0.15); --t3-fg: #C8B5F5;
+    --t4-from: #D9708A; --t4-to: #9E3052; --t4-tint: rgba(240, 138, 162, 0.14); --t4-fg: #F4A9BB;
+    --t5-from: #5FAE70; --t5-to: #236A37; --t5-tint: rgba(116, 197, 132, 0.14); --t5-fg: #9FDBA9;
+    --t6-from: #8A8E96; --t6-to: #4E525A; --t6-tint: rgba(176, 179, 186, 0.13); --t6-fg: #C7CAD0;
+    --scrim: rgba(0, 0, 0, 0.55);
+    color-scheme: dark;
+  }
+}
 
-  --text-primary: #1c1c1a;
-  --text-secondary: #65655e;
-  /* Small metadata must retain at least WCAG AA contrast on every light surface. */
-  --text-tertiary: #65655e;
-  --text-inverse: #fafaf9;
+/* ── Theme-independent tokens (prototype: type, radii, motion, gutter) ── */
+:root {
+  /* Fonts. --font-family is the legacy name for --font-body. */
+  --font-body: -apple-system, BlinkMacSystemFont, "PingFang SC", "HarmonyOS Sans SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, "PingFang SC", "Microsoft YaHei", monospace;
+  --font-family: var(--font-body);
 
-  /* Warm teal accent — 链接与主操作点缀，不做大面积 */
-  --accent-primary: #1a7a6d;
-  --accent-hover: #15665b;
-  --accent-subtle: rgba(26, 122, 109, 0.08);
-  --accent-text: #1a7a6d;
+  /* Type scale (prototype): 12 / 13 / 14 / 15 / 17 / 22. 15 is message prose. */
+  --fs-meta: 12px; --fs-ui: 13px; --fs-name: 14px; --fs-body: 15px; --fs-title: 17px; --fs-display: 22px;
 
-  --focus-ring: rgba(28, 28, 26, 0.3);
+  /* Radii (prototype). */
+  --r-chip: 6px; --r-btn: 10px; --r-card: 14px; --r-bubble: 20px; --r-input: 24px; --r-win: 18px;
 
-  --success: #16a34a;
-  --success-subtle: rgba(22, 163, 74, 0.07);
-  --warning: #c2750a;
-  --warning-subtle: rgba(194, 117, 10, 0.07);
-  --error: #dc2626;
-  --error-subtle: rgba(220, 38, 38, 0.07);
-  --info: #2563eb;
+  /* Motion: only transform and opacity move, 120–220 ms. */
+  --ease: cubic-bezier(.2, .7, .2, 1);
+  --t-fast: 120ms; --t-open: 200ms; --t-fade: 160ms;
 
-  --status-running: #16a34a;
-  --status-idle: #95948d;
-  --status-stopped: #cccbc6;
-  --status-error: #dc2626;
+  --gutter: max(16px, env(safe-area-inset-left), env(safe-area-inset-right));
+}
 
-  --shadow-popover: 0 4px 16px rgba(0, 0, 0, 0.08);
-  --shadow-modal: 0 16px 48px rgba(0, 0, 0, 0.12);
-  --shadow-focus: 0 0 0 2px var(--focus-ring);
+/* ── Legacy names → semantic tokens ───────────────────────
+   Declared on every theme scope so a nested [data-theme] re-resolves them. */
+:root,
+[data-theme="light"],
+[data-theme="dark"],
+.login-page {
+  --shadow-float: var(--shadow-md);
 
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.05);
-  --shadow-md: var(--shadow-popover);
-  --shadow-lg: var(--shadow-modal);
+  /* The app window is --surface (prototype .win); --page is only the backdrop behind it (body). */
+  --bg-primary: var(--surface);
+  --bg-secondary: var(--paper);
+  --bg-tertiary: var(--sunken);
+  --bg-elevated: var(--surface);
+  --bg-hover: var(--hover);
+  --bg-active: var(--active);
 
-  --notification-bar-bg: var(--accent-primary);
-  --notification-bar-text: #ffffff;
-  --notification-bar-close-hover: rgba(255, 255, 255, 0.2);
+  --border-default: var(--rule);
+  --border-subtle: var(--rule);
+  --border-strong: var(--rule-strong);
+
+  --text-primary: var(--ink);
+  --text-secondary: var(--muted);
+  /* Light --muted is 5.35:1 on --surface, 5.12:1 on --paper, 4.81:1 on --sunken and --page, 4.73:1 on --bubble and
+     4.56:1 on the 6% ink tint of a neutral thread card, so small text clears AA 4.5 on all of them.
+     (The prototype's #73726C was 4.35:1 on --sunken.) */
+  --text-tertiary: var(--muted);
+  --text-inverse: var(--btn-ink);
+
+  /* Ink is the action colour. Links stay ink; only "waits for you" is coloured. */
+  --accent-primary: var(--btn);
+  --accent-hover: var(--btn-hover);
+  --accent-subtle: var(--hover);
+  --accent-text: var(--ink);
+
+  --focus-ring: var(--focus);
+
+  --success: var(--ok);
+  --success-subtle: var(--ok-tint);
+  --warning: var(--honey);
+  --warning-subtle: var(--honey-tint);
+  --error: var(--bad);
+  --error-subtle: var(--bad-tint);
+  --info: var(--ink-2);
+
+  /* Status colours */
+  --status-running: var(--run);
+  --status-idle: var(--muted);
+  --status-stopped: var(--stop);
+  --status-error: var(--bad);
+
+  /* Floating layers carry the deeper shadows (prototype --shadow-md / --shadow-lg). */
+  --shadow-popover: var(--shadow-md);
+  --shadow-modal: var(--shadow-lg);
+  --shadow-focus: 0 0 0 2px var(--focus);
+
+  /* Notification bar */
+  --notification-bar-bg: var(--btn);
+  --notification-bar-text: var(--btn-ink);
+  --notification-bar-close-hover: color-mix(in srgb, var(--btn-ink) 18%, transparent);
 }
 
 :root {
-  /* ── Typography — 全平台中性系统栈，中英混排浑然一体 ── */
-  --font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
-    'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
-  --font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', 'Fira Code', Menlo,
-    Consolas, monospace;
-
-  /* ── Type scale — 7 档封顶；11/12/13 承担 90% 界面 ──── */
-  --text-tiny: 10px;      /* 极短 counter/badge，禁长句 */
-  --text-meta: 11px;      /* 时间戳、来源、辅助说明 */
-  --text-row: 12px;       /* 表行、文件行、次级标签、按钮 */
-  --text-body: 13px;      /* 正文、消息、输入框（全站主字号） */
+  /* ── Type scale (legacy names) — 7 档封顶 ─────────────
+     meta 12 / row 13 / body 14 / emphasis 14 / title 17 / display 22.
+     消息正文用 --fs-body (15px)，由会话页自己引用。 */
+  --text-tiny: 11px;      /* 极短 counter/badge，禁长句 */
+  --text-meta: 12px;      /* 时间戳、来源、辅助说明 */
+  --text-row: 13px;       /* 表行、文件行、次级标签、按钮 */
+  --text-body: 14px;      /* 界面正文、输入框 */
   --text-emphasis: 14px;  /* 少量强调（表单 label、组标题） */
-  --text-title: 15px;     /* 页面/面板标题，禁 hero 化 */
-  --text-display: 20px;   /* 仅空态/引导页大字，全站 ≤3 处 */
+  --text-title: 17px;     /* 页面/面板标题，禁 hero 化 */
+  --text-display: 22px;   /* 仅空态/引导页大字，全站 ≤3 处 */
 
   --leading-tiny: 1.2;
   --leading-meta: 1.35;
@@ -158,17 +246,17 @@
   --space-10: 40px;
   --space-12: 48px;
 
-  /* ── Border radius — 4 档封顶；大圆角是 AI 味的来源 ── */
-  --radius-sm: 4px;   /* chip / badge */
-  --radius-md: 6px;   /* 按钮 / 输入 / 行 */
-  --radius-lg: 8px;   /* 面板 / 卡 / 代码块 / 浮层 */
+  /* ── Border radius (legacy names) — 标签 6 / 按钮·输入 10 / 卡片 14 ── */
+  --radius-sm: var(--r-chip);   /* chip / badge */
+  --radius-md: var(--r-btn);    /* 按钮 / 输入 / 行 */
+  --radius-lg: var(--r-card);   /* 面板 / 卡 / 代码块 / 浮层 */
   --radius-full: 9999px;
   /* 兼容别名 — P5 删除 */
   --radius-xl: var(--radius-lg);
 
-  /* ── Motion — 120–160ms，只服务状态变化 ───────────── */
-  --transition-fast: 120ms ease;
-  --transition-default: 160ms ease;
+  /* ── Motion (legacy names) ────────────────────────── */
+  --transition-fast: var(--t-fast) ease;
+  --transition-default: var(--t-fade) ease;
   --transition-slow: 240ms ease;
 
   /* ── Layout ───────────────────────────────────────── */

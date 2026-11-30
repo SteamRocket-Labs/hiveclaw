@@ -63,9 +63,19 @@ vi.mock('@tanstack/react-query', () => ({
             status: 'idle',
             creator_id: 'admin-1',
             owner_user_id: 'owner-2',
+            primary_model_id: 'unknown-model-id',
             created_at: '2026-06-20T00:00:00Z',
             agent_type: 'native',
           },
+        ],
+        isLoading: false,
+        error: null,
+      };
+    }
+    if (String(queryKey[0]) === 'llm-models') {
+      return {
+        data: [
+          { id: 'model-default', provider: 'minimax', model: 'MiniMax-M3', label: 'MiniMax M3', enabled: true, is_default: true },
         ],
         isLoading: false,
         error: null,
@@ -226,5 +236,16 @@ describe('WorkspaceDigitalEmployeesSection', () => {
     expect(markup).toContain('Only company administrators can manage digital employees here.');
     expect(markup).not.toContain('AI Product Manager');
     expect(markup).not.toContain('Deactivate');
+  });
+
+  it('v3 fix items 8 & 11: shows Company default for empty or unknown primary_model_id and drops false admin-only switch copy', async () => {
+    const markup = renderToStaticMarkup(<WorkspaceDigitalEmployeesSection selectedTenantId="tenant-1" />);
+    const agentRow = markup.split('AI Product Manager')[1].split('</tr>')[0];
+    expect(agentRow).toContain('Company default');
+    expect(agentRow).not.toContain('MiniMax M3');
+
+    const zh = (await import('../../i18n/zh.json')).default;
+    expect(zh.v3Admin.employees.companyDefaultModel).toBe('公司默认');
+    expect(zh.v3Admin.employees.changeModelDesc).not.toContain('只有管理员可以切换');
   });
 });

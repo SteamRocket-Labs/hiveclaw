@@ -419,6 +419,22 @@ export interface CapabilityPolicyUpdate {
   conditions?: Record<string, unknown>;
 }
 
+export type AutomaticCheckStatus = 'pending_approval' | 'approved' | 'disabled';
+
+export interface AutomaticCheck {
+  id: string;
+  name: string;
+  event: string;
+  description: string;
+  status: AutomaticCheckStatus;
+  created_by: { id: string; name: string | null } | null;
+  created_at: string;
+}
+
+export interface TenantLoginSettings {
+  invite_code_join_enabled: boolean;
+}
+
 export type CapabilityPolicyQuery = string | { agentId?: string | null; tenantId?: string | null } | undefined;
 
 function capabilityPolicyQuerySuffix(query?: CapabilityPolicyQuery): string {
@@ -607,4 +623,18 @@ export const enterpriseApi = {
     del<{ id: string; revoked: boolean }>(`/enterprise/approvals/${id}/reviewers/${grantId}`),
   resolveApproval: (id: string, data: { action: string }) =>
     post<unknown>(`/enterprise/approvals/${id}/resolve`, data),
+
+  /** Automatic checks */
+  listAutomaticChecks: (tenantId?: string) =>
+    get<AutomaticCheck[]>(`/enterprise/automatic-checks${tenantQuerySuffix(tenantId)}`),
+  approveAutomaticCheck: (id: string, tenantId?: string) =>
+    post<AutomaticCheck>(`/enterprise/automatic-checks/${encodeURIComponent(id)}/approve${tenantQuerySuffix(tenantId)}`),
+  disableAutomaticCheck: (id: string, tenantId?: string) =>
+    post<AutomaticCheck>(`/enterprise/automatic-checks/${encodeURIComponent(id)}/disable${tenantQuerySuffix(tenantId)}`),
+
+  /** Login settings */
+  getLoginSettings: (tenantId?: string) =>
+    get<TenantLoginSettings>(`/enterprise/login-settings${tenantQuerySuffix(tenantId)}`),
+  updateLoginSettings: (data: TenantLoginSettings, tenantId?: string) =>
+    put<TenantLoginSettings>(`/enterprise/login-settings${tenantQuerySuffix(tenantId)}`, data),
 };

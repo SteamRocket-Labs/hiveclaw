@@ -9,6 +9,7 @@ import RunDisclosureBlock from './RunDisclosureBlock';
 import SlashCommandMenu from './SlashCommandMenu';
 import { AssistantMessageBody } from './CanonicalCardAssistantSupplement';
 import { sessionTitleForUser } from '../session-workbench/sessionTitlePresentation';
+import { openRun } from './runDisclosureTestHelpers';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: i18n.t.bind(i18n), i18n }) }));
 vi.mock('@tanstack/react-query', () => ({ useQuery: () => ({ data: [
@@ -52,8 +53,9 @@ it.each([JSON.stringify(recall), JSON.stringify(availability, null, 2),
     const { container } = render(<RunDisclosureBlock timeline={{ id: 'run', status: 'running', steps: [{
       id: 'step', kind: 'tool', title: 'Tool call', status: 'done', visibility: 'visible', details,
     }] }} />);
-    fireEvent.click(container.querySelector('.run-tool-group-toggle')!);
-    fireEvent.click(container.querySelector('.run-tool-history-toggle')!);
+    // v3: the run's line opens its flat rows; there is no per-step or tool-group toggle.
+    openRun(container);
+    // v3: no per-row toggle; a tool step is one sentence in the open run.
     expect(container.textContent).toContain(result.includes(recall.schema) ? recall.message : availability.message);
     if (result.includes(recall.schema) && result.includes(availability.schema)) expect(container.textContent).toContain(availability.message);
     expect(container.textContent).not.toMatch(/hive\.|schema|status|code|retryable|T0|explicit_|[{}]/);
@@ -66,21 +68,27 @@ it.each(['', '❌ save_memory failed.\n\n'])('projects a save-memory error even 
   const { container } = render(<RunDisclosureBlock timeline={{ id: 'save', status: 'running', steps: [{
     id: 'step', kind: 'tool', title: 'Tool call', status: 'done', visibility: 'visible', details: { toolName: 'save_memory', result },
   }] }} />);
-  fireEvent.click(container.querySelector('.run-tool-group-toggle')!);
-  fireEvent.click(container.querySelector('.run-tool-history-toggle')!);
+  // v3: the run's line opens its flat rows; there is no per-step or tool-group toggle.
+  openRun(container);
+  // v3: no per-row toggle; a tool step is one sentence in the open run.
   expect(container.textContent).toContain(zh.agent.chat.disclosure.failure.unavailable);
   expect(container.textContent).not.toMatch(/tool_error|English|retryable|[{}]/);
 });
 
+const elapsedStep = { id: 'read', kind: 'file' as const, title: 'Read file', status: 'done' as const, visibility: 'visible' as const,
+  details: { toolName: 'read_file', args: { path: 'a.md' } } };
+
 it.each([[301000, '5 分 1 秒'], [921000, '15 分 21 秒'], [60000, '1 分钟'], [1000, '1 秒']] as const)(
   'formats the mounted run duration %s in Chinese', (durationMs, expected) => {
-    const { container } = render(<RunDisclosureBlock timeline={{ id: 'elapsed', status: 'done', durationMs, steps: [] }} />);
+    // v3: a settled run with nothing to report draws no line, so give it one step to summarize.
+    const { container } = render(<RunDisclosureBlock timeline={{ id: 'elapsed', status: 'done', durationMs, steps: [elapsedStep] }} />);
     expect(container.textContent).toContain(expected);
   },
 );
 it('keeps English duration units in the English UI', async () => {
   await i18n.changeLanguage('en');
-  const { container } = render(<RunDisclosureBlock timeline={{ id: 'elapsed', status: 'done', durationMs: 301000, steps: [] }} />);
+  // v3: a settled run with nothing to report draws no line, so give it one step to summarize.
+  const { container } = render(<RunDisclosureBlock timeline={{ id: 'elapsed', status: 'done', durationMs: 301000, steps: [elapsedStep] }} />);
   expect(container.textContent).toContain('5m 1s');
 });
 

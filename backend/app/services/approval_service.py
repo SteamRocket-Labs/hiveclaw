@@ -28,6 +28,8 @@ from app.services.approval_ticket import (
     restore_approval_execution_envelope,
 )
 
+MAX_APPROVAL_AGE = timedelta(days=7)
+
 
 def _same_uuid(left: object, right: object) -> bool:
     if left is None or right is None:
@@ -363,12 +365,10 @@ class ApprovalService:
 
         # Honor decision deadlines after authorization. Tool tickets retain the
         # needs_reapproval continuation below; keep the legacy seven-day cap.
-        from datetime import timedelta
-
         now = datetime.now(timezone.utc)
         deadline = getattr(approval, "expires_at", None)
         expired_decision = deadline is not None and deadline <= now and not getattr(approval, "tool_name", None)
-        if expired_decision or (approval.created_at and (now - approval.created_at) > timedelta(days=7)):
+        if expired_decision or (approval.created_at and (now - approval.created_at) > MAX_APPROVAL_AGE):
             approval.status = "rejected"
             approval.execution_status = "rejected"
             approval.resolved_at = datetime.now(timezone.utc)

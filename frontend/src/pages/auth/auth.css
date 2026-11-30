@@ -1,0 +1,162 @@
+/* ═══════════════════════════════════════════════════════
+   v3 sign-in · the prototype's calm look (paper, ink, one thin rule) on v3 tokens.
+   There is no prototype state for it. Same markup as before; these rules sit on
+   .login-page.v3-auth so they win over the older .login-* rules in index.css.
+   ═══════════════════════════════════════════════════════ */
+
+.login-page.v3-auth {
+  background: var(--surface);
+}
+
+/* Brand column: paper, no dark hero, no hexagon grid. */
+.login-page.v3-auth .login-brand-panel {
+  flex: 0 0 440px;
+  padding: 48px;
+  background: var(--paper);
+  color: var(--ink);
+  border-right: 1px solid var(--rule);
+}
+.login-page.v3-auth .login-brand-lockup {
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.login-page.v3-auth .login-hex-mark {
+  width: 28px;
+  height: 28px;
+  clip-path: none;
+  border-radius: 8px;
+  background: linear-gradient(150deg, var(--ink-from), var(--ink-to));
+  color: #FFFFFF;
+}
+.login-page.v3-auth .login-brand-copy h1 {
+  font-size: 28px;
+  line-height: 1.35;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+}
+.login-page.v3-auth .login-brand-copy h1 span { color: inherit; }
+.login-page.v3-auth .login-brand-copy p {
+  margin-top: 16px;
+  color: var(--muted);
+  font-size: var(--fs-body);
+  line-height: 1.75;
+}
+.login-page.v3-auth .login-brand-chips { margin-top: 24px; }
+.login-page.v3-auth .login-brand-chips span {
+  padding: 1px 10px;
+  border: 0;
+  background: var(--sunken);
+  color: var(--ink-2);
+  font-family: inherit;
+  font-size: var(--fs-meta);
+  line-height: 1.6;
+  font-weight: 500;
+}
+.login-page.v3-auth .login-brand-footer { color: var(--muted); font-size: var(--fs-meta); }
+
+/* Form column. */
+.login-page.v3-auth .login-auth-surface { background: var(--surface); }
+.login-page.v3-auth .login-lang-button {
+  height: 32px;
+  border: 0;
+  border-radius: var(--r-btn);
+  box-shadow: 0 0 0 1px var(--rule-strong), var(--shadow-xs);
+  font-size: var(--fs-ui);
+  font-weight: 500;
+}
+.login-page.v3-auth .login-mode-switch {
+  padding: 3px;
+  border-radius: 11px;
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+.login-page.v3-auth .login-mode-switch button {
+  height: 28px;
+  padding: 0 14px;
+  border-radius: 8px;
+  font-size: var(--fs-ui);
+  color: var(--muted);
+}
+.login-page.v3-auth .login-mode-switch button.active {
+  color: var(--ink);
+  font-weight: 500;
+  box-shadow: 0 0 0 1px var(--rule), var(--shadow-xs);
+}
+.login-page.v3-auth .login-form-title {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+}
+.login-page.v3-auth .login-form-subtitle { font-size: var(--fs-ui); line-height: 1.7; }
+.login-page.v3-auth .login-error {
+  border: 0;
+  border-radius: var(--r-card);
+  box-shadow: inset 0 0 0 1px var(--bad-line);
+  font-size: var(--fs-ui);
+}
+.login-page.v3-auth .login-field label {
+  font-family: inherit;
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}
+.login-page.v3-auth .login-field input,
+.login-page.v3-auth .login-field select {
+  height: 40px;
+  border: 0;
+  border-radius: var(--r-btn);
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--rule-strong);
+  font-size: var(--fs-name);
+}
+.login-page.v3-auth .login-field input:focus,
+.login-page.v3-auth .login-field select:focus {
+  box-shadow: 0 0 0 1.5px var(--ink-2);
+}
+.login-page.v3-auth .login-submit {
+  height: 40px;
+  border-radius: var(--r-btn);
+  background: var(--btn);
+  border-color: var(--btn);
+  color: var(--btn-ink);
+  font-size: var(--fs-name);
+  font-weight: 500;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 1px 2px rgba(0, 0, 0, 0.16);
+}
+.login-page.v3-auth .login-submit:hover:not(:disabled) {
+  background: var(--btn-hover);
+  border-color: var(--btn-hover);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 1px 2px rgba(0, 0, 0, 0.16);
+}
+.login-page.v3-auth .login-submit-secondary {
+  background: var(--surface);
+  border: 0;
+  color: var(--ink);
+  box-shadow: 0 0 0 1px var(--rule-strong), var(--shadow-xs);
+}
+.login-page.v3-auth .login-submit-secondary:hover:not(:disabled) {
+  background: var(--sunken);
+  box-shadow: 0 0 0 1px var(--rule-strong), var(--shadow-xs);
+}
+.login-page.v3-auth .login-sso-mark { clip-path: none; border-radius: 5px; }
+.login-page.v3-auth .login-divider { margin: 20px 0; }
+.login-page.v3-auth .login-divider em { font-family: inherit; font-size: var(--fs-meta); color: var(--muted); }
+.login-page.v3-auth .login-switch { font-size: var(--fs-ui); color: var(--muted); }
+.login-page.v3-auth .login-switch a { color: var(--ink); font-weight: 500; text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 3px; }
+.login-page.v3-auth .login-legal { font-size: var(--fs-meta); color: var(--muted); }
+
+/* Phones: the brand becomes a quiet header above the form; no horizontal scroll. */
+@media (max-width: 860px) {
+  .login-page.v3-auth .login-brand-panel {
+    flex: none;
+    min-height: 0;
+    padding: 24px 24px 0;
+    border-right: 0;
+    border-bottom: 0;
+    background: var(--surface);
+  }
+  .login-page.v3-auth .login-brand-copy,
+  .login-page.v3-auth .login-brand-footer { display: none; }
+  .login-page.v3-auth .login-auth-surface { align-items: flex-start; padding: 28px 24px 40px; }
+  .login-page.v3-auth .login-lang-button { top: 18px; right: 20px; }
+}

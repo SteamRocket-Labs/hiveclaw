@@ -50,10 +50,10 @@ def _client(monkeypatch, *, user=None, agent=None):
     return TestClient(app, raise_server_exceptions=False), fake_db, user, agent
 
 
-def _personal_client(monkeypatch, *, user=None):
+def _personal_client(monkeypatch, *, user=None, db=None):
     app = FastAPI()
     app.include_router(agent_knowledge_api.personal_router)
-    fake_db = _FakeDB()
+    fake_db = db or _FakeDB()
     user = user or SimpleNamespace(id=uuid4(), role="member", tenant_id=uuid4(), is_active=True)
 
     async def override_user():
@@ -257,6 +257,121 @@ def test_current_user_personal_knowledge_file_import_uses_owner_scope(monkeypatc
     assert captured["data"] == b"<h1>Report</h1>"
     assert response.json()["status"] == "queued"
     assert background_calls == [{"tenant_id": user.tenant_id, "owner_user_id": owner_id}]
+
+
+class _RecordingDB(_FakeDB):
+    """Commit counter plus just enough session surface for the real import service."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.added: list[object] = []
+
+    def add(self, obj) -> None:
+        self.added.append(obj)
+
+    async def flush(self) -> None:
+        return None
+
+    async def execute(self, statement):
+        # A document is found by its source digest, a job by its document id.
+        entity = statement.column_descriptions[0]["entity"]
+        bound = list(statement.compile().params.values())
+        rows = [
+            obj
+            for obj in self.added
+            if isinstance(obj, entity)
+            and (getattr(obj, "source_sha256", None) or getattr(obj, "document_id", None)) in bound
+        ]
+        return SimpleNamespace(scalar_one_or_none=lambda: rows[0] if rows else None)
+
+    def rows(self, model) -> list:
+        return [obj for obj in self.added if isinstance(obj, model)]
+
+
+def _real_import_client(monkeypatch, tmp_path):
+    from app.services.personal_knowledge_service import PersonalKnowledgeService
+
+    async def no_worker(**kwargs):
+        return None
+
+    monkeypatch.setattr(
+        agent_knowledge_api,
+        "PersonalKnowledgeService",
+        lambda: PersonalKnowledgeService(data_root=tmp_path),
+        raising=False,
+    )
+    monkeypatch.setattr(agent_knowledge_api, "_process_current_user_personal_import_jobs", no_worker)
+    db = _RecordingDB()
+    client, fake_db, _user = _personal_client(monkeypatch, db=db)
+    return client, fake_db
+
+
+def _post_import(client, filename: str, content_type: str, data: bytes = b"payload bytes"):
+    return client.post(
+        "/knowledge/personal/imports",
+        data={"agent_searchable": "true", "sensitivity": "internal"},
+        files={"file": (filename, io.BytesIO(data), content_type)},
+    )
+
+
+def test_personal_file_import_refuses_unsupported_file_type_on_the_first_press(monkeypatch, tmp_path):
+    from app.models.knowledge import KnowledgeDocument, KnowledgeIndexJob
+
+    for filename, content_type, ext in [
+        ("bundle.zip", "application/zip", ".zip"),
+        ("anim.gif", "image/gif", ".gif"),
+        ("archive.bin", "application/octet-stream", ".bin"),
+    ]:
+        client, fake_db = _real_import_client(monkeypatch, tmp_path)
+
+        response = _post_import(client, filename, content_type, data=filename.encode())
+
+        body = response.json()
+        assert response.status_code == 200, filename
+        assert body["status"] == "failed", filename
+        assert body["error_code"] == "unsupported_file_type", filename
+        assert body["warnings"] == [f"unsupported_file_type:{ext}"], filename
+        assert [doc.status for doc in fake_db.rows(KnowledgeDocument)] == ["failed"], filename
+        assert [job.status for job in fake_db.rows(KnowledgeIndexJob)] == ["failed"], filename
+        assert fake_db.commit_count == 1, filename
+        assert list(tmp_path.rglob("*")) == [], filename
+
+
+def test_personal_file_import_second_press_of_the_same_unsupported_file_returns_the_same_document(
+    monkeypatch, tmp_path
+):
+    from app.models.knowledge import KnowledgeDocument, KnowledgeIndexJob
+
+    client, fake_db = _real_import_client(monkeypatch, tmp_path)
+
+    first = _post_import(client, "archive.bin", "application/octet-stream").json()
+    second = _post_import(client, "archive.bin", "application/octet-stream").json()
+
+    assert first["status"] == "failed"
+    assert second["status"] == "failed"
+    assert second["document_id"] == first["document_id"]
+    assert len(fake_db.rows(KnowledgeDocument)) == 1
+    assert len(fake_db.rows(KnowledgeIndexJob)) == 1
+    assert list(tmp_path.rglob("*")) == []
+
+
+def test_personal_file_import_still_queues_supported_documents_and_media(monkeypatch, tmp_path):
+    from app.models.knowledge import KnowledgeDocument, KnowledgeIndexJob
+
+    client, fake_db = _real_import_client(monkeypatch, tmp_path)
+
+    document = _post_import(client, "report.html", "text/html", data=b"<h1>Report</h1>").json()
+    media = _post_import(client, "voice.mp3", "audio/mpeg", data=b"ID3 audio").json()
+
+    for body in (document, media):
+        assert body["status"] == "queued"
+        assert body["error_code"] is None
+        assert body["warnings"] == []
+    assert [doc.status for doc in fake_db.rows(KnowledgeDocument)] == ["queued", "queued"]
+    jobs = fake_db.rows(KnowledgeIndexJob)
+    assert [(job.stage, job.status) for job in jobs] == [("queued", "queued"), ("queued", "queued")]
+    spooled = sorted(path.name for path in tmp_path.rglob("*") if path.is_file())
+    assert spooled == ["report.html", "voice.mp3"]
 
 
 def test_current_user_personal_knowledge_url_import_and_jobs(monkeypatch):

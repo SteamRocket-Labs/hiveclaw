@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import zh from '../../i18n/zh.json';
 import { translateFromCatalog } from '../../test/i18nMock';
 import RunDisclosureBlock from '../agent-detail/RunDisclosureBlock';
+import { openRun } from '../agent-detail/runDisclosureTestHelpers';
 import type { AgentChatMessage, ChatTranscriptEventPayload } from '../agent-detail/chatRuntime';
 import { composeMixedPlaneSessionMessages, createCompatibilityMessageTimeline, hydrateSessionTranscriptEvents } from '../agent-detail/sessionEventConsumer';
 import { applyTranscriptToSessionRuntime, type SessionTranscriptApplierDeps } from '../agent-detail/sessionTranscriptApplier';
@@ -136,7 +137,8 @@ it.each([[127, ['read-1', 'check-1']], [168, ['check-2']], [190, ['read-2']]] as
       for (const id of ids) expect(run.timeline.steps.find(step => step.id === id)?.status).toBe('running');
       expect(runs(model).filter(cell => cell.runId === 'continuation')).toHaveLength(1);
       const view = render(<RunDisclosureBlock timeline={run.timeline} />);
-      fireEvent.click(view.container.querySelector('.run-disclosure-header')!);
+      // v3: the running run's live line opens the steps so far.
+      openRun(view.container);
       expect(view.container.querySelector('[data-status="interrupted"]')).toBeNull();
       expect(view.container.textContent).not.toContain('已中断');
       view.unmount();

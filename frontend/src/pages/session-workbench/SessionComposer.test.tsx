@@ -78,21 +78,27 @@ describe('SessionComposer', () => {
     expect(markup).toContain('aria-live="polite"');
     expect(markup).toContain('42%');
     expect(markup).toContain('data-testid="session-composer-stop"');
-    expect(markup).toContain('data-testid="session-composer-send"');
+    // v3: while a run is going the send button shows only when a follow-up can be sent; an upload in progress cannot,
+    // so only Stop is left. With a typed follow-up and nothing uploading, Send and Stop sit side by side.
+    expect(markup).not.toContain('data-testid="session-composer-send"');
+    const followUp = renderComposer({ running: true, value: 'and then?' });
+    expect(followUp).toContain('data-testid="session-composer-stop"');
+    expect(followUp).toContain('data-testid="session-composer-send"');
   });
 
   it('renders Goal as a first-class mutually visible intent switch', () => {
     const markup = renderComposer({ goalModeRequested: true });
 
     expect(markup).toContain('data-testid="session-composer-action-goal-switch"');
-    expect(markup).toContain('aria-label="Goal mode"');
+    // v3: relabeled Keep going until done (was "Goal mode")
+    expect(markup).toContain('aria-label="Keep going until done"');
     expect(markup).toContain('aria-checked="true"');
-    expect(markup).toContain('Create a durable goal and start its first turn');
+    expect(markup).toContain('The next message becomes a goal that runs until it is finished');
   });
 
   it('does not advertise Goal mode on transports without the durable Goal contract', () => {
     const markup = renderComposer({ goalModeAvailable: false });
 
-    expect(markup).not.toContain('Goal mode');
+    expect(markup).not.toContain('Keep going until done'); // v3: was "Goal mode"
   });
 });

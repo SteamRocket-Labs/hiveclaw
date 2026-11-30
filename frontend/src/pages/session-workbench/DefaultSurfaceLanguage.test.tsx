@@ -35,6 +35,7 @@ vi.mock('react-i18next', () => ({
 
 import { parseUserAttachment } from '../agent-detail/chatAttachments';
 import RunDisclosureBlock from '../agent-detail/RunDisclosureBlock';
+import { openRun } from '../agent-detail/runDisclosureTestHelpers';
 import { buildRunTimelineFromMessages } from '../agent-detail/chatDisclosureReducer';
 import SessionPermissionActions from '../agent-detail/SessionPermissionActions';
 import { ArtifactCards } from '../agent-detail/ArtifactSurface';
@@ -607,20 +608,26 @@ describe('default screen language (B2)', () => {
       { role: 'tool_call', content: '', id: 't3', toolName: 'spawn_subagent', toolArgs: { task: '检查数据' }, toolMeta: { kind: 'runtime_step', stepId: 'step-3', toolCallId: 'call-3', status: 'running', durationMs: 800, visibility: 'collapsed' }, toolStatus: 'running', toolResult: 'ok', timestamp: '2026-11-04T12:00:03Z' },
     ];
     const timeline = buildRunTimelineFromMessages(messages, { turnStartedAt: '2026-11-04T12:00:00Z', activeRun: true });
-    const markup = renderToStaticMarkup(<RunDisclosureBlock timeline={timeline} />);
-    const text = visibleSurface(markup);
+    // v3: a running block is one live line; opening it lists the rows (a step count is no longer shown).
+    // The clock sits seconds after the fixture's start, so no step has run long enough to ask "wait or stop".
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-04T12:00:05Z'));
+    const view = render(<RunDisclosureBlock timeline={timeline} />);
+    openRun(view.container);
+    const text = visibleSurface(view.container.innerHTML);
+    vi.useRealTimers();
     // The creation step uses the same words as the approval card.
     expect(text).toContain('创建数字员工');
     // Sub-agent steps are zh (the old key mismatch rendered English).
     expect(text).toContain('子任务');
     expect(text).not.toContain('Sub-agent');
-    // A retrieval row that names nothing is not a row: no generic "工具"
-    // label and no orphan "已调用工具" group, but the step count still
-    // carries it.
+    // A retrieval row that names nothing is not a generic "工具" row and there is no orphan "已调用工具"
+    // group; v3 lists each of the three steps as its own plain row instead of counting them.
     expect(text).not.toContain('工具');
     expect(text).not.toContain('已调用工具');
-    expect(text).toContain('3 个步骤');
+    expect(view.container.querySelectorAll('[data-testid="run-disclosure-step"]')).toHaveLength(3);
     expect(findInternalWords(text)).toEqual([]);
+    view.unmount();
   });
 
   it('keeps every step reachable with member labels and hides raw generic payloads', () => {
@@ -633,17 +640,10 @@ describe('default screen language (B2)', () => {
     render(<RunDisclosureBlock timeline={timeline} />);
     // A failed run opens for attention; every step remains reachable.
     expect(document.querySelector('button.run-disclosure-header')?.getAttribute('aria-expanded')).toBe('true');
-    // The folded nameless steps live behind the quiet "…" group: open it.
-    const group = screen.getByTestId('run-disclosure-tool-group') as HTMLDetailsElement;
-    group.open = true;
-    const rows = group.querySelectorAll<HTMLButtonElement>('.run-tool-history-toggle');
-    expect(rows).toHaveLength(2);
-    for (const [index, row] of Array.from(rows).entries()) {
-      expect(row.textContent).toContain(['查看工作资料', '使用已连接的应用'][index]);
-      fireEvent.click(row);
-      expect(row.getAttribute('aria-expanded')).toBe('true');
-    }
-    fireEvent.click(screen.getByRole('button', { name: /联系同事/ }));
+    // v3: there is no folded "…" group; the three steps are flat rows, each one plain sentence.
+    const rows = screen.getAllByTestId('run-disclosure-step');
+    expect(rows).toHaveLength(3);
+    ['查看工作资料', '使用已连接的应用', '联系同事'].forEach((words, index) => expect(rows[index].textContent).toContain(words));
     expect(document.body.textContent).not.toMatch(/read_context_resource|call_mcp_tool|send_message_to_agent|MCP RESULT|INDEX CONTENT|weather|toolName|rawResult/);
     expect(document.body.textContent).not.toMatch(/private_content|tool_name|"ref"/);
     // X3b item 2: the member fallback is a typed status sentence, never raw prose.

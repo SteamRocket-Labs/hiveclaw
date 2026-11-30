@@ -1,14 +1,22 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { chatApi } from '../../api/domains/chat';
+import { IconHandStop } from '@tabler/icons-react';
+import { chatApi, type SessionApproval } from '../../api/domains/chat';
+import { useAuthStore } from '../../stores';
 import ApprovalRequestSummary from '../../components/ApprovalRequestSummary';
 import { approvalContinuationPresentation, approvalExecutionPresentation } from '../../utils/approvalExecution';
+import { formatClock, ReceiptFold } from './ReceiptFold';
+import './v3Cards.css';
+
+// The approval projection also carries who decided and when (backend session_approval_projection).
+type DecidedApproval = SessionApproval & { resolved_at?: string | null; resolved_by?: string | null };
 
 export default function InlineApprovalCard({ agentId, sessionId, approvalId, authorityKey }: {
   agentId: string; sessionId: string; approvalId: string; authorityKey?: string;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const viewerId = useAuthStore((state) => state.user?.id);
   const client = useQueryClient();
   const [actionError, setActionError] = useState<string | null>(null);
   const key = ['session-approval', agentId, sessionId, approvalId, authorityKey || 'session'] as const;
@@ -50,29 +58,61 @@ export default function InlineApprovalCard({ agentId, sessionId, approvalId, aut
   const data = query.data;
   const execution = approvalExecutionPresentation(data);
   const continuation = approvalContinuationPresentation(data);
-  const canDecide = data.can_resolve && data.status === 'pending' && !query.isError;
+  // A failed poll must not fold a waiting card into a receipt: the card stays, its buttons wait (below) and the
+  // retry note shows until the next poll succeeds.
+  const canDecide = data.can_resolve && data.status === 'pending';
   // The requester is not the approver: one plain line, no approval machinery
   // (P3). Only the responsible approver sees the decision card.
   if (data.status === 'pending' && !data.can_resolve) {
     return <p role="status">{t('agent.chat.approval.waiting', 'Waiting for the responsible approver.')}</p>;
   }
-  return <div className="card card-pad-sm" style={{ display: 'grid', gap: '8px' }}>
+  const rejected = String(data.status).toLowerCase() === 'rejected';
+  const failureTone = ['failed', 'needs_reconciliation', 'needs_reapproval'].includes(data.execution_status || '');
+  const inFlight = data.status === 'pending' || ['queued', 'executing'].includes(data.execution_status || '');
+  const decided = data as DecidedApproval;
+  const clock = formatClock(decided.resolved_at, i18n?.language || 'en');
+  // "You" is written only when the decider is known to be the viewer; an unknown decider reads without a name.
+  const byYou = Boolean(decided.resolved_by && viewerId && decided.resolved_by === viewerId);
+  const when = clock ? (rejected
+    ? t(byYou ? 'v3Cards.approval.youDeclinedAt' : 'v3Cards.approval.declinedAt', byYou ? 'You declined at {{time}}' : 'Declined at {{time}}', { time: clock })
+    : t(byYou ? 'v3Cards.approval.youApprovedAt' : 'v3Cards.approval.approvedAt', byYou ? 'You approved at {{time}}' : 'Approved at {{time}}', { time: clock })) : '';
+  const details = <>
     <strong>{t('agent.chat.approval.title', 'Company approval')}</strong>
     <ApprovalRequestSummary approval={data} showDetails />
-    <div role="status">{t(`approvalExecution.${execution.key}`, execution.label)}</div>
     {continuation && <div>{t(`approvalContinuation.${continuation.reasonKey || continuation.status}`, continuation.label)}</div>}
+  </>;
+  const problems = <>
     {actionError && <div role="alert">{actionError}</div>}
     {query.isError && <div role="alert">
       {t('agent.chat.approval.loadFailed', 'Approval status could not load.')}
       <button type="button" className="btn btn-secondary" onClick={() => void query.refetch()}>{t('common.retry', 'Retry')}</button>
     </div>}
-    {canDecide && <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+  </>;
+  // v3: a decision becomes one past-tense receipt line that opens to the exact request; a failed or stuck
+  // execution stays open because it needs a look.
+  if (!canDecide) {
+    return <div className="v3c-receipt-wrap">
+      <ReceiptFold tone={rejected ? 'no' : failureTone || inFlight ? 'wait' : 'ok'} time={when} open={failureTone}
+        label={t(`approvalExecution.${execution.key}`, execution.label)}>
+        {details}
+      </ReceiptFold>
+      {problems}
+    </div>;
+  }
+  return <div className="v3c-ask">
+    <div className="v3c-ask-head"><IconHandStop size={15} aria-hidden="true" /><strong>{t('agent.chat.approval.title', 'Company approval')}</strong></div>
+    <ApprovalRequestSummary approval={data} showDetails />
+    <div role="status">{t(`approvalExecution.${execution.key}`, execution.label)}</div>
+    {continuation && <div>{t(`approvalContinuation.${continuation.reasonKey || continuation.status}`, continuation.label)}</div>}
+    {problems}
+    <div className="v3c-ask-actions">
       {(['approve', 'reject'] as const).map((action) => <button key={action} type="button"
-        className={`btn ${action === 'approve' ? 'btn-primary' : 'btn-danger'}`}
-        disabled={resolve.isPending || query.isFetching}
+        className={`btn ${action === 'approve' ? 'btn-primary' : 'btn-secondary'}`}
+        disabled={resolve.isPending || query.isFetching || query.isError}
         onClick={() => { setActionError(null); resolve.mutate(action); }}>
         {action === 'approve' ? t('agent.approvals.approve', 'Approve') : t('agent.approvals.reject', 'Reject')}
       </button>)}
-    </div>}
+    </div>
+    <p className="v3c-ask-why">{t('v3Cards.approval.whyCompany', 'Why we ask: this step needs the responsible approver before it runs.')}</p>
   </div>;
 }

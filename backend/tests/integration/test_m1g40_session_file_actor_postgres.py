@@ -54,6 +54,34 @@ async def _call(n, operation, path, **kwargs):
     )
 
 
+async def test_quarantined_t0_projections_keep_native_and_browser_session_access(native_workspace, owner_sessionmaker):  # noqa: F811
+    from app.memory.t0.ledger import seal_t0_session_segment
+    from tests.scripts.test_storage_staging import _reviewed, _run
+
+    n = native_workspace
+    root = n.root.parent
+    own, foreign, paths = await _files(n, owner_sessionmaker, "t0")
+    for session in (own, foreign):
+        seal_t0_session_segment(agent_id=n.agent, session_id=session, reason="complete", data_root=root)
+    original = (n.root / paths[own]).read_bytes()
+    manifest = await _run(root, "t0-projection", "--dry-run")
+    applied = await _run(root, "t0-projection", "--apply", *_reviewed(root, manifest), "--confirm")
+    assert applied["processed_count"] == 2 and not applied["skipped"]
+
+    for operation in ("fs_read.text", "fs_read.document"):
+        result = await _call(n, operation, paths[own])
+        assert "OWN_PRIVATE_EVIDENCE_TAIL" in result, result
+        denied = await _call(n, operation, paths[foreign])
+        assert "auth_or_permission" in denied and "OTHER_REQUESTER_PRIVATE_EVIDENCE" not in denied, denied
+    for endpoint in ("content", "download"):
+        url = f"/agents/{n.agent}/files/{endpoint}"
+        response = await n.client.get(url, params={"path": paths[own]})
+        assert response.status_code == 200, response.text
+        assert (response.json()["content"].encode() if endpoint == "content" else response.content) == original
+        assert (await n.client.get(url, params={"path": paths[foreign]})).status_code == 403
+    assert all(not (n.root / path).exists() for path in paths.values())
+
+
 @pytest.mark.parametrize("kind", ["t0", "t2", "legacy"])
 @pytest.mark.parametrize(
     "operation",

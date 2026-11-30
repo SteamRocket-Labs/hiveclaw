@@ -14,7 +14,7 @@ const McpOAuthSettings = lazy(() => import('../../components/McpOAuthSettings'))
 
 const MCP_STATUS_COLORS: Record<string, string> = {
   connected: 'var(--success)',
-  needs_auth: 'var(--warning)',
+  pending_review: 'var(--warning)', needs_auth: 'var(--warning)',
   expired: 'var(--warning)',
   failed: 'var(--error)',
   error: 'var(--error)',

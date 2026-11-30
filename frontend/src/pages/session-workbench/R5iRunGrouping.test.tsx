@@ -74,7 +74,10 @@ it.each(['done', 'idle'])('omits empty completed follow-up disclosures after cre
     terminal('card-followup', 'completed', 'card-turn')], phase);
   expect(runs(model).filter(cell => cell.timeline.status === 'done' && cell.timeline.steps.length === 0)).toEqual([]);
   expect(model.cells.some(cell => cell.kind === 'assistant_final' && cell.id === 'followup-answer')).toBe(true);
-  expect(mount(model).getAllByTestId('run-disclosure-block')).toHaveLength(2);
+  // v3 fix: the creation run holds only the hr_preview card step (presentation "external"), which is not a row, so it
+  // draws no block (an empty "完成" line would add nothing); the one block is the follow-up run's, whose runtime
+  // event carries "The first task is done." and is a row. (The earlier v3 comment had the two runs the wrong way round.)
+  expect(mount(model).getAllByTestId('run-disclosure-block')).toHaveLength(1);
 });
 
 it('keeps distinct runs distinct when they have member-visible work after an answer', () => {
@@ -83,7 +86,8 @@ it('keeps distinct runs distinct when they have member-visible work after an ans
   expect(runs(model).map(cell => cell.runId)).toEqual(['run', 'second-run']);
 });
 
-it.each([['killed', 'cancelled', '已停止'], ['failed', 'failed', '失败']] as const)('keeps a zero-step %s run visible', (lifecycle, status, label) => {
+// v3: a run that did not finish reads 没做完 on its line (the header, owned by the shell slice, keeps its own word).
+it.each([['killed', 'cancelled', '已停止'], ['failed', 'failed', '没做完']] as const)('keeps a zero-step %s run visible', (lifecycle, status, label) => {
   const model = build([user, terminal('run', lifecycle)], 'idle');
   expect(runs(model)).toHaveLength(1);
   expect(runs(model)[0].timeline).toMatchObject({ status, steps: [] });
@@ -113,7 +117,8 @@ it.each(['done', 'idle'])('keeps zero-step needs_reconciliation visibly failed (
   const model = build([user, terminal('run', 'needs_reconciliation')], phase);
   expect(runs(model)).toHaveLength(1);
   expect(runs(model)[0].timeline).toMatchObject({ status: 'failed', steps: [] });
-  expect(mount(model).getAllByText('失败')).toHaveLength(1);
+  // v3: a run that did not finish reads 没做完 on its line.
+  expect(mount(model).getAllByText('没做完')).toHaveLength(1);
 });
 
 it.each(['done', 'idle'])('projects the captured creation transcript without split or empty completed runs (%s)', phase => {

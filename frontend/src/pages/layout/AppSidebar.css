@@ -1,0 +1,280 @@
+/* ═══════════════════════════════════════════════════════
+   v3 colleague list (sidebar) · design.html .roster / .r-* (lines 232, 264–289)
+   248px wide; one thin rule between it and the conversation. Phones (<= 760px)
+   and "one colleague" turn it into a panel that opens over the page.
+   ═══════════════════════════════════════════════════════ */
+
+.v3-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.v3-dot {
+  display: inline-block;
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+  vertical-align: 1px;
+}
+.v3-dot.is-run { background: var(--run); }
+.v3-dot.is-honey { background: var(--honey-soft); }
+
+.v3-roster {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  width: 248px;
+  min-width: 0;
+  overflow: auto;
+  background: var(--paper);
+  border-right: 1px solid var(--rule);
+  font-size: var(--fs-ui);
+}
+.v3-roster.collapsed { display: none; }
+.v3-roster:focus-visible { outline: none; }
+.has-notification-bar .v3-roster { top: 32px; }
+
+/* Panel over the page: one colleague (desktop) or the list view on phones. */
+.v3-roster.is-overlay {
+  z-index: 40;
+  box-shadow: 0 0 0 1px var(--rule), var(--shadow-lg);
+  animation: v3-roster-in 200ms var(--ease) both;
+}
+@keyframes v3-roster-in {
+  from { opacity: 0; transform: translateX(-12px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .v3-roster.is-overlay { animation: none; }
+}
+@media (max-width: 760px) {
+  .v3-roster { width: 100%; border-right: 0; box-shadow: none; }
+  .v3-roster.is-overlay { box-shadow: none; }
+}
+
+.v3-roster-top {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 12px 4px 8px;
+  flex: none;
+}
+.v3-roster-brand-wrap { position: relative; min-width: 0; flex: 1; }
+.v3-roster-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--t-fast);
+}
+.v3-roster-brand:hover,
+.v3-roster-brand[aria-expanded='true'] { background: var(--hover); }
+.v3-roster-mark {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: linear-gradient(150deg, var(--ink-from), var(--ink-to));
+  color: #FFFFFF;
+}
+.v3-roster-brand-name { flex: none; }
+.v3-roster-unread {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--honey-soft);
+}
+.v3-roster-brand-chevron { margin-left: auto; color: var(--faint); flex: none; }
+.v3-roster-close { margin-left: auto; }
+
+/* Account menu: opens below the brand. Item look comes from index.css (.account-dropdown-*); the box is v3. */
+.v3-roster-menu.account-dropdown {
+  top: calc(100% + 4px);
+  bottom: auto;
+  left: 0;
+  right: auto;
+  width: 232px;
+  padding: 6px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--rule), var(--shadow-lg);
+}
+.v3-roster-menu .account-dropdown-item { border-radius: 10px; font-size: var(--fs-ui); }
+.v3-roster-menu .account-dropdown-separator { background: var(--rule); }
+.v3-roster-menu-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1px var(--rule-strong);
+  color: var(--ink-2);
+}
+
+.v3-roster-workspace {
+  position: relative;
+  padding: 0 18px 2px;
+  flex: none;
+  min-width: 0;
+}
+.v3-roster-workspace-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}
+.v3-roster-workspace-select {
+  width: 100%;
+  max-width: 100%;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--rule);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--fs-meta);
+}
+
+.v3-roster-label {
+  padding: 14px 18px 6px;
+  font-size: var(--fs-meta);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  flex: none;
+}
+
+.v3-roster-list { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+
+.v3-roster-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin: 1px 8px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  color: var(--ink);
+  text-decoration: none;
+  transition: background-color var(--t-fast);
+}
+.v3-roster-row:hover { background: var(--hover); }
+.v3-roster-row.on { background: var(--active); }
+.v3-roster-avatar { position: relative; flex: none; display: inline-flex; }
+.v3-roster-avatar .ui-avatar { width: 36px; height: 36px; font-size: 16px; }
+.v3-roster-avatar-badge {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--paper);
+  background: var(--muted);
+}
+.v3-roster-avatar-badge.error { background: var(--bad); }
+.v3-roster-main { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.v3-roster-top-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: var(--fs-name);
+  line-height: 1.45;
+  min-width: 0;
+}
+.v3-roster-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.v3-roster-source {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--sunken);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.6;
+}
+.v3-roster-time {
+  margin-left: auto;
+  flex: none;
+  font-size: var(--fs-meta);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.v3-roster-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-ui);
+  line-height: 1.5;
+  color: var(--muted);
+}
+.v3-roster-sub[data-state='running'] { color: var(--run); }
+.v3-roster-sub[data-state='waiting'] { color: var(--honey); font-weight: 500; }
+.v3-roster-sub[data-state='failed'] { color: var(--bad); }
+.v3-roster-empty { padding: 12px 18px; font-size: var(--fs-ui); color: var(--muted); }
+
+.v3-roster-foot {
+  margin-top: auto;
+  display: grid;
+  gap: 1px;
+  padding: 8px;
+  border-top: 1px solid var(--rule);
+  flex: none;
+}
+.v3-roster-foot-block { display: contents; }
+.v3-roster-foot-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--fs-ui);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--t-fast);
+}
+.v3-roster-foot-item svg { color: var(--muted); flex: none; }
+.v3-roster-foot-item:hover { background: var(--hover); }
+.v3-roster-foot-item.active { background: var(--active); color: var(--ink); }

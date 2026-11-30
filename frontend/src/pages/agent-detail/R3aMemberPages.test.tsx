@@ -115,17 +115,18 @@ it('renders the assistant name, avatar and default role in Chinese before bindin
   useAuthStore.setState({ user: user as never });
   const agent = { id: 'bot', name: 'My Assistant', role_description: "The user's assistant" };
   const { container } = mount(<>
-    <AppSidebar user={user} theme="light" isSidebarCollapsed={false} onToggleSidebar={vi.fn()}
+    <AppSidebar user={user} isSidebarCollapsed={false} onToggleSidebar={vi.fn()}
       agents={[agent]} tenants={[]} currentTenant="company" onSwitchTenant={vi.fn()} isChinese
-      onToggleTheme={vi.fn()} onOpenNotifications={vi.fn()} unreadCount={0} accountMenuRef={React.createRef()}
-      showAccountMenu={false} onToggleAccountMenu={vi.fn()} onToggleLang={vi.fn()}
+      onOpenNotifications={vi.fn()} unreadCount={0} accountMenuRef={React.createRef()}
+      showAccountMenu={false} onToggleAccountMenu={vi.fn()}
       onOpenAccountSettings={vi.fn()} onLogout={vi.fn()} versionDisplay={null} hrAgent={null} />
     <AgentDetailHeader agent={agent} agentId="bot" canManage={false} isOperatorOnly={false} isSystemHr={false}
       onError={vi.fn()} statusKey="idle" />
   </>);
   expect.soft(container.textContent).not.toMatch(/My Assistant|The user's assistant/);
-  expect.soft(container.querySelector('.sidebar-item-text')?.textContent).toBe('我的助理');
-  expect.soft(container.querySelector('.agent-avatar')?.textContent).toBe('我');
+  // v3: roster row classes are .v3-roster-name / .ui-avatar (were .sidebar-item-text / .agent-avatar)
+  expect.soft(container.querySelector('.v3-roster-name')?.textContent).toBe('我的助理');
+  expect.soft(container.querySelector('.ui-avatar')?.textContent).toBe('我');
   expect(container.querySelector('.agent-detail-avatar')?.textContent).toBe('我');
 });
 
@@ -137,11 +138,11 @@ const ownAssistantNames = [
 const assistantMember = { id: 'member', role: 'member', tenant_id: 'company' };
 
 function assistantSidebar(agent: Record<string, unknown>) {
-  return <AppSidebar user={assistantMember} theme="light" isSidebarCollapsed={false} onToggleSidebar={vi.fn()}
+  return <AppSidebar user={assistantMember} isSidebarCollapsed={false} onToggleSidebar={vi.fn()}
     agents={[{ id: 'newer', name: 'My Assistant', last_active_at: '2026-11-13T00:00:00Z' }, agent]}
     tenants={[]} currentTenant="company" onSwitchTenant={vi.fn()} isChinese
-    onToggleTheme={vi.fn()} onOpenNotifications={vi.fn()} unreadCount={0} accountMenuRef={React.createRef()}
-    showAccountMenu={false} onToggleAccountMenu={vi.fn()} onToggleLang={vi.fn()}
+    onOpenNotifications={vi.fn()} unreadCount={0} accountMenuRef={React.createRef()}
+    showAccountMenu={false} onToggleAccountMenu={vi.fn()}
     onOpenAccountSettings={vi.fn()} onLogout={vi.fn()} versionDisplay={null} hrAgent={null} />;
 }
 
@@ -162,14 +163,15 @@ it.each(ownAssistantNames)('F1 page title preserves the own assistant name from 
 it.each(ownAssistantNames)('F1 sidebar preserves the own assistant name and first position from $state through rename', ({ name, label }) => {
   const agent = { id: 'bot', name, last_active_at: '2026-01-01T00:00:00Z' };
   const { container, rerender } = mount(assistantSidebar(agent), 'bot');
-  const links = () => Array.from(container.querySelectorAll('.sidebar-agent-link'));
+  // v3: roster rows are .v3-roster-row, their name .v3-roster-name (were .sidebar-agent-link / .sidebar-item-text)
+  const links = () => Array.from(container.querySelectorAll('.v3-roster-row'));
   expect(links().map(link => link.getAttribute('href'))).toEqual(['/agents/bot#chat', '/agents/newer#chat']);
-  expect(links()[0].querySelector('.sidebar-item-text')?.textContent).toBe(label);
+  expect(links()[0].querySelector('.v3-roster-name')?.textContent).toBe(label);
   expect(links()[0].getAttribute('title')).toBe(label);
   expect(links()[0].getAttribute('aria-label')).toBe(translateFromCatalog(zh, 'layout.openNamed', { name: label }));
   rerender(assistantSidebar({ ...agent, name: '小周' }));
   expect(links().map(link => link.getAttribute('href'))).toEqual(['/agents/bot#chat', '/agents/newer#chat']);
-  expect(links()[0].querySelector('.sidebar-item-text')?.textContent).toBe('小周');
+  expect(links()[0].querySelector('.v3-roster-name')?.textContent).toBe('小周');
   expect(links()[0].getAttribute('title')).toBe('小周');
   expect(links()[0].getAttribute('aria-label')).toBe(translateFromCatalog(zh, 'layout.openNamed', { name: '小周' }));
 });
@@ -261,7 +263,10 @@ it('uses Chinese navigation labels for the member overview', () => {
 });
 
 it.each(['done', 'cancelled'] as const)('keeps the %s run label on one line at phone width', (status) => {
-  const { container } = mount(<RunDisclosureBlock timeline={{ id: 'run', status, steps: [] }} />);
+  // v3: a settled run with nothing to report draws no line, so give it one step to summarize.
+  const { container } = mount(<RunDisclosureBlock timeline={{ id: 'run', status, steps: [
+    { id: 'read', kind: 'file', title: 'Read file', status: 'done', visibility: 'visible', details: { toolName: 'read_file', args: { path: 'a.md' } } },
+  ] }} />);
   const className = container.querySelector('.run-disclosure-title')!.className;
   const css = readFileSync('src/index.css', 'utf8');
   const rule = css.match(/\.run-disclosure-title\s*\{([^}]+)\}/)?.[1] || '';
@@ -399,7 +404,8 @@ it.each([false, true])('localizes the assistant bubble name and avatar in %s his
   const { container } = mount(chat({ activeSession: session, sessions: [session],
     chatMessages: [message], historyMsgs: [message] }));
   expect.soft(container.querySelector('.session-tui-message-sender')?.textContent).toBe('我的助理');
-  expect.soft(container.querySelector('.session-tui-message-avatar')?.textContent).toBe('我');
+  // v3: the face is the shared round Avatar (it shows the first character of the localized name).
+  expect.soft(container.querySelector('.v3-turn .ui-avatar')?.textContent).toBe('我');
   expect.soft(message.sender_name).toBe('My Assistant');
   expect(container.textContent).not.toMatch(untranslatedMemberText);
 });

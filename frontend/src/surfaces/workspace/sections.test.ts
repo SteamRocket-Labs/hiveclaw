@@ -13,16 +13,22 @@ describe('workspace section routing', () => {
     expect(WORKSPACE_DEFAULT_PATH).toBe('/enterprise/users');
   });
 
-  it('shows the six product areas in product order for administrators only', () => {
+  it('shows the eight v3 company console areas in product order for administrators only', () => {
+    // v3: RESULT.md §12–13 adds 公司知识 as its own page, separates 公司连接 and 公司信息,
+    // renames 审批规则 to 规则, and pins 公司信息 at the bottom.
     const expectedPaths = [
       '/enterprise/users',
       '/enterprise/digital-employees',
       '/enterprise/llm',
-      '/enterprise/info',
+      '/enterprise/extensions',
+      '/enterprise/knowledge',
       '/enterprise/approvals',
       '/enterprise/audit',
+      '/enterprise/info',
     ];
-    expect(workspaceNavItemsForRole('org_admin').map((item) => item.to)).toEqual(expectedPaths);
+    const orgItems = workspaceNavItemsForRole('org_admin');
+    expect(orgItems.map((item) => item.to)).toEqual(expectedPaths);
+    expect(orgItems[orgItems.length - 1]?.bottom).toBe(true);
     expect(workspaceNavItemsForRole('platform_admin').map((item) => item.to)).toEqual(expectedPaths);
     expect(workspaceNavItemsForRole('member')).toEqual([]);
     expect(workspaceNavItemsForRole(undefined)).toEqual([]);
@@ -50,12 +56,15 @@ describe('workspace section routing', () => {
   });
 
   it('keeps legacy workspace entry points redirected to the new subroutes', () => {
+    // v3: adds friendly aliases /enterprise/connections and /enterprise/rules while preserving all prior redirects.
     expect(WORKSPACE_LEGACY_REDIRECTS).toEqual([
       { from: '/enterprise', to: '/enterprise/users' },
       { from: '/invitations', to: '/enterprise/invitations' },
       { from: '/enterprise/tools', to: '/enterprise/extensions' },
       { from: '/enterprise/skills', to: '/enterprise/extensions' },
       { from: '/enterprise/subagents', to: '/enterprise/extensions' },
+      { from: '/enterprise/connections', to: '/enterprise/extensions' },
+      { from: '/enterprise/rules', to: '/enterprise/approvals' },
     ]);
   });
 

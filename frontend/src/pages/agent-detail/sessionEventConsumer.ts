@@ -83,6 +83,19 @@ function recordValue(value: unknown): Record<string, unknown> | undefined {
     : undefined;
 }
 
+function stringOrUndefined(value: unknown): string | undefined {
+  return typeof value === 'string' && value ? value : undefined;
+}
+
+/** How long a native tool call took: the `duration_ms` the result's envelope reports when it
+ * carries one, else the result's `occurredAt` minus the call's. Neither known: no duration. */
+function nativeToolDurationMs(call: SessionItemV2, result: SessionItemV2 | undefined, reported: unknown): number | undefined {
+  if (typeof reported === 'number' && Number.isFinite(reported) && reported >= 0) return reported;
+  if (!result || result === call) return undefined;
+  const elapsed = Date.parse(result.occurredAt) - Date.parse(call.occurredAt);
+  return Number.isFinite(elapsed) && elapsed >= 0 ? elapsed : undefined;
+}
+
 function messageIdentities(message: AgentChatMessage): string[] {
   return [message.transcriptEventId, message.messageId, message.id]
     .filter((identity): identity is string => typeof identity === 'string' && Boolean(identity));
@@ -447,6 +460,7 @@ function projectCanonicalItem(
         answerText: typeof question.payload.answer_text === 'string' ? question.payload.answer_text : null };
     }
     const messageId = pairedResult?.messageId ?? item.messageId;
+    const remembered = recordValue(pairedResult?.payload.remembered ?? item.payload.remembered);
     return {
       role: 'tool_call',
       content: '',
@@ -457,6 +471,10 @@ function projectCanonicalItem(
       toolName,
       toolArgs,
       toolStatus: pairedResult || item.terminal ? 'done' : 'running',
+      toolDurationMs: nativeToolDurationMs(item, pairedResult, pairedEnvelope?.duration_ms ?? toolEnvelope.duration_ms),
+      toolRemembered: typeof remembered?.text === 'string' && remembered.text.trim()
+        ? { text: remembered.text, memoryId: stringOrUndefined(remembered.memory_id), agentId: stringOrUndefined(remembered.agent_id) }
+        : undefined,
       toolResult: normalized.displayResult,
       toolRawResult: normalized.raw,
       // X3: the member projection carries a typed summary instead of the raw

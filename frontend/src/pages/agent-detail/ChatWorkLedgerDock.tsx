@@ -1,10 +1,11 @@
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import { IconCheck, IconChevronRight, IconSquare, IconSquareFilled } from '@tabler/icons-react';
+import { IconCheck, IconChevronRight } from '@tabler/icons-react';
 
 import { autonomyApi, type RuntimeWorkLedgerItem, type RuntimeWorkLedgerView } from '../../api/domains/autonomy';
 import { assistantNameForDisplay } from '../assistant/assistantScope';
 import { runtimeStatusKey, runtimeStatusLabel } from './runtimeStatus';
+import './v3Cards.css';
 
 interface ChatWorkLedgerDockProps {
   agentId: string;
@@ -168,6 +169,10 @@ export default function ChatWorkLedgerDock({
         {summary}
         <div data-testid="chat-work-ledger-panel" className="chat-work-ledger-panel">
           <TaskList items={displayItems} prioritizeActive />
+          {/* v3 (design .leave): a long task tells the member they can go and do something else. */}
+          {counts.completed < counts.total && (
+            <p className="v3c-leave">{t('v3Cards.longTask.leave', 'This takes a few minutes. You can go and do something else; I will tell you when it is done.')}</p>
+          )}
         </div>
       </section>
     );
@@ -197,21 +202,23 @@ function TaskList({
   items: RuntimeWorkLedgerItem[];
   prioritizeActive?: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   if (items.length === 0) return null;
-
-  const statusOrder: Record<CanonicalTaskStatus, number> = {
-    in_progress: 0,
-    pending: 1,
-    completed: 2,
+  // v3: a step that waits says which unfinished step it waits for, by that step's own words, never by a number.
+  const waitingFor = (blockedBy: string[]): string => {
+    const names = blockedBy.flatMap((id) => {
+      const blocker = items.find((other) => String(other.id) === String(id));
+      if (!blocker) return [t('v3Cards.longTask.earlierStep', 'an earlier step')];
+      return taskStatus(blocker.status) === 'completed' ? [] : [taskText(blocker)];
+    });
+    if (names.length === 0) return '';
+    const list = new Intl.ListFormat(i18n?.language || 'en', { style: 'narrow', type: 'conjunction' }).format(names);
+    return t('v3Cards.longTask.waitsFor', 'Waiting for {{what}}', { what: list });
   };
-  const visibleItems = [...items].sort((a, b) => {
-    if (prioritizeActive) {
-      const byStatus = statusOrder[taskStatus(a.status)] - statusOrder[taskStatus(b.status)];
-      if (byStatus) return byStatus;
-    }
-    return byTaskIdAsc(a, b);
-  });
+
+  // v3 (design .plan): the steps read in the order they happen, done above the current one, so the list
+  // never reshuffles as the run moves on. (It used to float the active step to the top.)
+  const visibleItems = [...items].sort(byTaskIdAsc);
 
   return (
     <div id="agent-task-list" data-testid="agent-task-list" className="chat-work-ledger-list">
@@ -238,10 +245,10 @@ function TaskList({
                     （{assistantNameForDisplay(item.owner, t('assistant.title', 'My Assistant'))}）
                   </span>
                 )}
-                {isBlocked && (
+                {isBlocked && waitingFor(blockedBy) && (
                   <span className="chat-work-ledger-item-meta">
                     {' '}
-                    blocked by {blockedBy.map((id) => `#${id}`).join(', ')}
+                    {waitingFor(blockedBy)}
                   </span>
                 )}
                 {isInProgress && !isBlocked && taskActiveText(item) !== taskText(item) && (
@@ -257,12 +264,7 @@ function TaskList({
 }
 
 function TaskStatusIcon({ status }: { status: CanonicalTaskStatus }) {
-  const shared = { size: 13, stroke: 2 } as const;
-  if (status === 'completed') {
-    return <IconCheck {...shared} color="var(--accent-primary)" style={{ marginTop: '2px' }} />;
-  }
-  if (status === 'in_progress') {
-    return <IconSquareFilled size={10} color="var(--accent-primary)" style={{ marginTop: '4px' }} />;
-  }
-  return <IconSquare {...shared} color="var(--text-tertiary)" style={{ marginTop: '2px' }} />;
+  // v3 (design .plan): done is a green tick, the current step a dark ring, the rest a faint ring.
+  if (status === 'completed') return <IconCheck size={14} stroke={2} className="v3c-plan-ic is-done" aria-hidden="true" />;
+  return <span className={`v3c-plan-dot ${status === 'in_progress' ? 'is-now' : 'is-todo'}`} aria-hidden="true" />;
 }

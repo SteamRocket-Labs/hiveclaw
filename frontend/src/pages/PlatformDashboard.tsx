@@ -119,9 +119,9 @@ export default function PlatformDashboard() {
 
             {/* Charts Row */}
             <div className="platform-dash-charts-row">
-                <ChartCard title="Companies" dataKeyTotal="total_companies" dataKeyNew="new_companies" color="#3b82f6" />
-                <ChartCard title="Users" dataKeyTotal="total_users" dataKeyNew="new_users" color="#10b981" />
-                <ChartCard title="Token Usage" dataKeyTotal="total_tokens" dataKeyNew="new_tokens" color="#8b5cf6" />
+                <ChartCard title="Companies" dataKeyTotal="total_companies" dataKeyNew="new_companies" color="var(--t2-to)" />
+                <ChartCard title="Users" dataKeyTotal="total_users" dataKeyNew="new_users" color="var(--t5-to)" />
+                <ChartCard title="Token Usage" dataKeyTotal="total_tokens" dataKeyNew="new_tokens" color="var(--t3-to)" />
             </div>
 
             {/* Leaderboards */}

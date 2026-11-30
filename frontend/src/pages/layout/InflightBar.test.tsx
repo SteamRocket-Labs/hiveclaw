@@ -1,0 +1,102 @@
+// @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import React from 'react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { afterEach, expect, it, vi } from 'vitest';
+import { InflightBar } from './InflightBar';
+import { ShellContext, type InflightItem, type ShellContextValue } from './shellContext';
+
+vi.mock('react-i18next', () => ({ useTranslation: () => ({
+  t: (_key: string, fallback: string, options?: Record<string, number>) => (
+    fallback.replace(/\{\{(\w+)\}\}/g, (_match, name) => String(options?.[name] ?? ''))),
+}) }));
+afterEach(cleanup);
+
+const item = (state: InflightItem['state'], agentId: string, name: string, preview: string): InflightItem => ({
+  agentId, agentName: name, isAssistant: false, sessionId: `s-${agentId}`, state, preview, lastMessageAt: null,
+});
+const items = [
+  item('waiting', 'a1', '我的助理', '发到公司广场前确认'),
+  item('running', 'a2', '周报助手', '写本周销售周报'),
+  item('running', 'a3', '数据核对', '复核合同付款条款'),
+];
+
+function Where() {
+  const location = useLocation();
+  return <div data-testid="where">{location.pathname}{location.search}{location.hash}</div>;
+}
+
+function renderBar(inflight: ShellContextValue['inflight'] | null) {
+  const value: ShellContextValue | null = inflight && { rosterEntry: null, openRoster: vi.fn(), inflight };
+  return render(
+    <MemoryRouter>
+      <ShellContext.Provider value={value}>
+        <Routes><Route path="*" element={<><InflightBar /><Where /></>} /></Routes>
+      </ShellContext.Provider>
+    </MemoryRouter>,
+  );
+}
+
+it('renders nothing when no colleague has work running or waiting (and outside the shell)', () => {
+  const none = renderBar({ running: 0, waiting: 0, items: [] });
+  expect(none.container.querySelector('.v3-inflight')).toBeNull();
+  none.unmount();
+  const bare = renderBar(null);
+  expect(bare.container.querySelector('.v3-inflight')).toBeNull();
+});
+
+it('shows Working N and Waiting for you M, and lists the work across colleagues with the waiting one first', () => {
+  renderBar({ running: 2, waiting: 1, items });
+  const bar = screen.getByRole('button', { name: /Working 2/ });
+  expect(bar.textContent).toContain('Waiting for you 1');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  fireEvent.click(bar);
+  const rows = within(screen.getByRole('dialog', { name: 'In progress' })).getAllByRole('button');
+  expect(rows).toHaveLength(3);
+  expect(rows[0].textContent).toContain('发到公司广场前确认');
+  expect(rows[0].textContent).toContain('Needs your decision');
+  expect(rows[1].textContent).toContain('周报助手');
+});
+
+it('omits the part that is zero', () => {
+  renderBar({ running: 0, waiting: 1, items: [items[0]] });
+  const bar = screen.getByRole('button', { name: /Waiting for you 1/ });
+  expect(bar.textContent).not.toContain('Working');
+});
+
+it('opens the colleague conversation when a row is clicked and closes on Escape', () => {
+  renderBar({ running: 2, waiting: 1, items });
+  fireEvent.click(screen.getByRole('button', { name: /Working 2/ }));
+  fireEvent.click(within(screen.getByRole('dialog')).getAllByRole('button')[1]);
+  expect(screen.getByTestId('where').textContent).toBe('/agents/a2?session_id=s-a2#chat');
+  expect(screen.queryByRole('dialog')).toBeNull();
+
+  fireEvent.click(screen.getByRole('button', { name: /Working 2/ }));
+  expect(screen.getByRole('dialog')).toBeTruthy();
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+// v3 fix: S5. The list is a dialog: focus goes in when it opens, Escape closes it and focus goes back to the bar.
+it('moves focus into the list when it opens, and Escape returns focus to the bar', () => {
+  renderBar({ running: 2, waiting: 1, items });
+  const bar = screen.getByRole('button', { name: /Working 2/ });
+  bar.focus();
+  fireEvent.click(bar);
+  const dialog = screen.getByRole('dialog', { name: 'In progress' });
+  expect(dialog.contains(document.activeElement)).toBe(true);
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(document.activeElement).toBe(bar);
+});
+
+// v3 fix: S5. A long list scrolls inside the popover instead of running off the top of the window.
+// jsdom does not lay out, so this reads the rule; the shell e2e checks it in a real browser with many colleagues.
+it('caps the list height and scrolls it on its own', () => {
+  const css = readFileSync(join(process.cwd(), 'src/pages/layout/InflightBar.css'), 'utf8');
+  const block = /\.v3-inflight-pop\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+  expect(block).toMatch(/max-height:/);
+  expect(block).toMatch(/overflow-y:\s*auto/);
+});

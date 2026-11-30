@@ -188,7 +188,8 @@ it.each(['live', 'reload'] as const)('X7h: %s preserves the run24 wait through e
       expect.soft(duration(view.container), `tick at ${delivery.at}`).toBe(completed ? '2 分 56 秒' : expectedLive(delivery.at));
       continue;
     }
-    const previous = view.container.querySelector('.run-disclosure');
+    // v3: the block root is the v3 process element (the old `.run-disclosure` class is gone).
+    const previous = view.container.querySelector('[data-testid="run-disclosure-block"]');
     if ('frame' in delivery) {
       runtime.push(delivery.frame);
       completed ||= delivery.frame[1] === 143;
@@ -197,7 +198,7 @@ it.each(['live', 'reload'] as const)('X7h: %s preserves the run24 wait through e
     view.rerender(blocks(model));
     if ('frame' in delivery && delivery.frame[2] === 'phase') {
       remounts++;
-      expect(view.container.querySelector('.run-disclosure')).not.toBe(previous);
+      expect(view.container.querySelector('[data-testid="run-disclosure-block"]')).not.toBe(previous);
       expect.soft(duration(view.container), `phase at ${delivery.at}`).toBe(expectedLive(delivery.at));
       const cell = model.cells.find(cell => cell.kind === 'active_run')!;
       expect.soft(cell.timeline.startedAt).toBe(inputAt);

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import i18n from 'i18next';
@@ -12,6 +12,7 @@ import { buildRunTimelineFromMessages, type RunTimelineSnapshot } from './chatDi
 import { formatComposerAttachments, parseUserAttachment } from './chatAttachments';
 import { buildThreadTimeline } from '../session-workbench/timelineModel';
 import { mergePendingUserMessages } from './chatRuntime';
+import { openRun, stepRows, stepSentences } from './runDisclosureTestHelpers';
 
 const translate = (key: string, fallback?: string, values?: Record<string, unknown>) =>
   translateFromCatalog(zh, key, fallback, values);
@@ -104,7 +105,8 @@ it('R16a.7 counts only successful reads and keeps a failed read reachable (X3b i
   // X3b item 11 excludes the typed failure from the successful-read count.
   expect(timeline.summary?.files).toBe(2);
   const { container } = render(<RunDisclosureBlock timeline={timeline} />);
-  expect(container.querySelector('.run-disclosure-summary')?.textContent).toContain('读取 2 个文件');
+  // v3: the aggregate reads in colleague words on the activity line.
+  expect(container.querySelector('.v3-act-parts')?.textContent).toContain('看了 2 份文件');
   expect(timeline.steps.filter(step => ['read_file', 'fs_read', 'read_document'].includes((step.details as {toolName: string}).toolName))).toHaveLength(3);
 });
 
@@ -112,20 +114,21 @@ it('R16a.8 does not offer an empty detail toggle', () => {
   const { container } = render(<RunDisclosureBlock timeline={{ id: 'empty', status: 'running', steps: [
     { id: 'empty-step', kind: 'event', title: 'Runtime event', status: 'done', visibility: 'visible', details: {} },
   ] }} />);
-  const toggle = container.querySelector('.run-step-toggle, .run-tool-history-toggle')!;
-  expect(toggle.hasAttribute('disabled')).toBe(true);
-  expect(toggle.hasAttribute('aria-expanded')).toBe(false);
-  expect(toggle.classList.contains('has-details')).toBe(false);
+  // v3: a row opens only when it has more to say than its sentence; an empty step is a plain row.
+  openRun(container);
+  expect(stepRows(container)).toHaveLength(1);
+  expect(container.querySelector('.v3-step-toggle')).toBeNull();
+  expect(container.querySelector('[aria-expanded][data-testid="run-disclosure-step"], [data-testid="run-disclosure-step"] [aria-expanded]')).toBeNull();
 });
 
 it('R16a.8 names the tool supplied by event data', () => {
   const { container } = render(<RunDisclosureBlock timeline={{ id: 'named', status: 'running', steps: [
     { id: 'named-step', kind: 'event', title: 'Runtime event', status: 'done', visibility: 'visible', details: { name: 'read_file' } },
   ] }} />);
-  expect(container.querySelector('.run-step-title, .run-tool-history-title')?.textContent).toBe('读取文件');
-  fireEvent.click(container.querySelector('.run-step-toggle, .run-tool-history-toggle')!);
+  // v3: the row is the plain sentence, no separate title and per-row toggle.
   // X3b item 4 uses a read sentence; missing typed paths give no filename.
-  expect(container.querySelector('p')?.textContent).toBe('读取了文件');
+  openRun(container);
+  expect(stepSentences(container)).toEqual(['读取了文件']);
 });
 
 it('R16a.9 uses member wording for loading and delivered versions', () => {

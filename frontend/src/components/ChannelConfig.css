@@ -491,6 +491,7 @@
   display: inline-flex;
   padding: 12px;
   border-radius: var(--radius-lg);
+  /* A QR code needs a white quiet zone in both themes, so this stays a literal. */
   background: #fff;
   box-shadow: var(--shadow-sm);
 }

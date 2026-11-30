@@ -1292,6 +1292,9 @@ async def complete_tool_invocation(
     command_payload = {"code_execution_result": {
         "exit_code": command_result.get("exit_code"), "timed_out": command_result.get("timed_out"),
     }} if isinstance(command_result, Mapping) else {}
+    remembered = None
+    if invocation.tool_name == "save_memory" and outcome == "success":
+        remembered = execution_evidence.get("remembered")
     member_target = await _member_target_for_invocation(
         db,
         tenant_id=tenant_id,
@@ -1342,6 +1345,7 @@ async def complete_tool_invocation(
                     "content": content,
                     "content_hash": content_hash,
                     **command_payload,
+                    **({"remembered": {**remembered, "agent_id": str(agent_id)}} if remembered else {}),
                     # X3c: member-safe target (fetch host / base file name /
                     # trusted MCP connection label) derived from the typed
                     # arguments here; the member summary reads only this.

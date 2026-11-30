@@ -12,7 +12,8 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: './e2e',
-  testIgnore: 'atomic-user-journeys.spec.ts',
+  // The v3 visual specs run under playwright.v3.config.ts (own port, evidence screenshots), not in this suite.
+  testIgnore: ['atomic-user-journeys.spec.ts', 'v3/**'],
   timeout: 30_000,
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),

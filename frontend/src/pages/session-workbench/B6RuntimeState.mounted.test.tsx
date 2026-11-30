@@ -59,7 +59,10 @@ it.each([
     <SessionRuntimePanel messages={messages} sessionWorkbench={null} activeSession={session}
       activeRunStatus={status} presentationStatus={timeline.header.status} /></MemoryRouter>);
   expect(screen.getByTestId('session-workbench-header').textContent).toContain(label);
-  expect(screen.getByTestId('run-disclosure-block').textContent).toContain(label);
+  // v3: a running block is one live line with no status word; a settled block says Done / Stopped /
+  // Waiting for you / Not finished on its activity line (a failed run reads as not finished).
+  if (label === 'Running') expect(screen.getByTestId('run-live-line')).toBeTruthy();
+  else expect(screen.getByTestId('run-disclosure-block').textContent).toContain(label === 'Failed' ? 'Not finished' : label);
   expect(screen.getByTestId('session-runtime-run-status').textContent).toContain(label);
   fireEvent.click(screen.getByRole('button', { name: 'History' }));
   expect(screen.getByRole('option').textContent).toContain(label);

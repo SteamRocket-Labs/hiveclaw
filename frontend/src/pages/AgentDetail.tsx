@@ -134,7 +134,7 @@ import {
     useOperatorInspectionData,
 } from './agent-detail/useOperatorAuthorityLifecycle';
 import AgentOperatorReason from './agent-detail/AgentOperatorReason';
-import AgentDetailHeader, { AgentDetailSectionFallback, AgentDetailNavigation, AgentCreatedNotice, agentStatusKey } from './agent-detail/AgentDetailHeader';
+import AgentDetailHeader, { AgentDetailSectionFallback, AgentDetailNavigation, AgentCreatedNotice, AgentIdentityProvider, agentStatusKey } from './agent-detail/AgentDetailHeader';
 import { sessionTitleForUser } from './session-workbench/sessionTitlePresentation';
 import './AgentDetail.css';
 const AgentApprovalsSection = lazy(() => import('./agent-detail/AgentApprovalsSection'));
@@ -1459,7 +1459,7 @@ function AgentDetailInner() {
     ]);
     const { uploading, uploadProgress, uploadAbortRef, attachedFiles, setAttachedFiles,
         fileInputRef, handleChatFile, handlePaste } = useChatAttachments(id, t,
-            (message, type) => showToast(message, type));
+            (message, type) => showToast(message, type), () => void queryClient.invalidateQueries({ queryKey: ['v3-personal-documents'] }));
     const composerDraftRef = useRef({ text: chatInput, files: attachedFiles });
     if (composerDraftRef.current.text !== chatInput || composerDraftRef.current.files !== attachedFiles) {
         composerDraftRef.current = { text: chatInput, files: attachedFiles };
@@ -2553,7 +2553,7 @@ function AgentDetailInner() {
 
 
     return (
-        <>
+        <AgentIdentityProvider agent={agent} agentId={id!}>
             <div className={sessionWorkbenchMode ? 'agent-detail-session-only' : undefined}>
                 {agent?.deactivation_reason === 'retirement_pending' && <div className="workbench-panel" role="status">
                     {t('agent.chat.deactivatedNotice', 'This digital employee is deactivated. Its files and conversations are kept.')}
@@ -2883,7 +2883,7 @@ function AgentDetailInner() {
 
 
 
-        </>
+        </AgentIdentityProvider>
     );
 }
 function AgentDetailBody({ plain, children, ...navigation }: React.ComponentProps<typeof AgentDetailNavigation> & { plain: boolean }) {

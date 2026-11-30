@@ -191,7 +191,8 @@ it('keeps selected project inputs and the same input identifier after an unconfi
     entries: [{ id: 'source', target_kind: 'workspace_file', section: '', removed: false, state: 'linked', title: 'source.md' }] });
   const send = vi.fn().mockResolvedValueOnce(undefined).mockResolvedValueOnce(true);
   useAuthStore.setState({ user: { id: 'operator-user', tenant_id: 'company' } as any });
-  render(<AgentChatSection {...base} agent={{ ...base.agent, access_level: 'use' }} currentUser={{ id: 'operator-user', tenant_id: 'company' }}
+  // v3 fix: the Remote tasks item shows only when loaded page data says the work is remote, so this colleague runs remotely.
+  render(<AgentChatSection {...base} agent={{ ...base.agent, access_level: 'use', agent_type: 'remote_a2a' }} currentUser={{ id: 'operator-user', tenant_id: 'company' }}
     activeSession={{ ...base.activeSession, user_id: 'operator-user', read_only: false, is_current_user_session: true, operator_view: false }}
     historyMsgs={[]} chatInput="Use the selected sources" onSendChatMsg={send} planModeRequested={true} goalModeRequested={true} />);
   // Project references now open from the composer "+" menu (P3). Remote A2A
@@ -210,7 +211,7 @@ it('keeps selected project inputs and the same input identifier after an unconfi
   fireEvent.click(screen.getByRole('menuitem', { name: /Remote tasks/ }));
   await waitFor(() => expect(remotePanel.hidden).toBe(false));
   fireEvent.click(screen.getByRole('button', { name: 'Open composer actions' }));
-  fireEvent.click(screen.getByRole('menuitem', { name: /Project files/ }));
+  fireEvent.click(screen.getByRole('menuitem', { name: /Project files/ })); // v3 fix: back to the original label (the v3 "Pick from Library" opened this same project picker)
   await waitFor(() => expect(screen.getByRole('option', { name: 'Research' })).toBeTruthy());
   fireEvent.change(screen.getByRole('combobox', { name: 'projects.contextProject' }), { target: { value: 'project' } });
   fireEvent.click(await screen.findByRole('checkbox', { name: 'source.md' }));
@@ -853,7 +854,8 @@ it('keeps original history visible but disables a cached writable composer durin
   const base = props('Audit', false, 'retirement-session');
   const send = vi.fn();
   useAuthStore.setState({ user: { id: 'operator-user', tenant_id: 'company' } as any });
-  render(<AgentChatSection {...base} agent={{ ...base.agent, access_level: 'read', deactivation_reason: 'retirement_pending', action_capabilities: { can_use: false } }} activeSession={{ ...base.activeSession, user_id: 'operator-user', read_only: false, operator_view: false, is_current_user_session: true }}
+  // v3 fix: remote tasks are offered only where loaded data says the work is remote, so the retiring colleague runs remotely.
+  render(<AgentChatSection {...base} agent={{ ...base.agent, access_level: 'read', agent_type: 'remote_a2a', deactivation_reason: 'retirement_pending', action_capabilities: { can_use: false } }} activeSession={{ ...base.activeSession, user_id: 'operator-user', read_only: false, operator_view: false, is_current_user_session: true }}
     currentUser={{ id: 'operator-user' }} historyMsgs={[{ id: 'retained-result', role: 'assistant', content: 'Retained original result' }]}
     chatMessagesSessionId="retirement-session" chatMessages={[{ id: 'retained-result', role: 'assistant', content: 'Retained original result' }]}
     onSendMessage={send} />);
@@ -867,6 +869,35 @@ it('keeps original history visible but disables a cached writable composer durin
   expect(screen.getByText('Remote A2A requests in this work')).toBeTruthy();
   expect(send).not.toHaveBeenCalled();
   useAuthStore.setState({ user: null });
+});
+
+// v3 fix: S2. Remote A2A is frozen; a real conversation must not offer Remote tasks just because it is a conversation.
+it('offers Remote tasks in a real conversation only when loaded page data says the work is remote', () => {
+  const base = props('', false, 'original-work');
+  const mount = (agentExtra: Record<string, unknown>, chatMessages: any[] = []) => render(
+    <AgentChatSection {...base} agent={{ ...base.agent, access_level: 'use', ...agentExtra }}
+      currentUser={{ id: 'operator-user', tenant_id: 'company' }}
+      activeSession={{ ...base.activeSession, user_id: 'operator-user', read_only: false, is_current_user_session: true, operator_view: false }}
+      historyMsgs={[]} chatMessages={chatMessages} chatMessagesSessionId="original-work" />);
+  const hasRemoteItem = () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Open composer actions' }));
+    return screen.queryByRole('menuitem', { name: /Remote tasks/ }) !== null;
+  };
+
+  const plain = mount({ agent_type: 'native' });
+  expect(hasRemoteItem()).toBe(false);
+  plain.unmount();
+
+  const remoteColleague = mount({ agent_type: 'remote_a2a' });
+  expect(hasRemoteItem()).toBe(true);
+  remoteColleague.unmount();
+
+  const returnedFiles = mount({ agent_type: 'native' }, [{
+    id: 'remote-files', role: 'event', content: '', eventType: 'remote_a2a_artifacts',
+    artifacts: [{ id: 'remote-artifact', name: 'remote-report.md', path: 'workspace/remote-report.md', previewKind: 'markdown', source: 'workspace_write' }],
+  }]);
+  expect(hasRemoteItem()).toBe(true);
+  returnedFiles.unmount();
 });
 
 it.each(['reason', 'unmount'] as const)(

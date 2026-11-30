@@ -1,100 +1,106 @@
 /* ═══════════════════════════════════════════════════════
-   HiveClaw — Primitives（原子组件样式）
-   规范: docs/frontend-design-refinement-2026-07-03.md §3.3
+   HiveClaw — Primitives（原子组件样式）· v3 "墨与蜜"
+   设计源: research/2026-11-28-ui-after-v1/design.html (buttons 167–183, avatars 188–211,
+           switch 647–657, tabs 664–668, modal 678–703, v3 review round 1 846–883)
    对应组件: src/components/ui/
+
+   规则:
+   - 墨色是行动色；蜜色只表示"这件事在等你"（待处理计数、审批卡）。
+   - 控件轮廓是一圈 14% 墨色的细环（--rule-strong）+ 极淡阴影，不是实线边框。
+   - 只有 transform / opacity 动；循环动效只给"在办"，减少动效偏好下停止。
+   - 新代码用 ui-* 类与 src/components/ui/ 组件；不要再新增 .btn 体系以外的按钮。
+   - 保留的颜色字面量只有三类，都取自原型且不随主题变化：渐变头像上的白色首字、
+     遮罩的 alpha 通道(#000)、按钮/头像上固定的高光与落影(rgba 白/黑)。
    ═══════════════════════════════════════════════════════ */
 
-/* ── Button（收编既有 .btn 体系；34px→28px，无面内阴影） ── */
+/* ── Button — 默认描边、primary 墨色、ghost、danger ─────── */
 
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 28px;
-  padding: 0 var(--space-3);
-  border: 1px solid transparent;
-  border-radius: var(--radius-md);
-  font-size: var(--text-row);
+  min-height: 32px;
+  padding: 6px 13px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--r-btn);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-xs);
+  font-size: var(--fs-ui);
   font-weight: 500;
-  line-height: 1;
+  line-height: 1.4;
   white-space: nowrap;
   user-select: none;
-  transition: background var(--transition-fast), border-color var(--transition-fast),
-    color var(--transition-fast), opacity var(--transition-fast);
+  transition: background-color var(--t-fast), border-color var(--t-fast),
+    box-shadow var(--t-fast), color var(--t-fast), opacity var(--t-fast);
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--sunken);
+}
+
+.btn:active:not(:disabled) {
+  background: var(--active);
 }
 
 .btn-sm {
-  height: 24px;
-  padding: 0 var(--space-2);
-  font-size: var(--text-meta);
+  min-height: 28px;
+  padding: 4px 11px;
+  font-size: var(--fs-meta);
   gap: 4px;
-}
-
-.btn-primary {
-  background: var(--accent-primary);
-  color: var(--text-inverse);
-}
-
-[data-theme="light"] .btn-primary {
-  color: #ffffff;
-}
-
-.btn-primary:hover:not(:disabled) {
-  background: var(--accent-hover);
-}
-
-.btn-primary:active:not(:disabled) {
-  background: var(--accent-primary);
+  border-radius: 9px;
 }
 
 .btn-secondary {
-  background: var(--bg-elevated);
-  border-color: var(--border-default);
-  color: var(--text-primary);
+  background: var(--surface);
+  border-color: var(--rule-strong);
+  color: var(--ink);
 }
 
-.btn-secondary:hover:not(:disabled) {
-  background: var(--bg-hover);
-  border-color: var(--border-strong);
+.btn-primary {
+  background: var(--btn);
+  border-color: var(--btn);
+  color: var(--btn-ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 1px 2px rgba(0, 0, 0, 0.16);
 }
 
-.btn-secondary:active:not(:disabled) {
-  background: var(--bg-active);
+.btn-primary:hover:not(:disabled) {
+  background: var(--btn-hover);
+  border-color: var(--btn-hover);
 }
 
-[data-theme="light"] .btn-secondary {
-  background: var(--bg-elevated);
-  border-color: var(--border-default);
-  color: var(--text-secondary);
-}
-
-[data-theme="light"] .btn-secondary:hover:not(:disabled) {
-  background: var(--bg-hover);
-  border-color: var(--border-strong);
-  color: var(--text-primary);
+.btn-primary:active:not(:disabled) {
+  background: var(--btn);
+  border-color: var(--btn);
 }
 
 .btn-ghost {
-  color: var(--text-secondary);
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--muted);
 }
 
 .btn-ghost:hover:not(:disabled) {
-  background: var(--bg-hover);
-  color: var(--text-primary);
+  background: var(--hover);
+  color: var(--ink);
 }
 
 .btn-ghost:active:not(:disabled) {
-  background: var(--bg-active);
+  background: var(--active);
 }
 
 .btn-danger {
-  background: var(--error);
-  color: #ffffff;
+  background: var(--bad);
+  border-color: var(--bad);
+  color: var(--btn-ink);
+  box-shadow: none;
 }
 
 .btn-danger:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--error) 88%, #000000);
+  background: color-mix(in srgb, var(--bad) 86%, var(--ink));
+  border-color: color-mix(in srgb, var(--bad) 86%, var(--ink));
 }
 
 .btn[disabled],
@@ -109,21 +115,21 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   flex-shrink: 0;
-  border-radius: var(--radius-md);
-  color: var(--text-secondary);
-  transition: background var(--transition-fast), color var(--transition-fast);
+  border-radius: 9px;
+  color: var(--muted);
+  transition: background-color var(--t-fast), color var(--t-fast);
 }
 
 .ui-icon-btn:hover:not(:disabled) {
-  background: var(--bg-hover);
-  color: var(--text-primary);
+  background: var(--hover);
+  color: var(--ink);
 }
 
 .ui-icon-btn:active:not(:disabled) {
-  background: var(--bg-active);
+  background: var(--active);
 }
 
 .ui-icon-btn:disabled {
@@ -131,16 +137,17 @@
 }
 
 .ui-icon-btn-sm {
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
 }
 
-/* ── Card（收编既有 .card；间距和 hairline 优先于边框） ── */
+/* ── Card — 一圈 8% 墨色细环 + 很淡的阴影 ───────────── */
 
 .card {
-  background: var(--bg-secondary);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-xs);
   padding: var(--space-4);
 }
 
@@ -155,52 +162,53 @@
 .card-interactive,
 .card-clickable {
   cursor: pointer;
-  transition: background var(--transition-fast), border-color var(--transition-fast);
+  transition: border-color var(--t-fast), box-shadow var(--t-fast);
 }
 
 .card-interactive:hover,
 .card-clickable:hover {
-  background: var(--bg-tertiary);
-  border-color: var(--border-default);
+  border-color: var(--rule-strong);
+  box-shadow: var(--shadow-md);
 }
 
-/* ── Chip — 11px 元信息胶囊；彩色只上小字，不上大面积 ── */
+/* ── Chip / pill — 胶囊；色只在"等你"(honey)、"没做成"(bad) 上出现 ── */
 
 .ui-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 20px;
-  padding: 0 var(--space-2);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  background: transparent;
-  font-size: var(--text-meta);
-  line-height: 1;
+  gap: 6px;
+  min-height: 22px;
+  padding: 1px 9px;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--sunken);
+  font-size: var(--fs-meta);
+  line-height: 1.6;
   font-weight: 500;
-  color: var(--text-secondary);
+  color: var(--ink-2);
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .ui-chip-dot {
   width: 6px;
   height: 6px;
   border-radius: var(--radius-full);
-  background: var(--text-tertiary);
+  background: var(--muted);
   flex-shrink: 0;
 }
 
-.ui-chip-neutral .ui-chip-dot { background: var(--text-tertiary); }
-.ui-chip-success { color: var(--success); border-color: color-mix(in srgb, var(--success) 25%, transparent); }
-.ui-chip-success .ui-chip-dot { background: var(--success); }
-.ui-chip-warning { color: var(--warning); border-color: color-mix(in srgb, var(--warning) 25%, transparent); }
-.ui-chip-warning .ui-chip-dot { background: var(--warning); }
-.ui-chip-error { color: var(--error); border-color: color-mix(in srgb, var(--error) 25%, transparent); }
-.ui-chip-error .ui-chip-dot { background: var(--error); }
-.ui-chip-info { color: var(--info); border-color: color-mix(in srgb, var(--info) 25%, transparent); }
-.ui-chip-info .ui-chip-dot { background: var(--info); }
+.ui-chip-neutral .ui-chip-dot { background: var(--muted); }
+.ui-chip-success { background: var(--ok-tint); color: var(--ok); }
+.ui-chip-success .ui-chip-dot { background: var(--ok); }
+.ui-chip-warning { background: var(--honey-tint); color: var(--honey); box-shadow: inset 0 0 0 1px var(--honey-line); }
+.ui-chip-warning .ui-chip-dot { background: var(--honey-soft); }
+.ui-chip-error { background: var(--bad-tint); color: var(--bad); }
+.ui-chip-error .ui-chip-dot { background: var(--bad); }
+.ui-chip-info { background: var(--sunken); color: var(--ink-2); }
+.ui-chip-info .ui-chip-dot { background: var(--ink-2); }
 
-/* ── Badge（收编既有 .badge 体系；tiny 计数/状态徽章） ── */
+/* ── Badge（tiny 状态徽章；待处理计数请用 CountBadge） ── */
 
 .badge {
   display: inline-flex;
@@ -214,41 +222,60 @@
 }
 
 .badge-success {
-  background: var(--success-subtle);
-  color: var(--success);
+  background: var(--ok-tint);
+  color: var(--ok);
 }
 
 .badge-warning {
-  background: var(--warning-subtle);
-  color: var(--warning);
+  background: var(--honey-tint);
+  color: var(--honey);
+  box-shadow: inset 0 0 0 1px var(--honey-line);
 }
 
 .badge-error {
-  background: var(--error-subtle);
-  color: var(--error);
+  background: var(--bad-tint);
+  color: var(--bad);
 }
 
 .badge-info {
-  background: var(--accent-subtle);
-  color: var(--accent-text);
+  background: var(--sunken);
+  color: var(--ink-2);
 }
 
 .badge-neutral {
-  background: var(--bg-tertiary);
-  color: var(--text-secondary);
+  background: var(--sunken);
+  color: var(--ink-2);
 }
 
-/* ── Input / Textarea / Select — 28px 紧凑输入 ─────── */
+/* ── CountBadge — 只给"等你"的数字；实心徽章，没有颜色也读得出来 ── */
+
+.ui-count-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-full);
+  background: var(--honey-tint);
+  box-shadow: inset 0 0 0 1px var(--honey-line);
+  color: var(--honey);
+  font-size: var(--text-tiny);
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Input / Textarea / Select — 轮廓与全局 input 一致，圆角 10 ── */
 
 .ui-input,
 .ui-select {
-  height: 28px;
-  padding: 0 var(--space-2);
+  height: 32px;
+  padding: 0 12px;
   font-size: var(--text-body);
 }
 
 .ui-textarea {
-  padding: 5px var(--space-2);
+  padding: 6px 12px;
   font-size: var(--text-body);
   line-height: var(--leading-body);
   resize: vertical;
@@ -257,31 +284,31 @@
 
 .ui-input-md,
 .ui-select-md {
-  height: 32px;
-  padding: 0 var(--space-3);
+  height: 36px;
+  padding: 0 14px;
 }
 
 .ui-input-invalid,
 .ui-textarea.ui-input-invalid {
-  border-color: var(--error);
+  border-color: var(--bad);
 }
 
 .ui-input-invalid:focus {
-  border-color: var(--error);
-  box-shadow: 0 0 0 2px var(--error-subtle);
+  border-color: var(--bad);
+  box-shadow: 0 0 0 1px var(--bad);
 }
 
 .ui-select {
   appearance: none;
   padding-right: var(--space-6);
-  background-image: linear-gradient(45deg, transparent 50%, var(--text-tertiary) 50%),
-    linear-gradient(135deg, var(--text-tertiary) 50%, transparent 50%);
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
   background-position: calc(100% - 14px) 55%, calc(100% - 10px) 55%;
   background-size: 4px 4px;
   background-repeat: no-repeat;
 }
 
-/* ── Modal — 浮层才配阴影 ──────────────────────────── */
+/* ── Modal sheet — 浮层才配深阴影 ──────────────────── */
 
 .ui-modal-overlay {
   position: fixed;
@@ -290,20 +317,16 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(0, 0, 0, 0.5);
+  background: var(--scrim);
   padding: var(--space-6);
 }
 
-[data-theme="light"] .ui-modal-overlay {
-  background: rgba(28, 28, 26, 0.35);
-}
-
 .ui-modal {
-  background: var(--bg-primary);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-modal);
-  width: 400px;
+  background: var(--surface);
+  border: 0;
+  border-radius: 18px;
+  box-shadow: 0 0 0 1px var(--rule), var(--shadow-lg);
+  width: min(31rem, 100%);
   max-width: 90vw;
   max-height: 85vh;
   display: flex;
@@ -311,26 +334,27 @@
 }
 
 .ui-modal-header {
-  padding: var(--space-4) var(--space-5) 0;
-  font-size: var(--text-title);
+  padding: 20px 20px 0;
+  font-size: var(--fs-body);
   line-height: var(--leading-title);
   font-weight: 600;
 }
 
 .ui-modal-body {
-  padding: var(--space-3) var(--space-5);
+  padding: var(--space-3) 20px;
   min-height: 0;
   overflow-y: auto;
-  font-size: var(--text-body);
-  color: var(--text-secondary);
-  line-height: var(--leading-body);
+  font-size: var(--fs-ui);
+  color: var(--ink-2);
+  line-height: 1.7;
 }
 
 .ui-modal-footer {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-5) var(--space-5);
+  padding: var(--space-2) 20px 20px;
 }
 
 /* ── EmptyState — 图标 + 一句话 + 一个动作 ─────────── */
@@ -346,19 +370,19 @@
 }
 
 .ui-empty-icon {
-  color: var(--text-tertiary);
+  color: var(--muted);
   margin-bottom: var(--space-1);
 }
 
 .ui-empty-title {
   font-size: var(--text-body);
   font-weight: 500;
-  color: var(--text-primary);
+  color: var(--ink);
 }
 
 .ui-empty-desc {
   font-size: var(--text-row);
-  color: var(--text-tertiary);
+  color: var(--muted);
   max-width: 360px;
   line-height: var(--leading-row);
 }
@@ -374,8 +398,8 @@
   width: 16px;
   height: 16px;
   flex-shrink: 0;
-  border: 1.5px solid var(--border-strong);
-  border-top-color: var(--text-secondary);
+  border: 1.5px solid var(--rule-strong);
+  border-top-color: var(--muted);
   border-radius: var(--radius-full);
   animation: ui-spin 0.7s linear infinite;
 }
@@ -402,18 +426,17 @@
   left: 50%;
   transform: translateX(-50%) translateY(2px);
   z-index: 10010;
-  padding: 4px 8px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  background: var(--bg-elevated);
-  box-shadow: var(--shadow-popover);
-  color: var(--text-primary);
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: var(--btn);
+  box-shadow: var(--shadow-md);
+  color: var(--btn-ink);
   font-size: var(--text-meta);
   line-height: var(--leading-meta);
   white-space: nowrap;
   pointer-events: none;
   opacity: 0;
-  transition: opacity var(--transition-fast), transform var(--transition-fast);
+  transition: opacity var(--t-fast), transform var(--t-fast);
 }
 
 .ui-tooltip-host:hover::after,
@@ -422,38 +445,236 @@
   transform: translateX(-50%) translateY(0);
 }
 
-/* ── SegmentedControl — 安静的分段切换 ─────────────── */
+/* ── Segmented tabs — 分段切换；Tabs 组件与 SegmentedControl 共用 ── */
 
-.ui-segmented {
+.ui-segmented,
+.ui-tabs {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
-  padding: 2px;
-  background: var(--bg-tertiary);
-  border-radius: var(--radius-md);
+  padding: 3px;
+  max-width: 100%;
+  background: var(--sunken);
+  border-radius: 11px;
+  box-shadow: inset 0 0 0 1px var(--rule);
 }
 
-.ui-segmented-item {
+.ui-segmented-item,
+.ui-tab {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  height: 24px;
-  padding: 0 var(--space-2);
-  border-radius: var(--radius-sm);
-  font-size: var(--text-row);
+  gap: 6px;
+  min-height: 28px;
+  padding: 4px 12px;
+  border-radius: 8px;
+  font-size: var(--fs-ui);
+  line-height: 1.4;
+  color: var(--muted);
+  white-space: nowrap;
+  transition: background-color var(--t-fast), color var(--t-fast), box-shadow var(--t-fast);
+}
+
+.ui-segmented-item:hover,
+.ui-tab:hover:not(:disabled) {
+  color: var(--ink);
+}
+
+.ui-segmented-item.active,
+.ui-tab[aria-selected="true"] {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 500;
+  box-shadow: 0 0 0 1px var(--rule), var(--shadow-xs);
+}
+
+.ui-tab:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ui-tabpanel {
+  min-width: 0;
+}
+
+/* ── Switch — 开=墨色，永远不是蜜色：开着不等于要你注意 ── */
+
+.ui-switch {
+  flex: none;
+  position: relative;
+  width: 34px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--ink) 22%, transparent);
+  cursor: pointer;
+  transition: background-color var(--t-fast);
+}
+
+.ui-switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  transition: transform var(--t-fast) var(--ease);
+}
+
+.ui-switch[aria-checked="true"] {
+  background: var(--ink);
+}
+
+.ui-switch[aria-checked="true"]::after {
+  transform: translateX(14px);
+}
+
+.ui-switch:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* ── Avatar — 圆形，识别色渐变底 + 白色首字；"我的助理"用墨色 ── */
+
+.ui-avatar {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: linear-gradient(150deg, var(--av-from), var(--av-to));
+  color: #FFFFFF;
+  font-size: 14px;
   font-weight: 500;
   line-height: 1;
-  color: var(--text-secondary);
+  user-select: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 0 0 1px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.1);
+}
+
+.ui-avatar-sm { width: 24px; height: 24px; font-size: 12px; }
+.ui-avatar-lg { width: 52px; height: 52px; font-size: 22px; }
+
+.ui-avatar-ink { --av-from: var(--ink-from); --av-to: var(--ink-to); --av-bg: var(--sunken); --av-fg: var(--ink); }
+.ui-avatar-t1 { --av-from: var(--t1-from); --av-to: var(--t1-to); --av-bg: var(--t1-tint); --av-fg: var(--t1-fg); }
+.ui-avatar-t2 { --av-from: var(--t2-from); --av-to: var(--t2-to); --av-bg: var(--t2-tint); --av-fg: var(--t2-fg); }
+.ui-avatar-t3 { --av-from: var(--t3-from); --av-to: var(--t3-to); --av-bg: var(--t3-tint); --av-fg: var(--t3-fg); }
+.ui-avatar-t4 { --av-from: var(--t4-from); --av-to: var(--t4-to); --av-bg: var(--t4-tint); --av-fg: var(--t4-fg); }
+.ui-avatar-t5 { --av-from: var(--t5-from); --av-to: var(--t5-to); --av-bg: var(--t5-tint); --av-fg: var(--t5-fg); }
+.ui-avatar-t6 { --av-from: var(--t6-from); --av-to: var(--t6-to); --av-bg: var(--t6-tint); --av-fg: var(--t6-fg); }
+
+/* A person (not a colleague): plain disc with an ink initial (prototype .pav). */
+.ui-avatar-person {
+  background: var(--sunken);
+  color: var(--ink-2);
+  box-shadow: inset 0 0 0 1px var(--rule-strong);
+}
+
+/* Tone chip that matches a colleague's avatar (prototype .chip). */
+.ui-tone-chip {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: var(--radius-full);
+  background: var(--av-bg);
+  color: var(--av-fg);
+  font-size: var(--fs-meta);
+  line-height: 1.6;
+}
+
+/* ── Table rows — 52px，垂直居中，末列动作窄且右对齐 ── */
+
+.ui-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-ui);
+  line-height: 1.6;
+}
+
+.ui-table th,
+.ui-table td {
+  padding: 10px 12px 10px 0;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.ui-table th {
+  font-size: var(--fs-meta);
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.ui-table tbody tr {
+  height: 52px;
+}
+
+.ui-table td:last-child:has(> .ui-icon-btn, > .btn) {
+  width: 1%;
   white-space: nowrap;
-  transition: background var(--transition-fast), color var(--transition-fast);
+  text-align: right;
+  padding-right: 0;
 }
 
-.ui-segmented-item:hover {
-  color: var(--text-primary);
+/* ── Working shimmer / breathing dot — 只有"在办"循环动 ── */
+
+.ui-shimmer {
+  -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 38%, rgba(0, 0, 0, 0.4) 50%, #000 62%, #000 100%);
+  mask-image: linear-gradient(90deg, #000 0%, #000 38%, rgba(0, 0, 0, 0.4) 50%, #000 62%, #000 100%);
+  -webkit-mask-size: 250% 100%;
+  mask-size: 250% 100%;
+  animation: ui-shimmer 2.2s linear infinite;
 }
 
-.ui-segmented-item.active {
-  background: var(--bg-elevated);
-  color: var(--text-primary);
+@keyframes ui-shimmer {
+  from { -webkit-mask-position: 100% 0; mask-position: 100% 0; }
+  to { -webkit-mask-position: 0% 0; mask-position: 0% 0; }
+}
+
+.ui-breathe {
+  animation: ui-breathe 1.8s ease-in-out infinite;
+}
+
+@keyframes ui-breathe {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-shimmer,
+  .ui-breathe {
+    animation: none;
+  }
+}
+
+/* ── Presence — 在线=实心墨点，离开=空心环 ──────────── */
+
+.ui-presence {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-meta);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.ui-presence > i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--faint);
+}
+
+.ui-presence.on {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.ui-presence.on > i {
+  background: var(--ink);
+  box-shadow: none;
 }

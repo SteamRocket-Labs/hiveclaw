@@ -74,6 +74,10 @@ export interface AgentChatMessage {
   toolMemberSummary?: MemberToolSummary;
   /** Current colleague terminal receipt, separate from a check's recorded observation. */
   toolTaskTerminalStatus?: string;
+  /** Native tool steps: the result's own `duration_ms`, else the result's time minus the call's. */
+  toolDurationMs?: number;
+  /** A successful save_memory result's typed `remembered` field; the one signal that a memory was saved. */
+  toolRemembered?: { memoryId?: string; text: string; agentId?: string };
   toolMeta?: ToolCallMeta | null;
 	  timestamp?: string;
 	  participant_id?: string | null;

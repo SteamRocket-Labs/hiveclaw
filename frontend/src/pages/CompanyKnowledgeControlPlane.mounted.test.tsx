@@ -165,16 +165,16 @@ describe('Company Knowledge control plane — mounted authority views', () => {
   it('exposes the exact role:platform_admin audience and a successful grant refreshes the mounted review queue and selected workspace', async () => {
     renderPlane();
 
-    // Review lane: the queue and the selected workspace are mounted views.
-    fireEvent.click(screen.getByRole('button', { name: 'Review & publish' }));
+    // v3: Pending Review is the default tab (admin-s6) with a CountBadge; clicking Review opens the memory-s5 detail view.
+    await screen.findByText('Employee Handbook');
+    fireEvent.click(screen.getByRole('button', { name: 'Review' }));
     await screen.findByRole('heading', { name: 'Employee Handbook' });
     await screen.findByText('workspace-snapshot-v1');
     const reviewCallsBeforeGrant = api.listReviews.mock.calls.length;
 
-    // Access lane: the audience selector must offer the platform administrator
-    // role with the exact backend-supported key; nothing is granted before the
-    // operator explicitly saves the rule.
-    fireEvent.click(screen.getByRole('button', { name: 'Access' }));
+    // v3: Back to Pending Review then switch to Who Can See (Access) tab.
+    fireEvent.click(screen.getByRole('button', { name: /Back to pending/i }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Who Can See' }));
     const platformOption = (await screen.findByRole('option', {
       name: 'Platform administrators',
     })) as HTMLOptionElement;
@@ -202,8 +202,9 @@ describe('Company Knowledge control plane — mounted authority views', () => {
     await waitFor(() => expect(api.getReviewWorkspace.mock.calls.length).toBeGreaterThan(1));
 
     // Back on the review lane the mounted views already show the new truth.
-    fireEvent.click(screen.getByRole('button', { name: 'Review & publish' }));
+    fireEvent.click(screen.getByRole('tab', { name: /Pending Review/i }));
     await screen.findByText('Security Runbook');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Review' })[0]!);
     await screen.findByText('workspace-snapshot-v2');
     expect(screen.queryByText('workspace-snapshot-v1')).toBeNull();
   });
@@ -212,11 +213,14 @@ describe('Company Knowledge control plane — mounted authority views', () => {
     accessRules = [platformRule];
     renderPlane();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Review & publish' }));
+    // v3: Pending Review is default; click Review to open workspace detail.
+    await screen.findByText('Employee Handbook');
+    fireEvent.click(screen.getByRole('button', { name: 'Review' }));
     await screen.findByRole('heading', { name: 'Employee Handbook' });
     await screen.findByText('workspace-snapshot-v1');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Access' }));
+    fireEvent.click(screen.getByRole('button', { name: /Back to pending/i }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Who Can See' }));
     await screen.findByRole('button', { name: 'Remove access' });
     fireEvent.change(screen.getByRole('textbox'), {
       target: { value: 'Re-scoping review authority' },
@@ -233,9 +237,10 @@ describe('Company Knowledge control plane — mounted authority views', () => {
     await waitFor(() => expect(api.listReviews).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(api.getReviewWorkspace).toHaveBeenCalledTimes(2));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Review & publish' }));
+    fireEvent.click(screen.getByRole('tab', { name: /Pending Review/i }));
     await screen.findByText('No authorized review items are waiting for you.');
-    await screen.findByText('Select an item to review its business content.');
+    // v3 fix: admin-s6 displays the review queue as a full-width list and opens memory-s5 detail
+    // only after clicking Review, so an empty queue has no side-by-side "Select an item..." pane.
     expect(screen.queryByText('Employee Handbook')).toBeNull();
   });
 
@@ -246,7 +251,8 @@ describe('Company Knowledge control plane — mounted authority views', () => {
     });
     renderPlane();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Access' }));
+    // v3: Who Can See replaces Access tab button.
+    fireEvent.click(screen.getByRole('tab', { name: 'Who Can See' }));
     const ada = (await screen.findByRole('option', { name: 'Ada' })) as HTMLOptionElement;
     expect(screen.queryByRole('option', { name: 'Unregistered Pat' })).toBeNull();
     expect(screen.getByText('Unregistered Pat')).toBeTruthy();
@@ -276,7 +282,9 @@ it('keeps an unknown analysis read-only until an explicit authorized exception i
       override: { reason: reason! }, can_override: false } };
   });
   renderPlane();
-  fireEvent.click(screen.getByRole('button', { name: 'Review & publish' }));
+  // v3: Pending Review is default; click Review to open workspace detail.
+  await screen.findByText('Employee Handbook');
+  fireEvent.click(screen.getByRole('button', { name: 'Review' }));
   await screen.findByText(/The model request has an unknown outcome/);
   expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Refresh analysis' }));
@@ -294,4 +302,65 @@ it('keeps an unknown analysis read-only until an explicit authorized exception i
   await screen.findByRole('button', { name: 'Approve' });
   await screen.findByText(/The original may be published; graph projection remains skipped/);
   expect(api.decideReview).not.toHaveBeenCalled();
+});
+
+it('v3 fix items 1, 9, 11: aligns pending count, formats queue time locally, explains disabled decision buttons, and restores ontology error-retry', async () => {
+  const { formatLibraryDate } = await import('./personal-knowledge/libraryHelpers');
+  queuedReviews = [
+    { ...reviewA, status: 'submitted', updatedAt: '2026-07-24T00:00:00Z' },
+    { ...reviewB, reviewKey: 'review-approved', title: 'Approved Policy', status: 'approved' },
+    { ...reviewB, reviewKey: 'review-changes', title: 'Needs Edit Policy', status: 'changes_requested' },
+  ];
+  api.listPublicationLifecycle.mockResolvedValue([]);
+  api.getOntologyStatus
+    .mockRejectedValueOnce(new Error('ontology unavailable'))
+    .mockResolvedValueOnce({
+      engineStatus: 'available',
+      installedPacks: [],
+      releases: [],
+    });
+
+  const { container } = renderPlane();
+  await screen.findByText('Employee Handbook');
+
+  // Item 1: pending badge counts submitted + in_review + approved + publish_failed (2, excluding changes_requested)
+  const pendingTab = screen.getByRole('tab', { name: /Pending Review/i });
+  expect(pendingTab.querySelector('.ui-count-badge')?.textContent).toBe('2');
+
+  // Item 11a: queue time uses formatLibraryDate in local time, not raw sliced ISO string
+  const timeEl = container.querySelector('time[dateTime="2026-07-24T00:00:00Z"]');
+  expect(timeEl?.textContent).toBe(formatLibraryDate('2026-07-24T00:00:00Z'));
+  expect(container.textContent).not.toContain('2026-07-24 00:00');
+
+  // Item 9 / v3-fix2 item 1: reason required for Approve/Request changes/Reject with copy matching actual button labels
+  fireEvent.click(screen.getAllByRole('button', { name: 'Review' })[0]!);
+  await screen.findByRole('heading', { name: 'Employee Handbook' });
+  // v3 fix: match actual button label Reject (companyKnowledge.reject)
+  const reasonBox = screen.getByPlaceholderText(/required for approve, request changes, and reject/i);
+  expect(reasonBox).toBeTruthy();
+  const reasonHint = screen.getByTestId('review-reason-required-hint');
+  expect(reasonHint.textContent).toMatch(/Approve.*Request changes.*Reject/);
+  expect((screen.getByRole('button', { name: 'Approve' }) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole('button', { name: 'Request changes' }) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole('button', { name: 'Reject' }) as HTMLButtonElement).disabled).toBe(true);
+
+  fireEvent.change(reasonBox, { target: { value: 'Verified policy accuracy' } });
+  expect(screen.queryByTestId('review-reason-required-hint')).toBeNull();
+  expect((screen.getByRole('button', { name: 'Approve' }) as HTMLButtonElement).disabled).toBe(false);
+
+  // Item 11b: ontology failure shows error-and-retry state on Published tab
+  fireEvent.click(screen.getByRole('button', { name: /Back to pending/i }));
+  fireEvent.click(screen.getByRole('tab', { name: 'Published' }));
+  await screen.findByRole('heading', { name: 'Company model status' });
+  const retryBtn = await screen.findByRole('button', { name: 'Try Again' });
+  fireEvent.click(retryBtn);
+  await waitFor(() => expect(api.getOntologyStatus).toHaveBeenCalledTimes(2));
+
+  const zh = (await import('../i18n/zh.json')).default;
+  const en = (await import('../i18n/en.json')).default;
+  // v3 fix: align placeholder and hint with actual button labels 批准/要求修改/拒绝 (companyKnowledge.approve/requestChanges/reject)
+  expect(zh.v3Admin.knowledge.decisionReasonPlaceholder).toBe('写一句理由（批准、要求修改、拒绝都要写）');
+  expect(zh.v3Admin.knowledge.decisionReasonHint).toBe('请先填写理由，再点击批准、要求修改或拒绝。');
+  expect(en.v3Admin.knowledge.decisionReasonPlaceholder).toBe('Add a short reason (required for Approve, Request changes, and Reject)');
+  expect(en.v3Admin.knowledge.decisionReasonHint).toBe('Enter a reason first to enable Approve, Request changes, or Reject.');
 });

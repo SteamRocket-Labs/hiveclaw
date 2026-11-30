@@ -6,6 +6,7 @@ import i18n from 'i18next';
 import zh from '../../i18n/zh.json';
 import rows from '../../test/fixtures/r26aRun21Rows.json';
 import RunDisclosureBlock from '../agent-detail/RunDisclosureBlock';
+import { openRun } from '../agent-detail/runDisclosureTestHelpers';
 import { hydrateSessionTranscriptEvents } from '../agent-detail/sessionEventConsumer';
 import { applyTranscriptToSessionRuntime, type SessionTranscriptApplierDeps } from '../agent-detail/sessionTranscriptApplier';
 import { agentChatMessageRunId, isSameSessionRunId, type AgentChatMessage, type ChatTranscriptEventPayload } from '../agent-detail/chatRuntime';
@@ -98,7 +99,9 @@ it.each(['live', 'reload'])('R26a: a running-read stop waits neutrally, then the
     expect(container.querySelector('[data-testid="thread-item-retry-turn"]')).toBeNull();
     expect(parent.timeline.status).toBe('done');
     expect(Boolean(parent.timeline.delegationInFlight)).toBe(stillWorking);
-    expect(block.querySelector('.run-disclosure-title')?.textContent).toBe(stillWorking ? '运行中' : '完成');
+    // v3: while the colleague works the block is the live line; once delivered it is the 完成 activity line.
+    if (stillWorking) expect(block.querySelector('[data-testid="run-live-line"]')).not.toBeNull();
+    else expect(block.querySelector('.run-disclosure-title')?.textContent).toBe('完成');
     if (stillWorking) {
       expect(parent.timeline.durationMs).toBe(108805);
       expect(parent.timeline.durationIsFinal).toBe(false);
@@ -134,7 +137,9 @@ it.each(['live', 'reload'])('R26a: each check keeps its running observation and 
   for (const step of checks) {
     expect((step.details as { memberSummary: { state: string } }).memberSummary.state).toBe('in_progress');
   }
-  const checkRows = [...block.querySelectorAll<HTMLElement>('.run-step, .run-tool-history-item')]
+  // v3: the run's line opens the flat rows.
+  openRun(block);
+  const checkRows = [...block.querySelectorAll<HTMLElement>('[data-testid="run-disclosure-step"]')]
     .filter(row => row.textContent?.includes('同事正在处理'));
   expect(checkRows).toHaveLength(5);
   expect(checkRows.every(row => !row.textContent?.includes('同事已完成'))).toBe(true);

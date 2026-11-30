@@ -76,7 +76,12 @@ async function authRoute(route: Route): Promise<boolean> {
   return false;
 }
 
-async function bootstrapOwnerKnowledge(page: Page, options: { failure?: OwnerFailure; empty?: boolean; jobs?: unknown[]; theme?: string }) {
+// v3 fix: `/knowledge` is the v3 资料 page (Library). Its nav links are `?tab=results|mine|pending|company`, and bare `/knowledge`
+// opens "Results". The old page's Library lane (documents, import jobs) is the "My files" tab, the old Agent proposals lane is
+// the "Waiting for you" tab, so the owner journeys start on the tab that carries the surface under test.
+type LibraryTab = 'results' | 'mine' | 'pending' | 'company';
+
+async function bootstrapOwnerKnowledge(page: Page, options: { failure?: OwnerFailure; empty?: boolean; jobs?: unknown[]; theme?: string; tab?: LibraryTab }) {
   await authenticate(page);
   if (options.theme) {
     await page.addInitScript((theme) => {
@@ -129,42 +134,65 @@ async function bootstrapOwnerKnowledge(page: Page, options: { failure?: OwnerFai
     if (route.request().method() === 'GET') return route.fulfill({ json: [] });
     return route.fulfill({ json: {} });
   });
-  await page.goto('/knowledge');
+  await page.goto(`/knowledge?tab=${options.tab ?? 'mine'}`);
 }
+
+// v3 fix: the old lanes became v3 surfaces. Detail, revisions and the image preview live in the document drawer that
+// a "My files" row opens (the old page auto-opened the first document); import jobs live in the Upload dialog
+// (reached from the "View import jobs" banner or the Upload button); grants live in the "Access grants" dialog; proposals are
+// the "Waiting for you" tab; search is the header Search button, which opens the search bar on "My files".
+const searchToggle = (page: Page) => page.getByRole('button', { name: 'Search', exact: true });
+const searchBox = (page: Page) => page.getByPlaceholder('Search your documents and notes...');
+const openDocument = (page: Page) => page.getByRole('button', { name: /Owner evidence notes/ }).click();
+const openUploadDialog = (page: Page) => page.locator('.v3-lib-tools').getByRole('button', { name: 'Upload', exact: true }).click();
+const openGrantsDialog = (page: Page) => page.getByRole('button', { name: 'Access grants' }).click();
 
 const ownerFailureJourneys: Array<{
   failure: OwnerFailure;
+  tab?: LibraryTab;
+  // The v3 copy that would mean "empty" on the surface that carries this failure; it must never appear next to a denial.
+  emptyCopy: string;
   activate?: (page: Page) => Promise<void>;
 }> = [
-  { failure: 'documents' },
-  { failure: 'jobs' },
-  { failure: 'detail' },
-  { failure: 'revisions' },
-  { failure: 'preview' },
-  { failure: 'graph', activate: (page) => page.getByRole('tab', { name: /Knowledge graph/ }).click() },
-  { failure: 'grants', activate: (page) => page.getByRole('tab', { name: /^Grants/ }).click() },
-  { failure: 'proposals', activate: (page) => page.getByRole('tab', { name: /Agent proposals/ }).click() },
+  { failure: 'documents', emptyCopy: 'No files yet.' },
+  { failure: 'jobs', emptyCopy: 'No import jobs yet.', activate: openUploadDialog },
+  // The document list is not empty in these three, so each names the copy its own surface would show in place of the denial.
+  { failure: 'detail', emptyCopy: 'Select a document to see its content', activate: openDocument },
+  { failure: 'revisions', emptyCopy: 'No rollback versions yet.', activate: openDocument },
+  { failure: 'preview', emptyCopy: 'Loading source image...', activate: openDocument },
+  // v3 fix: no 'graph' journey. The personal knowledge graph lane (GET /knowledge/personal/graph) was removed by the v3 design:
+  // the 资料 page has four tabs (Results / My files / Waiting for you / Company knowledge) and no graph surface, and nothing in
+  // the member app calls knowledgeApi.myPersonalGraph any more.
+  { failure: 'grants', emptyCopy: 'No additional grants yet.', activate: openGrantsDialog },
+  { failure: 'proposals', tab: 'pending', emptyCopy: 'Nothing waiting for you.' },
   {
     failure: 'search',
+    emptyCopy: 'No results for',
     activate: async (page) => {
-      await page.getByPlaceholder('Search your documents and notes...').fill('authority');
-      await page.getByPlaceholder('Search your documents and notes...').press('Enter');
+      await searchToggle(page).click();
+      await searchBox(page).fill('authority');
+      await searchBox(page).press('Enter');
     },
   },
 ];
 
 for (const journey of ownerFailureJourneys) {
   test(`owner Personal KB exposes ${journey.failure} denial instead of an empty state`, async ({ page }) => {
-    await bootstrapOwnerKnowledge(page, { failure: journey.failure });
+    await bootstrapOwnerKnowledge(page, { failure: journey.failure, tab: journey.tab });
+    if (journey.failure !== 'documents') {
+      // v3 fix: the search box is behind the header Search button now; that button stays available while another surface is denied.
+      await expect(searchToggle(page)).toBeVisible();
+    }
     if (journey.activate) await journey.activate(page);
 
     await expect(page.locator('[data-personal-knowledge-state="forbidden"]')).toBeVisible();
     await expect(page.getByText('This is not an empty knowledge base.', { exact: false })).toBeVisible();
     // The denial copy speaks plainly: no "Owner scope" jargon.
     await expect(page.getByText('Owner scope', { exact: false })).toHaveCount(0);
-    await expect(page.getByText('Nothing here yet.', { exact: false })).toHaveCount(0);
-    if (journey.failure !== 'documents') {
-      await expect(page.getByPlaceholder('Search your documents and notes...')).toBeVisible();
+    // v3 fix: was 'Nothing here yet.'; each v3 surface has its own empty copy (journey.emptyCopy).
+    await expect(page.getByText(journey.emptyCopy, { exact: false })).toHaveCount(0);
+    if (journey.failure === 'search') {
+      await expect(searchBox(page)).toBeVisible();
     }
     if (journey.failure === 'jobs') {
       await expect(page.getByText('Drag or choose a file', { exact: true })).toBeVisible();
@@ -183,9 +211,9 @@ for (const journey of ownerFailureJourneys) {
 
 test('owner Personal KB still renders a genuine authorized empty collection as empty', async ({ page }) => {
   await bootstrapOwnerKnowledge(page, { empty: true });
-  await page.getByRole('tab', { name: /^Library/ }).click();
 
-  await expect(page.getByText('Nothing here yet.', { exact: false })).toBeVisible();
+  // v3 fix: "My files" is the Library lane; its empty copy is 'No files yet.' (was 'Nothing here yet.').
+  await expect(page.getByText('No files yet.', { exact: false })).toBeVisible();
   await expect(page.locator('[data-personal-knowledge-state]')).toHaveCount(0);
 });
 
@@ -204,13 +232,13 @@ test('retry rechecks authority and recovers from a 403 without fabricating cache
     return route.fulfill({ json: {} });
   });
 
-  await page.goto('/knowledge');
+  await page.goto('/knowledge?tab=mine');
   await expect(page.locator('[data-personal-knowledge-state="forbidden"]')).toBeVisible();
   denied = false;
   await page.getByRole('button', { name: 'Retry' }).click();
   await expect(page.locator('[data-personal-knowledge-state]')).toHaveCount(0);
-  await page.getByRole('tab', { name: /^Library/ }).click();
-  await expect(page.getByText('Nothing here yet.', { exact: false })).toBeVisible();
+  // v3 fix: the recovered tab is already "My files", so no lane click is needed; empty copy is 'No files yet.'.
+  await expect(page.getByText('No files yet.', { exact: false })).toBeVisible();
 });
 
 const overview = {
@@ -345,8 +373,16 @@ const mediaImportJob = {
   cancelled_at: null,
 };
 
+// v3 fix: "My files" shows a banner ("1 import job(s) in progress or needing attention") with a "View import jobs" button; the job
+// rows and their failure explanations are in the Upload dialog that the button opens.
+async function openImportJobs(page: Page) {
+  await page.getByRole('button', { name: 'View import jobs' }).click();
+  await expect(page.getByRole('dialog', { name: 'Upload to My files' })).toBeVisible();
+}
+
 test('retryable media failure explains its prerequisites and sends exactly one retry request', async ({ page }) => {
   await bootstrapOwnerKnowledge(page, { empty: true, jobs: [mediaImportJob] });
+  await openImportJobs(page);
 
   await expect(page.getByText('voice-memo.mp3')).toBeVisible();
   // The explanation names both prerequisites; the raw machine code and the
@@ -358,30 +394,8 @@ test('retryable media failure explains its prerequisites and sends exactly one r
 
   let retryRequests = 0;
   let jobListRequests = 0;
-  // The retry success path selects the requeued document; the mock owes the
-  // detail endpoint a truthful body for it (the generic catch-all {} would
-  // not be a real backend response).
-  await page.route(`**/api/knowledge/personal/documents/${mediaImportJob.document_id}`, async (route) => {
-    await route.fulfill({
-      json: {
-        document_id: mediaImportJob.document_id,
-        title: 'voice-memo.mp3',
-        source_kind: 'upload',
-        source_uri: null,
-        source_sha256: 'b'.repeat(64),
-        source_ref: 'kb://person/user-1/documents/doc-media-1',
-        canonical_md_path: 'persons/user-1/kb/doc-media-1.md',
-        status: 'queued',
-        sensitivity: 'internal',
-        agent_searchable: true,
-        segment_count: 0,
-        created_at: '2026-09-01T00:00:00Z',
-        updated_at: null,
-        metadata: { media_kind: 'audio', source_filename: 'voice-memo.mp3' },
-        segments: [],
-      },
-    });
-  });
+  // v3 fix: the old page selected the requeued document after a retry, so this test mocked its detail endpoint. The v3 retry
+  // only refreshes the lists (invalidatePersonalKb) and opens no document, so that mock is gone.
   await page.route('**/api/knowledge/personal/import-jobs/job-media-1/retry', async (route) => {
     retryRequests += 1;
     await route.fulfill({
@@ -396,7 +410,7 @@ test('retryable media failure explains its prerequisites and sends exactly one r
     return route.fallback();
   });
 
-  await page.getByRole('button', { name: 'Retry' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Retry' }).click();
   await expect.poll(() => retryRequests).toBe(1);
   // The success path refreshes the authoritative job list: the re-registered
   // route sees exactly one follow-up GET (the initial page load predates it).
@@ -411,6 +425,7 @@ test('non-retryable media failure shows the explanation without a retry action',
     empty: true,
     jobs: [{ ...mediaImportJob, retryable: false, attempt_count: 5 }],
   });
+  await openImportJobs(page);
 
   await expect(page.getByText('voice-memo.mp3')).toBeVisible();
   await expect(page.getByText('administrator may need to enable media processing', { exact: false })).toBeVisible();
@@ -486,26 +501,37 @@ async function measureFocusIndicator(
   }, channel);
 }
 
+// v3 fix: the old lane strip was a role=tablist of six buttons; the v3 资料 page's section strip is a <nav> of four links
+// (Results / My files / Waiting for you / Company knowledge, `.v3-lib-nav-link`, `aria-current="page"` on the open one). They sit
+// before the search bar in DOM order, so Shift+Tab from the search input lands on the last link, as it did on the last lane tab.
+const libraryNavLink = (page: Page, name: RegExp) => page.locator('.v3-lib-nav').getByRole('link', { name });
+
 test('lane tabs are keyboard operable with a visible, high-contrast focus indicator', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await bootstrapOwnerKnowledge(page, { empty: true, theme: 'light' });
 
   // Real keyboard flow: Tab backwards from the search input lands on the last
-  // lane tab, which must show a rendered focus indicator whose effective
+  // section link, which must show a rendered focus indicator whose effective
   // color holds at least 3:1 against the surface behind it (WCAG 2.1 SC
   // 1.4.11 non-text contrast).
-  await page.getByPlaceholder('Search your documents and notes...').click();
+  await searchToggle(page).click();
+  await searchBox(page).click();
   await page.keyboard.press('Shift+Tab');
-  const grantsTab = page.getByRole('tab', { name: /^Grants/ });
-  await expect(grantsTab).toBeFocused();
-  const focusIndicator = await measureFocusIndicator(grantsTab, 'outline');
+  const companyLink = libraryNavLink(page, /^Company knowledge/);
+  await expect(companyLink).toBeFocused();
+  const focusIndicator = await measureFocusIndicator(companyLink, 'outline');
   expect(focusIndicator.matchesFocusVisible).toBe(true);
   expect(focusIndicator.outlineStyle).toBe('solid');
   expect(focusIndicator.ratio).toBeGreaterThanOrEqual(3);
 
-  // Enter activates the focused lane; the denial-safe empty state appears.
+  // Enter activates the focused section.
   await page.keyboard.press('Enter');
-  await expect(grantsTab).toHaveAttribute('aria-selected', 'true');
+  await expect(companyLink).toHaveAttribute('aria-current', 'page');
+  await expect(page).toHaveURL(/tab=company/);
+
+  // v3 fix: grants are no longer a lane; they are the "Access grants" dialog on "My files". Same copy and form checks, on that dialog.
+  await libraryNavLink(page, /^My files/).click();
+  await openGrantsDialog(page);
   await expect(page.getByText('No additional grants yet.', { exact: false })).toBeVisible();
 
   // Grant sharing is described truthfully, in plain language: Agent grants
@@ -521,10 +547,14 @@ test('lane tabs are keyboard operable with a visible, high-contrast focus indica
   await expect(purposeOptions).toHaveText(['Runs on its own', 'In a session with you', 'Delegated to another Agent', 'Delegated to a sub-Agent']);
   await expect(purposeOptions.first()).toHaveAttribute('value', 'autonomous_agent');
 
-  // Form fields render focus as a shadow ring; on this page that ring must
-  // meet the same 3:1 floor, measured on the effective computed color.
+  // Form fields must show a focus ring that meets the same 3:1 floor, measured on the effective computed color.
+  // v3 fix: the old page drew this ring as a box-shadow; v3 fields use the global 2px `:focus-visible` outline (the box-shadow is
+  // only a 1px hairline border, 1.34:1 by design), so the ring is measured on the outline channel. The 3:1 floor is unchanged,
+  // and the ring must now also be rendered as a solid :focus-visible outline.
   await page.getByPlaceholder('Agent or user ID').focus();
-  const fieldRing = await measureFocusIndicator(page.getByPlaceholder('Agent or user ID'), 'shadow');
+  const fieldRing = await measureFocusIndicator(page.getByPlaceholder('Agent or user ID'), 'outline');
+  expect(fieldRing.matchesFocusVisible).toBe(true);
+  expect(fieldRing.outlineStyle).toBe('solid');
   expect(fieldRing.ratio).toBeGreaterThanOrEqual(3);
 });
 
@@ -532,11 +562,12 @@ test('the lane focus indicator also holds 3:1 in the dark theme', async ({ page 
   await page.setViewportSize({ width: 1280, height: 720 });
   await bootstrapOwnerKnowledge(page, { empty: true, theme: 'dark' });
 
-  await page.getByPlaceholder('Search your documents and notes...').click();
+  await searchToggle(page).click();
+  await searchBox(page).click();
   await page.keyboard.press('Shift+Tab');
-  const grantsTab = page.getByRole('tab', { name: /^Grants/ });
-  await expect(grantsTab).toBeFocused();
-  const focusIndicator = await measureFocusIndicator(grantsTab, 'outline');
+  const companyLink = libraryNavLink(page, /^Company knowledge/);
+  await expect(companyLink).toBeFocused();
+  const focusIndicator = await measureFocusIndicator(companyLink, 'outline');
   expect(focusIndicator.matchesFocusVisible).toBe(true);
   expect(focusIndicator.outlineStyle).toBe('solid');
   expect(focusIndicator.ratio).toBeGreaterThanOrEqual(3);
@@ -545,58 +576,68 @@ test('the lane focus indicator also holds 3:1 in the dark theme', async ({ page 
 test('lane tab strip keeps one desktop row and full narrow/phone visibility', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await bootstrapOwnerKnowledge(page, { empty: true });
-  const strip = page.locator('.personal-kb-tabs');
-  await expect(page.getByRole('tab', { name: /^Grants/ })).toBeVisible();
+  const strip = page.locator('.v3-lib-nav');
+  await expect(libraryNavLink(page, /^Company knowledge/)).toBeVisible();
 
-  // Desktop: all six lanes stay on a single row (47px design height; the
-  // threshold still cleanly separates one row from the two-row 101px state).
-  const desktopHeight = await strip.evaluate((element) => element.getBoundingClientRect().height);
-  expect(desktopHeight).toBeLessThanOrEqual(54);
-
-  // Narrow and phone: every lane control must be fully visible with zero
-  // horizontal overflow and no clipped text — a sliver or a 1px scrollbar is
+  // Narrow and phone: every section link must be fully visible with zero
+  // horizontal overflow and no clipped text — a sliver or a hidden scrollbar is
   // not a navigation contract for a novice. The compact-sidebar collapse is
   // matchMedia-driven and animated, so wait for the settled layout (poll the
   // visibility count) before taking each measurement.
+  // v3 fix: the strip is `.v3-lib-nav` and its four `.v3-lib-nav-link` sections (was `.personal-kb-tabs` with six lane tabs).
+  // A link counts as clipped when its own text overflows the link box.
   const measureStrip = () => strip.evaluate((element) => {
     const stripRect = element.getBoundingClientRect();
-    const tabs = Array.from(element.querySelectorAll<HTMLElement>('.personal-kb-tab'));
-    const fullyVisible = tabs.filter((tab) => {
-      const rect = tab.getBoundingClientRect();
+    const links = Array.from(element.querySelectorAll<HTMLElement>('.v3-lib-nav-link'));
+    const fullyVisible = links.filter((link) => {
+      const rect = link.getBoundingClientRect();
       return rect.left >= stripRect.left - 0.5 && rect.right <= stripRect.right + 0.5
         && rect.top >= stripRect.top - 0.5 && rect.bottom <= stripRect.bottom + 0.5;
     }).length;
-    const clippedText = tabs.filter((tab) => (
-      Array.from(tab.querySelectorAll<HTMLElement>('strong, small'))
+    const clippedText = links.filter((link) => (
+      link.scrollWidth > link.clientWidth + 1
+      || Array.from(link.querySelectorAll<HTMLElement>('span'))
         .some((node) => node.scrollWidth > node.clientWidth + 1)
     )).length;
-    return { fullyVisible, clippedText, hiddenWidth: element.scrollWidth - element.clientWidth, tabCount: tabs.length };
+    return { fullyVisible, clippedText, hiddenWidth: element.scrollWidth - element.clientWidth, tabCount: links.length };
   });
 
   const stripSettled = async () => {
     const m = await measureStrip();
-    return m.fullyVisible === 6 && m.hiddenWidth === 0 && m.clippedText === 0;
+    return m.fullyVisible === 4 && m.hiddenWidth === 0 && m.clippedText === 0;
   };
 
+  // v3 fix: on desktop the v3 sections are a vertical 188px rail, not one row, so the old "one row, height <= 54" check has no
+  // meaning. Its intent (the strip never degrades on desktop) is kept as: all four sections fully visible, no overflow, no clipping.
+  await expect.poll(stripSettled).toBe(true);
+  const desktop = await measureStrip();
+  expect(desktop.tabCount).toBe(4);
+  expect(desktop.hiddenWidth).toBe(0);
+  expect(desktop.clippedText).toBe(0);
+
   await page.setViewportSize({ width: 800, height: 720 });
-  await expect(page.locator('.app-layout')).toHaveClass(/sidebar-collapsed/);
+  // v3 fix: the member shell's colleague list is `.v3-roster`; a member with no colleagues (this mock has none) gets it as a closed
+  // panel (`.collapsed`) at every width. The old `.app-layout.sidebar-collapsed` class is no longer set by the shell.
+  await expect(page.locator('.v3-roster')).toHaveClass(/collapsed/);
   await expect.poll(stripSettled).toBe(true);
   const narrow = await measureStrip();
-  expect(narrow.tabCount).toBe(6);
+  expect(narrow.tabCount).toBe(4);
   expect(narrow.hiddenWidth).toBe(0);
   expect(narrow.clippedText).toBe(0);
 
+  // v3 fix (product): at 390px the strip was 513px wide in a 390px box with its scrollbar hidden, so only a 58px sliver of
+  // "Company knowledge" showed. PersonalKnowledge.css now wraps the sections onto a second row at phone width.
   await page.setViewportSize({ width: 390, height: 720 });
   await expect.poll(stripSettled).toBe(true);
   const phone = await measureStrip();
-  expect(phone.tabCount).toBe(6);
+  expect(phone.tabCount).toBe(4);
   expect(phone.hiddenWidth).toBe(0);
   expect(phone.clippedText).toBe(0);
 
-  // Every lane stays keyboard-reachable in the same DOM order.
-  await page.getByRole('tab', { name: /^Inbox/ }).focus();
-  for (let step = 0; step < 5; step += 1) await page.keyboard.press('Tab');
-  await expect(page.getByRole('tab', { name: /^Grants/ })).toBeFocused();
+  // Every section stays keyboard-reachable in the same DOM order.
+  await libraryNavLink(page, /^Results/).focus();
+  for (let step = 0; step < 3; step += 1) await page.keyboard.press('Tab');
+  await expect(libraryNavLink(page, /^Company knowledge/)).toBeFocused();
 });
 
 const noviceScreenshotCases = [
@@ -609,10 +650,20 @@ for (const screenshotCase of noviceScreenshotCases) {
   test(`novice first screen stays readable: ${screenshotCase.theme} ${screenshotCase.viewport.width}px`, async ({ page }) => {
     await page.setViewportSize(screenshotCase.viewport);
     await bootstrapOwnerKnowledge(page, { empty: true, jobs: [mediaImportJob], theme: screenshotCase.theme });
-    await expect(page.getByText('voice-memo.mp3')).toBeVisible();
-    await expect(page.getByText('administrator may need to enable media processing', { exact: false })).toBeVisible();
-    // First-screen novice actions stay reachable in every layout.
-    await expect(page.getByPlaceholder('Search your documents and notes...')).toBeVisible();
+    // v3 fix: the first screen is "My files": an import-jobs banner plus the header Search and Upload buttons (the search box and the
+    // job rows are behind them now). First-screen novice actions stay reachable in every layout.
+    await expect(page.getByText('import job(s) in progress or needing attention', { exact: false })).toBeVisible();
+    await expect(searchToggle(page)).toBeVisible();
+    await expect(page.locator('.v3-lib-tools').getByRole('button', { name: 'Upload', exact: true })).toBeVisible();
     await expect(page).toHaveScreenshot(screenshotCase.name);
+
+    // v3 fix: the failure explanation used to be on the first screen; v3 puts it one click away, in the import-jobs dialog, below the
+    // upload forms. toBeVisible() passes for an element below the fold, so also require that it can be brought into the viewport.
+    await openImportJobs(page);
+    await expect(page.getByText('voice-memo.mp3')).toBeVisible();
+    const explanation = page.getByText('administrator may need to enable media processing', { exact: false });
+    await expect(explanation).toBeVisible();
+    await explanation.scrollIntoViewIfNeeded();
+    await expect(explanation).toBeInViewport();
   });
 }

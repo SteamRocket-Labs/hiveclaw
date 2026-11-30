@@ -72,8 +72,8 @@ const frameBaseStyle: React.CSSProperties = {
 
 const toneStyle: Record<ToolIconDefinition['tone'], React.CSSProperties> = {
   office: {
-    color: '#2563eb',
-    background: 'rgba(37, 99, 235, 0.08)',
+    color: 'var(--t2-fg)',
+    background: 'var(--t2-tint)',
   },
 };
 

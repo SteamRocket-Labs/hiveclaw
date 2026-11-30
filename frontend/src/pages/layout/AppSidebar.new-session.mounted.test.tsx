@@ -57,20 +57,17 @@ function renderSidebar(element: React.ReactElement) {
 }
 
 const baseProps = {
-  theme: 'light' as const,
   isSidebarCollapsed: false,
   onToggleSidebar: vi.fn(),
   tenants: [{ id: 'tenant-1', name: 'Company A' }],
   currentTenant: 'tenant-1',
   onSwitchTenant: vi.fn(),
   isChinese: false,
-  onToggleTheme: vi.fn(),
   onOpenNotifications: vi.fn(),
   unreadCount: 0,
   accountMenuRef: React.createRef<HTMLDivElement>(),
   showAccountMenu: false,
   onToggleAccountMenu: vi.fn(),
-  onToggleLang: vi.fn(),
   onOpenAccountSettings: vi.fn(),
   onLogout: vi.fn(),
   versionDisplay: null,
@@ -101,7 +98,8 @@ describe('AppSidebar bot-list authority (B3: the bot is the way in)', () => {
   ])('uses the first real character of %s as its avatar', async (name, character) => {
     const { container } = renderSidebar(<AppSidebar {...baseProps} user={{ id: 'user', role: 'member' }}
       agents={[{ id: 'avatar-test', name, is_owner: true }]} />);
-    await waitFor(() => expect(container.querySelector('.agent-avatar')?.textContent).toBe(character));
+    // v3: the row avatar is the shared Avatar primitive (.ui-avatar, was .agent-avatar)
+    await waitFor(() => expect(container.querySelector('.ui-avatar')?.textContent).toBe(character));
     expect(screen.getByTitle(name.trim()).textContent).toContain(name.trim());
   });
 
@@ -151,7 +149,8 @@ describe('AppSidebar bot-list authority (B3: the bot is the way in)', () => {
         hrAgent={{ id: 'hr-agent-1', name: 'HR Agent', status: 'running' } as any} />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'New digital employee' }));
+    // v3: the footer item is New colleague (was "New digital employee"); it still navigates to '/'
+    fireEvent.click(screen.getByRole('button', { name: 'New colleague' }));
 
     expect(harness.navigate).toHaveBeenCalledTimes(1);
     expect(harness.navigate).toHaveBeenCalledWith('/');

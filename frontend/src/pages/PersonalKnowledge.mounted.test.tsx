@@ -14,8 +14,27 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../api/core';
+import { agentApi } from '../api/domains/agents';
+import { companyKnowledgeApi } from '../api/domains/companyKnowledge';
 import { knowledgeApi, type PersonalKnowledgeSearchResult } from '../api/domains/knowledge';
 import '../i18n';
+
+vi.mock('../api/domains/agents', () => ({
+  agentApi: {
+    list: vi.fn(),
+  },
+}));
+
+vi.mock('../api/domains/companyKnowledge', () => ({
+  companyKnowledgeApi: {
+    listLibrary: vi.fn(),
+    searchLibrary: vi.fn(),
+    readLibrary: vi.fn(),
+    listIntakes: vi.fn(),
+    submitPersonal: vi.fn(),
+    retryIntake: vi.fn(),
+  },
+}));
 
 vi.mock('../api/domains/knowledge', () => ({
   knowledgeApi: {
@@ -84,11 +103,25 @@ function renderPage() {
   });
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter>
+      {/* v3: My files lives on ?tab=mine (default tab is ?tab=results). */}
+      <MemoryRouter initialEntries={['/knowledge?tab=mine']}>
         <PersonalKnowledge />
       </MemoryRouter>
     </QueryClientProvider>,
   );
+}
+
+async function openSearchBar() {
+  // v3: Search bar opens from the header Search toggle button.
+  await screen.findByRole('heading', { name: 'My files' });
+  const toggle = screen.getByRole('button', { name: 'Search' });
+  fireEvent.click(toggle);
+}
+
+async function openUploadModal() {
+  // v3: Upload and import jobs live inside the Upload modal.
+  await screen.findByRole('heading', { name: 'My files' });
+  fireEvent.click(screen.getAllByRole('button', { name: 'Upload' })[0]);
 }
 
 function searchInput(): HTMLInputElement {
@@ -96,16 +129,22 @@ function searchInput(): HTMLInputElement {
 }
 
 function searchButton(): HTMLButtonElement {
-  return screen.getByRole('button', { name: 'Search' }) as HTMLButtonElement;
+  const form = screen.getByRole('search', { name: 'Search Personal Knowledge' });
+  const buttons = form.querySelectorAll('button[type="submit"]');
+  return buttons[0] as HTMLButtonElement;
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
-  // Bounded unrelated queries: empty documents/jobs keep the mounted page on
+  vi.mocked(agentApi.list).mockResolvedValue([]);
+  vi.mocked(companyKnowledgeApi.listIntakes).mockResolvedValue([]);
+  vi.mocked(companyKnowledgeApi.listLibrary).mockResolvedValue({ documents: [] });
+  // Bounded unrelated queries: empty documents/jobs/proposals keep the mounted page on
   // the search path without driving any other lane or detail query.
   api.myPersonalDocuments.mockResolvedValue({ documents: [] });
   api.myPersonalImportJobs.mockResolvedValue({ jobs: [] });
+  api.myPersonalProposals.mockResolvedValue({ proposals: [] });
   api.myPersonalSearch.mockResolvedValue({ results: [searchHit()] });
 });
 
@@ -116,7 +155,7 @@ afterEach(() => {
 describe('PersonalKnowledge search submission (mounted)', () => {
   it('keeps the explicit Search action disabled for a blank or whitespace query and renders no search state before submission', async () => {
     renderPage();
-    await screen.findByText('No import jobs yet.');
+    await openSearchBar();
 
     // The form is a labelled search landmark with an explicit submit control.
     expect(screen.getByRole('search', { name: 'Search Personal Knowledge' })).toBeTruthy();
@@ -131,9 +170,9 @@ describe('PersonalKnowledge search submission (mounted)', () => {
     expect(screen.queryByRole('heading', { name: 'Search results' })).toBeNull();
   });
 
-  it('submits the trimmed query with limit 8 and renders title, heading path, snippet, and the exact kb:// source_ref', async () => {
+  it('submits the trimmed query with limit 8 and renders title, heading path, and snippet without exposing internal kb:// URIs', async () => {
     renderPage();
-    await screen.findByText('No import jobs yet.');
+    await openSearchBar();
 
     fireEvent.change(searchInput(), { target: { value: `  ${MARKER}  ` } });
     expect(searchButton().disabled).toBe(false);
@@ -145,12 +184,13 @@ describe('PersonalKnowledge search submission (mounted)', () => {
     expect(screen.getByText('Quartz research notes')).toBeTruthy();
     expect(screen.getByText('Field notes / Quartz')).toBeTruthy();
     expect(screen.getByText(`Marker ${MARKER} anchors the quartz segment.`)).toBeTruthy();
-    expect(screen.getByText('kb://person/user-1/documents/doc-1#segment=seg-1')).toBeTruthy();
+    // v3 fix: do not show internal kb:// URI to members in search results.
+    expect(screen.queryByText(/kb:\/\//)).toBeNull();
   });
 
   it('keeps Enter submission via the form onSubmit working', async () => {
     renderPage();
-    await screen.findByText('No import jobs yet.');
+    await openSearchBar();
 
     fireEvent.change(searchInput(), { target: { value: MARKER } });
     fireEvent.submit(screen.getByRole('search', { name: 'Search Personal Knowledge' }));
@@ -161,7 +201,7 @@ describe('PersonalKnowledge search submission (mounted)', () => {
 
   it('treats clicking Search again with the same query as an explicit refetch', async () => {
     renderPage();
-    await screen.findByText('No import jobs yet.');
+    await openSearchBar();
 
     fireEvent.change(searchInput(), { target: { value: MARKER } });
     fireEvent.click(searchButton());
@@ -178,7 +218,7 @@ describe('PersonalKnowledge search submission (mounted)', () => {
     const pending = deferred<{ results: PersonalKnowledgeSearchResult[] }>();
     api.myPersonalSearch.mockReturnValue(pending.promise);
     renderPage();
-    await screen.findByText('No import jobs yet.');
+    await openSearchBar();
 
     fireEvent.change(searchInput(), { target: { value: MARKER } });
     fireEvent.click(searchButton());
@@ -195,7 +235,7 @@ describe('PersonalKnowledge search submission (mounted)', () => {
   it('renders an explicit localized empty-result state for a completed search with zero hits', async () => {
     api.myPersonalSearch.mockResolvedValue({ results: [] });
     renderPage();
-    await screen.findByText('No import jobs yet.');
+    await openSearchBar();
 
     fireEvent.change(searchInput(), { target: { value: 'quartz-absent-000' } });
     fireEvent.click(searchButton());
@@ -209,7 +249,7 @@ describe('PersonalKnowledge search submission (mounted)', () => {
   it('renders the typed unavailable surface on API rejection and never the empty conclusion', async () => {
     api.myPersonalSearch.mockRejectedValue(new ApiError(500, 'Internal Server Error'));
     renderPage();
-    await screen.findByText('No import jobs yet.');
+    await openSearchBar();
 
     fireEvent.change(searchInput(), { target: { value: MARKER } });
     fireEvent.click(searchButton());
@@ -277,6 +317,7 @@ describe('PersonalKnowledge media import failure recovery (mounted)', () => {
     const pending = deferred<Record<string, unknown>>();
     api.myPersonalRetryImportJob.mockReturnValue(pending.promise as never);
     renderPage();
+    await openUploadModal();
     await screen.findByText('voice-memo.mp3');
 
     // The explanation, not the raw machine code, reaches the DOM.
@@ -307,6 +348,7 @@ describe('PersonalKnowledge media import failure recovery (mounted)', () => {
   it('offers no retry action for a non-retryable media failure and never promises one', async () => {
     api.myPersonalImportJobs.mockResolvedValue({ jobs: [mediaJob({ retryable: false, attempt_count: 5 })] });
     renderPage();
+    await openUploadModal();
     await screen.findByText('voice-memo.mp3');
 
     expect(screen.getByText(/administrator may need to enable media processing/i)).toBeTruthy();
@@ -357,6 +399,8 @@ describe('PersonalKnowledge document detail robustness (mounted)', () => {
     api.myPersonalDocumentRevisions.mockResolvedValue({ revisions: [] });
     renderPage();
 
+    // v3: document detail opens in a slide-over drawer when clicking the item row.
+    fireEvent.click(await screen.findByText('Quartz research notes'));
     await screen.findByText('Content preview');
     expect(screen.getAllByText('Quartz research notes').length).toBeGreaterThan(0);
     expect(screen.getByText('Status unavailable')).toBeTruthy();
@@ -367,23 +411,21 @@ describe('PersonalKnowledge document detail robustness (mounted)', () => {
     api.myPersonalDocument.mockResolvedValue(libraryDocumentDetail);
     api.myPersonalDocumentRevisions.mockResolvedValue({ revisions: [] });
     renderPage();
-    await screen.findByText('No import jobs yet.');
 
-    fireEvent.click(screen.getByRole('tab', { name: /^Library/ }));
-
+    // v3: My files rows show singular/plural plain units ("1 part", never "1 parts" or "segment");
+    // opening the item detail renders plain-language sensitivity ("Internal", never raw "internal").
     await waitFor(() => {
-      const meta = document.querySelector('.personal-kb-doc-meta');
-      expect(meta?.textContent).toContain('Internal');
-      expect(meta?.textContent).not.toContain('· internal');
-      // The indexed-piece count uses the plain unit, never the schema noun,
-      // and a single piece takes the English singular ("1 part", never "1 parts").
-      expect(meta?.textContent).toContain('1 part ·');
-      expect(meta?.textContent).not.toContain('segment');
-      const stats = document.querySelector('.personal-kb-stats');
-      expect(stats?.textContent).toContain('1 part');
-      expect(stats?.textContent).not.toContain('1 parts');
-      expect(stats?.textContent).toContain('1 document');
-      expect(stats?.textContent).not.toContain('1 documents');
+      const sub = document.querySelector('.v3-lib-row-sub');
+      expect(sub?.textContent).toContain('1 part');
+      expect(sub?.textContent).not.toContain('1 parts');
+      expect(sub?.textContent).not.toContain('segment');
+    });
+
+    fireEvent.click(screen.getByText('Quartz research notes'));
+    await waitFor(() => {
+      const eyebrow = document.querySelector('.personal-kb-eyebrow');
+      expect(eyebrow?.textContent).toContain('Internal');
+      expect(eyebrow?.textContent).not.toContain('· internal');
     });
   });
 });

@@ -200,10 +200,12 @@ describe('LocalAgentChatSection local-channel projection', () => {
     expect(markup).not.toContain('height:calc(100vh - 206px)');
     expect(markup).toContain('data-testid="session-composer-shell"');
     expect(markup).toContain('data-testid="session-composer-plus-menu"');
-    expect(markup).toContain('Upload file');
-    expect(markup).toContain('Plan Mode');
-    expect(markup).not.toContain('Goal mode');
-    expect(markup).toContain('Scheduled task');
+    // v3: the "+" menu is relabeled (Upload / Show me the plan first / Keep going until done) and no longer offers a scheduled task
+    // (you say it in the conversation and confirm the card); the same capabilities are asserted under the new names.
+    expect(markup).toContain('Upload');
+    expect(markup).toContain('Show me the plan first');
+    expect(markup).not.toContain('Keep going until done');
+    expect(markup).not.toContain('Scheduled task');
     expect(markup).toContain('data-testid="session-composer-action-plan-switch"');
     expect(markup).not.toContain('data-testid="session-composer-action-goal-switch"');
     expect(markup).not.toContain('data-testid="session-composer-action-schedule-switch"');

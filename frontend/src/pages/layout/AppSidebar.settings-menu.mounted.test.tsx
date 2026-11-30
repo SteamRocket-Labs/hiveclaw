@@ -53,7 +53,6 @@ function SettingsHarness({ onCloseAccountMenu }: { onCloseAccountMenu: () => voi
     <QueryClientProvider client={queryClient}>
     <AppSidebar
       user={{ id: 'user-1', role: 'org_admin', display_name: 'Example Owner' }}
-      theme="light"
       isSidebarCollapsed
       onToggleSidebar={vi.fn()}
       tenants={[{ id: 'tenant-1', name: 'Company A' }]}
@@ -62,7 +61,6 @@ function SettingsHarness({ onCloseAccountMenu }: { onCloseAccountMenu: () => voi
       agents={[]}
       hrAgent={null}
       isChinese={false}
-      onToggleTheme={vi.fn()}
       onOpenNotifications={vi.fn()}
       unreadCount={0}
       accountMenuRef={accountMenuRef}
@@ -72,7 +70,7 @@ function SettingsHarness({ onCloseAccountMenu }: { onCloseAccountMenu: () => voi
         onCloseAccountMenu();
         setOpen(false);
       }}
-      onToggleLang={vi.fn()}
+     
       onOpenAccountSettings={vi.fn()}
       onLogout={vi.fn()}
       versionDisplay={null}
@@ -94,7 +92,8 @@ describe('AppSidebar settings menu wiring', () => {
     const onCloseAccountMenu = vi.fn();
     render(<SettingsHarness onCloseAccountMenu={onCloseAccountMenu} />);
 
-    const trigger = screen.getByRole('button', { name: 'Settings' });
+    // v3: the account menu opens from the HiveClaw brand row at the top of the list (the footer 设置 is a plain link to /settings)
+    const trigger = screen.getByRole('button', { name: /HiveClaw/ });
     trigger.focus();
     fireEvent.click(trigger);
 
@@ -114,7 +113,7 @@ describe('AppSidebar settings menu wiring', () => {
     const onCloseAccountMenu = vi.fn();
     const { rerender } = render(<SettingsHarness onCloseAccountMenu={onCloseAccountMenu} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    fireEvent.click(screen.getByRole('button', { name: /HiveClaw/ })); // v3: brand row opens the account menu
     expect(screen.getByRole('button', { name: 'Account Settings' })).toBeTruthy();
 
     harness.location = { pathname: '/knowledge', search: '', hash: '' };

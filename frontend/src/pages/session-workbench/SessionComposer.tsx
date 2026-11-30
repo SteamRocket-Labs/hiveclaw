@@ -1,7 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  IconCalendarTime,
   IconChecklist,
   IconFileText,
   IconFolder,
@@ -13,6 +12,8 @@ import {
   IconX,
 } from '@tabler/icons-react';
 
+import InflightBar from '../layout/InflightBar';
+
 import {
   SessionRunControls,
   type SessionPermissionMode,
@@ -20,6 +21,7 @@ import {
 } from './SessionRunControls';
 import './SessionComposer.css';
 
+// 'schedule' stays in the type for callers; v3 no longer offers it in the "+" menu (you say it in the conversation and get a card to confirm).
 export type ComposerActionKey = 'upload' | 'plan' | 'goal' | 'schedule' | 'project' | 'permission' | 'remote';
 
 export interface ComposerAttachment {
@@ -44,7 +46,6 @@ export interface SessionComposerProps {
   permissionModeVisible?: boolean;
   permissionOptions: SessionPermissionOption[];
   projectContextAvailable?: boolean;
-  projectContextSelected?: boolean;
   remoteWorkAvailable?: boolean;
   remoteWorkOpen?: boolean;
   modelLabel: string;
@@ -82,7 +83,6 @@ export function SessionComposer({
   permissionModeVisible = true,
   permissionOptions,
   projectContextAvailable = false,
-  projectContextSelected = false,
   remoteWorkAvailable = false,
   remoteWorkOpen = false,
   modelLabel,
@@ -110,11 +110,15 @@ export function SessionComposer({
   const [composerMenuOpen, setComposerMenuOpen] = React.useState(false);
   const [permissionMenuOpen, setPermissionMenuOpen] = React.useState(false);
   const canSend = !disabled && !sendDisabled && !uploading && (Boolean(value.trim()) || attachments.length > 0);
+  // v3 "+" menu (design.html 功能地图): 上传, 项目文件, 先给我看计划, 一直做到完成, 这次怎么办事.
+  // Each is an existing capability: upload, project files, Plan Mode, Goal mode, session permissions.
+  // Project files is an action that opens the project picker (no switch; the picker panel shows the chosen project with its remove control).
+  // Remote tasks stay reachable here while they exist (the 在办清单 is not the place that can reply to or recover them yet).
   const actions = [
     {
       key: 'upload' as const,
-      label: t('agent.chat.composer.uploadFile', 'Upload file'),
-      description: t('agent.chat.composer.uploadFileDesc', 'Attach files or screenshots to this turn'),
+      label: t('v3Shell.composer.upload', 'Upload'),
+      description: t('v3Shell.composer.uploadDesc', 'Add files or screenshots to this message'),
       icon: uploading ? <IconLoader2 size={16} /> : <IconPaperclip size={16} />,
       disabled: disabled || uploading || attachments.length >= 10,
     },
@@ -123,25 +127,34 @@ export function SessionComposer({
       label: t('agent.chat.composer.projectContext', 'Project files'),
       description: t('agent.chat.composer.projectContextDesc', 'Reference files from a project in the next message'),
       icon: <IconFolder size={16} />,
-      selected: projectContextSelected,
       disabled: disabled,
     },
     {
       key: 'plan' as const,
-      label: t('agent.chat.composer.planMode', 'Plan Mode'),
+      label: t('v3Shell.composer.plan', 'Show me the plan first'),
       description: planModeRequested
-        ? t('agent.chat.composer.planModeOnDesc', 'Next message will request a plan first')
-        : t('agent.chat.composer.planModeDesc', 'Ask the agent to plan before execution'),
+        ? t('v3Shell.composer.planOnDesc', 'The next message will start with a plan for you')
+        : t('v3Shell.composer.planDesc', 'Say how it will be done, and wait for your go-ahead'),
       icon: <IconChecklist size={16} />,
       selected: planModeRequested,
+      disabled: disabled || running,
+    },
+    {
+      key: 'goal' as const,
+      label: t('v3Shell.composer.goal', 'Keep going until done'),
+      description: goalModeRequested
+        ? t('v3Shell.composer.goalOnDesc', 'The next message becomes a goal that runs until it is finished')
+        : t('v3Shell.composer.goalDesc', 'Treat the next thing as a goal, no need to watch over it'),
+      icon: <IconTargetArrow size={16} />,
+      selected: goalModeRequested,
       disabled: disabled || running,
     },
     {
       // Session permissions stay reachable from "+" while the badge is hidden
       // on the agent's default mode (product definition P3).
       key: 'permission' as const,
-      label: t('agent.chat.composer.permissionEntry', 'Session permissions'),
-      description: t('agent.chat.composer.permissionEntryDesc', 'View or change what this session may do without asking'),
+      label: t('v3Shell.composer.permission', 'How to work this time'),
+      description: t('v3Shell.composer.permissionDesc', 'See or change what it may do in this conversation without asking you'),
       icon: <IconShieldCheck size={16} />,
       disabled: disabled,
     },
@@ -153,23 +166,6 @@ export function SessionComposer({
       selected: remoteWorkOpen,
       // Task recovery stays operable while message sending is paused (retirement-pending).
       disabled: false,
-    },
-    {
-      key: 'goal' as const,
-      label: t('agent.chat.composer.goalMode', 'Goal mode'),
-      description: goalModeRequested
-        ? t('agent.chat.composer.goalModeOnDesc', 'Create a durable goal and start its first turn')
-        : t('agent.chat.composer.goalModeDesc', 'Run the next request as a durable, resumable goal'),
-      icon: <IconTargetArrow size={16} />,
-      selected: goalModeRequested,
-      disabled: disabled || running,
-    },
-    {
-      key: 'schedule' as const,
-      label: t('agent.chat.composer.scheduledTask', 'Scheduled task'),
-      description: t('agent.chat.composer.scheduledTaskDesc', 'Draft a scheduled task request for this agent'),
-      icon: <IconCalendarTime size={16} />,
-      disabled: disabled || running,
     },
   ];
   const visibleActions = actions.filter((action) => (goalModeAvailable || action.key !== 'goal')
@@ -197,6 +193,7 @@ export function SessionComposer({
           ))}
         </div>
       )}
+      <InflightBar />
       <div data-testid="session-composer-shell" className="session-composer-shell">
         <div
           id="session-composer-actions"
@@ -276,6 +273,8 @@ export function SessionComposer({
           modelLabel={modelLabel}
           modelTitle={modelTitle}
           runtimeUsageLabel={runtimeUsageLabel}
+          onAttach={() => onAction('upload')}
+          attachDisabled={disabled || uploading || attachments.length >= 10}
           uploading={uploading}
           uploadProgress={uploadProgress}
           onToggleComposerMenu={() => {

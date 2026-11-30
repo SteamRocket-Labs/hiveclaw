@@ -1,21 +1,33 @@
-import { runtimeStatusLabel } from '../agent-detail/runtimeStatus';
-import { useEffect, useRef, useState } from 'react';
+import { runtimeStatusKey, runtimeStatusLabel } from '../agent-detail/runtimeStatus';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useInRouterContext, useNavigate } from 'react-router-dom';
-import { IconChevronDown, IconPlus, IconTrash } from '@tabler/icons-react';
+import {
+  IconAdjustmentsHorizontal,
+  IconHistory,
+  IconPlus,
+  IconTrash,
+} from '@tabler/icons-react';
 
+import { Avatar } from '../../components/ui';
+import RosterOpener from '../layout/RosterOpener';
 import type { SessionWorkbenchHeaderModel } from './timelineModel';
 import { sessionTitleForUser } from './sessionTitlePresentation';
 import { PastedCredentialText } from './PastedCredentialNotice';
 import { buildNewSessionDraftNavigation } from '../agent-detail/newSessionNavigation';
 import './SessionWorkbenchChrome.css';
 
-function statusColor(status: SessionWorkbenchHeaderModel['status']): string {
-  if (status === 'running' || status === 'streaming') return 'var(--accent-primary)';
-  if (status === 'waiting') return 'var(--warning)';
-  if (status === 'failed') return 'var(--error)';
-  return 'var(--text-tertiary)';
+/** Who the conversation is with. AgentDetail provides it; the header reads it so it needs no request of its own. */
+export interface AgentIdentity {
+  id: string;
+  name: string;
+  /** One line of duty, already localized. */
+  role: string;
+  /** "我的助理" keeps the ink avatar. */
+  isAssistant: boolean;
 }
+
+export const AgentIdentityContext = createContext<AgentIdentity | null>(null);
 
 function historyTime(session: Record<string, unknown>, locale: string): string {
   const raw = session.last_message_at || session.updated_at || session.created_at;
@@ -89,14 +101,14 @@ function SessionHistoryMenu({ agentId, sessions, loading, activeSessionId, curre
     <div className="swb-history" ref={wrapRef}>
       <button
         type="button"
-        className="swb-history-trigger"
+        className="ui-icon-btn swb-history-trigger"
         aria-expanded={open}
         aria-haspopup="listbox"
+        aria-label={t('sessionWorkbench.history', 'History')}
         onClick={() => setOpen((value) => !value)}
         title={t('sessionWorkbench.history', 'History')}
       >
-        {t('sessionWorkbench.history', 'History')}
-        <IconChevronDown size={13} stroke={1.8} style={{ transform: open ? 'rotate(180deg)' : 'none' }} />
+        <IconHistory size={17} stroke={1.75} aria-hidden="true" />
       </button>
       {open && (
         <div className="swb-history-menu" data-testid="session-history-menu">
@@ -166,38 +178,59 @@ export function SessionWorkbenchHeader({ model, history, manageHref }: {
   manageHref?: string | null;
 }) {
   const { t } = useTranslation();
-  // The header shows only the five user-visible states (running, waiting for
-  // you, done, failed, stopped). Unconfirmed-outcome sessions surface through
-  // their underlying status, not a dedicated chip (product definition P3).
-  // A conversation with no run yet (idle) shows no run status at all.
-  // Failed runs show only guidance supplied by their recorded blocker (B6).
-  const showRunStatus = model.status !== 'idle';
-  const statusLabel = runtimeStatusLabel(model.status, t, model.phase);
-  const guidance = model.guidance || (model.status === 'waiting'
-    ? t('sessionWorkbench.waitingGuidance', 'Review the request below and choose the next action.')
-    : null);
+  const identity = useContext(AgentIdentityContext);
+  // v3 header: who you are talking to (avatar, name, one line of duty), the live state, then 历史 and
+  // the colleague's settings. The conversation's own title lives in 历史; the model label moved to the composer.
+  // Only the five user-visible states are shown (product definition P3); a conversation with no run yet
+  // (idle) shows none. 在办 and 等你决定 are the loud ones (chip); finished states stay quiet text.
+  const status = model.status;
+  const showRunStatus = status !== 'idle';
+  const working = (status === 'running' || status === 'streaming') && model.phase !== 'queued';
+  const waiting = status === 'waiting';
+  // The shared label keeps the header, the runtime panel and the run block saying the same word.
+  const statusLabel = runtimeStatusLabel(status, t, model.phase);
+  const statusTone = waiting ? 'is-wait ui-chip ui-chip-warning' : (working || model.phase === 'queued') ? 'is-run ui-chip' : 'is-quiet';
+  // A failed run keeps the guidance its recorded blocker supplied (B6); the generic "review the request" line is gone.
+  const guidance = model.guidance || null;
   const managementHref = manageHref ?? history?.manageHref ?? null;
+  const agentId = identity?.id ?? history?.agentId ?? null;
+  // The settings page is the colleague's settings in v3 (/agents/:id/settings); without an identity (bare mounts) keep what was passed.
+  const settingsHref = managementHref && identity && agentId ? `/agents/${encodeURIComponent(agentId)}/settings` : managementHref;
+  const name = identity?.name || model.title || t('agent.chat.newSessionTitle', 'New conversation');
   return (
     <div data-testid="session-workbench-header" className="swb-header">
       <div className="swb-header-title-row">
-        <h2 className="swb-header-title"><PastedCredentialText content={model.title || t('agent.chat.newSessionTitle', 'New conversation')} /></h2>
-        {history && <SessionHistoryMenuWithRouter {...history} />}
-        {managementHref && (
-          <Link className="swb-history-trigger" to={managementHref}>
-            {t('nav.settings', 'Settings')}
-          </Link>
+        <RosterOpener className="swb-header-back" />
+        {identity && agentId && (
+          <Avatar id={agentId} name={identity.name} tone={identity.isAssistant ? 'ink' : undefined} className="swb-header-avatar" />
         )}
-        {(showRunStatus || model.modelLabel) && (
-          <span className="swb-header-status">
+        <div className="swb-header-id">
+          <div className="swb-header-name">
+            <h2 className="swb-header-title">
+              {identity ? name : <PastedCredentialText content={name} />}
+            </h2>
             {showRunStatus && (
-              <>
-                <span className="swb-status-dot" style={{ background: statusColor(model.status) }} />
-                <span>{statusLabel}</span>
-              </>
+              <span className={`swb-header-status ${statusTone}`} role="status">
+                <span className={`swb-status-dot${working ? ' ui-breathe' : ''}`} data-state={runtimeStatusKey(status)} aria-hidden="true" />
+                {statusLabel}
+              </span>
             )}
-            {model.modelLabel && <span>{showRunStatus ? `· ${model.modelLabel}` : model.modelLabel}</span>}
-          </span>
-        )}
+          </div>
+          {identity?.role && <span className="swb-header-role" title={identity.role}>{identity.role}</span>}
+        </div>
+        <div className="swb-header-tools">
+          {history && <SessionHistoryMenuWithRouter {...history} />}
+          {settingsHref && (
+            <Link
+              className="ui-icon-btn swb-header-settings"
+              to={settingsHref}
+              aria-label={identity ? t('v3Shell.colleagueSettings', 'Settings for {{name}}', { name: identity.name }) : t('nav.settings', 'Settings')}
+              title={t('nav.settings', 'Settings')}
+            >
+              <IconAdjustmentsHorizontal size={17} stroke={1.75} aria-hidden="true" />
+            </Link>
+          )}
+        </div>
       </div>
       {guidance && <div className="swb-header-guidance" role="status">{guidance}</div>}
     </div>

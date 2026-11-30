@@ -3,17 +3,18 @@ import { QueryClientContext, useQueryClient } from '@tanstack/react-query';
 import { runtimeStatusLabel } from './runtimeStatus';
 import { normalizeSessionRunId } from './chatRuntime';
 import React from 'react';
-import ReactMarkdown from 'react-markdown';
 import { useTranslation } from 'react-i18next';
+import ReactMarkdown from 'react-markdown';
 import i18n, { type TFunction } from 'i18next';
 import {
-  IconChevronDown,
   IconChevronRight,
   IconCircleCheck,
   IconCircleX,
   IconClock,
+  IconExternalLink,
   IconPlayerStop,
   IconAlertCircle,
+  IconBookmark,
   IconFileText,
   IconHelp,
   IconLoader2,
@@ -24,12 +25,13 @@ import {
 
 import MarkdownRenderer from '../../components/MarkdownRenderer';
 import { assistantReplyForDisplay } from './CanonicalCardAssistantSupplement';
-import { approvalActionFor } from '../session-workbench/approvalActionPresentation';
 import { toolStepLabel as localizedToolName } from './toolStepLabel';
 import { fileReadFailureForDisplay, toolFailureForDisplay, toolOutputForDisplay } from './toolFailurePresentation';
 import { memberFilename, memberToolSummaryFromRecord, memberToolSummarySentence, memberSummaryWithArgs } from './memberToolSummary';
 import { commandExecutionOutcome, stepDelegationStillInProgress } from './chatDisclosureReducer';
+import { openDetailedRecord } from './DetailedRecordDrawer';
 import { useAuthStore } from '../../stores';
+import { useShowProcessDetail } from '../../utils/processDetailPreference';
 import { PastedCredentialText } from '../session-workbench/PastedCredentialNotice';
 import { isKeptResultStep, presentSystemStep } from './systemStepPresentation';
 import type {
@@ -40,12 +42,8 @@ import type {
   RunTimelineSnapshot,
 } from './chatDisclosureReducer';
 
-// One Session turn owns one disclosure. Live or failed work opens for immediate
-// inspection; terminal successful work folds behind its processed summary.
-
-type RunRenderItem =
-  | { kind: 'tool_group'; id: string; steps: RunStepSnapshot[] }
-  | { kind: 'step'; id: string; step: RunStepSnapshot };
+// One Session turn owns one process block. Running work shows one live line; a
+// finished turn folds into one activity-summary line (failed work opens itself).
 
 export function getRunStepPresentation(step: RunStepSnapshot): RunStepPresentation {
   if (step.presentation) return step.presentation;
@@ -58,23 +56,6 @@ export function getRunStepPresentation(step: RunStepSnapshot): RunStepPresentati
   ) return 'process';
   if (step.kind === 'tool' || step.kind === 'search' || step.kind === 'file') return 'tool_history';
   return 'surface';
-}
-
-function groupRunSteps(steps: RunStepSnapshot[]): RunRenderItem[] {
-  const items: RunRenderItem[] = [];
-  for (const step of steps) {
-    if (getRunStepPresentation(step) !== 'tool_history') {
-      items.push({ kind: 'step', id: step.id, step });
-      continue;
-    }
-    const previous = items[items.length - 1];
-    if (previous?.kind === 'tool_group') {
-      previous.steps.push(step);
-      continue;
-    }
-    items.push({ kind: 'tool_group', id: `tool-group:${step.id}`, steps: [step] });
-  }
-  return items;
 }
 
 function formatDuration(durationMs?: number): string {
@@ -184,6 +165,7 @@ function useRunDuration(timeline: RunTimelineSnapshot, presentationKey: string |
 function stepMarkerLabel(status: RunStepSnapshot['status'] | undefined, t: TFunction, unconfirmed = false, colleagueWaiting = false): string | undefined {
   if (unconfirmed) return t('agent.chat.disclosure.resultUnconfirmed', 'The outcome is unconfirmed.');
   if (status === 'cancelled') return t('agent.chat.disclosure.stoppedMarker', 'Stopped');
+  if (status === 'interrupted') return t('agent.chat.disclosure.interruptedBadge', 'Interrupted');
   if (status === 'blocked') return colleagueWaiting
     ? t('agent.chat.disclosure.colleagueWaitingMarker', 'Waiting for colleague')
     : t('agent.chat.disclosure.blockedMarker', 'Needs attention');
@@ -211,7 +193,7 @@ function StepIcon({ kind, running, status, unconfirmed, colleagueWaiting }: { ki
   const size = 14;
   const label = stepMarkerLabel(status, t, unconfirmed, colleagueWaiting);
   if (label) {
-    const Marker = unconfirmed ? IconHelp : status === 'cancelled' ? IconPlayerStop : status === 'blocked' ? (colleagueWaiting ? IconClock : IconAlertCircle)
+    const Marker = unconfirmed ? IconHelp : status === 'cancelled' || status === 'interrupted' ? IconPlayerStop : status === 'blocked' ? (colleagueWaiting ? IconClock : IconAlertCircle)
       : status === 'running' || status === 'queued' ? IconLoader2 : IconCircleX;
     return <span role="img" aria-label={label}><Marker size={size} stroke={2.1} aria-hidden="true"
       className={running ? 'session-tui-step-spinner' : undefined} /></span>;
@@ -272,9 +254,14 @@ function commandOutcome(details: unknown): 'done' | 'failed' | 'unknown' | null 
   return exitCodes.includes(0) ? 'done' : null;
 }
 
-function RunStepDetails({ step, viewerOwnsSession }: { step: RunStepSnapshot; viewerOwnsSession?: boolean }) {
-  const { t } = useTranslation();
-  if (toolNameOf(step) || ['tool', 'file', 'search', 'command'].includes(step.kind)) {
+function isToolStep(step: RunStepSnapshot): boolean {
+  return Boolean(toolNameOf(step) || ['tool', 'file', 'search', 'command'].includes(step.kind));
+}
+
+/** The one plain sentence a tool step is shown as: the v3 row label and the
+ * expanded body both read it, so a step is never written out twice. */
+function toolStepSentence(step: RunStepSnapshot, t: TFunction): string {
+  {
     const toolName = toolNameOf(step);
     const skillKey = toolName === 'save_skill' ? 'skillSave'
       : toolName === 'reconcile_skill_candidate' ? 'skillCheck' : null;
@@ -301,8 +288,8 @@ function RunStepDetails({ step, viewerOwnsSession }: { step: RunStepSnapshot; vi
             : args?.action === 'status' || result?.schema === 'hive.skill_candidate_operations.v1'
               ? t('agent.chat.toolResults.memberSummary.skillCheckStatus', 'Checked whether the skill was saved.') : null
         : null;
-      return <p>{toolFailureForDisplay(step.details, t, step.status)
-        || done || t(`agent.chat.toolResults.memberSummary.${skillKey}${state}`, fallback[state])}</p>;
+      return toolFailureForDisplay(step.details, t, step.status)
+        || done || t(`agent.chat.toolResults.memberSummary.${skillKey}${state}`, fallback[state]);
     }
     // X3: summarized tools show one plain sentence in place of the raw result
     // the model saw. There is deliberately no way to view the raw text here.
@@ -315,11 +302,11 @@ function RunStepDetails({ step, viewerOwnsSession }: { step: RunStepSnapshot; vi
         const failure = fileReadFailureForDisplay(memberSummary.errorClass, t)
           || toolFailureForDisplay(step.details, t, step.status)
           || toolFailureForDisplay({ ok: false, tool_name: toolName, error_class: memberSummary.errorClass || '' }, t, 'failed');
-        if (failure) return <p>{failure}</p>;
+        if (failure) return failure;
       }
       const args = (step.details as { args?: Record<string, unknown> } | null)?.args;
       const memberSentence = memberToolSummarySentence(memberSummaryWithArgs(memberSummary, args), t);
-      if (memberSentence) return <p>{memberSentence}</p>;
+      if (memberSentence) return memberSentence;
     }
     // Legacy live frames can still lack the backend summary (R15b). The
     // shared terminal override above owns final state; only an unsummarized,
@@ -333,25 +320,25 @@ function RunStepDetails({ step, viewerOwnsSession }: { step: RunStepSnapshot; vi
         const tasks = toolName === 'list_async_tasks' ? page : toolName === 'task_output' ? [page?.task] : toolName === 'check_async_task' ? [page] : [];
         if ((page?.ok === true && page.operation === 'delegate' && ['queued', 'pending', 'running'].includes(page.status))
           || (Array.isArray(tasks) && tasks.some(task => task?.task_type === 'delegation' && ['pending', 'running'].includes(task.status)))) {
-          return <p>{t('agent.chat.disclosure.colleagueWorking', 'The colleague is working. The result will return here.')}</p>;
+          return t('agent.chat.disclosure.colleagueWorking', 'The colleague is working. The result will return here.');
         }
       } catch { /* No typed compatibility observation. */ }
     }
     const command = step.kind === 'command' || ['run_command', 'execute_code', 'run_skill_tool'].includes(toolName || '');
     const outcome = command ? commandOutcome(step.details) : null;
     const summary = command && outcome !== null ? null : toolOutputForDisplay(step.details, t, step.status, !command);
-    if (summary) return <p>{summary}</p>;
+    if (summary) return summary;
     const details = step.details as { args?: Record<string, unknown>; result?: unknown } | null;
     const path = step.kind === 'file' ? details?.args?.path ?? details?.args?.file_path : null;
     const file = memberFilename(path);
     if (['list_files', 'fs_list'].includes(toolName || '')) {
-      return <p>{memberToolSummarySentence({ kind: 'file_list', state: step.status === 'done' ? 'done' : 'not_done' }, t)}</p>;
+      return memberToolSummarySentence({ kind: 'file_list', state: step.status === 'done' ? 'done' : 'not_done' }, t) ?? '';
     }
     if (['read_file', 'fs_read', 'read_document'].includes(toolName || '') && step.status === 'done') {
-      return <p>{memberToolSummarySentence({ kind: 'file_read', state: 'done', filename: file }, t)}</p>;
+      return memberToolSummarySentence({ kind: 'file_read', state: 'done', filename: file }, t) ?? '';
     }
     if (['write_file', 'fs_write'].includes(toolName || '') && step.status === 'done' && file) {
-      return <p>{t('agent.chat.toolResults.memberSummary.fileWriteNamed', 'Wrote the file “{{filename}}”.', { filename: file })}</p>;
+      return t('agent.chat.toolResults.memberSummary.fileWriteNamed', 'Wrote the file “{{filename}}”.', { filename: file });
     }
     const status = outcome === 'unknown' ? t('agent.chat.disclosure.resultUnconfirmed', 'The outcome is unconfirmed.')
       : outcome === 'done' ? t('agent.chat.disclosure.resultSucceeded', 'Succeeded')
@@ -365,10 +352,15 @@ function RunStepDetails({ step, viewerOwnsSession }: { step: RunStepSnapshot; vi
               ? runtimeStatusLabel('done', t)
             : t('agent.chat.disclosure.resultReturned', 'Result returned');
     const action = localizedToolTitle(step, t);
-    return <p>{file
+    return file
       ? t('agent.chat.disclosure.resultFile', '{{action}}: {{file}}. {{status}}', { action, file, status })
-      : t('agent.chat.disclosure.resultAction', '{{action}}. {{status}}', { action, status })}</p>;
+      : t('agent.chat.disclosure.resultAction', '{{action}}. {{status}}', { action, status });
   }
+}
+
+function RunStepDetails({ step, viewerOwnsSession }: { step: RunStepSnapshot; viewerOwnsSession?: boolean }) {
+  const { t } = useTranslation();
+  if (isToolStep(step)) return <p>{toolStepSentence(step, t)}</p>;
   const detailText = typeof step.details === 'string' ? step.details : '';
   if (detailText.includes('[REDACTED_SECRET]')) return <pre className="run-detail-pre"><PastedCredentialText content={detailText} /></pre>;
   // The child session exists for an unfinished delegation too (failed,
@@ -379,55 +371,6 @@ function RunStepDetails({ step, viewerOwnsSession }: { step: RunStepSnapshot; vi
     ? <ColleagueConversationLink metadata={step.systemEvent.metadata} /> : null;
   if (detailText) return <>{<MarkdownRenderer content={detailText} />}{colleagueLink}</>;
   return colleagueLink;
-}
-
-function RunStepRow({ step, resultPreview, viewerOwnsSession }: { step: RunStepSnapshot; resultPreview: boolean; viewerOwnsSession?: boolean }) {
-  const { t } = useTranslation();
-  const running = step.status === 'running';
-  // Commands, arguments and output wait behind this toggle: the default layer
-  // shows the localized action and its state only (B2 r2).
-  const [expanded, setExpanded] = React.useState(false);
-  const hasDetails = hasStepDetails(step);
-  const preview = resultPreview && step.systemEvent?.type === 'child_session' && typeof step.details === 'string'
-    ? step.details : step.summary;
-  // A failed file operation still has a target; only the X3c-safe basename may
-  // stay in the header beside its expanded failure explanation.
-  const keepFilename = ['read_file', 'fs_read', 'read_document', 'write_file', 'fs_write', 'edit_file'].includes(toolNameOf(step) || '')
-    && Boolean(preview) && memberFilename(preview) === preview;
-  return (
-    <div
-      data-testid="run-disclosure-step"
-      data-presentation={getRunStepPresentation(step)}
-      data-status={step.status}
-      className={getRunStepPresentation(step) === 'surface' ? 'run-step is-surfaced' : 'run-step'}
-    >
-      <span className={running ? 'run-step-icon is-running' : 'run-step-icon'}>
-        <StepIcon kind={step.kind} running={running} status={step.status} unconfirmed={stepIsUnconfirmed(step)} colleagueWaiting={stepWaitingForColleague(step)} />
-      </span>
-      <div className="run-step-body">
-        <button
-          type="button"
-          aria-expanded={hasDetails ? expanded : undefined}
-          disabled={!hasDetails}
-          onClick={() => setExpanded((value) => !value)}
-          className={hasDetails ? 'run-step-toggle has-details' : 'run-step-toggle'}
-        >
-          {hasDetails ? (
-            expanded ? <IconChevronDown size={13} stroke={2.2} /> : <IconChevronRight size={13} stroke={2.2} />
-          ) : (
-            <span className="run-step-caret" />
-          )}
-          <span className="run-step-title">{localizedToolTitle(step, t)}</span>
-          {preview && (keepFilename || !(expanded && ['failed', 'cancelled'].includes(step.status))) && <span className="run-step-summary">{
-            preview.includes('[REDACTED_SECRET]')
-              ? <PastedCredentialText content={preview} />
-              : <ReactMarkdown allowedElements={[]} unwrapDisallowed skipHtml>{preview}</ReactMarkdown>
-          }</span>}
-        </button>
-        {expanded && <RunStepDetails step={step} viewerOwnsSession={viewerOwnsSession} />}
-      </div>
-    </div>
-  );
 }
 
 function proseText(step: RunStepSnapshot): string {
@@ -504,134 +447,361 @@ function localizedToolTitle(step: RunStepSnapshot, t: TFunction): string {
   return localizedToolName(toolNameOf(step), t, step.title);
 }
 
-// Keep generic tool steps in history; their shared mapping supplies the label.
-function isGenericToolStep(step: RunStepSnapshot): boolean {
-  return (step.title === 'Tool call' || step.title === 'Runtime event')
-    && !step.summary
-    && !approvalActionFor(toolNameOf(step));
+// ---------------------------------------------------------------------------
+// v3 process presentation (design.html: live line, activity summary, steps).
+//
+// Running: one live status line says what the colleague is doing now. Done: the
+// whole process folds into one activity-summary line; opening it lists the
+// steps in plain words, one row per step. With "显示详细过程" on, a row also
+// shows the tool, its arguments and its duration.
+// ---------------------------------------------------------------------------
+
+/** A step that has run this long with no result becomes a "stuck" question. */
+const STUCK_AFTER_MS = 120_000;
+
+/** The platform's own bookkeeping: looking up tools, loading skills or memory.
+ * Never shown as a step, never counted. */
+const INTERNAL_TOOL_NAMES = new Set([
+  'load_skill',
+  'tool_search',
+  'discover_resources',
+  'search_clawhub',
+  'list_mcp_tools',
+  'inspect_mcp_tool',
+  'mcp_auth_status',
+  'read_ledger',
+  'get_goal',
+]);
+const INTERNAL_TITLES = new Set(['Load skill', 'Loading tools']);
+
+export function isInternalStep(step: RunStepSnapshot): boolean {
+  const name = (toolNameOf(step) || '').toLowerCase();
+  if (name) return INTERNAL_TOOL_NAMES.has(name);
+  return step.kind === 'tool' && INTERNAL_TITLES.has(step.title);
 }
 
-/** Compose the locale sentence for the run's folded process aggregate. */
-function localizedAggregateSummary(
-  summary: RunAggregateSummary,
-  t: TFunction,
-): string[] {
+function stepNarration(step: RunStepSnapshot): string {
+  return step.kind === 'reasoning' ? proseText(step) : '';
+}
+
+/** A saved memory the member can see: a finished step whose result carries the backend's typed
+ * `remembered` field (only a successful save_memory result does). A rejected, held, skipped or
+ * failed save has none; the step's arguments and the receipt's words never prove a save (X3b ruling). */
+function savedMemoryText(step: RunStepSnapshot): string | null {
+  const remembered = (step.details as { remembered?: { text?: unknown } } | null)?.remembered;
+  if (step.status !== 'done' || typeof remembered?.text !== 'string') return null;
+  const text = remembered.text.trim().replace(/\s+/g, ' ');
+  if (!text) return null;
+  return text.length > 120 ? `${text.slice(0, 119)}…` : text;
+}
+
+/** The same call with the same arguments is one step: the latest attempt wins,
+ * so a retry that worked leaves no failed twin behind. */
+export function dedupeSteps(steps: RunStepSnapshot[]): RunStepSnapshot[] {
+  const latest = new Map<string, number>();
+  const keyOf = (step: RunStepSnapshot): string | null => {
+    const name = toolNameOf(step);
+    if (!name || step.systemEvent) return null;
+    const raw = (step.details as { args?: unknown } | null)?.args;
+    // Calls without arguments cannot be told apart, so they are never merged.
+    if (!raw || typeof raw !== 'object' || Object.keys(raw as object).length === 0) return null;
+    let args = '';
+    try { args = JSON.stringify(raw); } catch { return null; }
+    return `${name}|${args}`;
+  };
+  steps.forEach((step, index) => {
+    const key = keyOf(step);
+    if (key) latest.set(key, index);
+  });
+  return steps.filter((step, index) => {
+    const key = keyOf(step);
+    return !key || latest.get(key) === index;
+  });
+}
+
+/** Decides which steps a member sees as rows. */
+function stepShownAsRow(step: RunStepSnapshot, detail: boolean): boolean {
+  if (isInternalStep(step)) return false;
+  if (step.kind === 'reasoning') return detail && Boolean(stepNarration(step));
+  // The colleague's own progress words stay in the opened list; the answer's copy does not repeat.
+  if (step.kind === 'commentary' || step.kind === 'prose') return !step.repeatsAnswer && Boolean(proseText(step));
+  if (step.kind === 'compaction') return detail;
+  return true;
+}
+
+function isNarration(step: RunStepSnapshot): boolean {
+  return step.kind === 'reasoning' || step.kind === 'commentary' || step.kind === 'prose';
+}
+
+/** The first line of what the colleague said (the platform's deliverable marker never shows). */
+function narrationLine(step: RunStepSnapshot): string {
+  return firstLine(assistantReplyForDisplay(proseText(step)));
+}
+
+function firstLine(text: string): string {
+  const line = text.split('\n').map((part) => part.replace(/^[#>*\-•\s]+/, '').trim()).find(Boolean) || '';
+  return line.length > 80 ? `${line.slice(0, 79)}…` : line;
+}
+
+/** The typed one-line detail of a step (a query, a host, a file name). A pasted credential never shows,
+ * on a row, on the live line or on the stuck card. */
+function stepDetailText(step: RunStepSnapshot): string {
+  return step.summary && !step.summary.includes('[REDACTED_SECRET]') ? step.summary : '';
+}
+
+/** What a tool step is, as words: its title, then its detail. */
+function stepWhat(step: RunStepSnapshot, t: TFunction): string {
+  const title = localizedToolTitle(step, t);
+  const detail = stepDetailText(step);
+  return detail ? `${title} ${detail}` : title;
+}
+
+/** What the step is doing, in the present tense, for the live line. */
+function liveStepText(step: RunStepSnapshot, t: TFunction): string {
+  if (isNarration(step)) {
+    return narrationLine(step) || t('v3Messages.live.thinking', 'Thinking…');
+  }
+  return t('v3Messages.live.doing', 'Working on: {{what}}', { what: stepWhat(step, t) });
+}
+
+/** One plain sentence per step row. A step that is not a tool call reads as its
+ * title and a one-line preview; the preview is plain text, never raw markdown. */
+function stepRowLabel(step: RunStepSnapshot, t: TFunction, resultPreview: boolean, previewShownBelow: boolean): React.ReactNode {
+  if (step.status === 'running' || step.status === 'queued') return liveStepText(step, t);
+  if (isToolStep(step)) {
+    const sentence = toolStepSentence(step, t).trim();
+    if (sentence) {
+      // Calls of one kind stay distinguishable: the typed, already-sanitized summary
+      // (a query, a host, a file name) follows the sentence unless it already says it.
+      const detail = stepDetailText(step);
+      return detail && !sentence.includes(detail) ? `${sentence} · ${detail}` : sentence;
+    }
+  }
+  if (isNarration(step)) return narrationLine(step);
+  const title = localizedToolTitle(step, t);
+  const preview = resultPreview && step.systemEvent?.type === 'child_session' && typeof step.details === 'string'
+    ? step.details : step.summary;
+  // An opened failed or stopped row states its sentence once, in the body.
+  if (!preview || previewShownBelow) return title;
+  return (
+    <>
+      {title} · {preview.includes('[REDACTED_SECRET]')
+        ? <PastedCredentialText content={preview} />
+        : <ReactMarkdown allowedElements={[]} unwrapDisallowed skipHtml>{preview}</ReactMarkdown>}
+    </>
+  );
+}
+
+function formatStepDuration(durationMs: number, t: TFunction): string {
+  if (!Number.isFinite(durationMs) || durationMs <= 0) return '';
+  return t('v3Messages.process.stepSeconds', '{{seconds}} s', { seconds: (durationMs / 1000).toFixed(1) });
+}
+
+/** Detailed-process view only: tool id, arguments, duration. */
+function StepTechnical({ step }: { step: RunStepSnapshot }) {
+  const { t } = useTranslation();
+  const tool = toolNameOf(step);
+  const args = (step.details as { args?: unknown } | null)?.args;
+  let argsText = '';
+  if (args && typeof args === 'object' && Object.keys(args as object).length > 0) {
+    try { argsText = JSON.stringify(args); } catch { argsText = ''; }
+  }
+  if (argsText.length > 240) argsText = `${argsText.slice(0, 239)}…`;
+  const duration = step.durationMs != null ? formatStepDuration(step.durationMs, t) : '';
+  if (!tool && !argsText && !duration) return null;
+  return (
+    <span className="v3-step-tech" data-testid="run-step-technical">
+      {tool && <code title={t('v3Messages.process.tool', 'Tool')}>{tool}</code>}
+      {argsText && <code title={t('v3Messages.process.arguments', 'Arguments')}>{argsText}</code>}
+      {duration && <span title={t('v3Messages.process.duration', 'Duration')}>{duration}</span>}
+    </span>
+  );
+}
+
+function ProcessRow({ step, detail, resultPreview, viewerOwnsSession }: { step: RunStepSnapshot; detail: boolean; resultPreview: boolean; viewerOwnsSession?: boolean }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = React.useState(false);
+  // A tool step reads as one sentence; only a step with more to say than its
+  // sentence (a delegation update, a system notice, a colleague link) opens.
+  const expandable = !isToolStep(step) && step.kind !== 'reasoning' && hasStepDetails(step);
+  const label = stepRowLabel(step, t, resultPreview, open && (step.status === 'failed' || step.status === 'cancelled'));
+  const unconfirmed = stepIsUnconfirmed(step);
+  const colleagueWaiting = stepWaitingForColleague(step);
+  const marked = Boolean(stepMarkerLabel(step.status, t, unconfirmed, colleagueWaiting));
+  return (
+    <li
+      data-testid="run-disclosure-step"
+      data-presentation={getRunStepPresentation(step)}
+      data-status={step.status}
+      className={`v3-step ${getRunStepPresentation(step) === 'surface' ? 'run-step' : 'run-tool-history-item'}${step.status === 'failed' ? ' is-bad' : ''}${marked ? ' has-mark' : ''}`}
+    >
+      {marked && (
+        <span className="v3-step-mark">
+          <StepIcon kind={step.kind} running={step.status === 'running'} status={step.status}
+            unconfirmed={unconfirmed} colleagueWaiting={colleagueWaiting} />
+        </span>
+      )}
+      <span className="v3-step-main">
+        {expandable ? (
+          <button type="button" className="v3-step-toggle" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+            <span className="v3-step-label">{label}</span>
+            <IconChevronRight className="v3-step-chev" size={12} stroke={2.2} aria-hidden="true" />
+          </button>
+        ) : <p className="v3-step-text">{label}</p>}
+        {detail && <StepTechnical step={step} />}
+        {open && <div className="v3-step-body"><RunStepDetails step={step} viewerOwnsSession={viewerOwnsSession} /></div>}
+      </span>
+    </li>
+  );
+}
+
+function ProcessSteps({ steps, detail, resultPreview = false, viewerOwnsSession }: { steps: RunStepSnapshot[]; detail: boolean; resultPreview?: boolean; viewerOwnsSession?: boolean }) {
+  const { t } = useTranslation();
+  if (steps.length === 0) return null;
+  return (
+    <>
+      <ul className="v3-steps" aria-label={t('v3Messages.process.stepsLabel', 'What I did')}>
+        {steps.map((step) => (
+          step.kind === 'compaction'
+            ? <li key={step.id} className="v3-step"><span className="v3-step-main"><RunCompactionBoundary step={step} /></span></li>
+            : step.kind === 'commentary' || step.kind === 'prose'
+              ? <li key={step.id} className="v3-step v3-step-prose" data-status={step.status}><RunProse step={step} /></li>
+              : <ProcessRow key={step.id} step={step} detail={detail} resultPreview={resultPreview} viewerOwnsSession={viewerOwnsSession} />
+        ))}
+      </ul>
+      {/* The only way into the record from a run that went well: the engineer's view of every call. */}
+      <button type="button" className="v3-step-record" data-testid="run-open-record" onClick={openDetailedRecord}>
+        {t('v3Messages.process.record', 'Detailed record')}
+        <IconExternalLink size={13} stroke={1.9} aria-hidden="true" />
+      </button>
+    </>
+  );
+}
+
+/** Locale-neutral aggregate in colleague words: "看了 1 份文件 · 写了 1 份文件". */
+function activityParts(summary: RunAggregateSummary | undefined, t: TFunction): string[] {
+  if (!summary) return [];
   const parts: string[] = [];
-  if (summary.files > 0) {
-    parts.push(t('agent.chat.disclosure.aggregate.files', 'Read {{count}} files', { count: summary.files }));
-  }
-  if (summary.writes) parts.push(t('agent.chat.disclosure.aggregate.writes', 'Wrote {{count}} files', { count: summary.writes }));
-  if (summary.edits) parts.push(t('agent.chat.disclosure.aggregate.edits', 'Edited {{count}} files', { count: summary.edits }));
-  if (summary.searches > 0) {
-    parts.push(t('agent.chat.disclosure.aggregate.searches', 'Searched the web {{count}} times', { count: summary.searches }));
-  }
-  if (summary.commands > 0) {
-    parts.push(t('agent.chat.disclosure.aggregate.commands', 'Ran {{count}} commands', { count: summary.commands }));
-  }
+  if (summary.files > 0) parts.push(t('v3Messages.activity.files', 'Read {{count}} files', { count: summary.files }));
+  if (summary.writes) parts.push(t('v3Messages.activity.writes', 'Wrote {{count}} files', { count: summary.writes }));
+  if (summary.edits) parts.push(t('v3Messages.activity.edits', 'Edited {{count}} files', { count: summary.edits }));
+  if (summary.searches > 0) parts.push(t('v3Messages.activity.searches', 'Searched the web {{count}} times', { count: summary.searches }));
+  if (summary.commands > 0) parts.push(t('v3Messages.activity.commands', 'Ran {{count}} commands', { count: summary.commands }));
   return parts;
 }
 
-function toolStepLabel(step: RunStepSnapshot, t: TFunction): string {
-  const title = localizedToolTitle(step, t);
-  const summary = step.summary;
-  return summary ? `${title} · ${summary}` : title;
-}
+type ActivityTone = 'ok' | 'honey' | 'bad' | 'stop';
 
-function toolGroupStatus(steps: RunStepSnapshot[]): RunStepSnapshot['status'] {
-  if (steps.some((step) => step.status === 'running')) return 'running';
-  if (steps.some((step) => step.status === 'failed')) return 'failed';
-  if (steps.some((step) => step.status === 'blocked')) return 'blocked';
-  if (steps.some((step) => step.status === 'cancelled')) return 'cancelled';
-  return 'done';
-}
-
-function ToolHistoryItem({ step }: { step: RunStepSnapshot }) {
-  const { t } = useTranslation();
-  const [expanded, setExpanded] = React.useState(false);
-  const hasDetails = hasStepDetails(step);
-  const summary = step.summary;
-  const row = (
+function ActivityLine({
+  tone,
+  label,
+  parts,
+  duration,
+  hint,
+  expanded,
+  onToggle,
+}: {
+  tone: ActivityTone;
+  label: string;
+  parts: string[];
+  duration: string;
+  hint?: string;
+  expanded: boolean;
+  onToggle?: () => void;
+}) {
+  const Icon = tone === 'ok' ? IconCircleCheck : tone === 'honey' ? IconClock : tone === 'bad' ? IconAlertCircle : IconPlayerStop;
+  const content = (
     <>
-      <span className={step.status === 'running' ? 'run-step-icon is-running' : 'run-step-icon'}>
-        <StepIcon kind={step.kind} running={step.status === 'running'} status={step.status} unconfirmed={stepIsUnconfirmed(step)} colleagueWaiting={stepWaitingForColleague(step)} />
+      <span className={`v3-act-st is-${tone}`}>
+        <Icon size={15} stroke={1.75} aria-hidden="true" />
+        <span className="run-disclosure-title">{label}</span>
       </span>
-      <span className="run-tool-history-title">
-        {localizedToolTitle(step, t)}
-        {step.status === 'interrupted' && (
-          <span className="run-tool-history-status">{t('agent.chat.disclosure.interruptedBadge', 'Interrupted')}</span>
-        )}
+      {parts.length > 0 && (
+        <span className="v3-act-parts">{parts.map((part, index) => (
+          <span key={index}>{index > 0 && ' · '}<span className="v3-nw">{part}</span></span>
+        ))}</span>
+      )}
+      {hint && <span className="v3-act-hint">{hint}</span>}
+      <span className="v3-act-tail">
+        {duration && <span className="v3-time run-disclosure-duration">{duration}</span>}
+        {onToggle && <IconChevronRight className="v3-act-chev" size={14} stroke={2.2} aria-hidden="true" />}
       </span>
-      {summary && <span className="run-tool-history-summary">{summary}</span>}
     </>
   );
+  return onToggle
+    ? <button type="button" className="v3-act-line run-disclosure-header" aria-expanded={expanded} onClick={onToggle}>{content}</button>
+    : <div className="v3-act-line is-static" role="status">{content}</div>;
+}
 
+function LiveLine({ text, duration, expanded, onToggle }: { text: string; duration: string; expanded: boolean; onToggle?: () => void }) {
+  const content = (
+    <>
+      <i className="v3-dot ui-breathe" aria-hidden="true" />
+      <span className="v3-live-text ui-shimmer">{text}</span>
+      {duration && <span className="v3-time run-disclosure-duration">{duration}</span>}
+      {onToggle && <IconChevronRight className="v3-act-chev" size={14} stroke={2.2} aria-hidden="true" />}
+    </>
+  );
+  // With steps to look at, the line opens them in place; with none it is just a status.
+  return onToggle
+    ? <button type="button" className="v3-live-line is-toggle" data-testid="run-live-line" aria-expanded={expanded} onClick={onToggle}>{content}</button>
+    : <div className="v3-live-line" role="status" data-testid="run-live-line">{content}</div>;
+}
+
+/** A step with no result for a long time asks the member: wait, or stop. */
+function StuckCard({ what, elapsed, onWait, onStop, stepsOpen, onToggleSteps }: {
+  what: string;
+  elapsed: string;
+  onWait: () => void;
+  onStop?: () => void;
+  /** The steps done so far stay reachable while the card stands in for the live line. */
+  stepsOpen: boolean;
+  onToggleSteps?: () => void;
+}) {
+  const { t } = useTranslation();
   return (
-    <div className="run-tool-history-item" role="listitem" data-status={step.status}>
-      <button
-        type="button"
-        aria-expanded={hasDetails ? expanded : undefined}
-        disabled={!hasDetails}
-        onClick={() => setExpanded((value) => !value)}
-        className={hasDetails ? 'run-tool-history-toggle has-details' : 'run-tool-history-toggle'}
-      >
-        {row}
-      </button>
-      {expanded && <RunStepDetails step={step} />}
+    <div className="v3-stuck" role="alert" data-testid="run-stuck">
+      <div className="v3-stuck-head">
+        <i className="v3-dot is-honey" aria-hidden="true" />
+        <b>{t('v3Messages.stuck.title', 'Still {{what}}; no progress for {{elapsed}}', { what, elapsed })}</b>
+      </div>
+      <p className="v3-stuck-sub">{t('v3Messages.stuck.sub', 'You can keep waiting or stop here. What is already done stays.')}</p>
+      <div className="v3-row">
+        <button type="button" className="btn btn-secondary btn-sm" onClick={onWait}>{t('v3Messages.stuck.wait', 'Keep waiting')}</button>
+        {onStop && <button type="button" className="btn btn-secondary btn-sm" onClick={onStop}>{t('v3Messages.stuck.stop', 'Stop for now')}</button>}
+        {onToggleSteps && (
+          <button type="button" className="btn btn-ghost btn-sm" aria-expanded={stepsOpen} onClick={onToggleSteps}>
+            {t('v3Messages.stuck.steps', 'What is done so far')}
+          </button>
+        )}
+      </div>
     </div>
   );
 }
 
-function ToolActivityGroup({ steps }: { steps: RunStepSnapshot[] }) {
+function MemoryNote({ text, agentId }: { text: string; agentId?: string | null }) {
   const { t } = useTranslation();
-  const genericTitle = localizedToolName(null, t);
-  const named = steps.filter((step) => localizedToolTitle(step, t) !== genericTitle);
-  const status = toolGroupStatus(steps);
-  const currentStep = [...steps].reverse().find((step) => step.status === 'running') || steps[steps.length - 1];
-  // A call cut off by the member's stop never completed: when every call in
-  // the group is interrupted the collapsed row must say so instead of reading
-  // as a completed action.
-  const allInterrupted = steps.length > 0 && steps.every((step) => step.status === 'interrupted');
-  const namedTools = Array.from(new Set(named.map((step) => localizedToolTitle(step, t)))).join(' · ');
-  const label = named.length === 0
-    ? t('agent.chat.disclosure.otherAction', 'Other action')
-    : status === 'running'
-      ? t('agent.chat.disclosure.toolRunning', 'Using {{tool}}', { tool: toolStepLabel(currentStep, t) })
-      : allInterrupted
-        ? t('agent.chat.disclosure.toolInterrupted', 'Interrupted: {{tools}}', { tools: namedTools })
-        : t('agent.chat.disclosure.toolCompleted', 'Used tools: {{tools}}', { tools: namedTools });
-  const historyLabel = t('agent.chat.disclosure.toolHistory', 'Tool call history');
-  const statusStep = (status === 'blocked' && steps.find(step => step.status === status
-    && !stepIsUnconfirmed(step) && !stepWaitingForColleague(step)))
-    || steps.find(step => step.status === status && !stepIsUnconfirmed(step))
-    || steps.find(step => step.status === status) || currentStep;
-  const unconfirmed = stepIsUnconfirmed(statusStep);
-  const colleagueWaiting = stepWaitingForColleague(statusStep);
-  const markerLabel = stepMarkerLabel(status, t, unconfirmed, colleagueWaiting);
   return (
-    <details data-testid="run-disclosure-tool-group" data-status={status} className="run-tool-group">
-      <summary
-        data-testid="run-disclosure-tool-group-toggle"
-        className="run-tool-group-toggle"
-        aria-label={markerLabel ? `${historyLabel} · ${markerLabel}` : historyLabel}
-      >
-        <span className={status === 'running' ? 'run-step-icon is-running' : 'run-step-icon'}>
-          <StepIcon kind={currentStep.kind} running={status === 'running'} status={status} unconfirmed={unconfirmed} colleagueWaiting={colleagueWaiting} />
-        </span>
-        <span className="run-tool-group-label">{label}</span>
-        <IconChevronRight className="run-tool-group-chevron" size={13} stroke={2.2} aria-hidden="true" />
-      </summary>
-      <div className="run-tool-history" role="list" aria-label={historyLabel}>
-        {steps.map((step) => <ToolHistoryItem key={step.id} step={step} />)}
-      </div>
-    </details>
+    <div className="v3-mem" data-testid="run-memory-note">
+      <IconBookmark size={15} stroke={1.75} aria-hidden="true" />
+      <span>
+        {t('v3Messages.memory.saved', 'Remembered: ')}<b>{text}</b>
+        {agentId && <Link to={`/agents/${agentId}/settings/rules`}>{t('v3Messages.memory.edit', 'Edit')}</Link>}
+      </span>
+    </div>
   );
 }
 
-function RunTimelineItem({ item, resultPreview, viewerOwnsSession }: { item: RunRenderItem; resultPreview: boolean; viewerOwnsSession?: boolean }) {
-  if (item.kind === 'tool_group') return <ToolActivityGroup steps={item.steps} />;
-  if (item.step.kind === 'commentary' || item.step.kind === 'prose') return <RunProse step={item.step} />;
-  if (item.step.kind === 'compaction') return <RunCompactionBoundary step={item.step} />;
-  return <RunStepRow step={item.step} resultPreview={resultPreview} viewerOwnsSession={viewerOwnsSession} />;
+/** Re-render every second while `active`, so elapsed-time rules can fire. */
+function useNow(active: boolean): number {
+  const [now, setNow] = React.useState(() => Date.now());
+  React.useEffect(() => {
+    if (!active) return undefined;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [active]);
+  return now;
 }
 
 /** X2 r2 A: one predicate for "this row renders". Prose and commentary rows
@@ -675,38 +845,35 @@ function RunDisclosureBlockInner({
   timeline,
   presentationKey = null,
   viewerOwnsSession = false,
+  agentId = null,
+  onStop,
 }: {
   timeline: RunTimelineSnapshot;
   presentationKey?: string | null;
   viewerOwnsSession?: boolean;
+  /** The colleague the conversation is with; the remembered note links to its rules. */
+  agentId?: string | null;
+  /** Stops the run; offered on the stuck card. */
+  onStop?: () => void;
 }) {
   const { t } = useTranslation();
+  const detail = useShowProcessDetail();
   const running = timeline.status === 'running';
   const resultsKept = timeline.status === 'done' && !timeline.answerMessageId && timeline.steps.some(isKeptResultStep);
   const runDuration = useRunDuration(timeline, presentationKey);
   const duration = resultsKept ? '' : runDuration;
-  const opensForAttention = running || timeline.status === 'blocked' || timeline.status === 'failed';
-  const [expanded, setExpanded] = React.useState(opensForAttention);
-  const previousTimeline = React.useRef({ id: timeline.id, status: timeline.status });
-
-  React.useEffect(() => {
-    const previous = previousTimeline.current;
-    if (previous.id !== timeline.id || previous.status !== timeline.status) {
-      setExpanded(opensForAttention);
-      previousTimeline.current = { id: timeline.id, status: timeline.status };
-    }
-  }, [opensForAttention, timeline.id, timeline.status]);
+  // Only a failed run opens by itself (and, with "显示详细过程" on, a running one);
+  // the member's own open or close always wins, live and on reload.
+  const [choice, setChoice] = React.useState<{ runId: string; open: boolean } | null>(null);
+  const [snoozedUntil, setSnoozedUntil] = React.useState(0);
 
   // X2 r2 E: the block's run is done, but one of its delegated tasks still
-  // has a colleague working for this reader. The header shows the existing
-  // running label with the block's typed duration — presentation only; the
-  // model status, other blocks, the session status and the placeholder are
-  // untouched. (A handed-off parent run is `completed`; no backend path
-  // emits waiting_for_child.)
+  // has a colleague working for this reader. The block keeps its live line
+  // with the block's typed duration — presentation only; the model status,
+  // other blocks, the session status and the placeholder are untouched. (A
+  // handed-off parent run is `completed`; no backend path emits
+  // waiting_for_child.)
   const handoffInFlight = timeline.status === 'done' && timeline.delegationInFlight;
-  const title = handoffInFlight ? runtimeStatusLabel('running', t)
-    : resultsKept ? t('agent.chat.disclosure.system.resultsAvailable', 'Task results received')
-    : runtimeStatusLabel(timeline.status, t, timeline.phase);
   const interruptedHint = t(
     'agent.chat.disclosure.interruptedHint',
     'This turn has no completion record; send a new message to continue.',
@@ -728,7 +895,7 @@ function RunDisclosureBlockInner({
     const existing = stoppedDelegationOwner.get(candidate.task);
     if (!existing || candidate.rank < existing.rank) stoppedDelegationOwner.set(candidate.task, { id: step.id, rank: candidate.rank });
   }
-  const visibleSteps = timeline.steps
+  const processedSteps = timeline.steps
     .filter((step) => getRunStepPresentation(step) !== 'external')
     .filter((step, _index, steps) => {
       const event = step.systemEvent;
@@ -752,9 +919,9 @@ function RunDisclosureBlockInner({
     .map((step) => {
       const event = step.systemEvent;
       const sessionId = event?.metadata.child_session_id;
-      const agentId = typeof sessionId === 'string' ? colleagueBySession.get(normalizeSessionRunId(sessionId)) : undefined;
-      return presentSystemStep(event && !event.metadata.to_agent && agentId
-        ? { ...step, systemEvent: { ...event, metadata: { ...event.metadata, to_agent: agentId } } } : step, t);
+      const colleagueId = typeof sessionId === 'string' ? colleagueBySession.get(normalizeSessionRunId(sessionId)) : undefined;
+      return presentSystemStep(event && !event.metadata.to_agent && colleagueId
+        ? { ...step, systemEvent: { ...event, metadata: { ...event.metadata, to_agent: colleagueId } } } : step, t);
     })
     .filter((step) => {
       // A started notification the terminal rewrite collapsed onto the
@@ -772,61 +939,89 @@ function RunDisclosureBlockInner({
     .map(step => step.status !== 'done' && (stepDelegationStillInProgress(step) || stepWaitingForColleague(step))
       ? { ...step, status: 'blocked' as const } : step)
     .filter(stepRenders);
-  if (visibleSteps.length === 0) {
-    if (timeline.status === 'idle') return null;
-    return (
-      <div data-testid="run-disclosure-block" data-status={timeline.status} className="run-disclosure">
-        <div className="run-disclosure-frame">
-          <div className="run-disclosure-header is-static" role="status">
-            <span className="run-disclosure-title">{title}</span>
-            {timeline.durationMs != null && duration && (
-              <span className="run-disclosure-duration">{duration}</span>
-            )}
-            {timeline.status === 'interrupted' && <span className="run-disclosure-summary">{interruptedHint}</span>}
-          </div>
-        </div>
-      </div>
+  const memories = processedSteps.flatMap((step) => {
+    const text = savedMemoryText(step);
+    return text ? [{ id: step.id, text }] : [];
+  });
+  const visibleSteps = dedupeSteps(processedSteps).filter((step) => stepShownAsRow(step, detail));
+
+  const live = running || Boolean(handoffInFlight);
+  const showRows = choice && choice.runId === timeline.id ? choice.open : timeline.status === 'failed' || (live && detail);
+  const toggle = () => setChoice({ runId: timeline.id, open: !showRows });
+  const now = useNow(running);
+  const stuckStep = running && now >= snoozedUntil
+    ? visibleSteps.find((step) => step.status === 'running' && isToolStep(step)
+      && step.startedAt != null && now - Date.parse(step.startedAt) >= STUCK_AFTER_MS)
+    : undefined;
+  const memoryNotes = memories.map((memory) => <MemoryNote key={memory.id} text={memory.text} agentId={agentId} />);
+  // Runtime-authored progress notes keep their place under a folded process.
+  const surfacedNotes = visibleSteps.filter((step) => step.kind === 'commentary' && getRunStepPresentation(step) === 'surface');
+  const wrap = (children: React.ReactNode) => (
+    <div data-testid="run-disclosure-block" data-status={timeline.status} className="v3-process">{children}</div>
+  );
+
+  if (live) {
+    // The newest thing the colleague is doing; nothing yet reads as thinking.
+    // A progress note that is already shown below the line is not repeated on it.
+    const current = [...visibleSteps, ...processedSteps.filter((step) => isNarration(step) && !visibleSteps.includes(step))]
+      .filter((step) => !surfacedNotes.includes(step))
+      .filter((step) => step.status === 'running' || step.status === 'queued' || step.status === 'blocked'
+        || (isNarration(step) && Boolean(narrationLine(step))))
+      .sort((a, b) => Date.parse(a.startedAt || '') - Date.parse(b.startedAt || '') || 0)
+      .pop();
+    const text = timeline.phase === 'queued' ? t('agent.aware.workQueued', 'Queued')
+      : handoffInFlight ? t('agent.chat.disclosure.colleagueWorking', 'The colleague is working. The result will return here.')
+      : current ? liveStepText(current, t) : t('v3Messages.live.thinking', 'Thinking…');
+    return wrap(
+      <>
+        {stuckStep ? (
+          <StuckCard
+            what={stepWhat(stuckStep, t)}
+            elapsed={formatDuration(now - Date.parse(stuckStep.startedAt as string))}
+            onWait={() => setSnoozedUntil(Date.now() + STUCK_AFTER_MS)}
+            onStop={onStop}
+            stepsOpen={showRows}
+            onToggleSteps={visibleSteps.length > 1 ? toggle : undefined}
+          />
+        ) : <LiveLine text={text} duration={duration} expanded={showRows} onToggle={visibleSteps.length > 0 ? toggle : undefined} />}
+        {showRows && <ProcessSteps steps={visibleSteps} detail={detail} viewerOwnsSession={viewerOwnsSession} />}
+        {memoryNotes}
+        {!showRows && surfacedNotes.map((step) => <RunProse key={step.id} step={step} />)}
+      </>,
     );
   }
-  const live = timeline.status === 'running' || timeline.status === 'blocked';
-  const renderItems = groupRunSteps(visibleSteps.map((step) => (
-    isGenericToolStep(step) ? { ...step, presentation: 'tool_history' as const } : step
-  )));
 
-  return (
-    <div data-testid="run-disclosure-block" data-status={timeline.status} className="run-disclosure">
-      <div className={live ? 'run-disclosure-frame is-live' : 'run-disclosure-frame'}>
-        <button
-          type="button"
-          className="run-disclosure-header"
-          aria-expanded={expanded}
-          onClick={() => setExpanded((value) => !value)}
-        >
-          {expanded ? <IconChevronDown size={13} stroke={2.2} /> : <IconChevronRight size={13} stroke={2.2} />}
-          <span className={running ? 'session-tui-shimmer run-disclosure-title' : 'run-disclosure-title'}>
-            {title}
-          </span>
-          {duration && <span className="run-disclosure-duration">{duration}</span>}
-          {timeline.status === 'interrupted' ? (
-            <span className="run-disclosure-summary">{interruptedHint}</span>
-          ) : (
-            timeline.summary && (
-              <span className="run-disclosure-summary is-aggregate">{localizedAggregateSummary(timeline.summary, t).map((part, index) => (
-                <span className="run-disclosure-stat" key={index}>{index > 0 && ' · '}{part}</span>
-              ))}</span>
-            )
-          )}
-          {visibleSteps.some(hasStepDetails) && <span className="run-disclosure-count">{t('agent.chat.disclosure.stepCount', '{{count}} steps', { count: visibleSteps.length })}</span>}
-        </button>
-        {expanded && (
-          <div className="run-disclosure-steps">
-            {renderItems.map((item) => <RunTimelineItem key={item.id} item={item} resultPreview={resultsKept} viewerOwnsSession={viewerOwnsSession} />)}
-          </div>
-        )}
-      </div>
-      {!expanded && visibleSteps
-        .filter((step) => step.kind === 'commentary' && getRunStepPresentation(step) === 'surface')
-        .map((step) => <RunProse key={step.id} step={step} />)}
-    </div>
+  const parts = activityParts(timeline.summary, t);
+  const hasRows = visibleSteps.length > 0;
+  // A finished run with nothing to open or summarize adds no empty "done" line.
+  if (timeline.status === 'idle') return null;
+  if (timeline.status === 'done' && !hasRows && parts.length === 0 && !resultsKept) {
+    return memoryNotes.length > 0 || surfacedNotes.length > 0
+      ? wrap(<>{memoryNotes}{surfacedNotes.map((step) => <RunProse key={step.id} step={step} />)}</>) : null;
+  }
+  const tone: ActivityTone = timeline.status === 'failed' || timeline.status === 'interrupted' ? 'bad'
+    : timeline.status === 'blocked' ? 'honey'
+    : timeline.status === 'cancelled' ? 'stop' : 'ok';
+  const label = resultsKept ? t('agent.chat.disclosure.system.resultsAvailable', 'Task results received')
+    : tone === 'ok' ? t('v3Messages.activity.done', 'Done')
+    : tone === 'honey' ? t('v3Messages.activity.waiting', 'Waiting for you')
+    : tone === 'stop' ? t('v3Messages.activity.stopped', 'Stopped')
+    : t('v3Messages.activity.notDone', 'Not finished');
+
+  return wrap(
+    <>
+      <ActivityLine
+        tone={tone}
+        label={label}
+        parts={parts}
+        duration={duration}
+        hint={timeline.status === 'interrupted' ? interruptedHint : undefined}
+        expanded={showRows}
+        onToggle={hasRows ? toggle : undefined}
+      />
+      {showRows && <ProcessSteps steps={visibleSteps} detail={detail} resultPreview={resultsKept} viewerOwnsSession={viewerOwnsSession} />}
+      {memoryNotes}
+      {!showRows && surfacedNotes.map((step) => <RunProse key={step.id} step={step} />)}
+    </>,
   );
 }

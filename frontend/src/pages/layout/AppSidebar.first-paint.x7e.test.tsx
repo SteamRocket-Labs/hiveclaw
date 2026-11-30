@@ -14,11 +14,11 @@ vi.mock('../../api/domains/assistant', () => ({ assistantApi: { get: vi.fn() } }
 
 const props = {
   user: { id: 'member', tenant_id: 'company', role: 'member' },
-  theme: 'light' as const, isSidebarCollapsed: false, onToggleSidebar: vi.fn(),
+  isSidebarCollapsed: false, onToggleSidebar: vi.fn(),
   tenants: [{ id: 'company', name: 'Company' }], currentTenant: 'company', onSwitchTenant: vi.fn(),
-  isChinese: true, onToggleTheme: vi.fn(), onOpenNotifications: vi.fn(), unreadCount: 0,
+  isChinese: true, onOpenNotifications: vi.fn(), unreadCount: 0,
   accountMenuRef: React.createRef<HTMLDivElement>(), showAccountMenu: false, onToggleAccountMenu: vi.fn(),
-  onToggleLang: vi.fn(), onOpenAccountSettings: vi.fn(), onLogout: vi.fn(), versionDisplay: null,
+  onOpenAccountSettings: vi.fn(), onLogout: vi.fn(), versionDisplay: null,
 };
 // Run22 reload: GET /agents/ finishes at 02:44:09.161; /assistant at 02:44:10.151.
 // The assistant is tenth by recency; its binding must decide the first visible order.
@@ -42,7 +42,8 @@ it.each(['bound', 'unbound', 'failed'])('X7e: holds the visible order until its 
   render(<QueryClientProvider client={client}><MemoryRouter><AppSidebar {...props} agents={agents} /></MemoryRouter></QueryClientProvider>);
   await waitFor(() => expect(assistantApi.get).toHaveBeenCalledTimes(1));
   expect(visibleBotLinks()).toEqual([]);
-  expect(screen.getByRole('button', { name: 'New digital employee' })).toBeTruthy();
+  // v3: the hiring entry is the footer item New colleague (was "New digital employee")
+  expect(screen.getByRole('button', { name: 'New colleague' })).toBeTruthy();
   await act(async () => { release(); });
   await waitFor(() => expect(visibleBotLinks()).toHaveLength(10));
   const expected = state === 'bound' ? [agents[9], ...agents.slice(0, 9)] : agents;

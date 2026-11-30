@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import UserManagement from './UserManagement';
@@ -215,4 +216,35 @@ it('G3f review 7: rechecks the same selection and enables submit after processin
   await waitFor(() => expect(usersApi.previewOffboarding).toHaveBeenLastCalledWith('leaver', undefined, 'successor'));
   await waitFor(() => expect(screen.getByRole('button', { name: 'userManagement.confirmDeactivate' }).hasAttribute('disabled')).toBe(false));
   expect(screen.queryByText('知识仍在处理中，请一两分钟后重试。')).toBeNull();
+});
+
+it('v3 fix item 6: shows withdrawn knowledge grants count, uses danger style on confirm button, and invalidates admin pending counts', async () => {
+  const preview = await defaultPreview!('leaver');
+  vi.mocked(usersApi.previewOffboarding).mockResolvedValueOnce({
+    ...preview,
+    revocations: { ...preview.revocations, knowledge_grants: 4 },
+  });
+  vi.mocked(usersApi.offboard).mockResolvedValueOnce({ transferred_agent_count: 1 } as any);
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+
+  render(
+    <QueryClientProvider client={qc}>
+      <UserManagement />
+    </QueryClientProvider>,
+  );
+
+  fireEvent.click(await screen.findByRole('button', { name: 'userManagement.deactivateMember' }));
+  await screen.findByText('Company bot');
+
+  const dialog = screen.getByRole('dialog');
+  expect(dialog.textContent).toContain('4 userManagement.knowledgeGrants');
+  const confirmBtn = within(dialog).getByRole('button', { name: 'userManagement.confirmDeactivate' });
+  expect(confirmBtn.className).toContain('btn-danger');
+
+  fireEvent.change(screen.getByLabelText('userManagement.offboardingReason'), { target: { value: 'Offboarding' } });
+  fireEvent.click(confirmBtn);
+  await waitFor(() => expect(usersApi.offboard).toHaveBeenCalledTimes(1));
+  expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['admin-pending-counts'] });
+  qc.clear();
 });

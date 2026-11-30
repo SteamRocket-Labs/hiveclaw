@@ -1,8 +1,10 @@
 /**
  * User Management — tenant member roles, quotas, identity bindings, and offboarding.
  */
-import { useEffect, useState } from 'react';
+import { Fragment, useContext, useEffect, useState } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { IconAlertCircle, IconArrowRight, IconHistory, IconLock, IconSearch } from '@tabler/icons-react';
 
 import {
     usersApi,
@@ -21,8 +23,20 @@ const PAGE_SIZE = 15;
 
 const requestId = (prefix: string) => globalThis.crypto?.randomUUID?.() || `${prefix}-${Date.now()}`;
 
+function initialOf(name: string): string {
+    const trimmed = name.trim();
+    return trimmed ? trimmed.slice(0, 1).toUpperCase() : '?';
+}
+
+function formatCompactTokens(value: number): string {
+    if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
+    if (value >= 1_000) return `${(value / 1_000).toFixed(0)}K`;
+    return String(value);
+}
+
 export default function UserManagement() {
-    const { t, i18n } = useTranslation();
+    const { t } = useTranslation();
+    const queryClient = useContext(QueryClientContext);
     const { user: currentUser, setUser } = useAuthStore();
     const [users, setUsers] = useState<ManagedUser[]>([]);
     const [loading, setLoading] = useState(true);
@@ -35,7 +49,6 @@ export default function UserManagement() {
     const [externalPrincipalsLoading, setExternalPrincipalsLoading] = useState(true);
     const [busyExternalPrincipalId, setBusyExternalPrincipalId] = useState<string | null>(null);
     const [searchQuery, setSearchQuery] = useState('');
-    const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
     const [page, setPage] = useState(1);
     const [offboardingTarget, setOffboardingTarget] = useState<ManagedUser | null>(null);
     const [offboardingPreview, setOffboardingPreview] = useState<UserOffboardingPreview | null>(null);
@@ -201,6 +214,7 @@ export default function UserManagement() {
             setOffboardingTarget(null);
             setOffboardingPreview(null);
             setOffboardingRequestId('');
+            void queryClient?.invalidateQueries({ queryKey: ['admin-pending-counts'] });
             await Promise.all([loadUsers(), loadExternalPrincipals()]);
         } catch (error: any) {
             const retryable = error?.status === 409 && error?.data?.code === 'offboarding_knowledge_processing'
@@ -211,50 +225,243 @@ export default function UserManagement() {
         }
     };
 
-    const roleBadge = (role: string) => {
-        if (role === 'platform_admin') {
-            return <span className="user-mgmt-role-badge is-platform-admin">{t('userManagement.rolePlatformAdmin')}</span>;
-        }
-        if (role === 'org_admin') {
-            return <span className="user-mgmt-role-badge is-org-admin">{t('userManagement.roleAdmin')}</span>;
-        }
-        return null;
-    };
+    const quotaText = (used: number, limit?: number | null) =>
+        `${formatCompactTokens(used)} / ${limit == null ? '∞' : formatCompactTokens(limit)}`;
 
-    const formatDate = (iso?: string | null) => {
-        if (!iso) return '-';
-        const locale = i18n.language?.startsWith('zh') ? 'zh-CN' : 'en-US';
-        return new Date(iso).toLocaleString(locale, {
-            year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
-        });
-    };
-
-    const quotaText = (used: number, limit?: number | null) => `${used.toLocaleString()} / ${limit == null ? '∞' : limit.toLocaleString()}`;
     const filtered = searchQuery.trim()
         ? users.filter((user) => {
             const query = searchQuery.toLowerCase();
             return user.username.toLowerCase().includes(query)
-                || user.display_name.toLowerCase().includes(query)
-                || user.email.toLowerCase().includes(query);
+                || (user.display_name || '').toLowerCase().includes(query)
+                || (user.email || '').toLowerCase().includes(query);
         })
         : users;
+
+    // Show members needing offboarding handover first, then active members by join date
     const sorted = [...filtered].sort((left, right) => {
+        const leftNeedsHandover = !left.is_active && left.agents_count > 0 ? 1 : 0;
+        const rightNeedsHandover = !right.is_active && right.agents_count > 0 ? 1 : 0;
+        if (leftNeedsHandover !== rightNeedsHandover) return rightNeedsHandover - leftNeedsHandover;
         const a = left.created_at ? new Date(left.created_at).getTime() : 0;
         const b = right.created_at ? new Date(right.created_at).getTime() : 0;
-        return sortOrder === 'asc' ? a - b : b - a;
+        return b - a;
     });
+
     const totalPages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
     const paged = sorted.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
+    const selectedSuccessor = offboardingPreview?.eligible_successors.find((item) => item.id === successorUserId);
+    const targetName = offboardingTarget?.display_name || offboardingTarget?.username || '';
+
     return (
-        <div>
+        <div className="user-mgmt-v3">
             {toast && (
                 <div role="status" className="user-mgmt-toast" style={{ background: toast.startsWith('✅') ? 'var(--success)' : toast.startsWith('⏳') ? 'var(--warning)' : 'var(--error)' }}>
                     {toast}
                 </div>
             )}
 
-            {currentUser?.role && ['platform_admin', 'org_admin'].includes(currentUser.role) && (
+            {loading ? (
+                <div className="user-mgmt-center-msg">{t('common.loading')}...</div>
+            ) : (
+                <div className="v3a-sec" style={{ gap: 12 }}>
+                    <div className="v3a-tab-tools">
+                        <label className="v3a-search">
+                            <IconSearch size={15} stroke={1.75} style={{ color: 'var(--muted)', flex: 'none' }} />
+                            <input
+                                type="text"
+                                placeholder={t('v3Admin.users.searchPlaceholder', 'Find people: name, handle, email')}
+                                aria-label={t('v3Admin.users.searchPlaceholder', 'Find people: name, handle, email')}
+                                value={searchQuery}
+                                onChange={(event) => { setSearchQuery(event.target.value); setPage(1); }}
+                            />
+                        </label>
+                        <span className="v3a-meta">
+                            {searchQuery
+                                ? t('userManagement.userCount', { filtered: filtered.length, total: users.length })
+                                : t('v3Admin.users.totalCount', '{{count}} members', { count: users.length })}
+                        </span>
+                    </div>
+
+                    <div className="v3a-table-wrap">
+                        <table className="ui-table">
+                            <thead>
+                                <tr>
+                                    <th>{t('v3Admin.users.colName', 'Name')}</th>
+                                    <th>{t('v3Admin.users.colRole', 'Role')}</th>
+                                    <th>{t('v3Admin.users.colLogin', 'Sign-in')}</th>
+                                    <th>{t('v3Admin.users.colAgents', 'Employees')}</th>
+                                    <th>{t('v3Admin.users.colUsage', 'This month')}</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {paged.map((user) => {
+                                    const displayName = user.display_name || user.username;
+                                    const needsHandover = !user.is_active && user.agents_count > 0;
+                                    const canOffboard = (user.is_active || user.agents_count > 0)
+                                        && user.role !== 'platform_admin'
+                                        && user.id !== currentUser?.id;
+                                    return (
+                                        <Fragment key={user.id}>
+                                            <tr className={user.is_active ? undefined : 'user-mgmt-tr-inactive'}>
+                                                <td>
+                                                    <span className="v3a-person">
+                                                        <span className="v3a-pav" aria-hidden="true">{initialOf(displayName)}</span>
+                                                        <span className="user-mgmt-name-stack">
+                                                            <b>{displayName}</b>
+                                                            <span className="v3a-meta">{user.email || `@${user.username}`}</span>
+                                                        </span>
+                                                        {needsHandover && (
+                                                            <span className="ui-chip ui-chip-warning">
+                                                                {t('v3Admin.users.pendingHandover', 'Inactive · Handover needed')}
+                                                            </span>
+                                                        )}
+                                                        {!user.is_active && !needsHandover && (
+                                                            <span className="v3a-pill-line">
+                                                                {t('userManagement.statusInactive', 'Inactive')}
+                                                            </span>
+                                                        )}
+                                                    </span>
+                                                </td>
+                                                <td>
+                                                    {currentUser?.role && ['platform_admin', 'org_admin'].includes(currentUser.role) && user.role !== 'platform_admin' ? (
+                                                        <select
+                                                            className="ui-select user-mgmt-role-select"
+                                                            aria-label={`${displayName} ${t('v3Admin.users.colRole', 'Role')}`}
+                                                            value={user.role}
+                                                            disabled={!user.is_active || changingRoleUserId === user.id}
+                                                            onChange={(event) => {
+                                                                const newRole = event.target.value;
+                                                                const roleName = newRole === 'org_admin' ? t('userManagement.roleAdmin') : t('userManagement.roleMember');
+                                                                void requestAppConfirm({
+                                                                    title: t('userManagement.confirmRoleChangeTitle', 'Change role'),
+                                                                    message: t('userManagement.confirmRoleChange', { name: displayName, role: roleName }),
+                                                                    confirmLabel: t('common.confirm', 'Confirm'),
+                                                                }).then((confirmed) => {
+                                                                    if (confirmed) void handleRoleChange(user.id, newRole);
+                                                                });
+                                                            }}
+                                                        >
+                                                            <option value="member">{t('userManagement.roleMember')}</option>
+                                                            <option value="org_admin">{t('userManagement.roleAdmin')}</option>
+                                                        </select>
+                                                    ) : (
+                                                        <span className="user-mgmt-role-text">
+                                                            {user.role === 'platform_admin' ? t('userManagement.rolePlatformAdmin')
+                                                                : user.role === 'org_admin' ? t('userManagement.roleAdmin') : t('userManagement.roleMember')}
+                                                        </span>
+                                                    )}
+                                                </td>
+                                                <td>
+                                                    <span className="v3a-meta">
+                                                        {user.source === 'feishu' ? t('userManagement.sourceFeishu') : t('userManagement.sourceRegistered')}
+                                                    </span>
+                                                </td>
+                                                <td>
+                                                    <span className="user-mgmt-number">{user.agents_count}</span>
+                                                </td>
+                                                <td>
+                                                    <span className="user-mgmt-quota-value">
+                                                        {quotaText(user.tokens_used_month, user.quota_tokens_per_month)}
+                                                    </span>
+                                                </td>
+                                                <td>
+                                                    <div className="user-mgmt-actions">
+                                                        {user.is_active && (
+                                                            <button
+                                                                type="button"
+                                                                className="btn btn-ghost btn-sm"
+                                                                onClick={() => editingUserId === user.id ? setEditingUserId(null) : startEdit(user)}
+                                                            >
+                                                                {editingUserId === user.id ? t('common.cancel') : t('common.edit')}
+                                                            </button>
+                                                        )}
+                                                        {canOffboard && (
+                                                            <button
+                                                                type="button"
+                                                                className={`btn btn-sm ${needsHandover ? '' : 'btn-ghost'}`}
+                                                                onClick={() => void openOffboarding(user)}
+                                                            >
+                                                                {user.is_active
+                                                                    ? t('userManagement.deactivateMember', 'Deactivate')
+                                                                    : t('userManagement.resolveOffboarding', 'Resolve ownership')}
+                                                            </button>
+                                                        )}
+                                                    </div>
+                                                </td>
+                                            </tr>
+
+                                            {editingUserId === user.id && (
+                                                <tr className="user-mgmt-edit-row">
+                                                    <td colSpan={6}>
+                                                        <div className="user-mgmt-edit-form">
+                                                            <div className="user-mgmt-edit-grid">
+                                                                <div className="form-group">
+                                                                    <label className="form-label user-mgmt-edit-label">{t('userManagement.dailyTokenLimit', 'Daily token limit')}</label>
+                                                                    <input
+                                                                        className="form-input"
+                                                                        type="number"
+                                                                        min={0}
+                                                                        value={editForm.quota_tokens_per_day}
+                                                                        placeholder={t('userManagement.unlimited', 'Unlimited')}
+                                                                        onChange={(event) => setEditForm({ ...editForm, quota_tokens_per_day: event.target.value })}
+                                                                    />
+                                                                </div>
+                                                                <div className="form-group">
+                                                                    <label className="form-label user-mgmt-edit-label">{t('userManagement.monthlyTokenLimit', 'Monthly token limit')}</label>
+                                                                    <input
+                                                                        className="form-input"
+                                                                        type="number"
+                                                                        min={0}
+                                                                        value={editForm.quota_tokens_per_month}
+                                                                        placeholder={t('userManagement.unlimited', 'Unlimited')}
+                                                                        onChange={(event) => setEditForm({ ...editForm, quota_tokens_per_month: event.target.value })}
+                                                                    />
+                                                                </div>
+                                                            </div>
+                                                            <div className="user-mgmt-edit-actions">
+                                                                <button type="button" className="btn btn-sm" onClick={() => setEditingUserId(null)}>{t('common.cancel')}</button>
+                                                                <button type="button" className="btn btn-primary btn-sm" onClick={() => void handleSave()} disabled={saving}>
+                                                                    {saving ? t('common.loading') : t('common.save', 'Save')}
+                                                                </button>
+                                                            </div>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            )}
+                                        </Fragment>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                        {users.length === 0 && <div className="v3a-li-empty">{t('common.noData')}</div>}
+                    </div>
+
+                    {totalPages > 1 && (
+                        <div className="user-mgmt-pagination">
+                            <button type="button" className="btn btn-sm" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>
+                                ‹ {t('userManagement.prev')}
+                            </button>
+                            {Array.from({ length: totalPages }, (_, index) => index + 1).map((value) => (
+                                <button
+                                    key={value}
+                                    type="button"
+                                    className={`btn btn-sm ${value === page ? 'btn-primary' : ''}`}
+                                    onClick={() => setPage(value)}
+                                >
+                                    {value}
+                                </button>
+                            ))}
+                            <button type="button" className="btn btn-sm" disabled={page >= totalPages} onClick={() => setPage((value) => value + 1)}>
+                                {t('userManagement.next')} ›
+                            </button>
+                        </div>
+                    )}
+                </div>
+            )}
+
+            {currentUser?.role && ['platform_admin', 'org_admin'].includes(currentUser.role) && externalPrincipals.length > 0 && (
                 <ExternalPrincipalBindingsPanel
                     principals={externalPrincipals}
                     users={users}
@@ -264,188 +471,19 @@ export default function UserManagement() {
                 />
             )}
 
-            {loading ? (
-                <div className="user-mgmt-center-msg">{t('common.loading')}...</div>
-            ) : (
-                <div className="user-mgmt-list">
-                    <div className="user-mgmt-search-wrap">
-                        <input
-                            className="form-input user-mgmt-search-input"
-                            type="text"
-                            placeholder={t('userManagement.searchPlaceholder')}
-                            value={searchQuery}
-                            onChange={(event) => { setSearchQuery(event.target.value); setPage(1); }}
-                        />
-                        {searchQuery && (
-                            <span className="user-mgmt-search-count">
-                                {t('userManagement.userCount', { filtered: filtered.length, total: users.length })}
-                            </span>
-                        )}
-                    </div>
-
-                    <div className="user-mgmt-thead">
-                        <div>{t('userManagement.headerUser')}</div>
-                        <div>{t('userManagement.headerEmail')}</div>
-                        <div
-                            className="user-mgmt-th-sort"
-                            onClick={() => { setSortOrder((value) => value === 'asc' ? 'desc' : 'asc'); setPage(1); }}
-                        >
-                            {t('userManagement.headerJoined')} {sortOrder === 'asc' ? '↑' : '↓'}
-                        </div>
-                        <div>{t('userManagement.headerStatus', 'Status')}</div>
-                        <div>{t('userManagement.headerRole')}</div>
-                        <div>{t('userManagement.headerSource')}</div>
-                        <div>{t('userManagement.headerAgents')}</div>
-                        <div>{t('userManagement.headerDailyTokens', 'Daily tokens')}</div>
-                        <div>{t('userManagement.headerMonthlyTokens', 'Monthly tokens')}</div>
-                        <div>{t('userManagement.headerActions', 'Actions')}</div>
-                    </div>
-
-                    {paged.map((user) => (
-                        <div key={user.id}>
-                            <div className={`card user-mgmt-row ${user.is_active ? '' : 'is-inactive'}`}>
-                                <div>
-                                    <div className="user-mgmt-name">{user.display_name || user.username}{roleBadge(user.role)}</div>
-                                    <div className="user-mgmt-handle">@{user.username}</div>
-                                </div>
-                                <div className="user-mgmt-cell-email">{user.email}</div>
-                                <div className="user-mgmt-cell-joined">{formatDate(user.created_at)}</div>
-                                <div>
-                                    <span className={`user-mgmt-status ${user.is_active ? 'is-active' : 'is-inactive'}`}>
-                                        {user.is_active ? t('userManagement.statusActive', 'Active') : t('userManagement.statusInactive', 'Inactive')}
-                                    </span>
-                                </div>
-                                <div>
-                                    {currentUser?.role && ['platform_admin', 'org_admin'].includes(currentUser.role) && user.role !== 'platform_admin' ? (
-                                        <select
-                                            className="form-input user-mgmt-role-select"
-                                            value={user.role}
-                                            disabled={!user.is_active || changingRoleUserId === user.id}
-                                            onChange={(event) => {
-                                                const newRole = event.target.value;
-                                                const roleName = newRole === 'org_admin' ? t('userManagement.roleAdmin') : t('userManagement.roleMember');
-                                                void requestAppConfirm({
-                                                    title: t('userManagement.confirmRoleChangeTitle', 'Change role'),
-                                                    message: t('userManagement.confirmRoleChange', { name: user.display_name || user.username, role: roleName }),
-                                                    confirmLabel: t('common.confirm', 'Confirm'),
-                                                }).then((confirmed) => {
-                                                    if (confirmed) void handleRoleChange(user.id, newRole);
-                                                });
-                                            }}
-                                        >
-                                            <option value="member">{t('userManagement.roleMember')}</option>
-                                            <option value="org_admin">{t('userManagement.roleAdmin')}</option>
-                                        </select>
-                                    ) : (
-                                        <span className="user-mgmt-role-text">
-                                            {user.role === 'platform_admin' ? t('userManagement.rolePlatformAdmin')
-                                                : user.role === 'org_admin' ? t('userManagement.roleAdmin') : t('userManagement.roleMember')}
-                                        </span>
-                                    )}
-                                </div>
-                                <div>
-                                    <span className={`user-mgmt-source ${user.source === 'feishu' ? 'is-feishu' : 'is-registered'}`}>
-                                        {user.source === 'feishu' ? t('userManagement.sourceFeishu') : t('userManagement.sourceRegistered')}
-                                    </span>
-                                </div>
-                                <div className="user-mgmt-number">{user.agents_count}</div>
-                                <div className="user-mgmt-quota-value">{quotaText(user.tokens_used_today, user.quota_tokens_per_day)}</div>
-                                <div className="user-mgmt-quota-value">{quotaText(user.tokens_used_month, user.quota_tokens_per_month)}</div>
-                                <div className="user-mgmt-actions">
-                                    <button
-                                        className="btn btn-secondary user-mgmt-edit-btn"
-                                        onClick={() => editingUserId === user.id ? setEditingUserId(null) : startEdit(user)}
-                                        disabled={!user.is_active}
-                                    >
-                                        {editingUserId === user.id ? t('common.cancel') : t('common.edit')}
-                                    </button>
-                                    {(user.is_active || user.agents_count > 0)
-                                        && user.role !== 'platform_admin'
-                                        && user.id !== currentUser?.id && (
-                                        <button
-                                            className="btn btn-ghost user-mgmt-offboard-btn"
-                                            onClick={() => void openOffboarding(user)}
-                                        >
-                                            {user.is_active
-                                                ? t('userManagement.deactivateMember', 'Deactivate')
-                                                : t('userManagement.resolveOffboarding', 'Resolve ownership')}
-                                        </button>
-                                    )}
-                                </div>
-                            </div>
-
-                            {editingUserId === user.id && (
-                                <div className="card user-mgmt-edit-form">
-                                    <div className="user-mgmt-edit-grid">
-                                        <div className="form-group">
-                                            <label className="form-label user-mgmt-edit-label">{t('userManagement.dailyTokenLimit', 'Daily token limit')}</label>
-                                            <input
-                                                className="form-input"
-                                                type="number"
-                                                min={0}
-                                                value={editForm.quota_tokens_per_day}
-                                                placeholder={t('userManagement.unlimited', 'Unlimited')}
-                                                onChange={(event) => setEditForm({ ...editForm, quota_tokens_per_day: event.target.value })}
-                                            />
-                                        </div>
-                                        <div className="form-group">
-                                            <label className="form-label user-mgmt-edit-label">{t('userManagement.monthlyTokenLimit', 'Monthly token limit')}</label>
-                                            <input
-                                                className="form-input"
-                                                type="number"
-                                                min={0}
-                                                value={editForm.quota_tokens_per_month}
-                                                placeholder={t('userManagement.unlimited', 'Unlimited')}
-                                                onChange={(event) => setEditForm({ ...editForm, quota_tokens_per_month: event.target.value })}
-                                            />
-                                        </div>
-                                    </div>
-                                    <div className="user-mgmt-edit-actions">
-                                        <button className="btn btn-secondary" onClick={() => setEditingUserId(null)}>{t('common.cancel')}</button>
-                                        <button className="btn btn-primary" onClick={() => void handleSave()} disabled={saving}>
-                                            {saving ? t('common.loading') : t('common.save', 'Save')}
-                                        </button>
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-                    ))}
-
-                    {users.length === 0 && <div className="user-mgmt-center-msg">{t('common.noData')}</div>}
-                    {totalPages > 1 && (
-                        <div className="user-mgmt-pagination">
-                            <button className="btn btn-secondary user-mgmt-page-btn" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>
-                                ‹ {t('userManagement.prev')}
-                            </button>
-                            {Array.from({ length: totalPages }, (_, index) => index + 1).map((value) => (
-                                <button
-                                    key={value}
-                                    className={`btn ${value === page ? 'btn-primary' : 'btn-secondary'} user-mgmt-page-btn user-mgmt-page-num`}
-                                    onClick={() => setPage(value)}
-                                >
-                                    {value}
-                                </button>
-                            ))}
-                            <button className="btn btn-secondary user-mgmt-page-btn" disabled={page >= totalPages} onClick={() => setPage((value) => value + 1)}>
-                                {t('userManagement.next')} ›
-                            </button>
-                        </div>
-                    )}
-                </div>
-            )}
-
             <Modal
                 open={Boolean(offboardingTarget)}
                 onClose={() => { if (!offboardingBusy) setOffboardingTarget(null); }}
-                title={t('userManagement.deactivateMemberTitle', 'Deactivate member')}
-                width={620}
+                title={t('v3Admin.users.offboardTitle', 'Offboarding handover for {{name}}', { name: targetName })}
+                width={540}
                 footer={(
                     <>
-                        <button className="btn btn-secondary" onClick={() => setOffboardingTarget(null)} disabled={offboardingBusy}>
+                        <button type="button" className="btn btn-sm" onClick={() => setOffboardingTarget(null)} disabled={offboardingBusy}>
                             {t('common.cancel', 'Cancel')}
                         </button>
                         <button
-                            className="btn btn-danger"
+                            type="button"
+                            className="btn btn-danger btn-sm"
                             onClick={() => void submitOffboarding()}
                             disabled={
                                 offboardingBusy
@@ -464,60 +502,145 @@ export default function UserManagement() {
                     <div className="user-mgmt-offboard-loading">{t('common.loading', 'Loading impact...')}</div>
                 ) : (
                     <div className="user-mgmt-offboard-modal">
-                        <p className="user-mgmt-offboard-summary">
-                            {t(
-                                'userManagement.offboardingSummary',
-                                '{{name}} will be unable to sign in. {{count}} digital employee(s) will move to the selected member.',
-                                { name: offboardingTarget?.display_name || offboardingTarget?.username, count: offboardingPreview.owned_agents.length },
-                            )}
-                        </p>
-                        {offboardingPreview.owned_agents.length > 0 && (
-                            <div className="user-mgmt-offboard-agents">
-                                {offboardingPreview.owned_agents.map((agent) => (
-                                    <span key={agent.id}>{agent.name}</span>
-                                ))}
-                            </div>
-                        )}
-                        {successorUserId && currentPreview && <div className="user-mgmt-offboard-impact">
-                            {([
-                                ['knowledge', t('userManagement.handoverKnowledge', 'Uploaded knowledge'), offboardingPreview.handover.knowledge.map((item) =>
-                                    item.merged ? <><span>{item.title}</span> · <small>{t('handover.merged', 'Merged into the successor’s existing document')}</small></> : item.title)],
-                                ['work', t('userManagement.handoverWork', 'Unfinished work'), offboardingPreview.handover.work.map((item) => item.title)],
-                                ['triggers', t('userManagement.handoverSchedules', 'Schedules to review before resuming'), offboardingPreview.handover.triggers.map((item) => item.name)],
-                            ] as const).map(([key, label, names]) => <div key={key}>
-                                <strong>{names.length}</strong><span>{label}</span>
-                                <ul>{names.map((name, index) => <li key={index}>{name}</li>)}</ul>
-                            </div>)}
-                        </div>}
-                        <p>{t('userManagement.handoverCredentials', 'Personal connections and tool keys are revoked and are not passed to the receiving member.')}</p>
-                        <div className="user-mgmt-offboard-impact">
-                            <div><strong>{offboardingPreview.revocations.agent_permissions + offboardingPreview.revocations.resource_permissions}</strong><span>{t('userManagement.directPermissions', 'direct permissions')}</span></div>
-                            <div><strong>{offboardingPreview.revocations.knowledge_grants}</strong><span>{t('userManagement.knowledgeGrants', 'knowledge grants')}</span></div>
-                            <div><strong>{offboardingPreview.revocations.refresh_tokens}</strong><span>{t('userManagement.loginSessions', 'refresh tokens')}</span></div>
-                            <div><strong>{offboardingPreview.revocations.external_principals + offboardingPreview.revocations.local_bridge_connections}</strong><span>{t('userManagement.identityBindings', 'identity bindings')}</span></div>
-                            <div><strong>{offboardingPreview.revocations.runtime_tasks + offboardingPreview.revocations.pending_approvals}</strong><span>{t('userManagement.inFlightAuthority', 'in-flight tasks and approvals')}</span></div>
-                        </div>
                         {currentPreview && currentPreview.blockers.length > 0 && (
-                            <div className="user-mgmt-offboard-blocker">
-                                {currentPreview.blockers.join(' · ')}
-                                <button className="btn btn-secondary" disabled={offboardingBusy}
-                                    onClick={() => setOffboardingPreview(null)}>{t('userManagement.recheckPreview', 'Check again')}</button>
+                            <div className="v3a-callout-row">
+                                <span className="v3a-callout-icon"><IconAlertCircle size={17} stroke={1.75} /></span>
+                                <span className="v3a-callout-body">
+                                    <b>{t('v3Admin.users.offboardBlockerLead', 'Review first')}</b>
+                                    {' · '}
+                                    <span>{currentPreview.blockers.join(' · ')}</span>
+                                </span>
+                                <button
+                                    type="button"
+                                    className="btn btn-sm"
+                                    disabled={offboardingBusy}
+                                    onClick={() => setOffboardingPreview(null)}
+                                >
+                                    {t('userManagement.recheckPreview', 'Check again')}
+                                </button>
                             </div>
                         )}
+
+                        {successorUserId && currentPreview && currentPreview.handover.work.length > 0 && currentPreview.blockers.length === 0 && (
+                            <div className="v3a-callout-row">
+                                <span className="v3a-callout-icon"><IconAlertCircle size={17} stroke={1.75} /></span>
+                                <div className="v3a-callout-body">
+                                    <b>{t('v3Admin.users.offboardBlockerLead', 'Review first')}</b>
+                                    {' · '}
+                                    <span>{t('userManagement.handoverWork', 'Unfinished work')}</span>
+                                    <ul className="user-mgmt-offboard-ul">
+                                        {currentPreview.handover.work.map((item) => (
+                                            <li key={item.id}>{item.title}</li>
+                                        ))}
+                                    </ul>
+                                </div>
+                            </div>
+                        )}
+
                         <div className="form-group">
-                            <label className="form-label" htmlFor="offboarding-successor">{t('userManagement.successorAdmin', 'Receiving member')}</label>
+                            <label className="form-label" htmlFor="offboarding-successor">
+                                {t('userManagement.successorAdmin', 'Receiving member')}
+                            </label>
                             <select
                                 id="offboarding-successor"
-                                className="form-input"
+                                className="ui-select user-mgmt-successor-select"
                                 value={successorUserId}
                                 onChange={(event) => setSuccessorUserId(event.target.value)}
                             >
                                 <option value="">{t('userManagement.selectSuccessor', 'Select an active company member')}</option>
                                 {offboardingPreview.eligible_successors.map((successor) => (
-                                    <option key={successor.id} value={successor.id}>{successor.display_name} · {successor.email}</option>
+                                    <option key={successor.id} value={successor.id}>
+                                        {successor.display_name}{successor.email ? ` · ${successor.email}` : ''}
+                                    </option>
                                 ))}
                             </select>
                         </div>
+
+                        <div className="v3a-list">
+                            {successorUserId && currentPreview && (
+                                <div className="v3a-li top">
+                                    <span className="v3a-li-ic" aria-hidden="true"><IconArrowRight size={16} stroke={1.75} /></span>
+                                    <div className="v3a-li-main">
+                                        <b>
+                                            {t('v3Admin.users.offboardHandoverTitle', 'Hand over to {{name}}', {
+                                                name: selectedSuccessor?.display_name || t('userManagement.successorAdmin', 'Receiving member'),
+                                            })}
+                                        </b>
+                                        <span>
+                                            {t(
+                                                'userManagement.offboardingSummary',
+                                                '{{name}} will be unable to sign in. {{count}} digital employee(s) will move to the selected member.',
+                                                { name: targetName, count: currentPreview.owned_agents.length },
+                                            )}
+                                        </span>
+                                        {currentPreview.owned_agents.length > 0 && (
+                                            <div className="user-mgmt-offboard-chips">
+                                                {currentPreview.owned_agents.map((agent) => (
+                                                    <span key={agent.id} className="ui-chip">{agent.name}</span>
+                                                ))}
+                                            </div>
+                                        )}
+                                        {currentPreview.handover.knowledge.length > 0 && (
+                                            <ul className="user-mgmt-offboard-ul">
+                                                {currentPreview.handover.knowledge.map((item) => (
+                                                    <li key={item.id}>
+                                                        {item.merged
+                                                            ? <><span>{item.title}</span> · <small>{t('handover.merged', 'Merged into the successor’s existing document')}</small></>
+                                                            : item.title}
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        )}
+                                        {currentPreview.handover.triggers.length > 0 && (
+                                            <div>
+                                                <span className="v3a-meta">
+                                                    {t('userManagement.handoverSchedules', 'Schedules to review before resuming')}
+                                                </span>
+                                                <ul className="user-mgmt-offboard-ul">
+                                                    {currentPreview.handover.triggers.map((tr) => (
+                                                        <li key={tr.id}>{tr.name}</li>
+                                                    ))}
+                                                </ul>
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            )}
+
+                            <div className="v3a-li top">
+                                <span className="v3a-li-ic" aria-hidden="true"><IconLock size={16} stroke={1.75} /></span>
+                                <div className="v3a-li-main">
+                                    <b>{t('v3Admin.users.offboardRevokeTitle', 'Revoked, never transferred')}</b>
+                                    <span>{t('userManagement.handoverCredentials', 'Personal connections and tool keys are revoked and are not passed to the receiving member.')}</span>
+                                    <span className="v3a-meta">
+                                        {offboardingPreview.revocations.agent_permissions + offboardingPreview.revocations.resource_permissions} {t('userManagement.directPermissions', 'direct permissions')}
+                                        {' · '}
+                                        {offboardingPreview.revocations.knowledge_grants} {t('userManagement.knowledgeGrants', 'knowledge grants')}
+                                        {' · '}
+                                        {offboardingPreview.revocations.refresh_tokens} {t('userManagement.loginSessions', 'refresh tokens')}
+                                        {' · '}
+                                        {offboardingPreview.revocations.external_principals + offboardingPreview.revocations.local_bridge_connections} {t('userManagement.identityBindings', 'identity bindings')}
+                                        {' · '}
+                                        {offboardingPreview.revocations.runtime_tasks + offboardingPreview.revocations.pending_approvals} {t('userManagement.inFlightAuthority', 'in-flight tasks and approvals')}
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div className="v3a-li top">
+                                <span className="v3a-li-ic" aria-hidden="true"><IconHistory size={16} stroke={1.75} /></span>
+                                <div className="v3a-li-main">
+                                    <b>{t('v3Admin.users.offboardHistoryTitle', 'Conversations between {{name}} and digital employees', { name: targetName })}</b>
+                                    <span>{t('v3Admin.users.offboardHistoryDesc', 'Retained as company records and hidden from the receiver by default')}</span>
+                                    <span className="v3a-meta">
+                                        {t(
+                                            'userManagement.offboardingRecovery',
+                                            'History and personal data are preserved. Restoring the account will not restore old Agent ownership or revoked grants.',
+                                        )}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+
                         <div className="form-group">
                             <label className="form-label" htmlFor="offboarding-reason">{t('userManagement.offboardingReason', 'Reason')}</label>
                             <textarea
@@ -529,12 +652,6 @@ export default function UserManagement() {
                                 placeholder={t('userManagement.offboardingReasonPlaceholder', 'Record why this member is being deactivated')}
                             />
                         </div>
-                        <p className="user-mgmt-offboard-recovery">
-                            {t(
-                                'userManagement.offboardingRecovery',
-                                'History and personal data are preserved. Restoring the account will not restore old Agent ownership or revoked grants.',
-                            )}
-                        </p>
                     </div>
                 )}
             </Modal>

@@ -423,4 +423,23 @@ describe('v3 canvas version that stays shut', () => {
     expect(failed.textContent).toContain('was removed, withdrawn or changed');
     expect(screen.getByText(marker)).toBeTruthy();
   });
+
+  it('opening the current file while a version still loads cannot trap the canvas when that version then fails', async () => {
+    vi.spyOn(fileApi, 'versions').mockResolvedValue(twoVersions);
+    vi.spyOn(fileApi, 'read').mockResolvedValue({ path: report.path, content: 'CURRENT BODY', content_hash: 'h2' });
+    let fail!: (error: unknown) => void;
+    vi.spyOn(fileApi, 'readVersion').mockReturnValue(new Promise((_resolve, reject) => { fail = reject; }));
+    render(<ArtifactPreviewPanel preview={{ artifact: report, content: 'NEW BODY', usingSnapshot: true }} agentId="bot"
+      onClose={vi.fn()} onDownload={vi.fn()} t={translate as never} />);
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Version' }), { target: { value: 'v1' } });
+    await screen.findByText('Loading');
+    fireEvent.click(screen.getByRole('button', { name: 'Open current file' }));
+    await screen.findByText('CURRENT BODY');
+    await act(async () => fail(refusal(403, 'original_source_access_denied', serverEnglish)));
+    // The way back is still there, and it returns to the delivered version, not to the version that failed.
+    fireEvent.click(screen.getByRole('button', { name: 'Back to delivery' }));
+    await waitFor(() => expect(screen.getByText('NEW BODY').closest('[hidden]')).toBeNull());
+    expect(screen.queryByTestId('canvas-preview-failed')).toBeNull();
+    expect((screen.getByRole('combobox', { name: 'Version' }) as HTMLSelectElement).value).toBe('');
+  });
 });

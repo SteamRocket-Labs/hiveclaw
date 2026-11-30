@@ -185,11 +185,12 @@ export function ArtifactPreviewPanel({
   const versionLoading = Boolean(versionId) && versionBody?.id !== versionId;
   const versionFailed = Boolean(versionId) && versionBody?.id === versionId && versionBody.content === null;
   const versionFailedText = versionFailureText(versionBody?.failure, t);
-  // A gone file fails the same way for the current file and for a continuation, so a failed version then offers neither.
-  // The footer holds no Open current file of its own while a version stays shut: only one is shown at a time.
+  // A failed version shows one Open current file (the panel's; the footer's steps aside), and none when the file is gone, since
+  // reading it or continuing from it would fail the same way.
   const noCurrentFile = versionFailed && versionBody?.failure === 'gone';
   const failureOpensCurrent = Boolean(canOpenCurrent) && !noCurrentFile;
   const footerOpensCurrent = Boolean(canOpenCurrent) && !versionFailed;
+  const openCurrent = () => { setVersionId(''); setOpenedFile(fileIdentity); setShowCurrent(true); }; // clears the selected version too
   const shownContent = versionId && versionBody?.id === versionId && versionBody.content !== null
     ? versionBody.content : preview.content;
   const versionLabel = (option: ArtifactVersionOption) => option.number !== null
@@ -302,7 +303,7 @@ export function ArtifactPreviewPanel({
               {/* The next step when a stored version stays shut. Leaving the version behind lets Back to delivery reach the delivery. */}
               {versionFailed && (
                 <button type="button" className="btn btn-secondary" style={{ justifySelf: 'start' }}
-                  onClick={failureOpensCurrent ? () => { setVersionId(''); setOpenedFile(fileIdentity); setShowCurrent(true); } : () => setVersionId('')}>
+                  onClick={failureOpensCurrent ? openCurrent : () => setVersionId('')}>
                   {failureOpensCurrent ? t('agent.chat.artifacts.openCurrentFile', 'Open current file')
                     : t('agent.chat.artifacts.backToDelivery', 'Back to delivery')}
                 </button>
@@ -365,7 +366,7 @@ export function ArtifactPreviewPanel({
             <span className="v3c-grow" />
             {footerOpensCurrent && (
               <button type="button" className="btn btn-sm btn-secondary" aria-pressed={currentFileOpen}
-                onClick={() => { setOpenedFile(fileIdentity); setShowCurrent(!currentFileOpen); }}>
+                onClick={currentFileOpen ? () => setShowCurrent(false) : openCurrent}>
                 {currentFileOpen
                   ? t('agent.chat.artifacts.backToDelivery', 'Back to delivery')
                   : t('agent.chat.artifacts.openCurrentFile', 'Open current file')}

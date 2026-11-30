@@ -179,8 +179,28 @@ it('shows no preview where the viewer cannot act or no arguments came', () => {
   expect(screen.queryByTestId('approval-preview')).toBeNull();
 });
 
-it('clamps a long post to four lines in the stylesheet', () => {
-  const css = readFileSync('src/pages/agent-detail/v3Cards.css', 'utf8');
-  const rule = css.slice(css.indexOf('.thread-item-preview {'));
-  expect(rule.slice(0, rule.indexOf('}'))).toMatch(/-webkit-line-clamp:\s*4/);
+// v3 w2 (round 3): the clamp used to sit on the padded blockquote itself. In Chromium the clamped box is four lines of
+// content plus its padding, so the top of a fifth line showed inside the bottom padding. The padding stays on the
+// blockquote and the clamp moves to the text inside it.
+const previewCss = () => readFileSync('src/pages/agent-detail/v3Cards.css', 'utf8');
+const ruleBody = (selector: string) => {
+  const css = previewCss();
+  const start = css.indexOf(`${selector} {`);
+  expect(start, `${selector} rule exists`).toBeGreaterThan(-1);
+  return css.slice(css.indexOf('{', start), css.indexOf('}', start));
+};
+
+it('clamps a long post to four lines on the text inside the quote, not on the padded box', () => {
+  expect(ruleBody('.thread-item-preview-text')).toMatch(/-webkit-line-clamp:\s*4/);
+  expect(ruleBody('.thread-item-preview-text')).not.toMatch(/padding/);
+  expect(ruleBody('.thread-item-preview')).toMatch(/padding:\s*12px 14px/);
+  expect(ruleBody('.thread-item-preview')).not.toMatch(/line-clamp/);
+});
+
+it('puts the quoted text in the inner element the clamp is on', () => {
+  render(<ThreadItemRenderer item={requestItem('plaza_create_post')} approvalActions={actions}
+    approvalArguments={{ content: 'Weekly numbers are in the sales channel.' }} />);
+  const quote = screen.getByTestId('approval-preview');
+  expect(quote.querySelector('.thread-item-preview-text')?.textContent).toBe('Weekly numbers are in the sales channel.');
+  expect(quote.textContent).toBe('Weekly numbers are in the sales channel.');
 });

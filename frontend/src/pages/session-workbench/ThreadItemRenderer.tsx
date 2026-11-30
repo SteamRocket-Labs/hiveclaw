@@ -55,25 +55,6 @@ const MEMBER_FIELD_LABELS = new Set([
   'path', 'filename', 'file_name', 'channel', 'target', 'query', 'url', 'title',
 ]);
 
-/** What goes out, quoted on the waiting card itself (design .ask-preview): the text of a plaza post or comment,
- * read from the live arguments through the same key table as the fold. The fold keeps the complete arguments.
- * Only `content`: an email's or a message's recipients and text stay behind the fold (B2 r3). */
-const APPROVAL_PREVIEW_LABELS = new Set(['content']);
-
-function approvalPreviewText(item: ThreadItem, approvalArguments: unknown): string {
-  if (item.item_type !== 'approval_request' || !approvalArguments || typeof approvalArguments !== 'object'
-    || Array.isArray(approvalArguments)) return '';
-  const args = approvalArguments as Record<string, unknown>;
-  for (const [label, argKey] of APPROVAL_ARGUMENT_SUMMARIES[item.item_data.tool_name || ''] || []) {
-    if (!APPROVAL_PREVIEW_LABELS.has(label)) continue;
-    const text = (Array.isArray(argKey) ? argKey : [argKey]).map((key) => args[key])
-      .find((value) => typeof value === 'string' && value.trim());
-    // A glance, not the full text (that is in 详情): blank lines go, or the clamp ends on an empty line with only its ellipsis.
-    if (typeof text === 'string') return text.trim().replace(/\n\s*\n+/g, '\n');
-  }
-  return '';
-}
-
 function memberDetails(details: { label?: unknown; value?: unknown }[]): Detail[] {
   return details.flatMap((detail) => {
     const label = typeof detail.label === 'string' ? detail.label : '';
@@ -400,7 +381,11 @@ export function ThreadItemRenderer({
       >{JSON.stringify(approvalArguments, null, 2)}</pre>}
     </>
   );
-  const preview = approvalPreviewText(item, approvalArguments);
+  // What goes out, quoted on the waiting card itself (design .ask-preview): the approval's own `content` row, the text of a
+  // plaza post or comment, the same row the fold lists, never chat text. An email's or a message's recipients and text stay
+  // behind the fold (B2 r3). A glance, not the full text: blank lines go, or the clamp can end on an empty line with only its ellipsis.
+  const quoted = item.item_type === 'approval_request' ? details.find((detail) => detail.label === 'content')?.value : undefined;
+  const preview = typeof quoted === 'string' ? quoted.trim().replace(/\n\s*\n+/g, '\n') : '';
   const detailBody = details.length > 0 && (
     <dl className="thread-item-details">
       {details.map((detail) => (
@@ -472,7 +457,9 @@ export function ThreadItemRenderer({
         ) : null}
       </header>
       {visibleContent && <div className="thread-item-content">{visibleContent}</div>}
-      {approvalActions && preview && <blockquote className="thread-item-preview" data-testid="approval-preview">{preview}</blockquote>}
+      {approvalActions && preview && <blockquote className="thread-item-preview" data-testid="approval-preview">
+        <p className="thread-item-preview-text">{preview}</p>
+      </blockquote>}
       {(detailBody || argumentsBody) && (shouldCollapse(item) ? (
         <details className="thread-item-disclosure">
           <summary>

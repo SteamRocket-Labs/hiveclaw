@@ -54,13 +54,14 @@ export function toolCallMessages(messages: AgentChatMessage[]): AgentChatMessage
  * legacy and the native Session V2 shape, and the same member-safe summary (a file name, a host, a query) as the
  * step the member sees. The drawer adds no second rule for state, duration or what a step touched.
  */
-export function toolSteps(messages: AgentChatMessage[]): RunStepSnapshot[] {
-  return buildRunTimelineFromMessages(toolCallMessages(messages), { activeRun: true })
+export function toolSteps(messages: AgentChatMessage[], live = false): RunStepSnapshot[] {
+  // A call still open is running only while a run is live; once the run failed or was stopped it is unfinished.
+  return buildRunTimelineFromMessages(toolCallMessages(messages), { activeRun: live })
     .steps.filter((step) => toolNameOfStep(step));
 }
 
-export function recordRows(messages: AgentChatMessage[]): RecordRow[] {
-  return toolSteps(messages).map((step) => ({
+export function recordRows(messages: AgentChatMessage[], live = false): RecordRow[] {
+  return toolSteps(messages, live).map((step) => ({
     key: step.id,
     time: step.startedAt || null,
     tool: toolNameOfStep(step),
@@ -82,7 +83,7 @@ function clockWithSeconds(iso: string | null, language: string): string {
 // One decimal for short steps ("0.6 s"), whole seconds once it is long ("120 s").
 const seconds = (ms: number) => `${ms >= 100_000 ? Math.round(ms / 1000) : (ms / 1000).toFixed(1)} s`;
 
-export default function DetailedRecordDrawer({ messages, sessionId }: { messages: AgentChatMessage[]; sessionId?: string | null }) {
+export default function DetailedRecordDrawer({ messages, sessionId, live = false }: { messages: AgentChatMessage[]; sessionId?: string | null; live?: boolean }) {
   const { t, i18n } = useTranslation();
   const [open, setOpen] = React.useState(false);
   const closeRef = React.useRef<HTMLButtonElement>(null);
@@ -98,7 +99,7 @@ export default function DetailedRecordDrawer({ messages, sessionId }: { messages
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
-  const rows = React.useMemo(() => (open ? recordRows(messages) : []), [open, messages]);
+  const rows = React.useMemo(() => (open ? recordRows(messages, live) : []), [open, messages, live]);
   if (!open) return null;
 
   const language = i18n?.language || 'en';

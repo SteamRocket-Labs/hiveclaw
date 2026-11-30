@@ -68,6 +68,7 @@ for (const viewport of viewports) {
       await expect(header.locator('.ui-avatar')).toBeVisible();
       await expect(header.locator('a.swb-header-settings')).toHaveAttribute('href', `/agents/${COLLEAGUES[0].id}/settings`);
       await expect(page.locator('.v3-hello')).toBeVisible();
+      await expect(page.getByTestId('hello-greeting')).toContainText('你好，我是你的助理');
 
       const box = async (selector: string) => {
         const b = await page.locator(selector).first().boundingBox();

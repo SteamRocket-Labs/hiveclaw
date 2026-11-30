@@ -37,6 +37,12 @@ describe('v3 detailed record', () => {
       ['read_file', 'sales.csv', 200, 'ok'], ['run_python', '', 3100, 'bad']]);
   });
 
+  it('shows a call left open as not finished once the run ended, and as running only while a run is live', () => {
+    const open = [user, call('c3', 'read_file', { path: 'uploads/east.xlsx' }, { toolStatus: 'running' })];
+    expect(recordRows(open).map((row) => row.state)).toEqual(['unfinished']);
+    expect(recordRows(open, true).map((row) => row.state)).toEqual(['running']);
+  });
+
   it('opens over the page on request, lists the steps, and closes with Escape', () => {
     render(<DetailedRecordDrawer messages={timeline} sessionId="s1" />);
     expect(screen.queryByTestId('detailed-record-drawer')).toBeNull();

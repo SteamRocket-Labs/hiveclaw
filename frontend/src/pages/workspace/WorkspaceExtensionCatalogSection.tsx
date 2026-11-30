@@ -133,32 +133,19 @@ function reviewComponentCounts(review: ExternalCapabilityReviewSummary): Record<
 }
 
 function formatComponentCount(kind: string, count: number, t: TFunction): string {
-  const one = count === 1;
   switch (kind) {
     case 'skill':
-      return one
-        ? t('enterprise.extensions.componentCounts.skillOne', { defaultValue: '{{count}} Skill', count })
-        : t('enterprise.extensions.componentCounts.skillOther', { defaultValue: '{{count}} Skills', count });
+      return t('enterprise.extensions.componentCounts.skill', { defaultValue: '{{count}} Skills', count });
     case 'hook':
-      return one
-        ? t('enterprise.extensions.componentCounts.hookOne', { defaultValue: '{{count}} Automatic check', count })
-        : t('enterprise.extensions.componentCounts.hookOther', { defaultValue: '{{count}} Automatic checks', count });
+      return t('enterprise.extensions.componentCounts.hook', { defaultValue: '{{count}} Automatic checks', count });
     case 'mcp_server':
-      return one
-        ? t('enterprise.extensions.componentCounts.mcpServerOne', { defaultValue: '{{count}} Service connection', count })
-        : t('enterprise.extensions.componentCounts.mcpServerOther', { defaultValue: '{{count}} Service connections', count });
+      return t('enterprise.extensions.componentCounts.mcp_server', { defaultValue: '{{count}} Service connections', count });
     case 'slash_command':
-      return one
-        ? t('enterprise.extensions.componentCounts.slashCommandOne', { defaultValue: '{{count}} Slash command', count })
-        : t('enterprise.extensions.componentCounts.slashCommandOther', { defaultValue: '{{count}} Slash commands', count });
+      return t('enterprise.extensions.componentCounts.slash_command', { defaultValue: '{{count}} Slash commands', count });
     case 'subagent':
-      return one
-        ? t('enterprise.extensions.componentCounts.subagentOne', { defaultValue: '{{count}} Helper', count })
-        : t('enterprise.extensions.componentCounts.subagentOther', { defaultValue: '{{count}} Helpers', count });
+      return t('enterprise.extensions.componentCounts.subagent', { defaultValue: '{{count}} Helpers', count });
     default:
-      return one
-        ? t('enterprise.extensions.componentCounts.otherOne', { defaultValue: '{{count}} Extension', count })
-        : t('enterprise.extensions.componentCounts.otherOther', { defaultValue: '{{count}} Extensions', count });
+      return t('enterprise.extensions.componentCounts.other', { defaultValue: '{{count}} Extensions', count });
   }
 }
 

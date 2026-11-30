@@ -169,3 +169,16 @@ describe('V3W3-TIDY Round 3 Item B: imported entry with review_id shows 已提�
     qc.clear();
   });
 });
+
+describe('V3W3-TIDY Round 3 Item C: componentCounts uses i18next _one/_other plural keys', () => {
+  it('defines i18next plural keys skill_one / skill_other instead of custom skillOne / skillOther', () => {
+    const enCounts = en.enterprise.extensions.componentCounts as Record<string, string>;
+    const zhCounts = zh.enterprise.extensions.componentCounts as Record<string, string>;
+    expect(enCounts.skill_one).toBe('{{count}} Skill');
+    expect(enCounts.skill_other).toBe('{{count}} Skills');
+    expect(enCounts.hook_one).toBe('{{count}} Automatic check');
+    expect(enCounts.hook_other).toBe('{{count}} Automatic checks');
+    expect(zhCounts.skill).toBe('{{count}} 个技能');
+    expect('skillOne' in enCounts).toBe(false);
+  });
+});

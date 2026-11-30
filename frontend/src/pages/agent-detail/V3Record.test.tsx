@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { ThreadItem } from '../../api/domains/threadItems.generated';
 import DetailedRecordDrawer, { openDetailedRecord, recordRows } from './DetailedRecordDrawer';
-import FailureFollowUp, { isFailureCard, stepsDoneBefore } from './FailureFollowUp';
+import FailureFollowUp, { isFailureCard, stepsDoneBefore, turnSteps } from './FailureFollowUp';
 import type { AgentChatMessage, ChatTranscriptEventPayload } from './chatRuntime';
 import { buildRunTimelineFromMessages } from './chatDisclosureReducer';
 import { hydrateSessionTranscriptEvents } from './sessionEventConsumer';
@@ -40,7 +40,8 @@ describe('v3 detailed record', () => {
   it('shows a call left open as not finished once the run ended, and as running only while a run is live', () => {
     const open = [user, call('c3', 'read_file', { path: 'uploads/east.xlsx' }, { toolStatus: 'running' })];
     expect(recordRows(open).map((row) => row.state)).toEqual(['unfinished']);
-    expect(recordRows(open, true).map((row) => row.state)).toEqual(['running']);
+    // v3 w2: running is decided by the page's live run, which the opener names, not by guessing from the calls.
+    expect(recordRows(open, 'run-3', 'run-3').map((row) => row.state)).toEqual(['running']);
   });
 
   it('opens over the page on request, lists the steps, and closes with Escape', () => {
@@ -79,7 +80,7 @@ describe('v3 detailed record is per run', () => {
     call('b2', 'run_python', { code: 'print(1)' }, inRun('run-2')),
   ];
   const rowsOf = (runId?: string | null, live = false) => {
-    render(<DetailedRecordDrawer messages={twoRuns} sessionId="s1" live={live} />);
+    render(<DetailedRecordDrawer messages={twoRuns} sessionId="s1" live={live} activeRunId={live ? 'run-2' : null} />);
     act(() => openDetailedRecord(runId));
     return Array.from(screen.getByTestId('detailed-record-drawer').querySelectorAll('.v3c-raw li'));
   };
@@ -111,11 +112,57 @@ describe('v3 detailed record is per run', () => {
 
   it('keeps a call open in the latest run as running while that run is live', () => {
     const open = [second, call('c1', 'read_file', { path: 'uploads/east.xlsx' }, inRun('run-3', { toolStatus: 'running' }))];
-    expect(recordRows(open, true, 'run-3').map((row) => row.state)).toEqual(['running']);
+    expect(recordRows(open, 'run-3', 'run-3').map((row) => row.state)).toEqual(['running']);
   });
 
   it('a conversation whose calls name no run is one run, whatever run is asked for', () => {
-    expect(recordRows(timeline, false, 'run-9')).toHaveLength(2);
+    expect(recordRows(timeline, 'run-9')).toHaveLength(2);
+  });
+
+  // v3 w2 (round 3): the live run is the page's active run, never one guessed from the calls. A run that is live but
+  // has not made a call yet must not hand its predecessor's open call the "running" state.
+  it('does not show an earlier run\'s open call as running while a newer run is live with no call yet', () => {
+    const messages = [user, call('a1', 'read_file', { path: 'uploads/old.csv' }, inRun('run-1', { toolStatus: 'running' })), second];
+    const view = render(<DetailedRecordDrawer messages={messages} sessionId="s1" live activeRunId="run-2" />);
+    act(() => openDetailedRecord('run-1'));
+    expect(screen.getByTestId('detailed-record-drawer').querySelector('.v3c-raw li')?.getAttribute('data-state')).toBe('unfinished');
+    // Opened without a run, it is the live run's record: nothing yet, and it says so about the run.
+    act(() => openDetailedRecord());
+    expect(screen.getByTestId('detailed-record-drawer').querySelectorAll('.v3c-raw li')).toHaveLength(0);
+    expect(screen.getByText('This run has no recorded steps.')).toBeTruthy();
+    view.unmount();
+  });
+
+  it('marks a call running in the page\'s live run only', () => {
+    const messages = [second, call('b1', 'read_file', { path: 'uploads/new.csv' }, inRun('run-2', { toolStatus: 'running' }))];
+    render(<DetailedRecordDrawer messages={messages} sessionId="s1" live activeRunId="run-2" />);
+    act(() => openDetailedRecord('run-2'));
+    expect(screen.getByTestId('detailed-record-drawer').querySelector('.v3c-raw li')?.getAttribute('data-state')).toBe('running');
+  });
+
+  it('shows the block\'s own steps when it has no run id, next to a run that has one', () => {
+    const untagged = [user, call('u1', 'read_file', { path: 'uploads/legacy.csv' })];
+    const messages = [...untagged, second, call('b1', 'run_python', { code: 'print(1)' }, inRun('run-2'))];
+    render(<DetailedRecordDrawer messages={messages} sessionId="s1" />);
+    act(() => openDetailedRecord(null, buildRunTimelineFromMessages(untagged).steps));
+    const drawer = screen.getByTestId('detailed-record-drawer');
+    expect(Array.from(drawer.querySelectorAll('.v3c-raw li .tool')).map((tool) => tool.textContent)).toEqual(['read_file']);
+    expect(drawer.textContent).toContain('legacy.csv');
+  });
+
+  it('says that the run, not the conversation, has no steps when an earlier run has some', () => {
+    render(<DetailedRecordDrawer messages={twoRuns} sessionId="s1" />);
+    act(() => openDetailedRecord('run-5'));
+    expect(screen.getByText('This run has no recorded steps.')).toBeTruthy();
+    expect(screen.queryByText('This conversation has no recorded steps yet.')).toBeNull();
+  });
+
+  it('closes when the conversation changes', () => {
+    const view = render(<DetailedRecordDrawer messages={twoRuns} sessionId="s1" />);
+    act(() => openDetailedRecord('run-2'));
+    expect(screen.getByTestId('detailed-record-drawer')).toBeTruthy();
+    view.rerender(<DetailedRecordDrawer messages={[]} sessionId="s2" />);
+    expect(screen.queryByTestId('detailed-record-drawer')).toBeNull();
   });
 });
 
@@ -128,6 +175,27 @@ describe('v3 failure card follow-up', () => {
   it('counts the steps finished since the member last wrote', () => {
     expect(stepsDoneBefore([...timeline, { role: 'event', content: '' } as AgentChatMessage], 3)).toBe(1);
     expect(stepsDoneBefore([user], 1)).toBe(0);
+  });
+
+  // v3 w2 (round 3): a turn that spanned runs still counts every finished step in it.
+  it('counts the finished steps of every run in the turn', () => {
+    const turn = [user,
+      call('a1', 'read_file', { path: 'uploads/a.csv' }, { eventRuntimeTaskId: 'run-1' }),
+      call('b1', 'read_file', { path: 'uploads/b.csv' }, { eventRuntimeTaskId: 'run-2' })];
+    expect(stepsDoneBefore(turn, 3)).toBe(2);
+  });
+
+  it('opens the steps of its own turn when the failure names no run', () => {
+    const failed = [user, call('x1', 'read_file', { path: 'uploads/legacy.csv' })];
+    const messages = [...failed, { role: 'user', id: 'u2', content: 'again' } as AgentChatMessage,
+      call('b1', 'run_python', { code: 'print(1)' }, { eventRuntimeTaskId: 'run-2' })];
+    render(<>
+      <DetailedRecordDrawer messages={messages} sessionId="s1" />
+      <FailureFollowUp item={{ ...failure('model_missing'), run_id: '' } as unknown as ThreadItem} stepsDone={1} steps={turnSteps(messages, 2)} />
+    </>);
+    fireEvent.click(screen.getByTestId('failure-open-record'));
+    const drawer = screen.getByTestId('detailed-record-drawer');
+    expect(Array.from(drawer.querySelectorAll('.v3c-raw li .tool')).map((tool) => tool.textContent)).toEqual(['read_file']);
   });
 
   it('states what was done, whether the member must act, and opens the record', () => {

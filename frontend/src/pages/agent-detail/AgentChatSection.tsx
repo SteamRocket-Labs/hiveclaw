@@ -117,7 +117,7 @@ import {
 import { useArtifactPreview } from './useArtifactPreview';
 import { rememberCanvasClosed, useAutoOpenResult } from './useAutoOpenResult';
 import DetailedRecordDrawer from './DetailedRecordDrawer';
-import FailureFollowUp, { isFailureCard, stepsDoneBefore } from './FailureFollowUp';
+import FailureFollowUp, { isFailureCard, stepsDoneBefore, turnSteps } from './FailureFollowUp';
 import { DelegationCards } from './DelegationCard';
 import type { SessionMessageOptions } from './ArtifactContinuation';
 import {
@@ -1351,7 +1351,7 @@ function AgentChatSection({
             approvalArguments={item.item_type === 'approval_request' && !permissionReadOnly
               ? permissionRequest?.arguments
               : undefined}
-            actions={recoveryActions || isFailureCard(item) ? <>{recoveryActions}<FailureFollowUp item={item} stepsDone={stepsDoneBefore(visibleTimeline, index)} /></> : undefined}
+            actions={recoveryActions || isFailureCard(item) ? <>{recoveryActions}<FailureFollowUp item={item} stepsDone={stepsDoneBefore(visibleTimeline, index)} steps={turnSteps(visibleTimeline, index)} /></> : undefined}
           />
         </div>
       );
@@ -2349,7 +2349,7 @@ function AgentChatSection({
         />
       )}
       {/* v3-cards canvas end; 详细记录 drawer below, opened by openDetailedRecord() from the message list or the failure card */}
-      <DetailedRecordDrawer messages={visibleTimeline} sessionId={activeSessionId} live={sessionWorkLedgerLive} />
+      <DetailedRecordDrawer messages={visibleTimeline} sessionId={activeSessionId} live={sessionWorkLedgerLive} activeRunId={activeRunId} />
       {activeSession && operatorReadEnabled && showRuntimePanel ? (
         <SessionRuntimePanel
           messages={visibleTimeline}

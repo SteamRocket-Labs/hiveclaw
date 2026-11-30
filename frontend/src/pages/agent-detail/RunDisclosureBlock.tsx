@@ -670,7 +670,7 @@ function ProcessSteps({ steps, detail, resultPreview = false, viewerOwnsSession,
         ))}
       </ul>
       {/* The only way into the record from a run that went well: the engineer's view of every call. */}
-      <button type="button" className="v3-step-record" data-testid="run-open-record" onClick={() => openDetailedRecord(runId)}>
+      <button type="button" className="v3-step-record" data-testid="run-open-record" onClick={() => (runId ? openDetailedRecord(runId) : openDetailedRecord(null, steps))}>
         {t('v3Messages.process.record', 'Detailed record')}
         <IconExternalLink size={13} stroke={1.9} aria-hidden="true" />
       </button>

@@ -211,3 +211,15 @@ it('opens the detailed record of the run it belongs to', () => {
   fireEvent.click(container.querySelector<HTMLButtonElement>('[data-testid="run-open-record"]')!);
   expect(openDetailedRecord).toHaveBeenCalledWith('run-2');
 });
+
+// v3 w2 (round 3): a block that names no run opens its own steps, never another run's.
+it('opens its own steps when it has no run id', () => {
+  vi.mocked(openDetailedRecord).mockClear();
+  const timeline = nativeTimeline(nativeToolPair({
+    sequence: 1, callAt: '01:00:05', resultAt: '01:00:07', tool: 'read_file', args: { path: 'workspace/uploads/sales.csv' },
+  }));
+  const { container } = view({ ...timeline, status: 'done' });
+  openRun(container);
+  fireEvent.click(container.querySelector<HTMLButtonElement>('[data-testid="run-open-record"]')!);
+  expect(openDetailedRecord).toHaveBeenCalledWith(null, expect.arrayContaining([expect.objectContaining({ id: expect.any(String) })]));
+});

@@ -7388,7 +7388,8 @@
       "running": "Running",
       "ok": "Done",
       "unfinished": "Not finished",
-      "empty": "This conversation has no recorded steps yet."
+      "empty": "This conversation has no recorded steps yet.",
+      "emptyRun": "This run has no recorded steps."
     },
     "failure": {
       "title": "This did not finish",

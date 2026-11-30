@@ -45,17 +45,22 @@ const STATES: StateSpec[] = [
     path: `/agents/${WEEKLY_ID}/settings/abilities`,
     setupMocks: async (page) => {
       await installSettingsMocks(page);
-      // Override extensions & subagents with real built-in slugs/scopes from backend
+      // Shapes the backend sends (backend/app/services/mcp_server_service.py:228-275): workspace skills carry
+      // id = name = the SKILL.md frontmatter name, source 'workspace', status 'available', folder_name and no description;
+      // installed skills carry id = normalized key and source = install kind (clawhub_skill, external_skill_url, platform_skill).
       await page.route(/^.*\/api\/agents\/[^/]+\/extensions(\?.*)?$/, (route) =>
         route.fulfill({
           json: {
             skills: [
-              { id: 'dingtalk-integration', name: 'DingTalk Integration', folder_name: 'dingtalk-integration', source: 'builtin', status: 'active', description: 'Send messages to DingTalk' },
-              { id: 'email-guide', name: 'Email Guide', folder_name: 'email-guide', source: 'builtin', status: 'active', description: 'Send and read email' },
-              { id: 'feishu-integration', name: 'Feishu Integration', folder_name: 'feishu-integration', source: 'builtin', status: 'active', description: 'Collaborate in Feishu' },
-              { id: 'mcp-installer', name: 'MCP Tool Installer', folder_name: 'mcp-installer', source: 'builtin', status: 'active', description: 'Install MCP servers' },
-              { id: 'skill-creator', name: 'Skill Creator', folder_name: 'skill-creator', source: 'builtin', status: 'active', description: 'Create new skills' },
-              { id: 'sk-custom', name: '按你的格式写周报', folder_name: 'weekly-format', source: 'workspace', status: 'active', description: '按市场部模板整理周报' },
+              { id: 'DingTalk Integration', name: 'DingTalk Integration', folder_name: 'dingtalk-integration', source: 'workspace', status: 'available' },
+              { id: 'Email Guide', name: 'Email Guide', folder_name: 'email-guide', source: 'workspace', status: 'available' },
+              { id: 'Feishu Integration', name: 'Feishu Integration', folder_name: 'feishu-integration', source: 'workspace', status: 'available' },
+              { id: 'MCP Tool Installer', name: 'MCP Tool Installer', folder_name: 'mcp-installer', source: 'workspace', status: 'available' },
+              { id: '按你的格式写周报', name: '按你的格式写周报', folder_name: 'weekly-format', source: 'workspace', status: 'available' },
+              // A person renamed the shipped email skill in place: keeps the name they typed.
+              { id: 'Quarterly Mail Playbook', name: 'Quarterly Mail Playbook', folder_name: 'email-guide', source: 'workspace', status: 'available' },
+              // A ClawHub install whose key equals a shipped id: not the platform's skill.
+              { id: 'skill-creator', name: 'skill-creator', source: 'clawhub_skill', status: 'installed' },
             ],
             mcp_servers: [
               { id: 'mcp-1', name: '飞书文档', status: 'connected', enabled: true, tool_count: 5, default_tool_mode: 'auto', always_load: false },
@@ -82,6 +87,10 @@ const STATES: StateSpec[] = [
       await expect(page.getByText('钉钉协作').first()).toBeVisible();
       await expect(page.getByText('邮件收发').first()).toBeVisible();
       await expect(page.getByText('按你的格式写周报').first()).toBeVisible();
+      await expect(page.getByText('Quarterly Mail Playbook').first()).toBeVisible();
+      await expect(page.getByText('skill-creator').first()).toBeVisible();
+      await expect(page.getByText('从 ClawHub 安装').first()).toBeVisible();
+      await expect(page.getByText('clawhub_skill')).toHaveCount(0);
       await expect(page.getByText('核查助手').first()).toBeVisible();
       await expect(page.getByText('DingTalk Integration')).toHaveCount(0);
       await expect(page.getByText('Fast read-only agent')).toHaveCount(0);
@@ -92,12 +101,32 @@ const STATES: StateSpec[] = [
     path: `/agents/${WEEKLY_ID}/settings/history`,
     setupMocks: async (page) => {
       await installSettingsMocks(page);
+      // GET /auth/me returns UserOut, which carries the member's own monthly cap (schemas.py:57-58). The app boots from the
+      // token alone and reads the user from this call, so the override is a route (mockApi.ts is controller-owned).
+      await page.route(/^.*\/api\/auth\/me$/, (route) =>
+        route.fulfill({
+          json: {
+            id: USER_ID,
+            username: 'test123',
+            email: 'test123@example.com',
+            display_name: 'test123',
+            role: 'member',
+            tenant_id: TENANT_ID,
+            is_active: true,
+            quota_tokens_per_month: 20_000_000,
+            created_at: '2026-11-01T08:00:00Z',
+          },
+        }),
+      );
     },
     ready: async (page) => {
       await expect(page.getByRole('heading', { name: '它做过什么' })).toBeVisible();
       await expect(page.getByText(/文本单位/)).toBeVisible();
-      await expect(page.getByText(/没有设上限/)).toBeVisible();
+      await expect(page.getByText(/9\.6万/)).toBeVisible();
       await expect(page.getByText('按读写文本量计')).toBeVisible();
+      await expect(page.getByText('你的本月额度上限 2000万（你发起的所有工作合计）')).toBeVisible();
+      await expect(page.getByText(/没有设上限/)).toHaveCount(0);
+      await expect(page.getByText(/\d[KM]\b/)).toHaveCount(0);
     },
   },
   {
@@ -113,7 +142,8 @@ const STATES: StateSpec[] = [
       await expect(page.getByRole('heading', { name: '规则' })).toBeVisible();
       await page.getByRole('button', { name: '调整边界' }).click();
       await expect(page.getByText('动作边界')).toBeVisible();
-      await expect(page.getByText('查看内部资料')).toBeVisible();
+      // v3 w2 repair (minor 8): the rules list and the boundary editor name the same action the same way, so it shows twice.
+      await expect(page.getByText('查看内部资料')).toHaveCount(2);
       await expect(page.getByText('External actions')).toHaveCount(0);
       await expect(page.getByText('Ask first')).toHaveCount(0);
       await expect(page.getByText('Do directly')).toHaveCount(0);
@@ -296,13 +326,30 @@ const STATES: StateSpec[] = [
               agent_type: 'native',
               created_at: '2026-08-01T08:00:00Z',
             },
+            {
+              // Another member's platform default assistant; AgentOut.creator_username names the owner.
+              tenant_id: TENANT_ID,
+              id: COLLEAGUES[2].id,
+              name: 'My Assistant',
+              role_description: "The user's assistant",
+              status: 'idle',
+              creator_id: 'u-li',
+              creator_username: 'li',
+              owner_user_id: 'u-li',
+              deactivated_at: null,
+              primary_model_id: 'model-minimax',
+              tokens_used_today: 120000,
+              tokens_used_month: 90000000,
+              agent_type: 'native',
+              created_at: '2026-08-02T08:00:00Z',
+            },
           ],
         }),
       );
     },
     ready: async (page) => {
       await expect(page.getByRole('heading', { name: '模型和预算' })).toBeVisible();
-      await expect(page.getByText('我的助理')).toBeVisible();
+      await expect(page.getByText('li的助理')).toBeVisible();
       await expect(page.getByText('My Assistant')).toHaveCount(0);
       await expect(page.getByText(/api\.minimaxi\.com/)).toHaveCount(0);
       await expect(page.getByText('支持识图')).toBeVisible();
@@ -341,6 +388,24 @@ const STATES: StateSpec[] = [
           },
         }),
       );
+      // The approved catalog only returns status 'available' rows with policy 'optional' (trust_gate.py:342-347, :448-449).
+      await page.route(/^.*\/api\/enterprise\/external-capabilities\/catalog(\?.*)?$/, (route) =>
+        route.fulfill({
+          json: [
+            {
+              id: 'cat-1',
+              snapshot_id: 'snap-1',
+              component_name: 'Apify 抓取连接',
+              qualified_name: 'apify:scraper',
+              component_type: 'mcp_server',
+              policy: 'optional',
+              status: 'available',
+              source_format: 'cc_plugin',
+              source_uri: 'https://mcp.apify.com',
+            },
+          ],
+        }),
+      );
       await page.route(/^.*\/api\/enterprise\/external-capabilities\/marketplace-sources(\?.*)?$/, (route) =>
         route.fulfill({
           json: [
@@ -365,7 +430,7 @@ const STATES: StateSpec[] = [
               entry_key: 'apify',
               display_name: 'Apify 网页抓取',
               description: '抓取公开网页与结构化数据',
-              source_format: 'mcp_server',
+              source_format: 'cc_plugin',
               source_uri: 'https://mcp.apify.com',
               status: 'review_required',
               review_id: 'rev-1',
@@ -378,7 +443,7 @@ const STATES: StateSpec[] = [
           json: [
             {
               id: 'rev-1',
-              source_format: 'mcp_server',
+              source_format: 'cc_plugin',
               source_uri: 'https://mcp.apify.com',
               normalized_name: 'Apify 网页抓取',
               status: 'review_required',
@@ -394,10 +459,15 @@ const STATES: StateSpec[] = [
       await page.getByRole('tab', { name: /待审核/ }).click();
       await expect(page.getByText('公司内置目录')).toBeVisible();
       await expect(page.getByText('Apify 网页抓取').first()).toBeVisible();
-      await expect(page.getByText('manual://workspace')).toHaveCount(0);
-      await expect(page.getByText('https://mcp.apify.com')).toHaveCount(0);
+      // v3 w2 repair: an admin approves from the outside item's address, so source and candidate rows show it as muted text.
+      await expect(page.getByText('manual://workspace').first()).toBeVisible();
+      await expect(page.getByText('https://mcp.apify.com').first()).toBeVisible();
       await expect(page.getByText('review_required')).toHaveCount(0);
       await expect(page.getByText('mcp_server')).toHaveCount(0);
+      await expect(page.getByText('cc_plugin')).toHaveCount(0);
+      // The approved row says nothing identical on every row: no 'ready to submit' next to Revoke, no company-policy tag.
+      await expect(page.getByText('Apify 抓取连接')).toBeVisible();
+      await expect(page.getByText('公司策略')).toHaveCount(0);
       await expect(page.getByText('{"entries": []}')).toHaveCount(0);
     },
   },
@@ -473,8 +543,22 @@ const STATES: StateSpec[] = [
                 details: {},
                 created_at: '2026-11-29T14:25:00Z',
               },
+              {
+                // dream_runtime.py:179-186: written by the employee's own runtime, actor_id = the employee id.
+                id: 'sec-dream',
+                event_type: 'memory.dream_queued',
+                severity: 'info',
+                actor_type: 'agent',
+                actor_id: COLLEAGUES[1].id,
+                tenant_id: TENANT_ID,
+                resource_type: 'runtime_task',
+                resource_id: 'task-1',
+                action: 'enqueue_dream_runtime_task',
+                details: { dream_mode: 'light' },
+                created_at: '2026-11-29T14:20:00Z',
+              },
             ],
-            total: 1,
+            total: 2,
             page: 1,
             page_size: 200,
           },
@@ -489,6 +573,7 @@ const STATES: StateSpec[] = [
       await expect(page.getByText('修改模型配置')).toBeVisible();
       await expect(page.locator('td', { hasText: /^系统/ }).first()).toBeVisible();
       await expect(page.getByText('操作人：未知成员')).toHaveCount(1);
+      await expect(page.getByText('操作人：周报助手')).toBeVisible();
     },
   },
   {

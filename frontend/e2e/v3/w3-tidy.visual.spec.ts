@@ -173,8 +173,8 @@ const STATES: StateSpec[] = [
       await expect(page.getByText('没有需要迁移的旧插件，已停止新增。')).toBeVisible();
       await expect(page.getByRole('button', { name: '重新检查' })).toHaveCount(0);
       await expect(page.getByText(/https:\/\//)).toHaveCount(0);
-      await expect(page.getByText('context7.com', { exact: true })).toBeVisible();
-      await expect(page.getByText('mcp.context7.com', { exact: true })).toBeVisible();
+      await expect(page.getByText('context7.com/docs/resources/all-clients', { exact: true })).toBeVisible();
+      await expect(page.getByText('mcp.context7.com/mcp', { exact: true })).toBeVisible();
     },
   },
   {

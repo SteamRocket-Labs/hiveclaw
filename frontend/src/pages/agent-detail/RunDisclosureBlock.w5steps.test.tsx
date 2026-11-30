@@ -190,6 +190,43 @@ describe('commands that name a script', () => {
   });
 });
 
+/** A command the runtime refused: the canonical outcome says it did not happen, and there is no execution result. */
+function refusedRun(id: string, second: number): AgentChatMessage {
+  return {
+    id, role: 'tool_call', content: '', toolName: 'execute_code', toolArgs: {}, toolStatus: 'done', toolResult: 'ok',
+    eventStatus: 'denied', timestamp: at(second),
+  } as unknown as AgentChatMessage;
+}
+/** A command whose outcome is unconfirmed: it timed out, so whether it did anything is not known. */
+function timedOutRun(id: string, second: number): AgentChatMessage {
+  return {
+    id, role: 'tool_call', content: '', toolName: 'execute_code', toolArgs: {}, toolStatus: 'done', toolResult: 'ok', timestamp: at(second),
+    sessionItem: { payload: { code_execution_result: { exit_code: null, timed_out: true } } },
+  } as unknown as AgentChatMessage;
+}
+
+describe('only a command that ran and failed can be made good by a later run (wave 5 review)', () => {
+  it('a refused command stays red although the same tool ran well later', () => {
+    const steps = finishedTimeline([refusedRun('c1', 1), okRun('c2', 2)]).steps;
+    expect(steps[0].status).toBe('failed');
+    expect(repairedFailureIds(steps).has(steps[0].id)).toBe(false);
+    const { container } = view([refusedRun('c1', 1), okRun('c2', 2)]);
+    openRun(container);
+    expect(red(container).length).toBeGreaterThan(0);
+  });
+
+  it('a command whose outcome is unconfirmed stays visible although the same tool ran well later', () => {
+    const steps = finishedTimeline([timedOutRun('c1', 1), okRun('c2', 2)]).steps;
+    expect(steps[0].status).toBe('failed');
+    expect(repairedFailureIds(steps).has(steps[0].id)).toBe(false);
+  });
+
+  it('a command that ran and exited non-zero is still made good by a later run of the same tool', () => {
+    const steps = finishedTimeline([failedRun('c1', 1), okRun('c2', 2)]).steps;
+    expect(repairedFailureIds(steps).has(steps[0].id)).toBe(true);
+  });
+});
+
 describe('repairedFailureIds', () => {
   it('names the failed commands a later successful command of the same tool made good, and no other', () => {
     const steps = finishedTimeline([failedRun('c1', 1), okRun('c2', 2), failedRun('c3', 3, 'run_command', { command: 'ls' }), failedRun('c4', 4)]).steps;

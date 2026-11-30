@@ -1012,7 +1012,11 @@ export function repairedFailureIds(steps: RunStepSnapshot[]): Set<string> {
     const command = ranCommand(step);
     if (command) {
       if (stepFinishedWell(step)) ranLater.push(command);
-      else if (step.status === 'failed' && ranLater.some((later) => sameCommand(later, command))) repaired.add(step.id);
+      // Only a command that ran and exited non-zero is a retry a later run can make good. A refused command (no
+      // execution result) or one whose outcome is unconfirmed (timed out, no exit code) stays red: a later command of the
+      // same tool says nothing about it (wave 5 review).
+      else if (step.status === 'failed' && commandOutcome(step.details) === 'failed'
+        && ranLater.some((later) => sameCommand(later, command))) repaired.add(step.id);
       continue;
     }
     const target = changedTarget(step);

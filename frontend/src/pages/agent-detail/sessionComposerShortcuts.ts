@@ -17,9 +17,9 @@ const SESSION_PERMISSION_MODE_OPTIONS: Array<{
   label: string;
   description: string;
 }> = [
-  { value: 'default', label: 'Ask first', description: 'Ask before sensitive session actions' },
+  { value: 'default', label: 'Ask first', description: 'Ask you before important actions' },
   { value: 'auto', label: 'Approve for me', description: 'Approve low-risk actions and ask for risky ones' },
-  { value: 'bypassPermissions', label: 'Full access', description: 'Bypass session prompts, still obey enterprise rules' },
+  { value: 'bypassPermissions', label: 'Full access', description: 'Skip per-action prompts in this chat, still follow company rules' },
 ];
 
 export const sessionPermissionModeOptions = () => SESSION_PERMISSION_MODE_OPTIONS;

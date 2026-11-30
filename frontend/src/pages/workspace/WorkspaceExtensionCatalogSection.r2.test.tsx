@@ -319,3 +319,128 @@ describe('V3W3-TIDY Round 2 Item C: single query source, error recovery, no gove
     qc.clear();
   });
 });
+
+describe('V3W3-TIDY Round 2 Item D: all moved and pending actions call their backend APIs with expected arguments', () => {
+  it('clicks approve, reject, sync, add source, submit for review, revoke, and run migration check from their real tabs', async () => {
+    extensionsMocks.listExternalCapabilityReviews.mockResolvedValue([
+      {
+        id: 'rev-1',
+        source_format: 'mcp_server',
+        source_uri: 'https://mcp.notion.so/sse',
+        normalized_name: 'Notion',
+        status: 'review_required',
+      },
+      {
+        id: 'rev-2',
+        source_format: 'cc_plugin',
+        source_uri: 'https://github.com/org/finance-pack',
+        normalized_name: '财务报表扩展包',
+        status: 'review_required',
+      },
+    ]);
+    extensionsMocks.approveExternalCapabilityReview.mockResolvedValue({ id: 'rev-1', status: 'approved' });
+    extensionsMocks.rejectExternalCapabilityReview.mockResolvedValue({ review_id: 'rev-2', status: 'rejected' });
+    extensionsMocks.listMarketplaceSources.mockResolvedValue([
+      {
+        id: 'src-1',
+        name: 'Context7 Source',
+        source_type: 'manual',
+        source_uri: 'https://context7.com/docs/resources/all-clients',
+        status: 'enabled',
+        sync_status: 'synced',
+      },
+    ]);
+    extensionsMocks.listMarketplaceEntries.mockResolvedValue([
+      {
+        id: 'ent-2',
+        source_id: 'src-1',
+        external_key: 'wrc-docs',
+        display_name: 'WRC Docs',
+        source_format: 'codex_plugin',
+        source_uri: 'https://docs.example.com/extensions/manifest.json',
+        status: 'available',
+        review_id: null,
+      },
+    ]);
+    extensionsMocks.listExternalExtensionCatalog.mockResolvedValue([
+      {
+        id: 'cat-1',
+        snapshot_id: 'snap-1',
+        component_name: 'wrc-context7',
+        qualified_name: 'wrc-context7',
+        component_type: 'mcp_server',
+        policy: 'optional',
+        status: 'available',
+        source_format: 'cc_plugin',
+      },
+    ]);
+    extensionsMocks.dryRunLegacyPackMigration.mockResolvedValue({
+      migration_only: true,
+      blocks_new_entrypoint: true,
+      runtime_writes: [],
+      counts: { plugins: 0, assignments: 0, enabled_assignments: 0 },
+    });
+    extensionsMocks.syncMarketplaceSource.mockResolvedValue({ source_id: 'src-1', sync_status: 'synced' });
+    extensionsMocks.createMarketplaceSource.mockResolvedValue({ id: 'src-new', name: '团队扩展源' });
+    extensionsMocks.submitMarketplaceEntryForReview.mockResolvedValue({ entry: {}, review: {} });
+    extensionsMocks.revokeExternalCapabilitySnapshot.mockResolvedValue({ snapshot_id: 'snap-1', status: 'revoked' });
+
+    const { qc } = renderConnections('/enterprise/extensions?view=catalog');
+    expect(await screen.findByText('Notion')).toBeTruthy();
+
+    // 1. Approve
+    const notionRow = screen.getByText('Notion').closest('[data-testid="pending-review-row"]') as HTMLElement;
+    fireEvent.click(within(notionRow).getByRole('button', { name: '通过' }));
+    await waitFor(() => expect(extensionsMocks.approveExternalCapabilityReview).toHaveBeenCalledWith('rev-1'));
+
+    // 2. Reject
+    const financeRow = screen.getByText('财务报表扩展包').closest('[data-testid="pending-review-row"]') as HTMLElement;
+    fireEvent.click(within(financeRow).getByRole('button', { name: '拒绝' }));
+    await waitFor(() =>
+      expect(extensionsMocks.rejectExternalCapabilityReview).toHaveBeenCalledWith('rev-2', {
+        reason: 'Rejected from workspace catalog review',
+      }),
+    );
+
+    // Open 更多 › 外部来源与目录
+    fireEvent.click(screen.getByRole('tab', { name: '更多' }));
+    fireEvent.click(screen.getByRole('tab', { name: '外部来源与目录' }));
+    const sourcesView = screen.getByTestId('workspace-extensions-sources-view');
+    expect(await within(sourcesView).findByText('Context7 Source')).toBeTruthy();
+
+    // 3. Sync source
+    fireEvent.click(within(sourcesView).getByRole('button', { name: '同步' }));
+    await waitFor(() => expect(extensionsMocks.syncMarketplaceSource).toHaveBeenCalledWith('src-1'));
+
+    // 4. Add source
+    fireEvent.click(within(sourcesView).getByRole('button', { name: '添加来源' }));
+    fireEvent.change(within(sourcesView).getByPlaceholderText('来源名称'), { target: { value: '团队扩展源' } });
+    fireEvent.click(within(sourcesView).getByRole('button', { name: '保存来源' }));
+    await waitFor(() =>
+      expect(extensionsMocks.createMarketplaceSource).toHaveBeenCalledWith({
+        name: '团队扩展源',
+        source_type: 'manual',
+        source_uri: 'manual://workspace',
+        status: 'enabled',
+        config: { entries: [] },
+      }),
+    );
+
+    // 5. Submit for review
+    fireEvent.click(within(sourcesView).getByRole('button', { name: '提交审核' }));
+    await waitFor(() => expect(extensionsMocks.submitMarketplaceEntryForReview).toHaveBeenCalledWith('ent-2'));
+
+    // 6. Revoke approved extension
+    fireEvent.click(within(sourcesView).getByRole('button', { name: '撤销' }));
+    await waitFor(() => expect(extensionsMocks.revokeExternalCapabilitySnapshot).toHaveBeenCalledWith('snap-1'));
+
+    // 7. Run legacy migration check behind disclosure
+    const migrationPanel = screen.getByTestId('legacy-pack-migration-panel');
+    const callsBefore = extensionsMocks.dryRunLegacyPackMigration.mock.calls.length;
+    fireEvent.click(within(migrationPanel).getByRole('button', { name: '查看检查与操作' }));
+    fireEvent.click(within(migrationPanel).getByRole('button', { name: '重新检查' }));
+    await waitFor(() => expect(extensionsMocks.dryRunLegacyPackMigration).toHaveBeenCalledTimes(callsBefore + 1));
+
+    qc.clear();
+  });
+});

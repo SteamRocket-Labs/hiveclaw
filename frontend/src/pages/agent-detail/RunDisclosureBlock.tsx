@@ -541,15 +541,25 @@ function firstLine(text: string): string {
   return line.length > 80 ? `${line.slice(0, 79)}…` : line;
 }
 
+/** The typed one-line detail of a step (a query, a host, a file name). A pasted credential never shows,
+ * on a row, on the live line or on the stuck card. */
+function stepDetailText(step: RunStepSnapshot): string {
+  return step.summary && !step.summary.includes('[REDACTED_SECRET]') ? step.summary : '';
+}
+
+/** What a tool step is, as words: its title, then its detail. */
+function stepWhat(step: RunStepSnapshot, t: TFunction): string {
+  const title = localizedToolTitle(step, t);
+  const detail = stepDetailText(step);
+  return detail ? `${title} ${detail}` : title;
+}
+
 /** What the step is doing, in the present tense, for the live line. */
 function liveStepText(step: RunStepSnapshot, t: TFunction): string {
   if (isNarration(step)) {
     return narrationLine(step) || t('v3Messages.live.thinking', 'Thinking…');
   }
-  const title = localizedToolTitle(step, t);
-  return t('v3Messages.live.doing', 'Working on: {{what}}', {
-    what: step.summary ? `${title} ${step.summary}` : title,
-  });
+  return t('v3Messages.live.doing', 'Working on: {{what}}', { what: stepWhat(step, t) });
 }
 
 /** One plain sentence per step row. A step that is not a tool call reads as its
@@ -561,9 +571,8 @@ function stepRowLabel(step: RunStepSnapshot, t: TFunction, resultPreview: boolea
     if (sentence) {
       // Calls of one kind stay distinguishable: the typed, already-sanitized summary
       // (a query, a host, a file name) follows the sentence unless it already says it.
-      const detail = step.summary && !step.summary.includes('[REDACTED_SECRET]') && !sentence.includes(step.summary)
-        ? step.summary : '';
-      return detail ? `${sentence} · ${detail}` : sentence;
+      const detail = stepDetailText(step);
+      return detail && !sentence.includes(detail) ? `${sentence} · ${detail}` : sentence;
     }
   }
   if (isNarration(step)) return narrationLine(step);
@@ -731,19 +740,31 @@ function LiveLine({ text, duration, expanded, onToggle }: { text: string; durati
 }
 
 /** A step with no result for a long time asks the member: wait, or stop. */
-function StuckCard({ what, elapsed, onWait, onStop }: { what: string; elapsed: string; onWait: () => void; onStop?: () => void }) {
+function StuckCard({ what, elapsed, onWait, onStop, stepsOpen, onToggleSteps }: {
+  what: string;
+  elapsed: string;
+  onWait: () => void;
+  onStop?: () => void;
+  /** The steps done so far stay reachable while the card stands in for the live line. */
+  stepsOpen: boolean;
+  onToggleSteps?: () => void;
+}) {
   const { t } = useTranslation();
   return (
     <div className="v3-stuck" role="alert" data-testid="run-stuck">
       <div className="v3-stuck-head">
         <i className="v3-dot is-honey" aria-hidden="true" />
         <b>{t('v3Messages.stuck.title', 'Still {{what}}; no progress for {{elapsed}}', { what, elapsed })}</b>
-        {elapsed && <span className="v3-time">{elapsed}</span>}
       </div>
       <p className="v3-stuck-sub">{t('v3Messages.stuck.sub', 'You can keep waiting or stop here. What is already done stays.')}</p>
       <div className="v3-row">
         <button type="button" className="btn btn-secondary btn-sm" onClick={onWait}>{t('v3Messages.stuck.wait', 'Keep waiting')}</button>
         {onStop && <button type="button" className="btn btn-secondary btn-sm" onClick={onStop}>{t('v3Messages.stuck.stop', 'Stop for now')}</button>}
+        {onToggleSteps && (
+          <button type="button" className="btn btn-ghost btn-sm" aria-expanded={stepsOpen} onClick={onToggleSteps}>
+            {t('v3Messages.stuck.steps', 'What is done so far')}
+          </button>
+        )}
       </div>
     </div>
   );
@@ -946,10 +967,12 @@ function RunDisclosureBlockInner({
       <>
         {stuckStep ? (
           <StuckCard
-            what={`${localizedToolTitle(stuckStep, t)}${stuckStep.summary ? ` ${stuckStep.summary}` : ''}`}
+            what={stepWhat(stuckStep, t)}
             elapsed={formatDuration(now - Date.parse(stuckStep.startedAt as string))}
             onWait={() => setSnoozedUntil(Date.now() + STUCK_AFTER_MS)}
             onStop={onStop}
+            stepsOpen={showRows}
+            onToggleSteps={visibleSteps.length > 1 ? toggle : undefined}
           />
         ) : <LiveLine text={text} duration={duration} expanded={showRows} onToggle={visibleSteps.length > 0 ? toggle : undefined} />}
         {showRows && <ProcessSteps steps={visibleSteps} detail={detail} viewerOwnsSession={viewerOwnsSession} />}

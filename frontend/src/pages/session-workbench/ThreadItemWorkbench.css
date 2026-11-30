@@ -708,11 +708,6 @@ button.v3-act-line:hover {
   font-weight: 500;
 }
 
-.v3-stuck-head .v3-time {
-  flex: none;
-  white-space: nowrap;
-}
-
 .v3-stuck-sub {
   margin: -6px 0 0;
   padding-left: 17px;

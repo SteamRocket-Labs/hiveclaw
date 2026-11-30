@@ -2,7 +2,7 @@
 // v3 fix slice (messages): repairs found by the independent review. Every case that is about step
 // state, duration or the memory line starts from native Session V2 events, projected the way the real
 // conversation projects them, and not from a hand-built legacy runtime_step.
-import { cleanup, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -17,7 +17,7 @@ import { nativeToolPair, projectNative } from './nativeRunTestHelpers';
 import { hydrateSessionTranscriptEvents } from './sessionEventConsumer';
 import { buildThreadTimeline } from '../session-workbench/timelineModel';
 import RunDisclosureBlock from './RunDisclosureBlock';
-import { openRun } from './runDisclosureTestHelpers';
+import { openRun, stepRows } from './runDisclosureTestHelpers';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string, fallback?: string, values?: Record<string, unknown>) =>
@@ -122,4 +122,47 @@ it('says 等你决定 in visible words when a run stops at its first approval', 
   expect(label?.textContent).toBe('等你决定');
   // Visible: not hidden from sighted readers behind a screen-reader-only class.
   expect(label?.classList.contains('sr-only')).toBe(false);
+});
+
+// ---- item 7 (1.5 parts 2-4): the stuck card ------------------------------------------------------
+
+/** One finished read, then a call that was started at 01:00:00 and has not returned (native events, run still going). */
+function stuckNativeRun(running: { tool: string; args: Record<string, unknown> }): RunTimelineSnapshot {
+  return buildRunTimelineFromMessages(projectNative([
+    ...nativeToolPair({ sequence: 1, callAt: '00:59:50', resultAt: '00:59:52', tool: 'read_file', args: { path: 'workspace/uploads/a.csv' } }),
+    ...nativeToolPair({ sequence: 3, callAt: '01:00:00', ...running }),
+  ]), { activeRun: true });
+}
+const at = (clock: string) => Date.parse(`2026-11-29T${clock}Z`);
+
+it('a stuck native step names the wait once and still lets the member open the steps done so far', () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(at('01:03:00'));
+  const timeline = stuckNativeRun({ tool: 'read_file', args: { path: 'workspace/uploads/华东回款.xlsx' } });
+  expect(timeline.status).toBe('running');
+  const { container } = view(timeline);
+  const card = container.querySelector('[data-testid="run-stuck"]');
+  expect(card).not.toBeNull();
+  // The elapsed time is in the title; it is not printed again beside it.
+  expect(card?.querySelector('.v3-time')).toBeNull();
+  expect(card?.textContent?.match(/3m/g)).toHaveLength(1);
+  // The steps done so far are one click away, and the card stays.
+  const toggle = Array.from(card!.querySelectorAll('button')).find((button) => button.textContent === '已经做了什么')!;
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  expect(stepRows(container)).toHaveLength(0);
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  expect(stepRows(container).map((row) => row.textContent).join('|')).toContain('a.csv');
+  expect(container.querySelector('[data-testid="run-stuck"]')).not.toBeNull();
+});
+
+it('a pasted credential never shows on the live line or on the stuck card', () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(at('01:00:30'));
+  const { container } = view(stuckNativeRun({ tool: 'web_search', args: { query: '用 [REDACTED_SECRET] 登录' } }));
+  expect(container.querySelector('[data-testid="run-live-line"]')?.textContent).not.toContain('REDACTED_SECRET');
+  act(() => { vi.advanceTimersByTime(150_000); });
+  const card = container.querySelector('[data-testid="run-stuck"]');
+  expect(card).not.toBeNull();
+  expect(card?.textContent).not.toContain('REDACTED_SECRET');
 });

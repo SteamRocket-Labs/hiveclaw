@@ -343,6 +343,14 @@
   display: none;
 }
 
+/* The run cell holds the process line and the cards that belong to it (approval, name card, delegation):
+   one column with the turn's own gap between them, so a card never touches the line above it. */
+.v3-run-cell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
 .v3-turn-head {
   display: flex;
   align-items: baseline;

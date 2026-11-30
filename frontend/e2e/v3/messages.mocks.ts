@@ -128,29 +128,53 @@ function toolDone(day: string, seq: number, at: string, name: string, args: Reco
 }
 
 /**
- * A tool call and its result as native Session V2 events (hive.session_event). The typed `remembered` field
- * of a successful save_memory exists only on this path, and the call/result clock difference is where a
- * native step's duration comes from. The transcript may mix them with the thread items above.
+ * Native Session V2 events (hive.session_event), the shape GET /transcript?schema_version=2 sends and the app
+ * reads. A native transcript is drawn from these alone, with contiguous sequences from 1 (the store holds an
+ * event back until the ones before it arrived). The typed `remembered` field of a successful save_memory
+ * exists only here, and a step's duration comes from the call/result clock difference.
  */
+function nativeEvent(day: string, seq: number, at: string, f: Record<string, unknown>) {
+  const stamp = `${day}T${at}Z`;
+  return {
+    schema: 'hive.session_event', schema_version: 2, event_id: `00000000-0000-4000-8000-${String(seq).padStart(12, '0')}`,
+    sequence: seq, ordinal: seq - 1, tenant_id: 'tenant-1', actor: { type: 'runtime' }, visibility: { audience: 'direct_user' },
+    payload: {}, occurred_at: stamp, persisted_at: stamp, ...f,
+  };
+}
+
+const nativeSession = { level: 'session', thread_id: SESSION_ID, session_id: SESSION_ID };
+const nativeRun = { level: 'run', run_id: RUN_ID, turn_id: 'turn-1', thread_id: SESSION_ID, session_id: SESSION_ID };
+const nativeRound = { ...nativeRun, level: 'round', round_id: `${RUN_ID}:round:1` };
+
+function nativeUser(day: string, seq: number, at: string, text: string) {
+  return nativeEvent(day, seq, at, { scope: nativeSession, item_id: `native-input-${seq}`, item_kind: 'human_input',
+    kind: 'human_input.accepted', lifecycle: 'accepted', payload_schema: 'hive.session.payload.human_input.accepted.v2',
+    actor: { type: 'user' }, payload: { intent: 'start_turn', input_id: `native-input-${seq}`, content_parts: [{ type: 'text', text, display_content: text }] } });
+}
+
+function nativeRunEvent(day: string, seq: number, at: string, lifecycle: 'queued' | 'completed') {
+  return nativeEvent(day, seq, at, { scope: nativeRun, item_id: RUN_ID, run_id: RUN_ID, item_kind: 'run', kind: `run.${lifecycle}`,
+    lifecycle, payload_schema: `hive.session.payload.run.${lifecycle}.v2` });
+}
+
+/** One finished tool call: the call item at `at`, its result item one event later at `resultAt`. */
 function nativeToolPair(day: string, seq: number, at: string, resultAt: string, name: string, args: Record<string, unknown>, resultPayload: Record<string, unknown>) {
   const invocation = `00000000-0000-4000-9000-${String(seq).padStart(12, '0')}`;
-  const base = {
-    schema: 'hive.session_event',
-    schema_version: 2,
-    tenant_id: 'tenant-1',
-    scope: { level: 'round', session_id: SESSION_ID, thread_id: SESSION_ID, turn_id: 'turn-1', run_id: RUN_ID, round_id: 'round-1' },
-    actor: { type: 'tool' },
-    visibility: { audience: 'direct_user' },
-    invocation_id: invocation,
-  };
+  const tool = { scope: nativeRound, actor: { type: 'tool' }, invocation_id: invocation };
   return [
-    { ...base, event_id: `event-${seq}`, sequence: seq, ordinal: seq - 1, item_id: `native-call-${seq}`, item_kind: 'tool_call',
-      kind: 'tool_call.completed', lifecycle: 'completed', payload_schema: 'hive.session.payload.tool_call.completed.v2',
-      payload: { tool_name: name, args, invocation_id: invocation, outcome: 'success' }, occurred_at: `${day}T${at}Z`, persisted_at: `${day}T${at}Z` },
-    { ...base, event_id: `event-${seq + 1}`, sequence: seq + 1, ordinal: seq, item_id: `native-result-${seq}`, item_kind: 'tool_result',
-      kind: 'tool_result.completed', lifecycle: 'completed', payload_schema: 'hive.session.payload.tool_result.completed.v2',
-      payload: { tool_name: name, invocation_id: invocation, outcome: 'success', content: '', ...resultPayload }, occurred_at: `${day}T${resultAt}Z`, persisted_at: `${day}T${resultAt}Z` },
+    nativeEvent(day, seq, at, { ...tool, item_id: `native-call-${seq}`, item_kind: 'tool_call', kind: 'tool_call.completed',
+      lifecycle: 'completed', payload_schema: 'hive.session.payload.tool_call.completed.v2',
+      payload: { tool_name: name, args, invocation_id: invocation, outcome: 'success' } }),
+    nativeEvent(day, seq + 1, resultAt, { ...tool, item_id: `native-result-${seq}`, item_kind: 'tool_result', kind: 'tool_result.completed',
+      lifecycle: 'completed', payload_schema: 'hive.session.payload.tool_result.completed.v2',
+      payload: { tool_name: name, invocation_id: invocation, outcome: 'success', content: '', ...resultPayload } }),
   ];
+}
+
+function nativeAnswer(day: string, seq: number, at: string, content: string, parts: unknown[]) {
+  return nativeEvent(day, seq, at, { scope: nativeRound, item_id: `native-final-${seq}`, item_kind: 'assistant_final',
+    kind: 'assistant_final.completed', lifecycle: 'completed', payload_schema: 'hive.session.payload.assistant_final.completed.v2',
+    actor: { type: 'assistant' }, payload: { content, parts, render_owner_id: `native-final-${seq}` } });
 }
 
 /** A tool call that has started and not returned. */
@@ -246,19 +270,18 @@ export function messageState(state: MessageState): StateData {
     case 'memory-s1':
       return {
         transcript: [
-          item(DAY, { sequence: 1, at: '02:02:00', type: 'user_message', content: '我们部门报销老出错，你把报销流程整理一份，以后新人照着做' }),
-          ...toolDone(DAY, 2, '02:02:10', 'read_file', { path: 'workspace/uploads/报销制度2026.pdf' }, '报销制度共 12 页'),
-          // The memory line comes from the typed `remembered` field of a native save_memory result.
-          ...nativeToolPair(DAY, 4, '02:02:40', '02:02:41', 'save_memory', { content: '你在市场部，报销走部门预算' }, {
+          nativeUser(DAY, 1, '02:02:00', '我们部门报销老出错，你把报销流程整理一份，以后新人照着做'),
+          nativeRunEvent(DAY, 2, '02:02:01', 'queued'),
+          ...nativeToolPair(DAY, 3, '02:02:10', '02:02:12', 'read_file', { path: 'workspace/uploads/报销制度2026.pdf' }, { content: '报销制度共 12 页' }),
+          // The memory line comes from the typed `remembered` field of the save_memory result.
+          ...nativeToolPair(DAY, 5, '02:02:40', '02:02:41', 'save_memory', { content: '你在市场部，报销走部门预算' }, {
             content: 'Saved memory [user] (user): 你在市场部，报销走部门预算',
             remembered: { memory_id: 'memory-market', text: '你在市场部，报销走部门预算', agent_id: AGENT_ID },
           }),
-          ...toolDone(DAY, 7, '02:03:30', 'write_file', { path: 'workspace/reports/报销流程（市场部）.md' }, 'ok', 1100),
-          item(DAY, {
-            sequence: 9, at: '02:04:05', type: 'agent_message',
-            content: '整理好了：市场部报销分 4 步，最常出错的是发票抬头和预算科目。',
-            parts: [{ ...REPORT_ARTIFACT, id: 'artifact-flow', artifact_id: 'artifact-flow', name: '报销流程（市场部）.md', filename: '报销流程（市场部）.md', path: 'workspace/reports/报销流程（市场部）.md', size: 3072 }],
-          }),
+          ...nativeToolPair(DAY, 7, '02:03:30', '02:03:31', 'write_file', { path: 'workspace/reports/报销流程（市场部）.md' }, { content: 'ok' }),
+          nativeAnswer(DAY, 9, '02:04:05', '整理好了：市场部报销分 4 步，最常出错的是发票抬头和预算科目。',
+            [{ ...REPORT_ARTIFACT, id: 'artifact-flow', artifact_id: 'artifact-flow', name: '报销流程（市场部）.md', filename: '报销流程（市场部）.md', path: 'workspace/reports/报销流程（市场部）.md', size: 3072 }]),
+          nativeRunEvent(DAY, 10, '02:04:06', 'completed'),
         ],
         active: false,
         now: `${DAY}T02:05:00Z`,

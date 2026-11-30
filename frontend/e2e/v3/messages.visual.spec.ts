@@ -180,6 +180,8 @@ test('report-s4 with detailed process on shows tool, arguments and duration', as
   await expect(technical.first()).toBeVisible();
   await expect(technical.first()).toContainText('read_file');
   await expect(technical.first()).toContainText('sales.csv');
+  // v3 fix: the fixture's tool results carry duration_ms, so each step shows how long it took (1.2 s for the first read).
+  await expect(technical.first()).toContainText('1.2 秒');
   await page.waitForLoadState('networkidle');
   await page.screenshot({ path: `${OUT_DIR}/report-s4-detail-desktop.png` });
   expect(mock.unmocked).toEqual([]);

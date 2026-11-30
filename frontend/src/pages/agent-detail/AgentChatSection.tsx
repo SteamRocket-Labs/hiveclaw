@@ -1480,6 +1480,7 @@ function AgentChatSection({
     const colleagueTone = effectiveAgentId && effectiveAgentId === assistantAgentId ? 'ink' as const : undefined;
     const { join: joinTurn, flush: flushTurn } = createTurnGrouper(nodes, { id: effectiveAgentId || colleagueName, name: colleagueName, tone: colleagueTone });
 
+    const lastRunCell = [...model.cells].reverse().find((cell) => cell.kind === 'active_run'); // only the latest stopped run offers 接着做
     model.cells.forEach((cell) => {
       if (cell.kind === 'user_turn' || cell.kind === 'assistant_final') {
         const isLeft = resolveIsLeft(cell.message, cell.index);
@@ -1514,6 +1515,7 @@ function AgentChatSection({
                 && Boolean(currentUser?.id) && String(activeSession?.user_id ?? '') === String(currentUser.id)}
               agentId={effectiveAgentId} runId={cell.runId}
               onStop={canAbortGeneration ? onAbortGeneration : undefined}
+              onContinue={canMutateSession && onSendMessage && cell === lastRunCell ? (message) => void onSendMessage(message) : undefined}
             />
             {cell.sourceMessages.filter(entry => !boundaryMessageIndexes.has(entry.index)).map((entry) => (
               entry.message.role === 'event'

@@ -16,11 +16,14 @@ const translate = (_key: string, fallback?: string | Record<string, unknown>, op
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: translate, i18n: { language: 'en' } }) }));
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-const doc = (id: string, uri: string, created: string, kind = 'chat_attachment') => ({
-  document_id: id, title: 't', source_kind: kind, source_uri: uri, source_sha256: '', source_ref: '', canonical_md_path: '', status: 'ready',
+// The statuses are the backend's own: queued, ready, degraded, failed, archived (the list keeps archived for people).
+const doc = (id: string, uri: string, created: string, kind = 'chat_attachment', status = 'ready') => ({
+  document_id: id, title: 't', source_kind: kind, source_uri: uri, source_sha256: '', source_ref: '', canonical_md_path: '', status,
   sensitivity: 'internal', agent_searchable: true, segment_count: 1, created_at: created, updated_at: created, metadata: {},
 });
-const wrap = (ui: React.ReactNode) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
+const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
+const wrapWith = (client: QueryClient, ui: React.ReactNode) => render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+const wrap = (ui: React.ReactNode) => wrapWith(newClient(), ui);
 const listWith = (...documents: ReturnType<typeof doc>[]) => vi.spyOn(knowledgeApi, 'myPersonalDocuments').mockResolvedValue({ documents } as never);
 const path = 'workspace/uploads/sales.csv';
 
@@ -62,6 +65,67 @@ describe('v3 saved-in-your-materials note', () => {
     await waitFor(() => expect(list).toHaveBeenCalled());
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(screen.queryByTestId('personal-save-note')).toBeNull();
+  });
+});
+
+describe('v3 saved-in-your-materials note follows the document status', () => {
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it.each(['archived', 'failed'])('shows nothing for a %s document after a reload', async (status) => {
+    const list = listWith(doc('d1', personalUploadSource('bot', path), '2026-11-29T00:00:00Z', 'chat_attachment', status));
+    wrap(<PersonalSaveNote agentId="bot" path={path} />);
+    await waitFor(() => expect(list).toHaveBeenCalled());
+    await settle();
+    expect(screen.queryByTestId('personal-save-note')).toBeNull();
+  });
+
+  it.each(['queued', 'ready', 'degraded'])('counts a %s document as saved', async (status) => {
+    listWith(doc('d1', personalUploadSource('bot', path), '2026-11-29T00:00:00Z', 'chat_attachment', status));
+    wrap(<PersonalSaveNote agentId="bot" path={path} />);
+    expect(await screen.findByText('Saved in your materials')).toBeTruthy();
+  });
+
+  it('lets the newest copy of the file decide, so an older saved copy does not bring the note back', async () => {
+    const list = listWith(doc('old', personalUploadSource('bot', path), '2026-11-01T00:00:00Z'),
+      doc('new', personalUploadSource('bot', path), '2026-11-29T00:00:00Z', 'chat_attachment', 'archived'));
+    wrap(<PersonalSaveNote agentId="bot" path={path} />);
+    await waitFor(() => expect(list).toHaveBeenCalled());
+    await settle();
+    expect(screen.queryByTestId('personal-save-note')).toBeNull();
+  });
+
+  it('reads the list again after a removal, so coming back inside a minute does not show the note again', async () => {
+    const source = personalUploadSource('bot', path);
+    const list = vi.spyOn(knowledgeApi, 'myPersonalDocuments')
+      .mockResolvedValueOnce({ documents: [doc('d1', source, '2026-11-29T00:00:00Z')] } as never)
+      .mockResolvedValue({ documents: [doc('d1', source, '2026-11-29T00:00:00Z', 'chat_attachment', 'archived')] } as never);
+    vi.spyOn(knowledgeApi, 'myPersonalPatchDocument').mockResolvedValue({} as never);
+    const client = newClient();
+    const first = wrapWith(client, <PersonalSaveNote agentId="bot" path={path} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(screen.getByText(/Removed from your materials/)).toBeTruthy());
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    first.unmount();
+    // The member leaves and comes back: the note mounts again on the same cache.
+    wrapWith(client, <PersonalSaveNote agentId="bot" path={path} />);
+    await settle();
+    expect(screen.queryByTestId('personal-save-note')).toBeNull();
+  });
+
+  it('shows the note of a second upload inside the cache minute once the upload has finished', async () => {
+    const second = 'workspace/uploads/second.csv';
+    const list = vi.spyOn(knowledgeApi, 'myPersonalDocuments')
+      .mockResolvedValueOnce({ documents: [doc('d1', personalUploadSource('bot', path), '2026-11-29T00:00:00Z')] } as never)
+      .mockResolvedValue({ documents: [doc('d1', personalUploadSource('bot', path), '2026-11-29T00:00:00Z'),
+        doc('d2', personalUploadSource('bot', second), '2026-11-29T00:01:00Z')] } as never);
+    const client = newClient();
+    wrapWith(client, <PersonalSaveNote agentId="bot" path={path} />);
+    expect(await screen.findByText('Saved in your materials')).toBeTruthy();
+    // What the page does when a chat upload finishes (AgentDetail passes it to useChatAttachments as onUploaded).
+    await client.invalidateQueries({ queryKey: ['v3-personal-documents'] });
+    wrapWith(client, <PersonalSaveNote agentId="bot" path={second} />);
+    await waitFor(() => expect(screen.getAllByTestId('personal-save-note')).toHaveLength(2));
+    expect(list).toHaveBeenCalledTimes(2);
   });
 });
 

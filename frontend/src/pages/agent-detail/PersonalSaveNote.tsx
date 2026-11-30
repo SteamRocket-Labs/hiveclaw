@@ -10,6 +10,13 @@ import './v3Cards.css';
 export const personalUploadSource = (agentId: string, path: string) => `agent:${agentId}:${path}`;
 
 /**
+ * The statuses of a document that is in the member's materials: queued for reading, ready, or ready with a gap.
+ * The list also returns `archived` (removed by the member, kept for "put it back") and `failed` (never read in):
+ * neither is saved.
+ */
+const SAVED_STATUSES = new Set(['queued', 'ready', 'degraded']);
+
+/**
  * A file the member sent is saved in their own materials automatically. This line says so and lets them take it
  * back out ("已存进你的资料 · 移除"). It reads the member's own material list, so it survives a reload; a file that
  * is not in the list (not saved, skipped, or older than the list's window) shows nothing. Removing archives the
@@ -26,9 +33,11 @@ export default function PersonalSaveNote({ agentId, path }: { agentId: string; p
   const [failed, setFailed] = useState(false);
 
   const source = personalUploadSource(agentId, path);
-  const listed = (list.data?.documents || [])
+  // The newest document of this file decides: an archived or failed newest copy means nothing is saved.
+  const newest = (list.data?.documents || [])
     .filter((document) => document.source_kind === 'chat_attachment' && document.source_uri === source)
     .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))[0] || null;
+  const listed = newest && SAVED_STATUSES.has(String(newest.status || '').toLowerCase()) ? newest : null;
   const document = known || listed;
   const state = shown ?? (listed ? 'saved' : null);
   if (!document || !state) return null;
@@ -41,7 +50,8 @@ export default function PersonalSaveNote({ agentId, path }: { agentId: string; p
       else await knowledgeApi.myPersonalRestoreDocument(document.document_id);
       setKnown(document);
       setShown(next);
-      if (next === 'saved') void client.invalidateQueries({ queryKey: ['v3-personal-documents'] });
+      // The list is cached for a minute: read it again, or coming back to this conversation shows the old state.
+      void client.invalidateQueries({ queryKey: ['v3-personal-documents'] });
     } catch {
       setFailed(true);
     } finally {

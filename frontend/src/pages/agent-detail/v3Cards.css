@@ -185,12 +185,17 @@
 
 .is-upload.v3c-art .v3c-art-text {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 8px;
+  gap: 0 8px;
 }
 
 .is-upload.v3c-art .chat-artifact-name {
   display: flex;
+  /* The name keeps its own width and the type and size wrap under it when the row is narrow; with the
+     inherited flex: 1 it shrank to a stem of one letter next to the nowrap meta (design .fchip). */
+  flex: 0 1 auto;
+  max-width: 100%;
   align-items: baseline;
   font-size: var(--fs-meta);
   font-weight: 400;

@@ -8,6 +8,8 @@ export function useChatAttachments(
     id: string | undefined,
     t: TFunction,
     onToast: (message: string, type: 'error') => void,
+    /** Called once a batch of uploads has finished and was kept (not cancelled). */
+    onUploaded?: () => void,
 ) {
     const [uploading, setUploading] = useState(false);
     const [uploadProgress, setUploadProgress] = useState(-1);
@@ -74,6 +76,7 @@ export function useChatAttachments(
                 } : undefined,
             }));
             setAttachedFiles(prev => [...prev, ...newAttached].slice(0, 10));
+            onUploaded?.();
         } catch (err: any) {
             if (!cancelled) {
                 batch.cancel();

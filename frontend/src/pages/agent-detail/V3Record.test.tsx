@@ -4,9 +4,12 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { ThreadItem } from '../../api/domains/threadItems.generated';
-import DetailedRecordDrawer, { openDetailedRecord, recordRows, stepSource } from './DetailedRecordDrawer';
+import DetailedRecordDrawer, { openDetailedRecord, recordRows } from './DetailedRecordDrawer';
 import FailureFollowUp, { isFailureCard, stepsDoneBefore } from './FailureFollowUp';
-import type { AgentChatMessage } from './chatRuntime';
+import type { AgentChatMessage, ChatTranscriptEventPayload } from './chatRuntime';
+import { buildRunTimelineFromMessages } from './chatDisclosureReducer';
+import { hydrateSessionTranscriptEvents } from './sessionEventConsumer';
+import type { SessionEventV2 } from '../session-workbench/sessionEventStore';
 
 const translate = (_key: string, fallback?: string | Record<string, unknown>, options?: Record<string, unknown>) => {
   const values = (typeof fallback === 'object' ? fallback : options) || {};
@@ -28,10 +31,10 @@ const timeline = [
 describe('v3 detailed record', () => {
   it('turns tool calls into rows with source, duration and result', () => {
     const rows = recordRows(timeline);
+    // v3 fix: what a step touched is the run disclosure's member-safe summary (a file name, not the path; no code or
+    // command text), so the file shows as sales.csv and the code step shows nothing.
     expect(rows.map((row) => [row.tool, row.source, row.durationMs, row.state])).toEqual([
-      ['read_file', 'uploads/sales.csv', 200, 'ok'], ['run_python', 'print(1)', 3100, 'bad']]);
-    expect(stepSource({ blob: 'x'.repeat(300) }).length).toBeLessThanOrEqual(111);
-    expect(stepSource(undefined)).toBe('');
+      ['read_file', 'sales.csv', 200, 'ok'], ['run_python', '', 3100, 'bad']]);
   });
 
   it('opens over the page on request, lists the steps, and closes with Escape', () => {
@@ -40,7 +43,9 @@ describe('v3 detailed record', () => {
     act(() => openDetailedRecord());
     const drawer = screen.getByRole('dialog', { name: 'Detailed record' });
     expect(drawer.querySelectorAll('.v3c-raw li')).toHaveLength(2);
-    expect(drawer.textContent).toContain('uploads/sales.csv');
+    // v3 fix: the drawer shows the file name, not the path (same rule as the step rows).
+    expect(drawer.textContent).toContain('sales.csv');
+    expect(drawer.textContent).not.toContain('uploads/sales.csv');
     expect(drawer.textContent).toContain('0.2 s');
     expect(drawer.querySelector('[data-state="bad"] .s')?.textContent).toBe('✗');
     expect(drawer.textContent).toContain('2 steps');
@@ -90,5 +95,137 @@ describe('v3 failure card follow-up', () => {
     expect(isFailureCard({ ...failure('x'), event_type: 'something_else' } as unknown as ThreadItem)).toBe(false);
     const { container } = render(<FailureFollowUp item={{ ...failure('x'), item_type: 'warning' } as unknown as ThreadItem} stepsDone={1} />);
     expect(container.innerHTML).toBe('');
+  });
+});
+
+
+// ---- the native Session V2 shape (what sessionEventConsumer projects), not only the legacy runtime_step envelope ----
+
+function nativeEvent(sequence: number, over: Record<string, unknown>): ChatTranscriptEventPayload {
+  return {
+    schema: 'hive.session_event', schema_version: 2, event_id: `event-${sequence}`, sequence, ordinal: sequence - 1,
+    tenant_id: 'tenant-1',
+    scope: { level: 'round', session_id: 'session-1', thread_id: 'session-1', turn_id: 'turn-1', run_id: 'run-1', round_id: 'round-1' },
+    item_id: `item-${sequence}`, item_kind: 'tool_call', kind: 'tool_call.completed', lifecycle: 'completed',
+    payload_schema: 'hive.session.payload.tool_call.completed.v2', actor: { type: 'assistant' }, visibility: { audience: 'direct_user' },
+    payload: {}, occurred_at: `2026-11-29T09:18:${String(sequence).padStart(2, '0')}Z`, persisted_at: '2026-11-29T09:19:00Z',
+    ...over,
+  } as unknown as SessionEventV2 as unknown as ChatTranscriptEventPayload;
+}
+
+/** One native tool call and its result, as the member backend serializes them. */
+function nativeCall(index: number, toolName: string, args: Record<string, unknown>, outcome: string, callPayload: Record<string, unknown> = {}, resultPayload: Record<string, unknown> = {}): ChatTranscriptEventPayload[] {
+  const invocation = `inv-${index}`;
+  return [
+    nativeEvent(index * 2 - 1, { item_id: `call-${index}`, invocation_id: invocation, payload: { tool_name: toolName, args, ...callPayload } }),
+    nativeEvent(index * 2, {
+      item_id: `result-${index}`, item_kind: 'tool_result', kind: 'tool_result.completed', invocation_id: invocation,
+      payload_schema: 'hive.session.payload.tool_result.completed.v2',
+      payload: { tool_name: toolName, outcome, result: outcome === 'success' ? 'ok' : '', content: '', ...resultPayload },
+    }),
+  ];
+}
+
+const nativeMessages = () => hydrateSessionTranscriptEvents([
+  ...nativeCall(1, 'read_file', { path: 'uploads/sales.csv' }, 'success'),
+  ...nativeCall(2, 'feishu_sheet_read', { url: 'https://example.com/sheets/abc?token=SECRET123' }, 'failed'),
+  ...nativeCall(3, 'write_file', { path: 'workspace/out.md' }, 'denied'),
+  ...nativeCall(4, 'load_skill', { name: 'report' }, 'success'),
+  ...nativeCall(5, 'execute_code', { code: 'print(1)' }, 'success', { code_execution_result: { exit_code: 1 } }),
+  ...nativeCall(6, 'web_fetch', { url: 'https://example.com/a?token=SECRET123' }, 'failed'),
+  ...nativeCall(7, 'web_fetch', { url: 'https://example.com/a?token=SECRET123' }, 'success'),
+], 0).messages;
+
+describe('v3 detailed record on the native Session V2 shape', () => {
+  it('marks a failed, refused or non-zero step as not done, never a green tick', () => {
+    const rows = recordRows(nativeMessages());
+    const states = Object.fromEntries(rows.filter((row) => row.tool !== 'web_fetch').map((row) => [row.tool, row.state]));
+    expect(states).toMatchObject({ read_file: 'ok', feishu_sheet_read: 'bad', write_file: 'bad', execute_code: 'bad' });
+    // The retried call keeps both attempts in the record, each with its own outcome.
+    expect(rows.filter((row) => row.tool === 'web_fetch').map((row) => row.state)).toEqual(['bad', 'ok']);
+  });
+
+  it('shows the same marks in the opened drawer', () => {
+    render(<DetailedRecordDrawer messages={nativeMessages()} sessionId="s1" />);
+    act(() => openDetailedRecord());
+    const marks = Array.from(document.querySelectorAll('[data-testid="detailed-record-drawer"] [data-state]'))
+      .map((row) => [row.querySelector('.tool')?.textContent, row.querySelector('.s')?.textContent]);
+    expect(marks).toContainEqual(['feishu_sheet_read', '✗']);
+    expect(marks).toContainEqual(['write_file', '✗']);
+    expect(marks).toContainEqual(['read_file', '✓']);
+  });
+
+  it('shows the duration the run disclosure holds for a native step, and adds no duration rule of its own', () => {
+    const messages = hydrateSessionTranscriptEvents(nativeCall(1, 'read_file', { path: 'uploads/sales.csv' }, 'success', {}, { duration_ms: 1500 }), 0).messages;
+    const held = buildRunTimelineFromMessages(messages.filter((message) => message.role === 'tool_call'), { activeRun: true }).steps[0].durationMs;
+    // The messages slice puts the native duration on the reducer step; until it lands this is null on both sides, and
+    // afterwards the drawer must show that same number (1500 ms) without deriving it again.
+    expect(recordRows(messages)[0].durationMs).toBe(typeof held === 'number' ? held : null);
+  });
+
+  it('counts only the steps that really finished and that the member would see', () => {
+    const messages = [user, ...nativeMessages()];
+    // read_file and the retried web_fetch (once). Not the failed sheet read, the refused write, the failed command,
+    // and not the platform's own load_skill.
+    expect(stepsDoneBefore(messages, messages.length)).toBe(2);
+  });
+
+  it('does not print an address, a query string or code text as what a step touched', () => {
+    const sources = Object.fromEntries(recordRows(nativeMessages()).map((row) => [row.tool, row.source]));
+    expect(sources.read_file).toBe('sales.csv');
+    expect(sources.execute_code).toBe('');
+    expect(sources.feishu_sheet_read).toBe('');
+    expect(sources.web_fetch).toBe('example.com');
+    expect(JSON.stringify(sources)).not.toContain('SECRET123');
+  });
+});
+
+/**
+ * The production member view (session_tool_runtime.py + session_event_contract.py): a started call that names the tool,
+ * the settled call with its outcome, and a result whose typed member_summary replaces the raw content. The member view
+ * never carries arguments, so what a step touched is the summary's file name or host.
+ */
+function memberViewCall(index: number, toolName: string, outcome: string, summary?: Record<string, unknown>): ChatTranscriptEventPayload[] {
+  const invocation = `inv-${index}`;
+  const sequence = index * 3 - 2;
+  return [
+    nativeEvent(sequence, { item_id: `call-${index}`, invocation_id: invocation, kind: 'tool_call.started', lifecycle: 'started',
+      payload_schema: 'hive.session.payload.tool_call.started.v2',
+      payload: { tool_name: toolName, invocation_id: invocation, args_hash: `sha256:${index}` } }),
+    nativeEvent(sequence + 1, { item_id: `call-${index}`, invocation_id: invocation, kind: 'tool_call.completed', lifecycle: 'completed',
+      payload_schema: 'hive.session.payload.tool_call.completed.v2', payload: { invocation_id: invocation, outcome } }),
+    nativeEvent(sequence + 2, { item_id: `result-${index}`, item_kind: 'tool_result', kind: 'tool_result.completed', invocation_id: invocation,
+      payload_schema: 'hive.session.payload.tool_result.completed.v2',
+      payload: { invocation_id: invocation, tool_name: toolName, outcome, content: '', result: '',
+        ...(summary ? { member_summary: { state: outcome === 'success' ? 'done' : 'not_done', ...summary } } : {}) } }),
+  ];
+}
+
+describe('v3 detailed record on the production member view (no arguments, typed member_summary)', () => {
+  const memberMessages = () => hydrateSessionTranscriptEvents([
+    ...memberViewCall(1, 'load_skill', 'success'),
+    ...memberViewCall(2, 'read_file', 'success', { kind: 'file_read', filename: 'sales.csv' }),
+    ...memberViewCall(3, 'read_file', 'failed', { kind: 'file_read', filename: 'east.xlsx' }),
+    ...memberViewCall(4, 'web_fetch', 'denied', { kind: 'web_fetch', host: 'example.com' }),
+  ], 0).messages;
+
+  it('marks the failed and the refused step, names what each touched, and counts one finished step', () => {
+    const messages = memberMessages();
+    expect(recordRows(messages).map((row) => [row.tool, row.source, row.state])).toEqual([
+      ['load_skill', '', 'ok'], ['read_file', 'sales.csv', 'ok'], ['read_file', 'east.xlsx', 'bad'], ['web_fetch', 'example.com', 'bad']]);
+    expect(stepsDoneBefore([user, ...messages], messages.length + 1)).toBe(1);
+  });
+});
+
+describe('v3 detailed record keeps what a step touched safe on the legacy shape too', () => {
+  it('shows the host of a fetched address, never its query string, and never a command or body text', () => {
+    const rows = recordRows([
+      user,
+      call('a', 'web_fetch', { url: 'https://example.com/a/b?token=SECRET123' }),
+      call('b', 'run_command', { command: 'curl -H "Authorization: Bearer abc" https://x' }),
+      call('c', 'send_message', { content: 'the quarterly numbers are private' }),
+      call('d', 'web_search', { query: 'password is [REDACTED_SECRET]' }),
+    ]);
+    expect(rows.map((row) => row.source)).toEqual(['example.com', '', '', 'password is [REDACTED_SECRET]']);
   });
 });

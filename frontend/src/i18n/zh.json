@@ -7388,6 +7388,7 @@
       "failed": "没成功",
       "running": "进行中",
       "ok": "完成",
+      "unfinished": "没做完",
       "empty": "这次对话还没有步骤记录。"
     },
     "failure": {
@@ -7417,7 +7418,22 @@
       "failed": "没成功，请稍后再试。"
     },
     "longTask": {
-      "leave": "要几分钟，可以先去忙，好了叫你。"
+      "leave": "要几分钟，可以先去忙，好了叫你。",
+      "waitsFor": "等{{what}}做完",
+      "earlierStep": "前面的一步"
+    },
+    "hire": {
+      "confirm": "就这样，建吧",
+      "change": "改一改",
+      "joined": "已加入",
+      "greet": "去跟它打个招呼",
+      "fieldWho": "谁能用",
+      "fieldFirst": "第一件事",
+      "fieldAfter": "建好后",
+      "fieldFor": "帮谁",
+      "fieldDelivers": "交出什么",
+      "firstStarts": "一加入就开始",
+      "firstWaits": "先不做，等你吩咐"
     }
   }
 }

@@ -57,20 +57,20 @@ it.each([undefined, false])('X7g: confirms a fetched first-task proposal with ca
       view.unmount();
       view = mount(draft);
     }
-    const confirm = await screen.findByRole('button', { name: '确认并创建' });
+    const confirm = await screen.findByRole('button', { name: '就这样，建吧' }); // v3 fix: the name card says "就这样，建吧" now (was "确认并创建"); the behaviour asserted is unchanged.
     expect((confirm as HTMLButtonElement).disabled, phase).toBe(false);
     expect(screen.getByText('用一句话介绍自己能做什么')).toBeTruthy();
     expect(screen.queryByRole('button', { name: '重试首任务' })).toBeNull();
     expect(api.confirm).not.toHaveBeenCalled();
   }
-  fireEvent.click(screen.getByRole('button', { name: '确认并创建' }));
+  fireEvent.click(screen.getByRole('button', { name: '就这样，建吧' })); // v3 fix: the name card says "就这样，建吧" now (was "确认并创建"); the behaviour asserted is unchanged.
   await waitFor(() => expect(api.confirm).toHaveBeenCalledExactlyOnceWith('source-x7g', 'draft-x7g', { blueprint_version: 3 }));
-  await waitFor(() => expect(screen.queryByRole('button', { name: '确认并创建' })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole('button', { name: '就这样，建吧' })).toBeNull()); // v3 fix: the name card says "就这样，建吧" now (was "确认并创建"); the behaviour asserted is unchanged.
   expect(api.retry).not.toHaveBeenCalled();
 });
 
 const unchangedStatuses = [
-  ['confirmed', '正在创建…'], ['provisioning', '正在创建'], ['completed', '已创建'],
+  ['confirmed', '正在创建…'], ['provisioning', '正在创建'], ['completed', '已加入'], // v3 fix: a created colleague reads "已加入" (was "已创建").
   ['failed', '需要处理'], ['rejected', '已拒绝'], ['expired', '已过期'],
 ] as const;
 
@@ -78,7 +78,7 @@ it.each(unchangedStatuses)('X7g: keeps the %s primary button unchanged with a fi
   mount({ ...proposal, draft_status: status, creation_authorization: null });
   const button = await screen.findByRole('button', { name: label });
   expect((button as HTMLButtonElement).disabled).toBe(true);
-  expect(screen.queryByRole('button', { name: '确认并创建' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '就这样，建吧' })).toBeNull(); // v3 fix: the name card says "就这样，建吧" now (was "确认并创建"); the behaviour asserted is unchanged.
   expect(screen.queryByRole('button', { name: '重试首任务' })).toBeNull();
   expect(api.confirm).not.toHaveBeenCalled();
   expect(api.retry).not.toHaveBeenCalled();

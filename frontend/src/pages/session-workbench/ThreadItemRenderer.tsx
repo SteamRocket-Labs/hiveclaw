@@ -403,10 +403,11 @@ export function ThreadItemRenderer({
         ? t('sessionWorkbench.threadItem.permissionDecision.allowSession', 'Allowed · for this session')
         : t('sessionWorkbench.threadItem.permissionDecision.deny', 'Declined');
     const clock = formatClock(item.created_at, i18n.language);
-    const byOther = Boolean(item.item_data.approver_id && viewerId && item.item_data.approver_id !== viewerId);
+    // The backend clears approver_id in the member's view, so "you" is only written when it is known to be the viewer.
+    const byYou = Boolean(item.item_data.approver_id && viewerId && item.item_data.approver_id === viewerId);
     const when = clock ? (action === 'deny'
-      ? t(byOther ? 'v3Cards.approval.declinedAt' : 'v3Cards.approval.youDeclinedAt', byOther ? 'Declined at {{time}}' : 'You declined at {{time}}', { time: clock })
-      : t(byOther ? 'v3Cards.approval.approvedAt' : 'v3Cards.approval.youApprovedAt', byOther ? 'Approved at {{time}}' : 'You approved at {{time}}', { time: clock })) : '';
+      ? t(byYou ? 'v3Cards.approval.youDeclinedAt' : 'v3Cards.approval.declinedAt', byYou ? 'You declined at {{time}}' : 'Declined at {{time}}', { time: clock })
+      : t(byYou ? 'v3Cards.approval.youApprovedAt' : 'v3Cards.approval.approvedAt', byYou ? 'You approved at {{time}}' : 'Approved at {{time}}', { time: clock })) : '';
     const scope = action === 'allow_session'
       ? t('v3Cards.approval.scopeSession', 'Allowed for this conversation; the same kind of step will not ask again.')
       : action === 'allow_once'

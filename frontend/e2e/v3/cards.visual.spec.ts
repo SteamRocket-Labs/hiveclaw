@@ -74,11 +74,19 @@ const states: State[] = [
   {
     name: 'fail-s3', scenario: 'fail',
     act: async (page) => { await page.getByTestId('failure-open-record').click(); },
-    ready: async (page) => { await expect(page.getByTestId('detailed-record-drawer')).toBeVisible(); },
+    ready: async (page) => {
+      await expect(page.getByTestId('detailed-record-drawer')).toBeVisible();
+      // v3 fix: the failure scenario is native Session V2; the refused read shows a cross, not a green tick.
+      await expect(page.locator('[data-testid="detailed-record-drawer"] [data-state="bad"]')).toHaveCount(1);
+    },
   },
   {
     name: 'fail-s2', scenario: 'fail',
-    ready: async (page) => { await expect(page.getByTestId('failure-follow-up')).toBeVisible(); },
+    ready: async (page) => {
+      await expect(page.getByTestId('failure-follow-up')).toBeVisible();
+      // v3 fix: one step really finished (the platform's own load_skill and the failed read do not count).
+      await expect(page.getByTestId('failure-follow-up')).toContainText('已完成 1 步');
+    },
   },
   {
     name: 'approve-s1', scenario: 'approve-waiting', dark: true,
@@ -188,6 +196,9 @@ for (const viewport of viewports) {
     await expect(page.getByText('已存进你的资料')).toBeVisible();
     await settle(page);
     await page.screenshot({ path: `${OUT_DIR}/memory-s2-${viewport.name}.png` });
+    // v3 fix: the file name stays readable at 390 px (it was cut down to "s.csv"): the type and size wrap under it instead.
+    const fileName = page.locator('.is-upload .chat-artifact-stem').first();
+    expect(await fileName.evaluate((element) => element.scrollWidth <= element.clientWidth), 'the file name is cut off').toBe(true);
     // Removing goes through the existing archive call and the note says so.
     await page.getByTestId('personal-save-note').getByRole('button', { name: '移除' }).click();
     await expect(page.getByText(/已从你的资料移除/)).toBeVisible();

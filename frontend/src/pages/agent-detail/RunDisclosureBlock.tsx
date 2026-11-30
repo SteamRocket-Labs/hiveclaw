@@ -472,7 +472,7 @@ const INTERNAL_TOOL_NAMES = new Set([
 ]);
 const INTERNAL_TITLES = new Set(['Load skill', 'Loading tools']);
 
-function isInternalStep(step: RunStepSnapshot): boolean {
+export function isInternalStep(step: RunStepSnapshot): boolean {
   const name = (toolNameOf(step) || '').toLowerCase();
   if (name) return INTERNAL_TOOL_NAMES.has(name);
   return step.kind === 'tool' && INTERNAL_TITLES.has(step.title);
@@ -498,7 +498,7 @@ function savedMemoryText(step: RunStepSnapshot): string | null {
 
 /** The same call with the same arguments is one step: the latest attempt wins,
  * so a retry that worked leaves no failed twin behind. */
-function dedupeSteps(steps: RunStepSnapshot[]): RunStepSnapshot[] {
+export function dedupeSteps(steps: RunStepSnapshot[]): RunStepSnapshot[] {
   const latest = new Map<string, number>();
   const keyOf = (step: RunStepSnapshot): string | null => {
     const name = toolNameOf(step);

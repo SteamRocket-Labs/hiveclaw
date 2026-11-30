@@ -202,8 +202,19 @@ function TaskList({
   items: RuntimeWorkLedgerItem[];
   prioritizeActive?: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   if (items.length === 0) return null;
+  // v3: a step that waits says which unfinished step it waits for, by that step's own words, never by a number.
+  const waitingFor = (blockedBy: string[]): string => {
+    const names = blockedBy.flatMap((id) => {
+      const blocker = items.find((other) => String(other.id) === String(id));
+      if (!blocker) return [t('v3Cards.longTask.earlierStep', 'an earlier step')];
+      return taskStatus(blocker.status) === 'completed' ? [] : [taskText(blocker)];
+    });
+    if (names.length === 0) return '';
+    const list = new Intl.ListFormat(i18n?.language || 'en', { style: 'narrow', type: 'conjunction' }).format(names);
+    return t('v3Cards.longTask.waitsFor', 'Waiting for {{what}}', { what: list });
+  };
 
   // v3 (design .plan): the steps read in the order they happen, done above the current one, so the list
   // never reshuffles as the run moves on. (It used to float the active step to the top.)
@@ -234,10 +245,10 @@ function TaskList({
                     （{assistantNameForDisplay(item.owner, t('assistant.title', 'My Assistant'))}）
                   </span>
                 )}
-                {isBlocked && (
+                {isBlocked && waitingFor(blockedBy) && (
                   <span className="chat-work-ledger-item-meta">
                     {' '}
-                    blocked by {blockedBy.map((id) => `#${id}`).join(', ')}
+                    {waitingFor(blockedBy)}
                   </span>
                 )}
                 {isInProgress && !isBlocked && taskActiveText(item) !== taskText(item) && (

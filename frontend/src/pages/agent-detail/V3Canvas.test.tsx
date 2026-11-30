@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
 import React from 'react';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -18,9 +19,12 @@ const report: ChatArtifactPart = { id: 'a1', name: 'report.md', path: 'workspace
 const answer = (artifacts: ChatArtifactPart[]) => ({ role: 'assistant', id: 'm', content: 'done', artifacts }) as unknown as AgentChatMessage;
 const upload = { id: 'u1', name: 'sales.csv', path: 'workspace/uploads/sales.csv', source: 'human_input' } as ChatArtifactPart;
 
-function stubViewport(desktop: boolean) {
+// v3 fix: the stub answers a min-width query for the window width it is given (true = a 1440 px desktop, false = a 390 px
+// phone), instead of matching the text "761px", so the test no longer pins one breakpoint number.
+function stubViewport(viewport: boolean | number) {
+  const width = typeof viewport === 'number' ? viewport : viewport ? 1440 : 390;
   vi.stubGlobal('matchMedia', vi.fn().mockImplementation((query: string) => ({
-    matches: desktop && query.includes('761px'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    matches: width >= Number(/min-width:\s*(\d+)px/.exec(query)?.[1] ?? Infinity), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn(),
   })));
 }
 
@@ -71,6 +75,21 @@ describe('v3 canvas opens by itself', () => {
     const open = vi.fn();
     resultAppears(report, open);
     expect(open).not.toHaveBeenCalled();
+  });
+
+  it('opens by itself only where the canvas docks beside the conversation, not where it floats over it', () => {
+    const dockedFrom = /@media \(max-width: (\d+)px\) \{\s*\.v3c-canvas \{\s*position: fixed/.exec(
+      readFileSync(`${process.cwd()}/src/pages/agent-detail/v3Cards.css`, 'utf8'))?.[1];
+    // The window width where v3Cards.css starts to float the canvas as an overlay: one pixel above it the canvas docks.
+    expect(dockedFrom).toBe('1180');
+    for (const [width, opens] of [[1440, true], [1181, true], [1180, false], [900, false], [761, false], [390, false]] as const) {
+      stubViewport(width);
+      const open = vi.fn();
+      resultAppears(report, open);
+      expect([width, open.mock.calls.length]).toEqual([width, opens ? 1 : 0]);
+      cleanup();
+      sessionStorage.clear();
+    }
   });
 
   it('never opens by itself for a file that has no preview, which would start a download', () => {

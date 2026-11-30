@@ -7388,6 +7388,7 @@
       "failed": "Failed",
       "running": "Running",
       "ok": "Done",
+      "unfinished": "Not finished",
       "empty": "This conversation has no recorded steps yet."
     },
     "failure": {
@@ -7417,7 +7418,22 @@
       "failed": "That did not work. Try again in a moment."
     },
     "longTask": {
-      "leave": "This takes a few minutes. You can go and do something else; I will tell you when it is done."
+      "leave": "This takes a few minutes. You can go and do something else; I will tell you when it is done.",
+      "waitsFor": "Waiting for {{what}}",
+      "earlierStep": "an earlier step"
+    },
+    "hire": {
+      "confirm": "Looks good, create it",
+      "change": "Change something",
+      "joined": "Joined",
+      "greet": "Say hello to it",
+      "fieldWho": "Who can use it",
+      "fieldFirst": "First thing",
+      "fieldAfter": "Once it joins",
+      "fieldFor": "Helps",
+      "fieldDelivers": "Hands in",
+      "firstStarts": "starts as soon as it joins",
+      "firstWaits": "nothing yet, it waits for you"
     }
   }
 }

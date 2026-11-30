@@ -39,3 +39,36 @@ describe('v3 long task card', () => {
     expect(screen.queryByText(/You can go and do something else/)).toBeNull();
   });
 });
+
+describe('v3 long task card names what a step waits for', () => {
+  const withBlockers = (items: Array<{ id: string; title: string; status: string; blockedBy?: string[] }>) => ({
+    schema: 'agent_work_ledger_view.v1', session_id: 's', status: 'running',
+    todo_items: items.map((item) => ({ required: false, ...item })),
+  }) as never;
+
+  it('says which unfinished step it waits for, in that step\'s own words, never "blocked by #2"', async () => {
+    vi.spyOn(autonomyApi, 'getSessionWorkLedger').mockResolvedValue(withBlockers([
+      { id: '1', title: 'find the weekly data', status: 'completed' },
+      { id: '2', title: 'work out the week-on-week change', status: 'in_progress' },
+      { id: '3', title: 'write the report', status: 'pending', blockedBy: ['1', '2'] },
+    ]));
+    mount(true);
+    await screen.findByText('write the report');
+    // The finished step (1) is not waited for; the one still running (2) is.
+    expect(screen.getByText('Waiting for work out the week-on-week change')).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/blocked by|#\d/);
+  });
+
+  it('says "an earlier step" for a step the list does not hold, and nothing once every blocker is done', async () => {
+    vi.spyOn(autonomyApi, 'getSessionWorkLedger').mockResolvedValue(withBlockers([
+      { id: '1', title: 'find the weekly data', status: 'completed' },
+      { id: '2', title: 'check the numbers', status: 'pending', blockedBy: ['9'] },
+      { id: '3', title: 'write the report', status: 'pending', blockedBy: ['1'] },
+    ]));
+    mount(true);
+    await screen.findByText('write the report');
+    expect(screen.getAllByText(/Waiting for/)).toHaveLength(1);
+    expect(screen.getByText('Waiting for an earlier step')).toBeTruthy();
+  });
+});
+

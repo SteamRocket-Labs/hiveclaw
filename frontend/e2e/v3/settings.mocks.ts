@@ -14,6 +14,8 @@ export interface SettingsMockOptions {
   feishuBound?: boolean;
   /** Override admin permission on /api/agents/:id/permissions. */
   canManagePermissions?: boolean;
+  /** GET /api/agents/:id/company-rules returns no rules (colleague-s3-empty). */
+  noCompanyRules?: boolean;
 }
 
 export async function installSettingsMocks(page: Page, options: SettingsMockOptions = {}) {
@@ -21,6 +23,7 @@ export async function installSettingsMocks(page: Page, options: SettingsMockOpti
     localConnected = true,
     feishuBound = true,
     canManagePermissions = false,
+    noCompanyRules = false,
   } = options;
 
   const meId = COLLEAGUES[0].id;
@@ -323,18 +326,12 @@ export async function installSettingsMocks(page: Page, options: SettingsMockOpti
       can_manage: true,
     })],
     ['GET', /^\/api\/agents\/([^/]+)\/approvals$/, () => []],
-    ['GET', /^\/api\/guard-policies$/, () => ({
-      id: 'gp-1',
-      tenant_id: TENANT_ID,
-      version: 1,
-      zone_guard: { tool_rules: [] },
-      egress_guard: {
-        tool_rules: [
-          { rule_id: 'r-pii', reason: '外发内容不能有身份证号、银行卡号', decision: 'deny' },
-          { rule_id: 'r-mail', reason: '对外邮件先经部门负责人确认', decision: 'require_approval' },
-        ],
-      },
-    })],
+    // Same shape GET /agents/{id}/company-rules returns: name + one line, read only.
+    ['GET', /^\/api\/agents\/([^/]+)\/company-rules$/, () => (noCompanyRules ? [] : [
+      { name: '对外发送的操作', description: '发到公司以外的消息、文件和命令要先经过批准。' },
+      { name: '外发内容不能有身份证号、银行卡号', description: '命中时会拦下操作。' },
+      { name: '写报告前先核对口径', description: '命中时要先经过确认。只有审阅过的报告才能保存。' },
+    ])],
     ['PUT', /^\/api\/agents\/([^/]+)\/permissions$/, () => ({ ok: true })],
   ];
 

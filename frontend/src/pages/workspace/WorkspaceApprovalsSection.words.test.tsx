@@ -94,7 +94,9 @@ it('v3 w3: a paired computer card says which computer, with its Chinese reason i
   const client = await show();
   const computer = card('向已连接的本地员工派发工作');
   const outside = textOutsideFold(computer);
-  expect(outside).toContain('已配对的电脑「rocky-MacBook-Pro.local」');
+  // v3 w4: strip .local suffix from paired computer host name on rules page
+  expect(outside).toContain('已配对的电脑「rocky-MacBook-Pro」');
+  expect(outside).not.toContain('.local');
   expect(outside).toContain('这项工作会交给一台已配对的电脑去做，确认后才会开始。');
   expect(computer.textContent).not.toMatch(/Owner approval|runtime|dispatch/i);
   client.clear();

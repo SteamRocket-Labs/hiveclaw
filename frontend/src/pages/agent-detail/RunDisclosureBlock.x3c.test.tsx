@@ -8,6 +8,7 @@ import RunDisclosureBlock from './RunDisclosureBlock';
 import { buildRunTimelineFromMessages, type RunStepSnapshot } from './chatDisclosureReducer';
 import { hydrateSessionTranscriptEvents } from './sessionEventConsumer';
 import { memberToolSummaryFromRecord } from './memberToolSummary';
+import { saveShowProcessDetail } from '../../utils/processDetailPreference';
 
 // X3c member sentences over the production event shapes: the expanded row
 // names the file, the web host and the connected app, and a failed command
@@ -98,8 +99,23 @@ it('names the trusted connection label of a company MCP row', () => {
     settledCall('mcp_ask_wiki_question', { member_summary: { kind: 'mcp_app', state: 'done', app_label: 'DeepWiki' } }),
   );
   const text = container.textContent || '';
-  expect(text).toContain('使用了已连接的应用「DeepWiki」');
+  // v3 w4: the opened list counts a connected app's call as one row, "用了 <the app's name>", like the line above it.
+  expect(text).toContain('用了 DeepWiki');
+  expect(text).not.toContain('使用了已连接的应用');
   expect(text).not.toContain('ask_wiki_question');
+});
+
+it('the detailed process still words a company MCP row as using the connected app, naming the trusted label', () => {
+  saveShowProcessDetail(true);
+  try {
+    const { container } = renderedRows(
+      settledCall('mcp_ask_wiki_question', { member_summary: { kind: 'mcp_app', state: 'done', app_label: 'DeepWiki' } }),
+    );
+    const text = container.textContent || '';
+    expect(text).toContain('使用了已连接的应用「DeepWiki」');
+  } finally {
+    saveShowProcessDetail(false);
+  }
 });
 
 it('marks a non-zero-exit command failed with the accessible marker; a zero exit stays done', () => {

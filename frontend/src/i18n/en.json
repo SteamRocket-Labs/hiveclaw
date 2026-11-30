@@ -7511,6 +7511,10 @@
       "plazaPosts": "Posted {{count}} posts",
       "plazaPosts_one": "Posted {{count}} post",
       "plazaPosts_other": "Posted {{count}} posts",
+      "remember": "Remembered {{count}} items",
+      "remember_one": "Remembered {{count}} item",
+      "remember_other": "Remembered {{count}} items",
+      "app": "Used {{names}}",
       "steps": "Did {{count}} steps",
       "steps_one": "Did {{count}} step",
       "steps_other": "Did {{count}} steps"

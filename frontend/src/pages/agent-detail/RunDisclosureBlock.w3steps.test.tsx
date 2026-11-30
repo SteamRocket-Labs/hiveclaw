@@ -152,7 +152,18 @@ describe('files by path, and order around a failure', () => {
       write('w3', 'workspace/a.md', 3),
     ]));
     openRun(container);
-    expect(stepSentences(container)).toEqual(['写了 a.md', '写入文件：a.md。操作未能完成，结果尚未确认。', '写了 a.md']);
+    // v3 w4: a failed write that the next write of the same file fixed is part of the row that fixed it, not a row of its
+    // own (contract §6, §8); the file was written twice.
+    expect(stepSentences(container)).toEqual(['写了 a.md（2 次）']);
+  });
+
+  it('a failed write that nothing fixed keeps its place, in order', () => {
+    const { container } = view(finished([
+      write('w1', 'workspace/a.md', 1),
+      write('w2', 'workspace/a.md', 2, { eventStatus: 'failed', toolResult: 'boom' }),
+    ]));
+    openRun(container);
+    expect(stepSentences(container)).toEqual(['写了 a.md', '写入文件：a.md。操作未能完成，结果尚未确认。']);
   });
 
   it('a write after a check of the same file is a new row, so the check is not the last word', () => {
@@ -228,10 +239,12 @@ describe('a finished line with rows but no words', () => {
 
   it('says how many steps were done when no group has words', () => {
     const { container } = view(finished([memory('m1', 1), clock('t1', 2)]));
-    expect(countsOf(container)).toBe('做了 2 步');
+    // v3 w4: reading the clock does no work for the member, so it is neither a row nor a step done; the save has no
+    // backend proof of a kept memory (no typed `remembered`), so it is still only a step done.
+    expect(countsOf(container)).toBe('做了 1 步');
     // The opened list is what it was: one row per step, no row is hidden or reworded.
     openRun(container);
-    expect(stepSentences(container)).toEqual(['保存记忆。已返回结果', '查看时间。已返回结果']);
+    expect(stepSentences(container)).toEqual(['保存记忆。已返回结果']);
   });
 
   it('says the same with the detailed process on, and the colleague\'s words are not steps', () => {
@@ -242,11 +255,12 @@ describe('a finished line with rows but no words', () => {
       { id: 'n1', kind: 'commentary', title: 'Note', status: 'done', visibility: 'visible', details: '我先记一下。' },
       tool('m1', 'save_memory', { content: '每周一先看日报' }), tool('t1', 'get_current_time', {}),
     ] });
-    expect(countsOf(container)).toBe('做了 2 步');
+    // v3 w4: the clock is bookkeeping (no row, no count): one step done, one row.
+    expect(countsOf(container)).toBe('做了 1 步');
     // The words are a row of the opened list (so the count had one more row to take), yet not a step done.
     openRun(container);
     expect(container.querySelectorAll('.v3-step-prose')).toHaveLength(1);
-    expect(container.querySelectorAll('[data-testid="run-disclosure-step"]')).toHaveLength(2);
+    expect(container.querySelectorAll('[data-testid="run-disclosure-step"]')).toHaveLength(1);
   });
 
   it('adds nothing next to words the groups give', () => {

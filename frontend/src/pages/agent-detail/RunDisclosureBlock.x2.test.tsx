@@ -864,7 +864,9 @@ it('x2e: a second run after the handoff behaves as if there were no handoff', ()
     userInput(11, '顺便查一下今天的日期', '2026-11-13T09:45:10Z'),
     runLifecycle(12, 'run-second', 'queued', '2026-11-13T09:45:10.5Z'),
     runLifecycle(13, 'run-second', 'running', '2026-11-13T09:45:10.8Z'),
-    ...toolCallPair(14, 'run-second', 'get_current_time', {}, { member_summary: { kind: 'time', state: 'done' } }, '2026-11-13T09:45:12Z'),
+    // v3 w4: reading the clock is bookkeeping and draws no line, so a real step (a file read) stands in as the second
+    // run's work; what the test asserts about the run's label and status is unchanged.
+    ...toolCallPair(14, 'run-second', 'read_file', { path: 'workspace/today.md' }, { member_summary: { kind: 'file_read', state: 'done', filename: 'today.md' } }, '2026-11-13T09:45:12Z'),
     assistantEvent(16, 'assistant_final', 'completed', 'run-second', 'second-final', { content: '今天是 11 月 13 日。' }, '2026-11-13T09:45:14Z'),
     runLifecycle(17, 'run-second', 'completed', '2026-11-13T09:45:14.5Z'),
   ];

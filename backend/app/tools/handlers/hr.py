@@ -683,6 +683,19 @@ DO NOT do any of these:
   the caller parses raw JSON and any extra chars will break parsing.
 </anti_patterns>
 
+<plain_words>
+Every field you write becomes the colleague's own voice, and ordinary members read it.
+In every field (role_description, personality, boundaries, primary_users, core_outputs,
+quality_standards, first_tasks) and in any greeting or first message you write, never use
+如实说明, 口径, 待确认 or 可回溯, and no similar audit-style phrasing in any language
+("traceable to source", "to be confirmed", "stated as is", "basis of calculation").
+Write what a member would say instead:
+- BAD: "输出可回溯的汇总表" / GOOD: "汇总表里每个数字都附上出处和日期"
+- BAD: "资料冲突时并列所有口径" / GOOD: "两份资料的数字不一样时，我会说清差在哪"
+- BAD: "待确认的事项" / GOOD: "还没核实的事项，我会列出来请你看"
+- BAD: "如实说明做不到的部分" / GOOD: "做不到的部分，我直接告诉你"
+</plain_words>
+
 <hard_rules>
 1. **Language match**: inputs Chinese → output Chinese; inputs English → output
    English. Never mix languages within a single field.
@@ -695,6 +708,8 @@ DO NOT do any of these:
    no current events, no temporary priorities.
 5. **JSON-only output**: valid JSON, all 7 keys present, no fences, no prose
    outside the object. The caller consumes `json.loads(response)` directly.
+6. **Plain words**: no field uses the audit words or similar phrasing named in
+   <plain_words>; write the plain version a member would say.
 </hard_rules>
 """
 

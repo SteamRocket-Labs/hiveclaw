@@ -13,7 +13,6 @@ from app.core.execution_context import A2A_TOOL_AUTHORITY_FRAME_SCHEMA, A2AToolA
 from app.runtime.ccplus_contracts import permission_profile_snapshot, permission_profile_snapshot_hash
 from app.services.execution_receipts import canonical_payload_hash
 from app.tools.result_envelope import ToolContentEnvelope
-from app.tools.validation import canonical_tool_arguments
 
 if TYPE_CHECKING:
     from app.tools.service import ApprovalDecisionSet, EventCallback
@@ -729,11 +728,6 @@ async def _apply_hooks_and_assets(state: _ToolExecutionState) -> _Stop | None:
                     hint="Submit a new approval request for the modified action.",
                 )
             state.arguments = modified
-    # v3 w4: alias argument names become the tool's own names here, after the
-    # pre-tool hook and before the first check that reads them. Every decision,
-    # hash and receipt from this point sees the canonical arguments; earlier
-    # blocks and the secret check saw the arguments exactly as sent.
-    state.arguments = canonical_tool_arguments(request.tool_name, state.arguments)
     validation_block = ports.validate_arguments(request.tool_name, state.arguments)
     if validation_block:
         _record_lifecycle(state, "blocked", "validate_input_block")

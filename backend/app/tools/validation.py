@@ -18,33 +18,6 @@ def _tool_parameter_schemas() -> dict[str, dict[str, Any]]:
     return {name: dict(meta.parameters or {"type": "object", "properties": {}}) for name, (meta, _fn) in metas.items()}
 
 
-# v3 w4: the model mixes up the argument names of ``edit_file`` (old_text /
-# new_text) and ``fs_write`` edit mode (old_string / new_string). ``edit_file``
-# also takes the ``fs_write`` names. Ceiling: one hand-written table; a second
-# tool with aliases should move this into the tool's registration metadata.
-_ARGUMENT_ALIASES: dict[str, dict[str, str]] = {
-    "edit_file": {"old_string": "old_text", "new_string": "new_text"},
-}
-
-
-def canonical_tool_arguments(tool_name: str, arguments: dict[str, Any]) -> dict[str, Any]:
-    """Rename alias argument keys to the tool's own names, before validation.
-
-    An alias is renamed only when the tool's own name is absent, so a call that
-    already uses the tool's names is returned untouched (same object); the
-    existing names win when both are present.
-    """
-    aliases = _ARGUMENT_ALIASES.get(str(tool_name or ""))
-    if not aliases or not isinstance(arguments, dict):
-        return arguments
-    renamed = {
-        alias: own for alias, own in aliases.items() if alias in arguments and own not in arguments
-    }
-    if not renamed:
-        return arguments
-    return {renamed.get(key, key): value for key, value in arguments.items()}
-
-
 def validate_tool_arguments(tool_name: str, arguments: Any) -> list[str]:
     """Validate tool arguments against the registered JSON-schema subset.
 

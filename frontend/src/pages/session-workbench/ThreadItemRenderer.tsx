@@ -55,6 +55,24 @@ const MEMBER_FIELD_LABELS = new Set([
   'path', 'filename', 'file_name', 'channel', 'target', 'query', 'url', 'title',
 ]);
 
+/** What goes out, quoted on the waiting card itself (design .ask-preview): the text of a plaza post or comment,
+ * read from the live arguments through the same key table as the fold. The fold keeps the complete arguments.
+ * Only `content`: an email's or a message's recipients and text stay behind the fold (B2 r3). */
+const APPROVAL_PREVIEW_LABELS = new Set(['content']);
+
+function approvalPreviewText(item: ThreadItem, approvalArguments: unknown): string {
+  if (item.item_type !== 'approval_request' || !approvalArguments || typeof approvalArguments !== 'object'
+    || Array.isArray(approvalArguments)) return '';
+  const args = approvalArguments as Record<string, unknown>;
+  for (const [label, argKey] of APPROVAL_ARGUMENT_SUMMARIES[item.item_data.tool_name || ''] || []) {
+    if (!APPROVAL_PREVIEW_LABELS.has(label)) continue;
+    const text = (Array.isArray(argKey) ? argKey : [argKey]).map((key) => args[key])
+      .find((value) => typeof value === 'string' && value.trim());
+    if (typeof text === 'string') return text.trim();
+  }
+  return '';
+}
+
 function memberDetails(details: { label?: unknown; value?: unknown }[]): Detail[] {
   return details.flatMap((detail) => {
     const label = typeof detail.label === 'string' ? detail.label : '';
@@ -381,6 +399,7 @@ export function ThreadItemRenderer({
       >{JSON.stringify(approvalArguments, null, 2)}</pre>}
     </>
   );
+  const preview = approvalPreviewText(item, approvalArguments);
   const detailBody = details.length > 0 && (
     <dl className="thread-item-details">
       {details.map((detail) => (
@@ -452,6 +471,7 @@ export function ThreadItemRenderer({
         ) : null}
       </header>
       {visibleContent && <div className="thread-item-content">{visibleContent}</div>}
+      {approvalActions && preview && <blockquote className="thread-item-preview" data-testid="approval-preview">{preview}</blockquote>}
       {(detailBody || argumentsBody) && (shouldCollapse(item) ? (
         <details className="thread-item-disclosure">
           <summary>

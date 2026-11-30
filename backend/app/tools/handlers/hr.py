@@ -207,7 +207,7 @@ def _parse_source_attributions(
         entry: dict[str, Any] = {
             "field": field,
             "source_type": source_type,
-            "value_summary": str(item.get("value_summary") or "").strip(),
+            "value_summary": replace_audit_words(str(item.get("value_summary") or "").strip()),
             "source_refs": source_refs,
         }
         normalized.append(entry)
@@ -1110,7 +1110,7 @@ def _build_blueprint_preview_payload(
     name = str(arguments.get("name", "")).strip()
     role_description = replace_audit_words(_trim_role_description_for_prompt_guard(arguments.get("role_description", "")))
     primary_users = _dedupe_strings(
-        [replace_audit_words(item) for item in _parse_list(arguments.get("primary_users")) if isinstance(item, str)]
+        [item for item in _parse_list(arguments.get("primary_users")) if isinstance(item, str)]
     )
     core_outputs = _dedupe_strings(
         [replace_audit_words(item) for item in _parse_list(arguments.get("core_outputs")) if isinstance(item, str)]

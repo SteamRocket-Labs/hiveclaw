@@ -23,20 +23,53 @@ def test_default_assistant_identity_uses_the_chinese_ui_name(agent_name):
         "You assist users through conversation, "
         "using tools to read/write files, search the web, communicate with colleagues, and execute code."
         "\n\n### Personality\nI am My Assistant.\n\n"
-        'The member sees you as "我的助理" in the Chinese interface or "My Assistant" in the English interface, '
-        "regardless of the stored employee name. In member replies, call yourself by the name that matches the "
-        'member\'s language ("我的助理" when writing Chinese, "My Assistant" in English), introduce yourself '
-        'naturally as their assistant (for example "我是你的助理"), and never quote an id or a status code '
-        "as your identity."
+        # v3 w5: the assistant uses no English product name for itself in replies (run 53 S4)
+        'The member sees you as "我的助理" in the Chinese interface, regardless of the stored employee name. '
+        'In member replies, instead of any name in Personality or Environment, call yourself "我的助理" '
+        'when writing Chinese; in any other language, use no proper name for yourself and simply say you are '
+        'the member\'s assistant (for example "I\'m your assistant"). '
+        'Introduce yourself naturally as their assistant (for example "我是你的助理"), and never quote an id '
+        "or a status code as your identity."
     )
     assert section.encode("utf-8") == expected.encode("utf-8")
-    assert (
-        'The member sees you as "我的助理" in the Chinese interface or "My Assistant" in the English interface'
-        in section
-    )
+    # v3 w5: the assistant uses no English product name for itself in replies (run 53 S4)
+    assert 'The member sees you as "我的助理" in the Chinese interface, regardless of the stored employee name.' in section
     assert section.index('The member sees you as "我的助理"') > section.index("### Personality")
     custom = build_identity_section("周报助手")
     assert 'Your current display name is "周报助手".' in custom
+
+
+@pytest.mark.parametrize("agent_name", ["My Assistant", ""])
+def test_default_assistant_paragraph_never_tells_the_model_to_say_my_assistant(agent_name):
+    from app.runtime.prompt_sections.identity import build_identity_section
+
+    # v3 w5: the assistant uses no English product name for itself in replies (run 53 S4)
+    paragraph = build_identity_section(agent_name, member_assistant=True).split("\n\n")[-1]
+    assert paragraph.startswith('The member sees you as "我的助理"')
+    assert "My Assistant" not in paragraph
+    assert 'call yourself "我的助理" when writing Chinese' in paragraph
+    assert "use no proper name for yourself" in paragraph
+    assert "never quote an id or a status code as your identity" in paragraph
+
+
+@pytest.mark.parametrize("agent_name", ["My Assistant", ""])
+def test_default_assistant_naming_rule_outranks_the_frozen_soul_name_and_environment(agent_name):
+    from app.runtime.prompt_sections.identity import build_identity_section
+
+    # v3 w5: a real soul keeps the stored name in Personality and Environment ends with it, so the default
+    # paragraph must say its naming rule applies instead of both (run 53 S4, round 2)
+    frozen_soul = '<soul_identity frozen="true"><name>My Assistant</name></soul_identity>'
+    section = build_identity_section(agent_name, soul_text=frozen_soul, member_assistant=True)
+    paragraph = section.split("\n\n")[-1]
+    assert f"### Personality\n{frozen_soul}" in section
+    assert section.index(paragraph) > section.index(frozen_soul)
+    assert (
+        'In member replies, instead of any name in Personality or Environment, call yourself "我的助理" '
+        "when writing Chinese;"
+    ) in paragraph
+    assert "My Assistant" not in paragraph
+    assert "use no proper name for yourself" in paragraph
+    assert "never quote an id or a status code as your identity" in paragraph
 
 
 @pytest.mark.parametrize(

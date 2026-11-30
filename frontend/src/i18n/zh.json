@@ -7536,49 +7536,49 @@
           "allow": "发出",
           "allowSession": "发出，这次对话里同样的帖子不再问我",
           "deny": "先别发",
-          "done": "已发到公司广场",
+          "done": "已同意发出",
           "notDone": "没有发"
         },
         "plazaComment": {
           "allow": "发出评论",
           "allowSession": "发出，这次对话里同样的评论不再问我",
           "deny": "先别发",
-          "done": "已发出评论",
+          "done": "已同意发出",
           "notDone": "没有发"
         },
         "email": {
           "allow": "发出邮件",
           "allowSession": "发出，这次对话里同样的邮件不再问我",
           "deny": "先别发",
-          "done": "已发出邮件",
+          "done": "已同意发送",
           "notDone": "没有发"
         },
         "message": {
           "allow": "发出消息",
           "allowSession": "发出，这次对话里同样的消息不再问我",
           "deny": "先别发",
-          "done": "已发出消息",
+          "done": "已同意发送",
           "notDone": "没有发"
         },
         "writeFile": {
           "allow": "改动文件",
           "allowSession": "改动，这次对话里同样的改动不再问我",
           "deny": "先别改",
-          "done": "已改动文件",
+          "done": "已同意改动",
           "notDone": "没有改"
         },
         "runCommand": {
           "allow": "运行",
           "allowSession": "运行，这次对话里同样的命令不再问我",
           "deny": "先别运行",
-          "done": "已运行命令",
+          "done": "已同意运行",
           "notDone": "没有运行"
         },
         "delete": {
           "allow": "删除",
           "allowSession": "删除",
           "deny": "先别删",
-          "done": "已删除",
+          "done": "已同意删除",
           "notDone": "没有删"
         },
         "neutral": {

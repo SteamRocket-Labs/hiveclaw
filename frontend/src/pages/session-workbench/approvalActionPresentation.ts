@@ -126,13 +126,13 @@ const DECISION_FAMILY_BY_TOOL: Record<string, string> = {
 // A delete is once only (the backend refuses a conversation-wide grant for a destructive tool), so the card never shows
 // allowSession for it (onceOnly below) and its slot only repeats allow to keep the table whole.
 const DECISION_WORDS_EN: Record<string, [string, string, string, string, string]> = {
-  plazaPost: ['Post it', 'Post it; this conversation will not ask again about this same post', 'Hold off', 'Posted to the company plaza', 'Not posted'],
-  plazaComment: ['Post the comment', 'Post it; this conversation will not ask again about this same comment', 'Hold off', 'Comment posted', 'Not posted'],
-  email: ['Send the email', 'Send it; this conversation will not ask again about this same email', 'Hold off', 'Email sent', 'Not sent'],
-  message: ['Send the message', 'Send it; this conversation will not ask again about this same message', 'Hold off', 'Message sent', 'Not sent'],
-  writeFile: ['Change the file', 'Change it; this conversation will not ask again about this same change', 'Hold off', 'File changed', 'Not changed'],
-  runCommand: ['Run it', 'Run it; this conversation will not ask again about this same command', 'Hold off', 'Command run', 'Not run'],
-  delete: ['Delete', 'Delete', 'Hold off', 'Deleted', 'Not deleted'],
+  plazaPost: ['Post it', 'Post it; this conversation will not ask again about this same post', 'Hold off', 'Approved posting', 'Not posted'],
+  plazaComment: ['Post the comment', 'Post it; this conversation will not ask again about this same comment', 'Hold off', 'Approved posting', 'Not posted'],
+  email: ['Send the email', 'Send it; this conversation will not ask again about this same email', 'Hold off', 'Approved sending', 'Not sent'],
+  message: ['Send the message', 'Send it; this conversation will not ask again about this same message', 'Hold off', 'Approved sending', 'Not sent'],
+  writeFile: ['Change the file', 'Change it; this conversation will not ask again about this same change', 'Hold off', 'Approved change', 'Not changed'],
+  runCommand: ['Run it', 'Run it; this conversation will not ask again about this same command', 'Hold off', 'Approved running', 'Not run'],
+  delete: ['Delete', 'Delete', 'Hold off', 'Approved deletion', 'Not deleted'],
   neutral: ['Approve this step', 'Approve; this conversation will not ask again about this same step', 'Hold off', 'Step approved', 'Not done'],
 };
 const DECISION_FIELDS = ['allow', 'allowSession', 'deny', 'done', 'notDone'] as const;

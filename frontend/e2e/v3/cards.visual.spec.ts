@@ -199,8 +199,10 @@ const checkApprovalDecided = async (page: Page, _viewport: Viewport) => {
   const clock = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Shanghai' }).format(decided);
   expect(clock).toBe('18:14');
   await expect(summary).toContainText(/你(批准|拒绝)于 18:14/);
-  // v3 w3 (ask): the record says what was done (the post is on the plaza), not that a permission was given.
-  await expect(summary).toContainText('已发到公司广场');
+  // v3 w3 (ask, r2): the decision event is written before the tool runs, so an approved record states the member's decision
+  // (已同意发出) rather than claiming the post already landed on the plaza.
+  await expect(summary).toContainText('已同意发出');
+  await expect(summary).not.toContainText('已发到公司广场');
   await expect(summary).not.toContainText('已允许');
   await expect(summary).toContainText('18:14');
   await expect(summary).not.toContainText('18:12');

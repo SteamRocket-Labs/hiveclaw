@@ -405,9 +405,9 @@ export function ThreadItemRenderer({
     const clock = formatClock(item.created_at, i18n.language);
     // The backend clears approver_id in the member's view, so "you" is only written when it is known to be the viewer.
     const byYou = Boolean(item.item_data.approver_id && viewerId && item.item_data.approver_id === viewerId);
-    // v3 w3: the line says what was done or not done (已发到公司广场 / 没有发 · 你选了先别发), with the same lookup as the card's
-    // buttons. The decided session item keeps the request it answered, so the tool name and risk class are in its metadata;
-    // an item without them reads neutral. The tool's own outcome is not on this item: a later failure has its own card.
+    // v3 w3 (r2): the decision event is written before the tool executes (session_tool_runtime.py:1683-1705), so an
+    // approved record states what the member decided (已同意发出 / 已同意运行), never a tool outcome it cannot know.
+    // A refused record states that the action was not taken (没有发 · 你选了先别发). An item without tool metadata reads neutral.
     const words = approvalDecisionWords({ tool_name: item.metadata?.tool_name, risk_class: item.metadata?.risk_class }, t);
     const label = action === 'allow_once' || action === 'allow_session' ? words.done
       : action === 'deny' && byYou

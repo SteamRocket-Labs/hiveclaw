@@ -143,11 +143,12 @@ const itemFor = (message: AgentChatMessage) => (message.threadItem || normalizeT
 const summary = () => document.querySelector('details.v3c-receipt-fold summary')?.textContent || '';
 const clock = formatClock(DECIDED_AT, 'zh');
 
-describe('the decided record says what was done', () => {
-  it('an approved plaza post reads 已发到公司广场 with the minute the member clicked, and opens to the scope line', () => {
+describe('the decided record says what the member decided', () => {
+  it('an approved plaza post reads 已同意发出 with no tool result present, keeps the click minute, and opens to the scope line', () => {
     useAuthStore.setState({ user: { id: viewer } as never });
     render(<ThreadItemRenderer item={itemFor(record(decided('plaza_create_post', 'allow_once')))} />);
-    expect(summary()).toContain('已发到公司广场');
+    expect(summary()).toContain('已同意发出');
+    expect(summary()).not.toContain('已发到公司广场');
     expect(summary()).toContain(`你批准于 ${clock}`);
     expect(summary()).not.toContain('已允许');
     expect(document.querySelector('.v3c-receipt-body')?.textContent).toContain('只允许了这一次');
@@ -171,7 +172,7 @@ describe('the decided record says what was done', () => {
   it('an approved record for the whole conversation reads the same and its scope line says this conversation and the exact step', () => {
     useAuthStore.setState({ user: { id: viewer } as never });
     render(<ThreadItemRenderer item={itemFor(record(decided('plaza_create_post', 'allow_session')))} />);
-    expect(summary()).toContain('已发到公司广场');
+    expect(summary()).toContain('已同意发出');
     const scope = document.querySelector('.v3c-receipt-body')?.textContent || '';
     expect(scope).toContain('本次对话里');
     expect(scope).toContain('同样的');
@@ -188,10 +189,12 @@ describe('the decided record says what was done', () => {
   });
 
   it.each([
-    ['send_email', 'allow_once', '已发出邮件'], ['send_email', 'deny', '没有发 · 你选了先别发'],
-    ['write_file', 'allow_once', '已改动文件'], ['write_file', 'deny', '没有改 · 你选了先别改'],
-    ['run_command', 'allow_once', '已运行命令'], ['run_command', 'deny', '没有运行 · 你选了先别运行'],
-    ['delete_file', 'allow_once', '已删除'], ['delete_file', 'deny', '没有删 · 你选了先别删'],
+    ['plaza_add_comment', 'allow_once', '已同意发出'], ['plaza_add_comment', 'deny', '没有发 · 你选了先别发'],
+    ['send_email', 'allow_once', '已同意发送'], ['send_email', 'deny', '没有发 · 你选了先别发'],
+    ['send_feishu_message', 'allow_once', '已同意发送'], ['send_feishu_message', 'deny', '没有发 · 你选了先别发'],
+    ['write_file', 'allow_once', '已同意改动'], ['write_file', 'deny', '没有改 · 你选了先别改'],
+    ['run_command', 'allow_once', '已同意运行'], ['run_command', 'deny', '没有运行 · 你选了先别运行'],
+    ['delete_file', 'allow_once', '已同意删除'], ['delete_file', 'deny', '没有删 · 你选了先别删'],
   ] as const)('%s %s reads %s', (tool, action, expected) => {
     useAuthStore.setState({ user: { id: viewer } as never });
     render(<ThreadItemRenderer item={itemFor(record(decided(tool, action, tool === 'delete_file' ? 'destructive_delete' : undefined)))} />);
@@ -202,7 +205,7 @@ describe('the decided record says what was done', () => {
     const message = record(decided('plaza_create_post', 'allow_once', undefined, { type: 'runtime' }));
     expect(message.threadItem).toBeUndefined();
     render(<ThreadItemRenderer item={itemFor(message)} />);
-    expect(summary()).toContain('已发到公司广场');
+    expect(summary()).toContain('已同意发出');
     expect(summary()).not.toContain('你批准于');
   });
 
@@ -210,7 +213,7 @@ describe('the decided record says what was done', () => {
     useAuthStore.setState({ user: { id: viewer } as never });
     render(<ThreadItemRenderer item={itemFor(record(decided(null, 'allow_once')))} />);
     expect(summary()).toContain('已同意这一步');
-    expect(summary()).not.toContain('已发到公司广场');
+    expect(summary()).not.toContain('已同意发出');
   });
 
   it('a canonical backend decision item (no tool name in item_data) also falls back to the neutral wording', () => {
@@ -247,7 +250,7 @@ describe('the decided record says what was done', () => {
     const decisionMsg = afterDec.messages.find(m => m.eventType === 'permission_resolved');
     expect(decisionMsg?.threadItem).toBeTruthy();
     render(<ThreadItemRenderer item={decisionMsg!.threadItem!} />);
-    expect(summary()).toContain('已发到公司广场');
+    expect(summary()).toContain('已同意发出');
     expect(summary()).toContain(`你批准于 ${clock}`);
   });
 

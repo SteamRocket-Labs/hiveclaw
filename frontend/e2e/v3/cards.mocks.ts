@@ -426,6 +426,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     transcript: [nativeUser(1, '在公司广场发个帖子：本周销售周报已经发到销售群'), ...nativeToolCall(2, 'plaza_list_posts', 'success'),
       ...nativePermission(5)],
   },
+  // v3 w3 (ask, r2): no plaza_create_post tool result is present here; the approved record states the decision (已同意发出), not an unverified post outcome.
   'approve-native-done': {
     transcript: [nativeUser(1, '在公司广场发个帖子：本周销售周报已经发到销售群'), ...nativeToolCall(2, 'plaza_list_posts', 'success'),
       ...nativePermission(5, 'allow_once'), nativeRunCompleted(7)],

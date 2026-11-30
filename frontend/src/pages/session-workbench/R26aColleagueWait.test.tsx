@@ -10,7 +10,7 @@ import { openRun } from '../agent-detail/runDisclosureTestHelpers';
 import { hydrateSessionTranscriptEvents } from '../agent-detail/sessionEventConsumer';
 import { applyTranscriptToSessionRuntime, type SessionTranscriptApplierDeps } from '../agent-detail/sessionTranscriptApplier';
 import { agentChatMessageRunId, isSameSessionRunId, type AgentChatMessage, type ChatTranscriptEventPayload } from '../agent-detail/chatRuntime';
-import { buildThreadTimeline, type BuildThreadTimelineInput } from './timelineModel';
+import { buildThreadTimeline, type BuildThreadTimelineInput, type ThreadTimelineModel } from './timelineModel';
 import { SessionWorkbenchHeader } from './SessionWorkbenchChrome';
 import { SessionRunControls } from './SessionRunControls';
 import { shouldRenderThreadItemInConversation, ThreadItemRenderer } from './ThreadItemRenderer';
@@ -51,6 +51,11 @@ function projectBoth(input: Event[]): AgentChatMessage[][] {
   return [live, hydrateSessionTranscriptEvents(input as ChatTranscriptEventPayload[], 0).messages];
 }
 
+// v3 w4 round 2: settled runs answering one member message are one line, so the stopped reading turn's line is the one
+// that holds the parent run (it carries no single run id once other runs joined it).
+const holdsParentRun = (cell: ThreadTimelineModel['cells'][number]) => cell.kind === 'active_run'
+  && cell.sourceMessages.some(({ message }) => isSameSessionRunId(agentChatMessageRunId(message), parentRun));
+
 function mount(messages: AgentChatMessage[], extra: Partial<BuildThreadTimelineInput> = {}) {
   const model = buildThreadTimeline({ messages, activeSession: { id: session },
     sessionWorkbench: { schema: 'hive.session_workbench.v1', agent_id: 'agent', session: { id: session },
@@ -65,7 +70,7 @@ function mount(messages: AgentChatMessage[], extra: Partial<BuildThreadTimelineI
       onToggleComposerMenu={vi.fn()} onTogglePermissionMenu={vi.fn()} onPermissionModeChange={vi.fn()}
       onCancelUpload={vi.fn()} onStop={vi.fn()} onSubmit={vi.fn()} />
     {model.cells.map(cell => cell.kind === 'active_run'
-      ? <section key={cell.id} data-run={cell.runId}><RunDisclosureBlock timeline={cell.timeline} /></section>
+      ? <section key={cell.id} data-run={cell.runId} data-holds-parent={String(holdsParentRun(cell))}><RunDisclosureBlock timeline={cell.timeline} /></section>
       : cell.kind === 'boundary' && cell.message.threadItem && shouldRenderThreadItemInConversation(cell.message.threadItem, false)
         ? <ThreadItemRenderer key={cell.id} item={cell.message.threadItem} />
         : cell.kind === 'assistant_final' ? <p key={cell.id}>{cell.message.content}</p> : null)}
@@ -74,10 +79,9 @@ function mount(messages: AgentChatMessage[], extra: Partial<BuildThreadTimelineI
     view.container.querySelectorAll<HTMLButtonElement>('button[aria-expanded="false"]').forEach(button => fireEvent.click(button));
     view.container.querySelectorAll('details').forEach(details => { details.open = true; });
   }
-  const parent = model.cells.find(cell => cell.kind === 'active_run' && isSameSessionRunId(cell.runId, parentRun));
+  const parent = model.cells.find(cell => cell.kind === 'active_run' && holdsParentRun(cell));
   if (parent?.kind !== 'active_run') throw new Error('Expected the stopped reading turn');
-  const block = [...view.container.querySelectorAll<HTMLElement>('section[data-run]')]
-    .find(element => isSameSessionRunId(element.dataset.run, parentRun))!;
+  const block = view.container.querySelector<HTMLElement>('section[data-holds-parent="true"]')!;
   return { ...view, model, parent, block };
 }
 
@@ -110,13 +114,17 @@ it.each(['live', 'reload'])('R26a: a running-read stop waits neutrally, then the
       expect(block.querySelector('.run-disclosure-duration')?.textContent).not.toBe(before);
       expect(getByTestId('session-composer-stop')).toBeTruthy();
     } else {
-      expect(parent.timeline.durationMs).toBe(108805);
+      // v3 w4 round 2: once the colleague has delivered, the stopped reading turn and its continuation are one line.
+      // The line's time is each run's own typed time added: the parent's 108805 ms (the typed value above, unchanged
+      // while the colleague worked), the continuation's 40691 ms and the two runtime-event runs' 0 ms.
+      expect(parent.timeline.durationMs).toBe(108805 + 40691);
       expect(parent.timeline.durationIsFinal).toBe(true);
     }
     expect(block.textContent).not.toContain('失败');
     // Existing Chinese duration copy includes spaces; keep the exact typed
     // 108805 ms assertion above and the existing localized formatter here.
-    if (!stillWorking) expect(block.textContent).toContain('1 分 49 秒');
+    // v3 w4 round 2: 108805 + 40691 ms is 149 s on the delivered line.
+    if (!stillWorking) expect(block.textContent).toContain('2 分 29 秒');
     if (!stillWorking) {
       const answer = model.cells.find(cell => cell.kind === 'assistant_final' && cell.message.content.includes('大家好'));
       expect(answer?.kind).toBe('assistant_final');

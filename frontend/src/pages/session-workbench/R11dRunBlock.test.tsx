@@ -209,8 +209,12 @@ it('keeps two runs distinct even when their work arrives before either terminal 
   const model = build([user(), event(2, 'run', 'queued', 0), work(3, 1), work(4, 2),
     ...[6, 7, 8, 9].map((seconds, i) => work(5 + i, seconds, 'run-2')),
     event(9, 'run', 'completed', 46), event(10, 'run', 'completed', 46, 'run-2')]);
+  // v3 w4 round 2: two settled runs answering one member message are one line (contract §4/§17), so there is one cell
+  // with all six steps and no single run id. What this test protects stays: each run keeps its own typed time (46 s and
+  // 40 s, 86 s together), never the wall clock from the start of the turn (a second run counted from the turn start
+  // would be 46 s and the sum 92 s).
   expect(runs(model).map(cell => [cell.runId, cell.timeline.steps.length, cell.timeline.durationMs]))
-    .toEqual([['run-1', 2, 46_000], ['run-2', 4, 40_000]]);
+    .toEqual([[undefined, 6, 86_000]]);
 });
 
 it('uses the terminal clock instead of freezing at the earlier reply clock', () => {

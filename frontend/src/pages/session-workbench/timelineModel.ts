@@ -2160,6 +2160,61 @@ function coalesceProcessCellsByUserTurn(
   return coalesced;
 }
 
+type ActiveRunCell = Extract<ThreadTimelineCell, { kind: 'active_run' }>;
+
+/** A run that finished well and says so for itself: it has its own run id and its own typed duration (a cell without
+ * them has no time of its own to add), and it is not live, not waiting on a colleague, not a half-loaded page. */
+function isSettledDoneRun(cell: ActiveRunCell): boolean {
+  const { timeline } = cell;
+  return timeline.status === 'done' && Boolean(cell.runId) && timeline.durationIsFinal === true && timeline.durationMs != null
+    && !cell.phase && !cell.totalsUnknown && !timeline.statusUnknown && !timeline.delegationInFlight && !timeline.phase;
+}
+
+/** v3 w4 (contract §4/§17): runs that answer one member message with no member message and no reply between them (the
+ * run before an approval and the one after it, a parent run continued after a delegation returns) are one summary line
+ * with every step in order. The time is the sum of each run's own typed duration, never the wall clock between them,
+ * and a run is added once: a second cell of a run already in the line stays its own cell.
+ * Only settled "done" runs merge: a live run keeps its live line, and a stopped or failed run keeps its own line so
+ * 已停止 / 没做完 stays on the run it belongs to. Boundary cells (run and turn markers, cards) do not separate runs; they
+ * stay where they are. The merged cell carries no single run id: its record opens from its own steps. */
+function mergeSettledRunsOfOneTurn(cells: ThreadTimelineCell[]): ThreadTimelineCell[] {
+  const merged: ThreadTimelineCell[] = [];
+  let open = -1;
+  let openRuns: string[] = [];
+  for (const cell of cells) {
+    if (cell.kind === 'user_turn' || cell.kind === 'assistant_final') open = -1;
+    else if (cell.kind === 'active_run') {
+      const head = open >= 0 ? merged[open] : undefined;
+      if (!isSettledDoneRun(cell)) open = -1;
+      else if (head?.kind === 'active_run' && !openRuns.some(runId => isSameSessionRunId(runId, cell.runId))) {
+        const steps = [...head.timeline.steps, ...cell.timeline.steps];
+        const completedAt = [head.timeline.completedAt, cell.timeline.completedAt].filter((value): value is string => Boolean(value))
+          .sort((left, right) => Date.parse(right) - Date.parse(left))[0];
+        merged[open] = {
+          ...head,
+          runId: undefined,
+          sourceMessages: [...head.sourceMessages, ...cell.sourceMessages],
+          timeline: {
+            ...head.timeline,
+            completedAt,
+            durationMs: head.timeline.durationMs! + cell.timeline.durationMs!,
+            steps,
+            summary: buildRunAggregateSummary(steps),
+            answerMessageId: cell.timeline.answerMessageId ?? head.timeline.answerMessageId,
+          },
+        };
+        openRuns.push(cell.runId!);
+        continue;
+      } else {
+        open = merged.length;
+        openRuns = [cell.runId!];
+      }
+    }
+    merged.push(cell);
+  }
+  return merged;
+}
+
 const CANONICAL_RUN_TERMINAL_LIFECYCLES = new Set(['completed', 'failed', 'killed', 'cancelled', 'needs_reconciliation']);
 
 function isCanonicalRunTerminal(message: AgentChatMessage): boolean {
@@ -2659,7 +2714,7 @@ export function buildThreadTimeline(input: BuildThreadTimelineInput): ThreadTime
       && !cell.timeline.statusUnknown && cell.timeline.steps.some(stepDelegationStillInProgress));
 
   return {
-    cells: settledCells.map(cell => excludeMemberApprovalWait(cell, input.messages))
+    cells: mergeSettledRunsOfOneTurn(settledCells.map(cell => excludeMemberApprovalWait(cell, input.messages))
       .filter(cell => {
         if (cell.kind !== 'boundary' || !isRunningTaskReadStop(cell.message)) return true;
         // This notice describes current waiting. The check rows retain their
@@ -2673,7 +2728,7 @@ export function buildThreadTimeline(input: BuildThreadTimelineInput): ThreadTime
       .filter(cell => cell.kind !== 'active_run' || cell.timeline.status !== 'done'
         || cell.totalsUnknown
         || cell.timeline.steps.length > 0
-        || cell.sourceMessages.some(({ message }) => message.artifacts?.length)),
+        || cell.sourceMessages.some(({ message }) => message.artifacts?.length))),
     header: {
       title: getSessionTitle(input.activeSession),
       status: latestTurnHandoffInFlight ? 'running' as const : headerStatus,

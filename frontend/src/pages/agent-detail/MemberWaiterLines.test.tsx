@@ -101,3 +101,34 @@ it('names a team member from member_name', () => {
   }] }] }, []);
   expect(screen.getAllByTestId('member-waiter').map((row) => row.textContent)).toEqual(['数据分析员 在等你']);
 });
+
+// v3 w3 (wait, item C): only waits that are the member's to answer, in conversations handed to another colleague, are listed.
+// What _runtime_task_user_blocker sends for a delegation that stopped at the company's run limit: an admin approves it.
+const budgetWait = (over: Record<string, unknown> = {}) => handedOver({
+  runtime_task_id: 'budget-run', status: 'pending', child_agent_name: '客服助手', child_session_id: '5e57a9e7-0000-4000-8000-000000000042',
+  user_blocker: { kind: 'runtime_budget_approval', status: 'waiting', title: '等待运行额度批准', reason: '本任务达到公司设置的运行上限，尚未继续执行。',
+    next_action: '你可以继续其他工作；管理员批准后本任务会自动恢复。', owner: 'company_admin', can_continue_other_work: true, auto_resume: true },
+  ...over,
+});
+
+it('does not list a wait that a company admin decides, and still lists the member\'s own', () => {
+  lines({ peer_a2a: [budgetWait(), handedOver()] }, []);
+  expect(screen.getAllByTestId('member-waiter').map((row) => row.textContent)).toEqual(['周报助手 在等你']);
+  cleanup();
+  lines({ peer_a2a: [budgetWait()] }, []);
+  expect(screen.queryByTestId('member-waiters')).toBeNull();
+});
+
+it('does not list a waiting workflow, background or run item that merely has a child session', () => {
+  const waiting = { status: 'awaiting_approval', child_session_id: CHILD_SESSION, enterable: true };
+  lines({
+    workflows: [{ id: 'workflow-run', runtime_kind: 'workflow', task_type: 'workflow', label: '月度流程', ...waiting }],
+    background: [{ id: 'background-run', runtime_kind: 'background_agent', label: 'background_task', ...waiting }],
+    runs: [{ id: 'other-run', runtime_task_id: 'other-run', task_type: 'web_chat_turn', ...waiting }],
+    peer_a2a: [handedOver()],
+  }, []);
+  expect(screen.getAllByTestId('member-waiter').map((row) => row.textContent)).toEqual(['周报助手 在等你']);
+  cleanup();
+  lines({ workflows: [{ id: 'workflow-run', runtime_kind: 'workflow', task_type: 'workflow', label: '月度流程', ...waiting }] }, []);
+  expect(screen.queryByTestId('member-waiters')).toBeNull();
+});

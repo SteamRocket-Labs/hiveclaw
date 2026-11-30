@@ -14,8 +14,10 @@ const sameSession = (a: unknown, b: unknown) => String(a ?? '').replace(/-/g, ''
 /**
  * With 显示详细过程 off the runtime rail is not mounted, and with it went the member's way into a delegated
  * colleague's conversation that is waiting for them. One honey line per such conversation, one click into it: the
- * rail's own waiters (memberWaitersOf) and the rail's own handler (onSelectSession). The conversation on screen is
- * never listed: its own run carries this session as its child session, and its approval card is already in view.
+ * rail's own waiters (memberWaitersOf) and the rail's own handler (onSelectSession). Only waits that are the member's to
+ * answer, in conversations handed to another colleague (the rail's team and delegation segments), are listed: not a
+ * budget approval an admin decides, not a workflow, background or run item that merely has a child session, and never the
+ * conversation on screen (its own run carries this session as its child session, and its approval card is already in view).
  */
 export default function MemberWaiterLines({ messages, sessionWorkbench, activeSession, activeRunStatus, activeRunId, presentationStatus, onSelectSession }: {
   messages: AgentChatMessage[];
@@ -31,7 +33,8 @@ export default function MemberWaiterLines({ messages, sessionWorkbench, activeSe
   const waiters = React.useMemo(() => memberWaitersOf(
     buildSessionRightPanelModel({ messages, sessionWorkbench, activeSession, activeRunStatus, activeRunId, presentationStatus }).runtimeConsole.waiters,
     messages, browserUserId,
-  ).filter((waiter) => waiter.enterable && waiter.childSessionId && !sameSession(waiter.childSessionId, activeSession?.id)),
+  ).filter((waiter) => (waiter.segment === 'a2a' || waiter.segment === 'team') && waiter.enterable && waiter.childSessionId
+    && !sameSession(waiter.childSessionId, activeSession?.id) && waiter.userBlocker?.owner !== 'company_admin'),
   [messages, sessionWorkbench, activeSession, activeRunStatus, activeRunId, presentationStatus, browserUserId]);
   if (!onSelectSession || waiters.length === 0) return null;
   return (

@@ -31,12 +31,14 @@ const ownTurn = (over: Record<string, unknown> = {}) => ({
   id: OWN_RUN, runtime_task_id: OWN_RUN, task_type: 'web_chat_turn', status: 'running',
   parent_session_id: SESSION, child_session_id: SESSION, metadata: {}, ...over,
 });
-// What it returns in runtime_sections.peer_a2a for a task handed to another colleague (_runtime_task_runtime_row):
-// the label falls back to the task type, the colleague's name sits in metadata.
+// What it returns in runtime_sections.peer_a2a for a task handed to another colleague (_runtime_task_runtime_row): the label
+// falls back to the task type, the colleague's name is its own field, child_agent_name, and metadata is what the orchestrator
+// writes (it has no name for the colleague). v3 w3: this used to put the name in metadata.target_agent_name, a shape the
+// backend never sends.
 const handedOver = (over: Record<string, unknown> = {}) => ({
   runtime_task_id: 'delegation-run', task_type: 'delegation', runtime_kind: 'peer_a2a', label: 'delegation',
-  status: 'awaiting_approval', parent_session_id: SESSION, child_session_id: CHILD_SESSION, enterable: true,
-  metadata: { target_agent_name: '周报助手' }, ...over,
+  child_agent_name: '周报助手', status: 'awaiting_approval', parent_session_id: SESSION, child_session_id: CHILD_SESSION, enterable: true,
+  metadata: { message_count: 3, parent_agent_name: '我的助理', target_agent_id: 'a1b2c3d4-0000-4000-8000-000000000099' }, ...over,
 });
 // The card the member sees for a permission the conversation's own run is waiting on.
 const approvalCard = (runId: string): AgentChatMessage => ({
@@ -72,11 +74,30 @@ it('lists one line, with the colleague\'s name, for a task handed to another col
 });
 
 it('keeps 一位同事 only when no name is known', () => {
-  lines({ peer_a2a: [handedOver({ metadata: {} })] }, []);
+  lines({ peer_a2a: [handedOver({ child_agent_name: undefined })] }, []);
   expect(screen.getAllByTestId('member-waiter').map((row) => row.textContent)).toEqual(['一位同事 在等你']);
 });
 
-it('names the colleague from the row label when the backend gave a real one', () => {
-  lines({ peer_a2a: [handedOver({ label: '客户助手', metadata: {} })] }, []);
-  expect(screen.getAllByTestId('member-waiter').map((row) => row.textContent)).toEqual(['客户助手 在等你']);
+// v3 w3: the row label is no name source any more: the backend's label for a delegation is its task type, and a row built from a
+// message gets an event type (a2a, delegation_run). Neither, and no id, is ever shown as a colleague's name.
+it.each([
+  ['the task type', { label: 'delegation' }],
+  ['a message fallback label', { label: 'a2a', task_type: undefined }],
+  ['an event type label', { label: 'delegation_run', task_type: undefined }],
+  ['a compact UUID label', { label: SESSION.replace(/-/g, '') }],
+  ['a compact UUID as the name', { child_agent_name: CHILD_SESSION.replace(/-/g, '').toUpperCase() }],
+  ['a dashed UUID as the name', { child_agent_name: CHILD_SESSION }],
+  ['a technical label as the name', { child_agent_name: 'delegation_run' }],
+])('shows 一位同事, not %s', (_, over) => {
+  lines({ peer_a2a: [handedOver({ child_agent_name: undefined, ...over })] }, []);
+  expect(screen.getAllByTestId('member-waiter').map((row) => row.textContent)).toEqual(['一位同事 在等你']);
+});
+
+it('names a team member from member_name', () => {
+  // _agent_team_section_item: the member keeps its name in member_name and has no label.
+  lines({ agent_teams: [{ id: 'team-1', runtime_kind: 'agent_team', name: '周会小组', status: 'active', enterable: false, members: [{
+    id: 'member-1', runtime_kind: 'team_member', member_name: '数据分析员', member_role: 'analyst', chat_session_id: CHILD_SESSION,
+    runtime_task_id: 'team-run', runtime_task_type: 'team_member', status: 'awaiting_approval', enterable: true,
+  }] }] }, []);
+  expect(screen.getAllByTestId('member-waiter').map((row) => row.textContent)).toEqual(['数据分析员 在等你']);
 });

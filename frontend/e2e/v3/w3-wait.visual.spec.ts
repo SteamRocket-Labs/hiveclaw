@@ -28,11 +28,13 @@ const ownTurn = {
   id: RUN_ID, runtime_task_id: RUN_ID, task_type: 'web_chat_turn', status: 'running',
   parent_session_id: SESSION_ID, child_session_id: SESSION_ID, metadata: {},
 };
-// A task handed to 周报助手, as _runtime_task_runtime_row sends it: labelled by its task type, the name in metadata.
+// A task handed to 周报助手, as _runtime_task_runtime_row sends it: labelled by its task type, the colleague's name in its own field
+// (child_agent_name, from RuntimeTask.child_agent_name), and the metadata the orchestrator writes, which has no name for them.
+// v3 w3: this used to put the name in metadata.target_agent_name, a shape the backend never sends.
 const handedOver = {
   runtime_task_id: 'a1b2c3d4-0000-4000-8000-000000000051', task_type: 'delegation', runtime_kind: 'peer_a2a', label: 'delegation',
-  status: 'awaiting_approval', parent_session_id: SESSION_ID, child_session_id: CHILD_SESSION, enterable: true,
-  metadata: { target_agent_name: COLLEAGUES[1].name },
+  child_agent_name: COLLEAGUES[1].name, status: 'awaiting_approval', parent_session_id: SESSION_ID, child_session_id: CHILD_SESSION,
+  enterable: true, metadata: { message_count: 3, parent_agent_name: COLLEAGUES[0].name },
 };
 
 async function open(page: Page, viewport: (typeof viewports)[number], sections: Record<string, unknown[]>) {

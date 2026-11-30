@@ -1520,6 +1520,50 @@ def test_runtime_task_runtime_row_bounds_oversize_metadata_values():
     }
 
 
+def test_runtime_task_runtime_row_carries_the_delegated_colleagues_name():
+    """v3 w3: the orchestrator keeps the colleague's name on RuntimeTask.child_agent_name and leaves it out of metadata_json."""
+    import app.services.session_control_plane as service
+
+    now = datetime(2026, 11, 30, tzinfo=timezone.utc)
+    task = SimpleNamespace(
+        id=uuid4(),
+        task_type="delegation",
+        status="awaiting_approval",
+        parent_agent_id=uuid4(),
+        child_agent_id=uuid4(),
+        child_agent_name="周报助手",
+        parent_session_id="parent",
+        child_session_id="child",
+        trace_id="trace",
+        created_at=now,
+        started_at=now,
+        completed_at=None,
+        result_summary=None,
+        token_usage={},
+        # The keys orchestrator._build_runtime_task_metadata and the delegation record really write.
+        metadata_json={
+            "message_count": 3,
+            "parent_agent_name": "我的助理",
+            "target_agent_id": str(uuid4()),
+            "coordination_publish_state": "pending",
+            "durable_delegation_path": ["a", "b"],
+            "cycle_detected": False,
+        },
+    )
+
+    row = service._runtime_task_runtime_row(task, runtime_kind="peer_a2a")
+
+    assert row["child_agent_name"] == "周报助手"
+    # The label keeps falling back to the task type: it has other readers, and the name is its own field.
+    assert row["label"] == "delegation"
+    assert "target_agent_name" not in row["metadata"]
+
+    task.child_agent_name = None
+    assert "child_agent_name" not in service._runtime_task_runtime_row(task, runtime_kind="peer_a2a")
+    task.child_agent_name = "  "
+    assert "child_agent_name" not in service._runtime_task_runtime_row(task, runtime_kind="peer_a2a")
+
+
 def test_runtime_task_projection_explains_budget_wait_without_raw_budget_identity():
     import app.services.session_control_plane as service
 

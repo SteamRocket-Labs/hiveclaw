@@ -8,7 +8,6 @@ import type { AgentChatMessage } from './chatRuntime';
 import { memberWaitersOf } from './SessionRuntimePanel';
 import './v3Cards.css';
 
-const UUID_LIKE = /^[0-9a-f]{8}-[0-9a-f]{4}-/i;
 // Some runs store their session id as a compact UUID (no dashes), so compare without them.
 const sameSession = (a: unknown, b: unknown) => String(a ?? '').replace(/-/g, '').toLowerCase() === String(b ?? '').replace(/-/g, '').toLowerCase();
 
@@ -42,7 +41,7 @@ export default function MemberWaiterLines({ messages, sessionWorkbench, activeSe
           onClick={() => onSelectSession(waiter.childSessionId!)}>
           <i className="v3-dot is-honey" aria-hidden="true" />
           {t('v3Cards.waiter.line', '{{name}} is waiting for you', {
-            name: waiter.colleagueName && !UUID_LIKE.test(waiter.colleagueName) ? waiter.colleagueName : t('v3Cards.waiter.someone', 'A colleague'),
+            name: waiter.colleagueName || t('v3Cards.waiter.someone', 'A colleague'),
           })}
         </button>
       ))}

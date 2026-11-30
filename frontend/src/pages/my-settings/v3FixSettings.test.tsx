@@ -353,7 +353,11 @@ describe('v3-fix-set regressions', () => {
   });
 
   it('#4 sends primary_model_id: null for company default and keeps model modal open with error on failure', async () => {
-    // v3 w3: only company admins change a colleague's model; members see the lock
+    // v3 w3: only scoped company admins change a colleague's model; members see the lock
+    agentApiMocks.getById.mockResolvedValue({
+      ...baseAgent,
+      action_capabilities: { ...baseAgent.action_capabilities!, can_manage_permissions: true },
+    });
     renderRoute('/agents/agent-weekly/settings/abilities', { ...memberUser, role: 'org_admin' });
     await screen.findByText('MiniMax M3');
 
@@ -604,6 +608,10 @@ describe('v3-fix-set regressions', () => {
     expect(screen.getByText('公司管理员给它选的。想换，跟管理员说一声。')).toBeTruthy();
 
     cleanup();
+    agentApiMocks.getById.mockResolvedValue({
+      ...baseAgent,
+      action_capabilities: { ...baseAgent.action_capabilities!, can_manage_permissions: true },
+    });
     renderRoute('/agents/agent-weekly/settings/abilities', { ...memberUser, role: 'org_admin' });
     await screen.findByText('MiniMax M3');
     expect(screen.getByRole('button', { name: '更换模型' })).toBeTruthy();

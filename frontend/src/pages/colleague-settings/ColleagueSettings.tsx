@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { agentApi } from '../../api/domains/agents';
 import Avatar from '../../components/ui/Avatar';
-import { isAdministratorRole } from '../../roles';
+import { isAdministratorRole, isScopedBusinessAdminForAgent } from '../../roles';
 import { useAuthStore } from '../../stores';
 import { assistantNameForDisplay, useAssistantAgentId } from '../assistant/assistantScope';
 import SettingsPlaceShell, { type PlaceNavEntry } from '../my-settings/SettingsPlaceShell';
@@ -50,7 +50,7 @@ export default function ColleagueSettings() {
     agent?.action_capabilities?.can_manage
     ?? (agent?.access_level === 'manage' || agent?.is_owner || isAdmin),
   );
-  const canChangeModel = isAdmin && canManage;
+  const canChangeModel = isScopedBusinessAdminForAgent(user, agent);
   const canManagePermissions = Boolean(
     agent?.action_capabilities?.can_manage_permissions
     ?? permissions?.can_manage_permissions

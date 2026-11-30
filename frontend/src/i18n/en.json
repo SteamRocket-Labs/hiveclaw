@@ -3258,6 +3258,8 @@
       "save": "Save",
       "saving": "Saving...",
       "saved": "Saved",
+      "saveFailed": "Could not save settings. Please try again.",
+      "saveForbidden": "You do not have permission to save this change. Ask a company admin if you want to switch the model.",
       "sessionPermissionDefault": {
         "title": "New conversation default",
         "description": "Choose the permission mode used when this employee starts a new conversation.",

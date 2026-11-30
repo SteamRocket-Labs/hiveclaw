@@ -3261,6 +3261,8 @@
       "save": "保存",
       "saving": "保存中...",
       "saved": "已保存",
+      "saveFailed": "保存设置失败，请重试。",
+      "saveForbidden": "没有权限保存这项修改。想换模型，请联系公司管理员。",
       "sessionPermissionDefault": {
         "title": "新对话默认模式",
         "description": "选择这个员工开启新对话时默认使用的权限模式。",

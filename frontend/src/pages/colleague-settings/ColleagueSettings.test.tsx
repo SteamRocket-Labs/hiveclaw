@@ -425,6 +425,11 @@ describe('ColleagueSettings', () => {
   });
 
   it('v3 w3: shows 更换模型 control for a company admin and hides the lock', async () => {
+    // Scoped admin projection from GET /agents/:id has access_level="manage" and can_manage_permissions=true.
+    agentApiMocks.getById.mockResolvedValue({
+      ...baseAgent,
+      action_capabilities: { ...baseAgent.action_capabilities!, can_manage_permissions: true },
+    });
     for (const role of ['org_admin', 'platform_admin'] as const) {
       renderAt('/agents/agent-weekly/settings/abilities', { ...baseUser, role });
       await screen.findByText('MiniMax M3');

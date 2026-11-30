@@ -359,7 +359,8 @@ async def test_scoped_memory_update_keeps_internal_source_id_out_of_confirmation
     monkeypatch.setattr(memory, "_record_memory_output", record)
     text = await memory.update_memory(uuid.uuid4(), {"memory_id": "explicit_old", "content": "Use examples"},
         execution_context=SimpleNamespace())
-    assert text == "Updated memory [feedback]: Use examples"
+    # v3 w4: update_memory returns ToolContentEnvelope with remembered metadata, matching save_memory.
+    assert str(text) == "Updated memory [feedback]: Use examples"
     assert captured["entry_id"] == "explicit_new"
 
 
@@ -577,3 +578,113 @@ Discuss memory architecture changes before implementation.
     assert "Submitted T3 job artifact" in patch_result
     assert "Platform Gate committed" in review_result
     assert "wrk_discuss_first" in target.read_text(encoding="utf-8")
+
+
+@pytest.mark.asyncio
+async def test_scoped_memory_update_emits_remembered_metadata_with_stored_text(monkeypatch, tmp_path):
+    from app.tools.handlers import memory
+    from app.tools.result_envelope import ToolContentEnvelope
+
+    stored = SimpleNamespace(
+        status="active",
+        category="feedback",
+        content="周报先放日期区间，再放结论",
+        entry_id="explicit_updated",
+    )
+
+    async def execute(*_args, **_kwargs):
+        return stored
+
+    async def record(_tool, _agent, _args, _context, content, **_kwargs):
+        return content
+
+    monkeypatch.setattr("app.config.get_settings", lambda: SimpleNamespace(AGENT_DATA_DIR=str(tmp_path)))
+    monkeypatch.setattr("app.services.explicit_memory_operations.execute_memory_operation", execute)
+    monkeypatch.setattr(memory, "_record_memory_output", record)
+
+    envelope = await memory.update_memory(
+        uuid.uuid4(),
+        {"memory_id": "explicit_old", "content": "raw argument text that differs from stored"},
+        execution_context=SimpleNamespace(),
+    )
+    assert isinstance(envelope, ToolContentEnvelope)
+    assert str(envelope) == "Updated memory [feedback]: 周报先放日期区间，再放结论"
+    assert envelope.metadata["remembered"] == {
+        "memory_id": "explicit_updated",
+        "text": "周报先放日期区间，再放结论",
+    }
+
+
+@pytest.mark.asyncio
+async def test_scoped_memory_update_failure_emits_no_remembered_metadata(monkeypatch, tmp_path):
+    from app.tools.handlers import memory
+    from app.tools.result_envelope import ToolContentEnvelope
+
+    async def hold(*_args, **_kwargs):
+        return SimpleNamespace(status="held", reason="review required")
+
+    async def record(_tool, _agent, _args, _context, content, **_kwargs):
+        return content
+
+    monkeypatch.setattr("app.config.get_settings", lambda: SimpleNamespace(AGENT_DATA_DIR=str(tmp_path)))
+    monkeypatch.setattr("app.services.explicit_memory_operations.execute_memory_operation", hold)
+    monkeypatch.setattr(memory, "_record_memory_output", record)
+
+    held = await memory.update_memory(
+        uuid.uuid4(),
+        {"memory_id": "explicit_old", "content": "Hold this update"},
+        execution_context=SimpleNamespace(),
+    )
+    assert not isinstance(held, ToolContentEnvelope)
+    assert "[Held]" in held
+
+    async def fail(*_args, **_kwargs):
+        raise RuntimeError("boom")
+
+    async def record_err(_tool, _agent, _args, _context, error):
+        return f"[Error] {error}"
+
+    monkeypatch.setattr("app.services.explicit_memory_operations.execute_memory_operation", fail)
+    monkeypatch.setattr(memory, "_record_memory_error", record_err)
+
+    failed = await memory.update_memory(
+        uuid.uuid4(),
+        {"memory_id": "explicit_old", "content": "Failing update"},
+        execution_context=SimpleNamespace(),
+    )
+    assert not isinstance(failed, ToolContentEnvelope)
+
+
+@pytest.mark.asyncio
+async def test_reconcile_memory_write_retry_emits_remembered_metadata(monkeypatch, tmp_path):
+    from app.tools.handlers import memory
+    from app.tools.result_envelope import ToolContentEnvelope
+
+    recovered = SimpleNamespace(
+        status="active",
+        category="feedback",
+        target_hint="user",
+        content="恢复后的周报顺序",
+        entry_id="explicit_recovered",
+    )
+
+    async def reconcile(*_args, **_kwargs):
+        return recovered
+
+    async def record(_tool, _agent, _args, _context, content, **_kwargs):
+        return content
+
+    monkeypatch.setattr("app.config.get_settings", lambda: SimpleNamespace(AGENT_DATA_DIR=str(tmp_path)))
+    monkeypatch.setattr("app.services.explicit_memory_operations.reconcile_memory_operation", reconcile)
+    monkeypatch.setattr(memory, "_record_memory_output", record)
+
+    envelope = await memory.reconcile_memory_write(
+        uuid.uuid4(),
+        {"operation_id": str(uuid.uuid4()), "action": "retry"},
+        execution_context=SimpleNamespace(),
+    )
+    assert isinstance(envelope, ToolContentEnvelope)
+    assert envelope.metadata["remembered"] == {
+        "memory_id": "explicit_recovered",
+        "text": "恢复后的周报顺序",
+    }

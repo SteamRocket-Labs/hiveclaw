@@ -626,7 +626,10 @@ async def update_memory(
                     execution_context,
                     f"[{result.status.title()}] {result.reason}",
                 )
-            content = f"Updated memory [{result.category}]: {result.content}"
+            content = ToolContentEnvelope(
+                text=f"Updated memory [{result.category}]: {result.content}",
+                metadata={"remembered": {"memory_id": result.entry_id, "text": result.content}},
+            )
             return await _record_memory_output(
                 "update_memory", agent_id, arguments, execution_context, content, entry_id=result.entry_id
             )
@@ -829,6 +832,7 @@ async def reconcile_memory_write(agent_id, arguments, tenant_id=None, *, executi
             ToolContentEnvelope(
                 text=f"已记住：{result.content}",
                 model_visible_text=f"Saved memory [{result.category}] ({result.target_hint}): {result.content}",
+                metadata={"remembered": {"memory_id": result.entry_id, "text": result.content}},
             ),
             entry_id=result.entry_id,
         )

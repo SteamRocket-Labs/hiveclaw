@@ -144,7 +144,7 @@ async function bootstrapOwnerKnowledge(page: Page, options: { failure?: OwnerFai
 const searchToggle = (page: Page) => page.getByRole('button', { name: 'Search', exact: true });
 const searchBox = (page: Page) => page.getByPlaceholder('Search your documents and notes...');
 const openDocument = (page: Page) => page.getByRole('button', { name: /Owner evidence notes/ }).click();
-const openUploadDialog = (page: Page) => page.getByRole('button', { name: 'Upload', exact: true }).click();
+const openUploadDialog = (page: Page) => page.locator('.v3-lib-tools').getByRole('button', { name: 'Upload', exact: true }).click();
 const openGrantsDialog = (page: Page) => page.getByRole('button', { name: 'Access grants' }).click();
 
 const ownerFailureJourneys: Array<{
@@ -156,9 +156,10 @@ const ownerFailureJourneys: Array<{
 }> = [
   { failure: 'documents', emptyCopy: 'No files yet.' },
   { failure: 'jobs', emptyCopy: 'No import jobs yet.', activate: openUploadDialog },
-  { failure: 'detail', emptyCopy: 'No files yet.', activate: openDocument },
-  { failure: 'revisions', emptyCopy: 'No files yet.', activate: openDocument },
-  { failure: 'preview', emptyCopy: 'No files yet.', activate: openDocument },
+  // The document list is not empty in these three, so each names the copy its own surface would show in place of the denial.
+  { failure: 'detail', emptyCopy: 'Select a document to see its content', activate: openDocument },
+  { failure: 'revisions', emptyCopy: 'No rollback versions yet.', activate: openDocument },
+  { failure: 'preview', emptyCopy: 'Loading source image...', activate: openDocument },
   // v3 fix: no 'graph' journey. The personal knowledge graph lane (GET /knowledge/personal/graph) was removed by the v3 design:
   // the 资料 page has four tabs (Results / My files / Waiting for you / Company knowledge) and no graph surface, and nothing in
   // the member app calls knowledgeApi.myPersonalGraph any more.
@@ -650,18 +651,19 @@ for (const screenshotCase of noviceScreenshotCases) {
     await page.setViewportSize(screenshotCase.viewport);
     await bootstrapOwnerKnowledge(page, { empty: true, jobs: [mediaImportJob], theme: screenshotCase.theme });
     // v3 fix: the first screen is "My files": an import-jobs banner plus the header Search and Upload buttons (the search box and the
-    // job rows are behind them now). The failure explanation is in the import-jobs dialog, which the screenshot captures open.
+    // job rows are behind them now). First-screen novice actions stay reachable in every layout.
     await expect(page.getByText('import job(s) in progress or needing attention', { exact: false })).toBeVisible();
-    // First-screen novice actions stay reachable in every layout.
     await expect(searchToggle(page)).toBeVisible();
     await expect(page.locator('.v3-lib-tools').getByRole('button', { name: 'Upload', exact: true })).toBeVisible();
+    await expect(page).toHaveScreenshot(screenshotCase.name);
+
+    // v3 fix: the failure explanation used to be on the first screen; v3 puts it one click away, in the import-jobs dialog, below the
+    // upload forms. toBeVisible() passes for an element below the fold, so also require that it can be brought into the viewport.
     await openImportJobs(page);
     await expect(page.getByText('voice-memo.mp3')).toBeVisible();
     const explanation = page.getByText('administrator may need to enable media processing', { exact: false });
     await expect(explanation).toBeVisible();
-    // v3 fix: the job rows sit below the upload forms in the dialog, outside the first 720px. toBeVisible() passes for an element
-    // below the fold, so scroll the explanation into view first: the baseline must show it readable, as a user scrolling to it sees it.
     await explanation.scrollIntoViewIfNeeded();
-    await expect(page).toHaveScreenshot(screenshotCase.name);
+    await expect(explanation).toBeInViewport();
   });
 }

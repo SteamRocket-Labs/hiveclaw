@@ -7,8 +7,9 @@ import { useOpenConversationWaitingStore } from '../../stores/openConversationWa
 import type { RuntimePhase } from './chatRuntime';
 import { useSidebarConversationRefresh } from './useSidebarConversationRefresh';
 
-// v3 w3 (round 3): a real session says whose it is (SessionOut.user_id); the fact is only published for the member's own.
-const ownSession = { id: 'session-1', agent_id: 'agent-1', user_id: 'member', audience_kind: 'direct', operator_view: false } as never;
+// v3 w3 (round 3): the fact is only published for the member's own conversation, and only the server can say that: every session
+// the server returns carries is_current_user_session (chat_sessions._session_view_flags), computed for the logged-in user.
+const ownSession = { id: 'session-1', agent_id: 'agent-1', user_id: 'member', is_current_user_session: true, audience_kind: 'direct', operator_view: false } as never;
 const waiting = () => useOpenConversationWaitingStore.getState().waiting;
 const props = (userId: string | undefined, phase: RuntimePhase) => ({ userId, phase });
 
@@ -51,9 +52,7 @@ it('leaves a newer conversation\'s fact alone when an older one clears', () => {
 
 it('does not lose a wait that starts before the user is known (finding 7)', () => {
   const { rerender } = mount(props(undefined, 'awaiting_approval'));
-  // v3 w3 (round 3): the fact now says whose conversation it is, so it needs the user. Until then nothing is published, and it
-  // is published as soon as the user is known: the wait is not lost (it was published at once before this round).
-  expect(waiting()).toBeNull();
+  expect(waiting()).toEqual({ agentId: 'agent-1', sessionId: 'session-1' });
   rerender(props('member', 'awaiting_approval'));
   expect(waiting()).toEqual({ agentId: 'agent-1', sessionId: 'session-1' });
 });
@@ -65,7 +64,7 @@ it('does not lose a run\'s end that is reached before the user is known: the rea
   expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['sidebar-conversations', 'member'] });
 });
 
-// v3 w3 (round 3): the fact is for the member's own conversation only.
+// v3 w3 (round 3): the fact is for the member's own conversation only, as the server says it (is_current_user_session).
 const waitingSession = { id: 'session-7', agent_id: 'agent-1', audience_kind: 'direct', operator_view: false };
 
 it('publishes nothing for another member\'s waiting session that an admin opened (new finding 2)', () => {
@@ -84,11 +83,17 @@ it('publishes nothing for a placeholder session that names no owner, whatever co
   expect(waiting()).toBeNull();
 });
 
-it('publishes for the member\'s own session, named by user_id or, when user_id is absent, by is_current_user_session', () => {
-  const byUser = mount(props('member', 'awaiting_approval'), { ...waitingSession, user_id: 'member' });
-  expect(waiting()).toEqual({ agentId: 'agent-1', sessionId: 'session-7' });
-  byUser.unmount();
+it('publishes nothing for the placeholder the honey line opens, although the client stamped the member as its user_id (new finding 1)', () => {
+  // selectBranchSession (AgentDetail.tsx:965-979) for a session that is not loaded yet, e.g. a colleague's conversation opened from the
+  // honey line: the page's colleague as agent_id and the member as user_id, both written by the client; the server has not said it is theirs.
+  mount(props('member', 'awaiting_approval'), { id: 'child-session', agent_id: 'parent-agent', user_id: 'member', title: 'Branch',
+    source_channel: 'web', listed_surface: 'chat' });
   expect(waiting()).toBeNull();
-  mount(props('member', 'awaiting_approval'), { ...waitingSession, is_current_user_session: true });
+});
+
+it('publishes for the member\'s own session, which the server marks as theirs', () => {
+  const view = mount(props('member', 'awaiting_approval'), { ...waitingSession, user_id: 'member', is_current_user_session: true });
   expect(waiting()).toEqual({ agentId: 'agent-1', sessionId: 'session-7' });
+  view.unmount();
+  expect(waiting()).toBeNull();
 });

@@ -254,11 +254,12 @@ describe('WorkspaceDigitalEmployeesSection', () => {
   it('hidden item 15: gives an admin an entry to a colleague’s conversations that opens the existing admin session browser, and says viewing is audited', () => {
     const markup = renderToStaticMarkup(<WorkspaceDigitalEmployeesSection selectedTenantId="tenant-1" />);
 
-    const active = markup.split('AI Product Manager')[1].split('</tr>')[0];
+    // v3 w2: the name cell now also carries the full name as a title attribute (words slice), so cut the row at the visible name text.
+    const active = markup.split('>AI Product Manager</b>')[1].split('</tr>')[0];
     expect(active).toContain('View conversations');
     expect(active).toContain('href="/agents/agent-1?manage=true#chat"');
     expect(active).toContain('href="/agents/agent-1"'); // Detail is unchanged
-    const inactive = markup.split('Resting analyst')[1].split('</tr>')[0];
+    const inactive = markup.split('>Resting analyst</b>')[1].split('</tr>')[0];
     expect(inactive).toContain('href="/agents/inactive-employee?manage=true#chat"');
     // the protected system employee has no entry
     const protectedRow = markup.split('href="/agents/hr-agent-1"')[1].split('</tr>')[0];

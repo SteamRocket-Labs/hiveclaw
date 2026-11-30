@@ -74,11 +74,19 @@ const states: State[] = [
   {
     name: 'fail-s3', scenario: 'fail',
     act: async (page) => { await page.getByTestId('failure-open-record').click(); },
-    ready: async (page) => { await expect(page.getByTestId('detailed-record-drawer')).toBeVisible(); },
+    ready: async (page) => {
+      await expect(page.getByTestId('detailed-record-drawer')).toBeVisible();
+      // v3 fix: the failure scenario is native Session V2; the refused read shows a cross, not a green tick.
+      await expect(page.locator('[data-testid="detailed-record-drawer"] [data-state="bad"]')).toHaveCount(1);
+    },
   },
   {
     name: 'fail-s2', scenario: 'fail',
-    ready: async (page) => { await expect(page.getByTestId('failure-follow-up')).toBeVisible(); },
+    ready: async (page) => {
+      await expect(page.getByTestId('failure-follow-up')).toBeVisible();
+      // v3 fix: one step really finished (the platform's own load_skill and the failed read do not count).
+      await expect(page.getByTestId('failure-follow-up')).toContainText('已完成 1 步');
+    },
   },
   {
     name: 'approve-s1', scenario: 'approve-waiting', dark: true,

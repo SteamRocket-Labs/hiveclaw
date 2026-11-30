@@ -91,6 +91,72 @@ export function toolStep(sequence: number, name: string, args: Json, opts: { dur
   };
 }
 
+// ---- native Session V2 events (what the member's transcript endpoint returns for a real run) ----
+
+const RUN_ID = '9e57a9e7-0000-4000-8000-000000000030';
+const SESSION_SCOPE = { level: 'session', session_id: SESSION_ID, thread_id: SESSION_ID };
+const RUN_SCOPE = { level: 'run', session_id: SESSION_ID, thread_id: SESSION_ID, turn_id: 'turn-1', run_id: RUN_ID };
+const ROUND_SCOPE = { ...RUN_SCOPE, level: 'round', round_id: 'round-1' };
+
+function nativeEvent(sequence: number, over: Json): Json {
+  return {
+    schema: 'hive.session_event', schema_version: 2, event_id: `00000000-0000-4000-9000-${String(sequence).padStart(12, '0')}`,
+    sequence, tenant_id: '00000000-0000-4000-a000-000000000001', scope: ROUND_SCOPE,
+    actor: { type: 'tool' }, visibility: { audience: 'direct_user' },
+    occurred_at: time(sequence), persisted_at: time(sequence), ...over,
+  };
+}
+
+/** The member's own message as a native event (backend human_input.accepted). */
+export const nativeUser = (sequence: number, text: string): Json => nativeEvent(sequence, {
+  item_id: `input-${sequence}`, item_kind: 'human_input', kind: 'human_input.accepted', lifecycle: 'accepted',
+  payload_schema: 'hive.session.payload.human_input.accepted.v2', scope: SESSION_SCOPE, actor: { type: 'user', id: USER_ID },
+  payload: { content_parts: [{ type: 'text', text }] },
+});
+
+/**
+ * One tool call as the member view stores it (session_tool_runtime.py + session_event_contract.py): a started call that
+ * names the tool, the settled call with its outcome, and the result whose typed member_summary replaces the raw
+ * content. The member view never carries arguments. Returns three events starting at `sequence`.
+ */
+export function nativeToolCall(sequence: number, toolName: string, outcome: 'success' | 'failed' | 'denied',
+  memberSummary?: Json, extra: Json = {}): Json[] {
+  const invocation = `00000000-0000-4000-b000-${String(sequence).padStart(12, '0')}`;
+  const callItem = `00000000-0000-4000-c000-${String(sequence).padStart(12, '0')}`;
+  const state = outcome === 'success' ? 'done' : 'not_done';
+  return [
+    nativeEvent(sequence, {
+      item_id: callItem, item_kind: 'tool_call', kind: 'tool_call.started', lifecycle: 'started', invocation_id: invocation,
+      payload_schema: 'hive.session.payload.tool_call.started.v2',
+      payload: { tool_name: toolName, invocation_id: invocation, args_hash: `sha256:${sequence}`, effect_state: 'prepared_not_started' },
+    }),
+    nativeEvent(sequence + 1, {
+      item_id: callItem, item_kind: 'tool_call', kind: 'tool_call.completed', lifecycle: 'completed', invocation_id: invocation,
+      payload_schema: 'hive.session.payload.tool_call.completed.v2',
+      payload: { invocation_id: invocation, outcome, retryable: false },
+    }),
+    nativeEvent(sequence + 2, {
+      item_id: `00000000-0000-4000-d000-${String(sequence).padStart(12, '0')}`, item_kind: 'tool_result', kind: 'tool_result.completed',
+      lifecycle: 'completed', invocation_id: invocation, payload_schema: 'hive.session.payload.tool_result.completed.v2',
+      payload: {
+        invocation_id: invocation, tool_name: toolName, outcome, retryable: false, content: '', result: '',
+        ...(memberSummary ? { member_summary: { state, ...memberSummary } } : {}),
+        ...extra,
+      },
+    }),
+  ];
+}
+
+/** The run's terminal failure (backend runtime_failure.recorded). */
+export const nativeRuntimeFailure = (sequence: number): Json => nativeEvent(sequence, {
+  item_id: `failure-${sequence}`, item_kind: 'runtime_failure', kind: 'runtime_failure.recorded', lifecycle: 'recorded', scope: RUN_SCOPE,
+  actor: { type: 'runtime' }, payload_schema: 'hive.session.payload.runtime_failure.recorded.v2',
+  // runtimeFailurePresentation maps a timeout to its own sentence only when the delivery state is unknown.
+  payload: { status: 'failed', terminal_reason: 'timeout', failure_code: 'timeout', delivery_state: 'unknown', retryable: false,
+    requires_user_decision: true },
+  display: { title: 'Run failed' },
+});
+
 export const permissionRequest = (sequence: number): Json => ({
   id: itemId(sequence),
   sequence,
@@ -122,14 +188,6 @@ export const permissionDecision = (sequence: number, action: 'allow_once' | 'all
   // The replay finds the request to retire through the event's own id (as the backend sends it).
   metadata: { status: 'succeeded', permission_request_id: 'perm-plaza-1' },
   created_at: '2026-11-29T14:02:00',
-});
-
-export const runtimeFailure = (sequence: number): Json => canonical(sequence, {
-  item_type: 'error', actor_type: 'system', event_type: 'runtime_failure', type: 'runtime_failure', role: 'system',
-  item_status: 'failed', content: '', item_data: { code: 'timeout', retryable: false },
-  // runtimeFailurePresentation maps a timeout to its own sentence only when the delivery state is unknown.
-  metadata: { status: 'failed', delivery_state: 'unknown' },
-  user_action: { kind: 'retry_turn', label: 'Retry', token: null },
 });
 
 // ---------------------------------------------------------------- scenarios
@@ -257,12 +315,15 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
       assistant(5, '好，先不发。要改哪里直接告诉我。'),
     ],
   },
+  // The failure scenario is native Session V2 end to end (the real path): a bookkeeping step, one read that worked, one
+  // that did not, then the run's failure. The failure card must count one finished step, not three.
   fail: {
     transcript: [
-      user(1, '把在线表格「华东回款」里本月的回款汇总一下'),
-      toolStep(2, 'sheets.find', { query: '华东回款' }, { durationMs: 600 }),
-      toolStep(3, 'sheets.read', { target: 'sheet=本月 range=A1:H200' }, { durationMs: 120000, failed: true, result: 'upstream_timeout' }),
-      runtimeFailure(4),
+      nativeUser(1, '把在线表格「华东回款」里本月的回款汇总一下'),
+      ...nativeToolCall(2, 'load_skill', 'success'),
+      ...nativeToolCall(5, 'read_file', 'success', { kind: 'file_read', filename: '本月回款.xlsx' }),
+      ...nativeToolCall(8, 'read_file', 'failed', { kind: 'file_read', filename: '华东回款.xlsx' }),
+      nativeRuntimeFailure(11),
     ],
   },
   'hire-draft': {

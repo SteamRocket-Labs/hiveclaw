@@ -180,6 +180,43 @@ describe('v3 detailed record on the native Session V2 shape', () => {
   });
 });
 
+/**
+ * The production member view (session_tool_runtime.py + session_event_contract.py): a started call that names the tool,
+ * the settled call with its outcome, and a result whose typed member_summary replaces the raw content. The member view
+ * never carries arguments, so what a step touched is the summary's file name or host.
+ */
+function memberViewCall(index: number, toolName: string, outcome: string, summary?: Record<string, unknown>): ChatTranscriptEventPayload[] {
+  const invocation = `inv-${index}`;
+  const sequence = index * 3 - 2;
+  return [
+    nativeEvent(sequence, { item_id: `call-${index}`, invocation_id: invocation, kind: 'tool_call.started', lifecycle: 'started',
+      payload_schema: 'hive.session.payload.tool_call.started.v2',
+      payload: { tool_name: toolName, invocation_id: invocation, args_hash: `sha256:${index}` } }),
+    nativeEvent(sequence + 1, { item_id: `call-${index}`, invocation_id: invocation, kind: 'tool_call.completed', lifecycle: 'completed',
+      payload_schema: 'hive.session.payload.tool_call.completed.v2', payload: { invocation_id: invocation, outcome } }),
+    nativeEvent(sequence + 2, { item_id: `result-${index}`, item_kind: 'tool_result', kind: 'tool_result.completed', invocation_id: invocation,
+      payload_schema: 'hive.session.payload.tool_result.completed.v2',
+      payload: { invocation_id: invocation, tool_name: toolName, outcome, content: '', result: '',
+        ...(summary ? { member_summary: { state: outcome === 'success' ? 'done' : 'not_done', ...summary } } : {}) } }),
+  ];
+}
+
+describe('v3 detailed record on the production member view (no arguments, typed member_summary)', () => {
+  const memberMessages = () => hydrateSessionTranscriptEvents([
+    ...memberViewCall(1, 'load_skill', 'success'),
+    ...memberViewCall(2, 'read_file', 'success', { kind: 'file_read', filename: 'sales.csv' }),
+    ...memberViewCall(3, 'read_file', 'failed', { kind: 'file_read', filename: 'east.xlsx' }),
+    ...memberViewCall(4, 'web_fetch', 'denied', { kind: 'web_fetch', host: 'example.com' }),
+  ], 0).messages;
+
+  it('marks the failed and the refused step, names what each touched, and counts one finished step', () => {
+    const messages = memberMessages();
+    expect(recordRows(messages).map((row) => [row.tool, row.source, row.state])).toEqual([
+      ['load_skill', '', 'ok'], ['read_file', 'sales.csv', 'ok'], ['read_file', 'east.xlsx', 'bad'], ['web_fetch', 'example.com', 'bad']]);
+    expect(stepsDoneBefore([user, ...messages], messages.length + 1)).toBe(1);
+  });
+});
+
 describe('v3 detailed record keeps what a step touched safe on the legacy shape too', () => {
   it('shows the host of a fetched address, never its query string, and never a command or body text', () => {
     const rows = recordRows([

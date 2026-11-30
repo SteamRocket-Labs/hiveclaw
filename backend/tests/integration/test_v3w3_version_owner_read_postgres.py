@@ -163,23 +163,30 @@ async def _seed_source(n, owner_sessionmaker, tmp_path, scenario):
     return {"source_kind": "knowledge_document", "source_id": str(document.id), "source_version": digest}, remove, tamper
 
 
-@pytest.fixture(params=["withdrawn_upload", "revoked_grant", "deleted_workspace_source"])
-async def derived(request, native_workspace, owner_sessionmaker, tmp_path):  # noqa: F811
-    """The owner's private-session report, saved as v1 and v2, both pinned to one recorded source."""
+SCENARIOS = ["withdrawn_upload", "revoked_grant", "deleted_workspace_source"]
+
+
+async def _derive(scenario, n, owner_sessionmaker, tmp_path, *, root):
+    """The owner's report, saved as v1 and v2, both pinned to one recorded source.
+
+    root=True is a report made in the owner's private session. root=False is a file the owner brought in outside any
+    conversation (upload, PUT files/content, /office/create: the manifest has no root session) that the owner's private
+    session then edits with the upload as input; that edit does not give the file a root (allow_owner_rebind=False).
+    """
     from app.models.organization_identity import ContentInputReceipt
     from app.services.content_input_receipts import record_workspace_receipt
     from app.services.workspace_receipt_versions import capture_receipt_version
     from app.services.workspace_resource_authority import register_workspace_path
 
-    n = native_workspace
-    dependency, remove, tamper = await _seed_source(n, owner_sessionmaker, tmp_path, request.param)
+    dependency, remove, tamper = await _seed_source(n, owner_sessionmaker, tmp_path, scenario)
     target = n.root / PATH
     receipts, previous = [], None
     for body in BODIES:
         target.write_text(body)
         async with owner_sessionmaker() as db:
             await register_workspace_path(db, tenant_id=n.tenant, agent_id=n.agent, path=PATH, owner_user_id=n.user,
-                root_session_id=n.session, source="fixture", content_hash=_digest(body))
+                root_session_id=n.session if root or previous is not None else None, source="fixture",
+                content_hash=_digest(body))
             if previous is not None:
                 previous = await db.get(ContentInputReceipt, previous.id)
             receipt = record_workspace_receipt(db, n.tenant, n.agent, PATH, _digest(body), previous,
@@ -188,12 +195,32 @@ async def derived(request, native_workspace, owner_sessionmaker, tmp_path):  # n
         capture_receipt_version(n.agent, PATH, receipt)
         receipts.append(receipt)
         previous = receipt
+    if not root:
+        from app.models.workspace_resource import WorkspaceResourceManifest
+        from sqlalchemy import select
+
+        async with owner_sessionmaker() as db:
+            manifest = (await db.execute(select(WorkspaceResourceManifest).where(
+                WorkspaceResourceManifest.agent_id == n.agent, WorkspaceResourceManifest.path == PATH))).scalar_one()
+            assert manifest.root_session_id is None and manifest.owner_user_id == n.user
     history = await n.client.get(f"/agents/{n.agent}/files/versions", params={"path": PATH})
     assert history.status_code == 200, history.text
     by_hash = {item["content_hash"]: item["version_id"] for item in history.json()["versions"]}
-    return SimpleNamespace(n=n, scenario=request.param, dependency=dependency, remove=remove, tamper=tamper,
+    return SimpleNamespace(n=n, scenario=scenario, dependency=dependency, remove=remove, tamper=tamper,
         receipts=receipts,
         v1=by_hash[_digest(BODIES[0])], v2=by_hash[_digest(BODIES[1])], owner_sessionmaker=owner_sessionmaker)
+
+
+@pytest.fixture(params=SCENARIOS)
+async def derived(request, native_workspace, owner_sessionmaker, tmp_path):  # noqa: F811
+    """The owner's private-session report, saved as v1 and v2, both pinned to one recorded source."""
+    return await _derive(request.param, native_workspace, owner_sessionmaker, tmp_path, root=True)
+
+
+@pytest.fixture(params=SCENARIOS)
+async def derived_no_root(request, native_workspace, owner_sessionmaker, tmp_path):  # noqa: F811
+    """The owner's own file with no root conversation, edited later in their private session from the upload."""
+    return await _derive(request.param, native_workspace, owner_sessionmaker, tmp_path, root=False)
 
 
 async def _version(n, version, action, **params):
@@ -368,3 +395,164 @@ async def test_archiving_the_owners_own_material_leaves_the_older_version_open(d
     for version, body in ((derived.v1, BODIES[0]), (derived.v2, BODIES[1])):
         opened = await _version(n, version, "content")
         assert opened.status_code == 200 and opened.json()["content"] == body, opened.text
+
+
+# --- Round 2: who gets the owner read -------------------------------------------------------------------------------
+
+SOURCE_CODE = {"withdrawn_upload": "original_source_access_denied"}
+
+
+async def _assert_source_chain_refuses_the_owner(derived):
+    """The owner is not trusted here: the older version answers as it did on 22e133755 (the source walk refuses)."""
+    expected = SOURCE_CODE.get(derived.scenario, "content_source_access_denied")
+    for action in ("content", "download"):
+        refused = await _version(derived.n, derived.v1, action)
+        assert refused.status_code == 403 and refused.json()["detail"]["code"] == expected, refused.text
+        assert BODIES[0] not in refused.text
+
+
+async def test_owner_opens_an_older_version_of_a_file_that_has_no_root_conversation(derived_no_root):
+    """Upload, PUT files/content, /upload and /office/create bind no conversation; the owner still owns the file."""
+    derived = derived_no_root
+    n = derived.n
+    for version, body in ((derived.v1, BODIES[0]), (derived.v2, BODIES[1])):
+        opened = await _version(n, version, "content")
+        assert opened.status_code == 200 and opened.json()["content"] == body, opened.text
+    await derived.remove()
+    for version, body in ((derived.v1, BODIES[0]), (derived.v2, BODIES[1])):
+        opened = await _version(n, version, "content")
+        assert opened.status_code == 200, opened.text
+        assert opened.json()["content"] == body and opened.json()["content_hash"] == _digest(body)
+        downloaded = await _version(n, version, "download")
+        assert downloaded.status_code == 200 and downloaded.content == body.encode(), downloaded.text
+    current = await n.client.get(f"/agents/{n.agent}/files/content", params={"path": PATH})
+    assert current.status_code == 200 and current.json()["content"] == BODIES[1], current.text
+
+
+async def test_owner_read_of_a_file_with_no_root_conversation_still_needs_the_version_s_own_bytes(derived_no_root):
+    derived = derived_no_root
+    await derived.remove()
+    cached = derived.n.root / f"runtime_artifacts/workspace_content_versions/{derived.receipts[0].id}/files/{PATH.removeprefix('workspace/')}"
+    cached.write_text("Rewritten history")
+    for action in ("content", "download"):
+        refused = await _version(derived.n, derived.v1, action)
+        assert refused.status_code == 503 and refused.json()["detail"]["code"] == "workspace_version_unavailable"
+
+
+async def test_a_scoped_admin_reading_a_members_file_with_no_root_conversation_is_not_the_owner(
+    derived_no_root, owner_sessionmaker,
+):
+    """S5: the administrator reads the source chain; with the source unusable for everyone the read fails."""
+    derived = derived_no_root
+    n = derived.n
+    await derived.remove()
+    await derived.tamper()
+    admin = await _member(n, owner_sessionmaker, role="org_admin")
+    _act_as(n, admin)
+    status, code = ADMIN_WHEN_SOURCE_CHANGED[derived.scenario]
+    for action in ("content", "download"):
+        refused = await _version(n, derived.v1, action)
+        assert refused.status_code == status and refused.json()["detail"]["code"] == code, refused.text
+        assert BODIES[0] not in refused.text
+    _act_as(n, n.user)
+    opened = await _version(n, derived.v1, "content")
+    assert opened.status_code == 200 and opened.json()["content"] == BODIES[0], opened.text
+
+
+async def test_a_business_team_root_conversation_is_not_an_owner_read(derived, owner_sessionmaker):
+    from app.models.chat_session import ChatSession
+    from app.models.organization_identity import BusinessTeam
+
+    n = derived.n
+    await derived.remove()
+    team = uuid.uuid4()
+    async with owner_sessionmaker() as db:
+        db.add(BusinessTeam(id=team, tenant_id=n.tenant, name="Sales team", created_by_user_id=n.user, status="active"))
+        await db.flush()
+        session = await db.get(ChatSession, n.session)
+        session.audience_kind, session.audience_ref = "business_team", team
+        await db.commit()
+    await _assert_source_chain_refuses_the_owner(derived)
+
+
+async def test_a_group_manifest_is_not_an_owner_read_even_when_its_root_session_is_private(derived, owner_sessionmaker):
+    from app.models.workspace_resource import WorkspaceResourceManifest
+    from sqlalchemy import select
+
+    n = derived.n
+    await derived.remove()
+    async with owner_sessionmaker() as db:
+        manifest = (await db.execute(select(WorkspaceResourceManifest).where(
+            WorkspaceResourceManifest.agent_id == n.agent, WorkspaceResourceManifest.path == PATH))).scalar_one()
+        manifest.audience_kind = "group"
+        await db.commit()
+    await _assert_source_chain_refuses_the_owner(derived)
+
+
+@pytest.mark.parametrize("parent", ["group_root", "own_private_root"])
+async def test_a_child_conversation_is_refused_and_not_walked_up_to_its_root(derived, owner_sessionmaker, parent):
+    """A file whose root is a sub-conversation is not the owner's private work, whatever its own root turns out to be."""
+    from app.models.chat_session import ChatSession
+    from app.models.workspace_resource import WorkspaceResourceManifest
+    from sqlalchemy import select
+
+    n = derived.n
+    await derived.remove()
+    child = uuid.uuid4()
+    async with owner_sessionmaker() as db:
+        if parent == "group_root":
+            root = uuid.uuid4()
+            db.add(ChatSession(id=root, agent_id=n.agent, tenant_id=n.tenant, user_id=None, audience_kind="group"))
+            await db.flush()
+        else:
+            root = n.session
+        db.add(ChatSession(id=child, agent_id=n.agent, tenant_id=n.tenant, user_id=n.user, root_session_id=root,
+            parent_session_id=root))
+        await db.flush()
+        manifest = (await db.execute(select(WorkspaceResourceManifest).where(
+            WorkspaceResourceManifest.agent_id == n.agent, WorkspaceResourceManifest.path == PATH))).scalar_one()
+        manifest.root_session_id = child
+        await db.commit()
+    await _assert_source_chain_refuses_the_owner(derived)
+
+
+# A runtime reader never reads a colleague's person-to-person grant, even before it is revoked, so the control read
+# below could not pass for revoked_grant; the two scenarios where the owner's own runtime reader can use the source run.
+@pytest.mark.parametrize("derived", ["withdrawn_upload", "deleted_workspace_source"], indirect=True)
+async def test_a_delegated_colleague_s_runtime_reader_still_refuses_the_removed_source(derived, owner_sessionmaker):
+    """The owner rule is for the browser read of the owner's own file; the runtime reader of a delegation is outward."""
+    from app.database import tenant_scoped_session
+    from app.models.agent import AgentPermission
+    from app.models.chat_session import ChatSession
+    from app.services.content_input_receipts import ContentInputReceiptError, validate_runtime_workspace_receipt
+    from app.services.personal_knowledge_access import AgentRuntimePrincipal
+
+    n = derived.n
+    colleague, colleague_session = await _member(n, owner_sessionmaker), uuid.uuid4()
+    async with owner_sessionmaker() as db:
+        db.add(AgentPermission(agent_id=n.agent, tenant_id=n.tenant, scope_type="user", scope_id=colleague,
+            access_level="use"))
+        db.add(ChatSession(id=colleague_session, agent_id=n.agent, tenant_id=n.tenant, user_id=colleague))
+        await db.commit()
+    receipt = derived.receipts[0]
+    readers = {
+        "owner_interactive": AgentRuntimePrincipal(agent_id=n.agent, requester_user_id=n.user,
+            session_id=str(n.session), purpose="interactive_session"),
+        "delegation_for_owner": AgentRuntimePrincipal(agent_id=n.agent, requester_user_id=n.user,
+            session_id=str(n.session), purpose="a2a_delegation", delegation_id="delegation-v3w3"),
+        "delegated_colleague": AgentRuntimePrincipal(agent_id=n.agent, requester_user_id=colleague,
+            session_id=str(colleague_session), purpose="a2a_delegation", delegation_id="delegation-v3w3"),
+    }
+
+    async def read(name):
+        async with tenant_scoped_session(n.tenant, session_factory=n.app_user_sessionmaker) as db:
+            await validate_runtime_workspace_receipt(db, n.tenant, readers[name], receipt, receipt.content_sha256)
+
+    # Positive control: before the source goes the owner's own runtime reader passes, so the call shape is a working one.
+    await read("owner_interactive")
+    await derived.remove()
+    for name in readers:
+        with pytest.raises(ContentInputReceiptError) as refused:
+            await read(name)
+        assert refused.value.status_code == 403, (name, refused.value.code)
+        assert refused.value.code.endswith(("_source_access_denied", "_source_changed")), (name, refused.value.code)

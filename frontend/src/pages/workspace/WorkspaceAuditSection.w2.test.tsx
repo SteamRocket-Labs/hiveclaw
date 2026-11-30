@@ -59,11 +59,12 @@ describe('WorkspaceAuditSection actors and action labels (v3 w2 item 5)', () => 
     mocks.security.mockResolvedValue({
       items: [
         {
+          // backend/app/tools/governance_resolver.py:383-392: actor_type 'system' (actor_id even carries an employee id).
           id: 'sec-sys-1',
-          event_type: 'memory.dream_queued',
+          event_type: 'governance_hook.malformed',
           actor_type: 'system',
-          actor_id: null,
-          action: 'enqueue_dream_runtime_task',
+          actor_id: 'bot-1',
+          action: 'governance_hook_skipped',
           created_at: '2026-11-29T10:25:00Z',
           details: {},
         },
@@ -85,7 +86,7 @@ describe('WorkspaceAuditSection actors and action labels (v3 w2 item 5)', () => 
     expect(rows[0]!.textContent).toContain('系统');
     expect(rows[0]!.textContent).not.toContain('未知成员');
 
-    // Row 1: system security event -> 系统, plain label
+    // Row 1: a genuine system writer (actor_type 'system', no actor_id) -> 系统, never 未知成员
     expect(rows[1]!.textContent).toContain('系统');
     expect(rows[1]!.textContent).not.toContain('未知成员');
     expect(rows[1]!.textContent).not.toContain('操作记录');
@@ -93,6 +94,72 @@ describe('WorkspaceAuditSection actors and action labels (v3 w2 item 5)', () => 
     // Row 2: non-empty unknown user_id -> stays 未知成员, action has plain label
     expect(rows[2]!.textContent).toContain('未知成员');
     expect(rows[2]!.textContent).toContain('修改行动边界');
+  });
+
+  it('names the digital employee for rows its own runtime wrote (actor_type agent), never 未知成员', async () => {
+    mocks.users.mockResolvedValue([{ id: 'admin-1', display_name: 'test123admin', email: 'admin@example.com' }]);
+    mocks.logs.mockResolvedValue([
+      {
+        id: 'hb-1',
+        user_id: null,
+        agent_id: 'bot-1',
+        agent_name: '[E2E] 第二十一轮助手',
+        action: 'heartbeat_fire',
+        created_at: '2026-11-29T10:28:46Z',
+        details: {},
+      },
+    ]);
+    mocks.security.mockResolvedValue({
+      items: [
+        {
+          // backend/app/services/dream_runtime.py:179-186: actor_type 'agent', actor_id = the employee id.
+          id: 'sec-agent-1',
+          event_type: 'memory.dream_queued',
+          severity: 'info',
+          actor_type: 'agent',
+          actor_id: 'bot-1',
+          action: 'enqueue_dream_runtime_task',
+          resource_type: 'runtime_task',
+          resource_id: 'task-1',
+          created_at: '2026-11-29T10:25:00Z',
+          details: { dream_mode: 'light' },
+        },
+        {
+          // backend/app/tools/governance.py:1783-1787: capability.denied, same actor shape, an employee this page has no name for.
+          id: 'sec-agent-2',
+          event_type: 'capability.denied',
+          severity: 'warn',
+          actor_type: 'agent',
+          actor_id: 'bot-unseen',
+          action: 'capability_denied',
+          resource_type: 'tool',
+          resource_id: null,
+          created_at: '2026-11-29T10:20:00Z',
+          details: { tool: 'send_email', capability: 'external_send' },
+        },
+      ],
+    });
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { container } = render(
+      <QueryClientProvider client={qc}>
+        <WorkspaceAuditSection selectedTenantId="tenant-1" />
+      </QueryClientProvider>,
+    );
+
+    await screen.findByText('定期工作');
+    const rows = Array.from(container.querySelectorAll('tbody tr'));
+    expect(rows).toHaveLength(3);
+
+    // The employee's own name when the page already has it (the heartbeat row carries agent_name for bot-1).
+    expect(rows[1]!.textContent).toContain('操作人：[E2E] 第二十一轮助手');
+    expect(rows[1]!.textContent).not.toContain('未知');
+    expect(rows[1]!.textContent).not.toContain('系统');
+
+    // An employee the page cannot name reads 数字员工, not 未知成员 and not a repeated 未知数字员工 line.
+    expect(rows[2]!.textContent).toContain('操作人：数字员工');
+    expect(rows[2]!.textContent).not.toContain('未知');
+    expect(rows[2]!.textContent).not.toContain('系统');
   });
 
   it('maps real backend audit action codes and security event types to plain Chinese labels while falling back safely for unknown codes', async () => {

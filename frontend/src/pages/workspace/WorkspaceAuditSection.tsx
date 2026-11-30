@@ -201,6 +201,8 @@ export default function WorkspaceAuditSection({ selectedTenantId }: WorkspaceAud
     configure_capability: t('enterprise.audit.capabilityConfigured', 'Capability settings updated'),
     'capability.denied': t('enterprise.audit.checkBlocked', 'Action blocked by policy'),
     'governance_hook.denied': t('enterprise.audit.checkBlocked', 'Action blocked by policy'),
+    'governance_hook.malformed': t('enterprise.audit.checkSkipped', 'Automatic check skipped because its setup is invalid'),
+    governance_hook_skipped: t('enterprise.audit.checkSkipped', 'Automatic check skipped because its setup is invalid'),
     enqueue_dream_runtime_task: t('enterprise.audit.memoryMaintenance', 'Background memory maintenance'),
     'memory.dream_queued': t('enterprise.audit.memoryMaintenance', 'Background memory maintenance'),
     memory_consolidation_stalled: t('enterprise.audit.memoryMaintenance', 'Background memory maintenance'),
@@ -232,13 +234,21 @@ export default function WorkspaceAuditSection({ selectedTenantId }: WorkspaceAud
       .map((event) => ({
         ...event,
         id: `security:${event.id}`,
-        user_id: event.actor_id || undefined,
+        // actor_type 'agent' rows (dream_runtime.py:179-186, governance.py:1783-1787) carry the employee id in actor_id,
+        // not a member id: keep it as agent_id so it is never looked up as a member.
+        user_id: event.actor_type === 'agent' ? undefined : event.actor_id || undefined,
         actor_type: event.actor_type || undefined,
         event_type: event.event_type || undefined,
-        agent_id: event.action === 'restore_agent' ? event.resource_id || undefined : undefined,
+        agent_id: event.actor_type === 'agent'
+          ? event.actor_id || undefined
+          : event.action === 'restore_agent' ? event.resource_id || undefined : undefined,
         agent_name: typeof event.details.name === 'string' ? event.details.name : undefined,
       })),
   ].sort((left, right) => Date.parse(right.created_at) - Date.parse(left.created_at));
+
+  // Names the page already has for digital employees, from the rows that carry agent_name.
+  const employeeNames = new Map<string, string>();
+  for (const log of auditLogs) if (log.agent_id && log.agent_name) employeeNames.set(log.agent_id, log.agent_name);
 
   const filteredAuditLogs = combinedAuditLogs.filter((log) => {
     const isBackground = log.actor_type === 'system'
@@ -259,11 +269,17 @@ export default function WorkspaceAuditSection({ selectedTenantId }: WorkspaceAud
     const failed = details.success === false || ['failed', 'error', 'denied'].includes(details.status) || log.action.endsWith('_error');
     const completed = management || details.success === true || ['completed', 'succeeded', 'success'].includes(details.status);
     const title = resolveActionTitle(log);
-    const isSystemActor = log.actor_type === 'system' || (!log.user_id && log.actor_type !== 'user');
-    const actor = isSystemActor
-      ? t('enterprise.audit.systemActor', 'System')
-      : t('enterprise.audit.actor', 'By {{name}}', { name: userName(log.user_id) });
-    const employee = log.agent_id ? (log.agent_name || t('enterprise.audit.unknownEmployee', 'Unknown digital employee')) : '';
+    const byEmployee = log.actor_type === 'agent';
+    const isSystemActor = !byEmployee && (log.actor_type === 'system' || (!log.user_id && log.actor_type !== 'user'));
+    const actor = byEmployee
+      ? t('enterprise.audit.actor', 'By {{name}}', {
+        name: employeeNames.get(log.agent_id || '') || t('enterprise.audit.digitalEmployee', 'Digital employee'),
+      })
+      : isSystemActor
+        ? t('enterprise.audit.systemActor', 'System')
+        : t('enterprise.audit.actor', 'By {{name}}', { name: userName(log.user_id) });
+    // An employee that acted itself is already named in the actor line; the second line is for rows about an employee.
+    const employee = log.agent_id && !byEmployee ? (log.agent_name || t('enterprise.audit.unknownEmployee', 'Unknown digital employee')) : '';
     let detailText = '';
     if (log.action === 'user:offboarded') {
       detailText = alreadyInactive

@@ -145,6 +145,7 @@ const scenarios: Scenario[] = [
       await expect(note).toHaveCount(1);
       await expect(note).toContainText('已记住：你在市场部，报销走部门预算');
       await expect(note.getByRole('link', { name: '改' })).toHaveAttribute('href', /\/agents\/[^/]+\/settings\/rules$/);
+      await expect(note.getByRole('button', { name: '忘掉' })).toBeVisible();
     },
   },
 ];
@@ -280,3 +281,61 @@ test('fail-s1 keep waiting returns to the live line', async ({ page }) => {
   await expect(card).toHaveCount(0);
   await expect(page.getByTestId('run-live-line')).toBeVisible();
 });
+
+// v3 w4: an updated/merged memory shows the remembered line with 改 and 忘掉, survives reload,
+// and clicking 忘掉 deletes that updated memory through the member endpoint.
+for (const viewport of viewports) {
+  test(`memory-update 更新后记住并可忘掉 ${viewport.name}`, async ({ page }) => {
+    const deletedUrls: string[] = [];
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+    page.on('pageerror', (error) => process.stderr.write(`[messages] page error: ${error.message}\n`));
+    const mock = await mockMemberApp(page, { theme: 'light' });
+    await mockMessageState(page, 'memory-update');
+    await page.route(/\/api\/enterprise\/memory\/agents\/[^/]+\/my-entries\/[^/]+$/, async (route) => {
+      if (route.request().method() === 'DELETE') {
+        deletedUrls.push(route.request().url());
+        if (deletedUrls.length === 1) {
+          await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ deleted: true }) });
+        } else {
+          await route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ detail: 'Memory entry not found' }) });
+        }
+        return;
+      }
+      await route.fallback();
+    });
+    await page.goto(mock.paths.conversation);
+    await page.getByTestId('session-workbench').waitFor({ timeout: 90_000 });
+    const note = page.getByTestId('run-memory-note');
+    await expect(note).toHaveCount(1);
+    await expect(note).toContainText('已记住：写周报先放日期区间，再放结论');
+    await expect(note).not.toContainText('原始参数文本');
+    await expect(note.getByRole('link', { name: '改' })).toHaveAttribute('href', /\/agents\/[^/]+\/settings\/rules$/);
+    await expect(note.getByRole('button', { name: '忘掉' })).toBeVisible();
+    await noInternals(page);
+    await page.waitForLoadState('networkidle');
+    await page.screenshot({ path: `${OUT_DIR}/memory-update-${viewport.name}.png` });
+
+    // Reopen the conversation from stored transcript events: the line stays.
+    await page.reload();
+    await page.getByTestId('session-workbench').waitFor({ timeout: 90_000 });
+    const reloadedNote = page.getByTestId('run-memory-note');
+    await expect(reloadedNote).toContainText('已记住：写周报先放日期区间，再放结论');
+    await reloadedNote.getByRole('button', { name: '忘掉' }).click();
+    await expect(reloadedNote).toHaveAttribute('data-state', 'forgotten');
+    await expect(reloadedNote).toContainText('已忘掉：写周报先放日期区间，再放结论');
+    expect(deletedUrls).toHaveLength(1);
+    expect(deletedUrls[0]).toMatch(/\/api\/enterprise\/memory\/agents\/[^/]+\/my-entries\/memory-weekly-updated$/);
+
+    // After another reload, clicking 忘掉 on the already-removed entry gets 404 and states so honestly.
+    await page.reload();
+    await page.getByTestId('session-workbench').waitFor({ timeout: 90_000 });
+    const staleNote = page.getByTestId('run-memory-note');
+    await staleNote.getByRole('button', { name: '忘掉' }).click();
+    await expect(staleNote).toHaveAttribute('data-state', 'gone');
+    await expect(staleNote).toContainText('这条已经改过或删掉了');
+    await expect(staleNote).not.toContainText('已忘掉');
+    await expect(staleNote.getByRole('button', { name: '忘掉' })).toHaveCount(0);
+    expect(mock.unmocked, 'every /api request of this screen should be mocked').toEqual([]);
+  });
+}

@@ -23,6 +23,8 @@ import {
   IconTool,
 } from '@tabler/icons-react';
 
+import { ApiError } from '../../api/core';
+import { memoryApi } from '../../api/domains/memory';
 import MarkdownRenderer from '../../components/MarkdownRenderer';
 import { assistantReplyForDisplay } from './CanonicalCardAssistantSupplement';
 import { toolStepLabel as localizedToolName } from './toolStepLabel';
@@ -419,15 +421,27 @@ function stepNarration(step: RunStepSnapshot): string {
   return step.kind === 'reasoning' ? proseText(step) : '';
 }
 
-/** A saved memory the member can see: a finished step whose result carries the backend's typed
- * `remembered` field (only a successful save_memory result does). A rejected, held, skipped or
- * failed save has none; the step's arguments and the receipt's words never prove a save (X3b ruling). */
-function savedMemoryText(step: RunStepSnapshot): string | null {
-  const remembered = (step.details as { remembered?: { text?: unknown } } | null)?.remembered;
+interface RememberedMemoryNote {
+  text: string;
+  memoryId?: string;
+  agentId?: string;
+}
+
+/** A saved or updated memory the member can see: a finished step whose result carries the backend's typed
+ * `remembered` field (only a successful memory write/update result does). A rejected, held, skipped or
+ * failed write has none; the step's arguments and the receipt's words never prove a save (X3b ruling). */
+function savedMemory(step: RunStepSnapshot): RememberedMemoryNote | null {
+  const remembered = (step.details as {
+    remembered?: { text?: unknown; memoryId?: unknown; agentId?: unknown };
+  } | null)?.remembered;
   if (step.status !== 'done' || typeof remembered?.text !== 'string') return null;
   const text = remembered.text.trim().replace(/\s+/g, ' ');
   if (!text) return null;
-  return text.length > 120 ? `${text.slice(0, 119)}…` : text;
+  return {
+    text: text.length > 120 ? `${text.slice(0, 119)}…` : text,
+    memoryId: typeof remembered.memoryId === 'string' && remembered.memoryId.trim() ? remembered.memoryId : undefined,
+    agentId: typeof remembered.agentId === 'string' && remembered.agentId.trim() ? remembered.agentId : undefined,
+  };
 }
 
 /** The same call with the same arguments is one step: the latest attempt wins,
@@ -792,14 +806,74 @@ function StuckCard({ what, elapsed, onWait, onStop, stepsOpen, onToggleSteps }: 
   );
 }
 
-function MemoryNote({ text, agentId }: { text: string; agentId?: string | null }) {
+function MemoryNote({
+  text,
+  agentId,
+  memoryId,
+  viewerOwnsSession = false,
+}: {
+  text: string;
+  agentId?: string | null;
+  memoryId?: string;
+  viewerOwnsSession?: boolean;
+}) {
   const { t } = useTranslation();
+  const queryClient = React.useContext(QueryClientContext) as ReturnType<typeof useQueryClient> | null;
+  const [status, setStatus] = React.useState<'idle' | 'forgetting' | 'forgotten' | 'gone' | 'error'>('idle');
+
+  const handleForget = async () => {
+    if (!viewerOwnsSession || !agentId || !memoryId || status === 'forgetting' || status === 'forgotten' || status === 'gone') return;
+    setStatus('forgetting');
+    try {
+      await memoryApi.deleteOwn(agentId, memoryId);
+      setStatus('forgotten');
+      await Promise.all([
+        queryClient?.invalidateQueries({ queryKey: ['my-bot-memory'] }),
+        queryClient?.invalidateQueries({ queryKey: ['knowledge-overview', agentId] }),
+      ]);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) {
+        setStatus('gone');
+        return;
+      }
+      setStatus('error');
+    }
+  };
+
+  if (status === 'forgotten') {
+    return (
+      <div className="v3-mem is-forgotten" data-testid="run-memory-note" data-state="forgotten">
+        <IconBookmark size={15} stroke={1.75} aria-hidden="true" />
+        <span>{t('v3Messages.memory.forgotten', 'Forgotten: ')}{text}</span>
+      </div>
+    );
+  }
+
   return (
-    <div className="v3-mem" data-testid="run-memory-note">
+    <div className="v3-mem" data-testid="run-memory-note" data-state={status === 'gone' ? 'gone' : undefined}>
       <IconBookmark size={15} stroke={1.75} aria-hidden="true" />
-      <span>
-        {t('v3Messages.memory.saved', 'Remembered: ')}<b>{text}</b>
+      <span className="v3-mem-body">
+        <span>{t('v3Messages.memory.saved', 'Remembered: ')}<b>{text}</b></span>
         {agentId && <Link to={`/agents/${agentId}/settings/rules`}>{t('v3Messages.memory.edit', 'Edit')}</Link>}
+        {viewerOwnsSession && agentId && memoryId && status !== 'gone' && (
+          <button
+            type="button"
+            disabled={status === 'forgetting'}
+            onClick={() => void handleForget()}
+          >
+            {t('v3Messages.memory.forget', 'Forget')}
+          </button>
+        )}
+        {status === 'gone' && (
+          <span className="v3-mem-note" role="status">
+            {t('v3Messages.memory.alreadyGone', 'This memory was already changed or removed.')}
+          </span>
+        )}
+        {status === 'error' && (
+          <span className="v3-mem-error" role="alert">
+            {t('v3Messages.memory.forgetFailed', 'Could not forget this memory. Please try again.')}
+          </span>
+        )}
       </span>
     </div>
   );
@@ -959,8 +1033,8 @@ function RunDisclosureBlockInner({
       ? { ...step, status: 'blocked' as const } : step)
     .filter(stepRenders);
   const memories = processedSteps.flatMap((step) => {
-    const text = savedMemoryText(step);
-    return text ? [{ id: step.id, text }] : [];
+    const memory = savedMemory(step);
+    return memory ? [{ id: step.id, ...memory }] : [];
   });
   const visibleSteps = dedupeSteps(processedSteps).filter((step) => stepShownAsRow(step, detail));
 
@@ -972,7 +1046,15 @@ function RunDisclosureBlockInner({
     ? visibleSteps.find((step) => step.status === 'running' && isToolStep(step)
       && step.startedAt != null && now - Date.parse(step.startedAt) >= STUCK_AFTER_MS)
     : undefined;
-  const memoryNotes = memories.map((memory) => <MemoryNote key={memory.id} text={memory.text} agentId={agentId} />);
+  const memoryNotes = memories.map((memory) => (
+    <MemoryNote
+      key={memory.id}
+      text={memory.text}
+      memoryId={memory.memoryId}
+      agentId={memory.agentId || agentId}
+      viewerOwnsSession={viewerOwnsSession}
+    />
+  ));
   // Runtime-authored progress notes keep their place under a folded process.
   const surfacedNotes = visibleSteps.filter((step) => step.kind === 'commentary' && getRunStepPresentation(step) === 'surface');
   const wrap = (children: React.ReactNode) => (

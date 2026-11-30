@@ -359,7 +359,8 @@ async def test_scoped_memory_update_keeps_internal_source_id_out_of_confirmation
     monkeypatch.setattr(memory, "_record_memory_output", record)
     text = await memory.update_memory(uuid.uuid4(), {"memory_id": "explicit_old", "content": "Use examples"},
         execution_context=SimpleNamespace())
-    assert text == "Updated memory [feedback]: Use examples"
+    # v3 w4: update_memory returns ToolContentEnvelope with remembered metadata, matching save_memory.
+    assert str(text) == "Updated memory [feedback]: Use examples"
     assert captured["entry_id"] == "explicit_new"
 
 
@@ -577,3 +578,182 @@ Discuss memory architecture changes before implementation.
     assert "Submitted T3 job artifact" in patch_result
     assert "Platform Gate committed" in review_result
     assert "wrk_discuss_first" in target.read_text(encoding="utf-8")
+
+
+@pytest.mark.asyncio
+async def test_scoped_memory_update_emits_remembered_metadata_with_stored_text(monkeypatch, tmp_path):
+    from app.tools.handlers import memory
+    from app.tools.result_envelope import ToolContentEnvelope
+
+    stored = SimpleNamespace(
+        status="active",
+        category="feedback",
+        content="周报先放日期区间，再放结论",
+        entry_id="explicit_updated",
+    )
+
+    async def execute(*_args, **_kwargs):
+        return stored
+
+    async def record(_tool, _agent, _args, _context, content, **_kwargs):
+        return content
+
+    monkeypatch.setattr("app.config.get_settings", lambda: SimpleNamespace(AGENT_DATA_DIR=str(tmp_path)))
+    monkeypatch.setattr("app.services.explicit_memory_operations.execute_memory_operation", execute)
+    monkeypatch.setattr(memory, "_record_memory_output", record)
+
+    envelope = await memory.update_memory(
+        uuid.uuid4(),
+        {"memory_id": "explicit_old", "content": "raw argument text that differs from stored"},
+        execution_context=SimpleNamespace(),
+    )
+    assert isinstance(envelope, ToolContentEnvelope)
+    assert str(envelope) == "Updated memory [feedback]: 周报先放日期区间，再放结论"
+    assert envelope.metadata["remembered"] == {
+        "memory_id": "explicit_updated",
+        "text": "周报先放日期区间，再放结论",
+    }
+
+
+@pytest.mark.asyncio
+async def test_scoped_memory_update_failure_emits_no_remembered_metadata(monkeypatch, tmp_path):
+    from app.tools.handlers import memory
+    from app.tools.result_envelope import ToolContentEnvelope
+
+    async def hold(*_args, **_kwargs):
+        return SimpleNamespace(status="held", reason="review required")
+
+    async def record(_tool, _agent, _args, _context, content, **_kwargs):
+        return content
+
+    monkeypatch.setattr("app.config.get_settings", lambda: SimpleNamespace(AGENT_DATA_DIR=str(tmp_path)))
+    monkeypatch.setattr("app.services.explicit_memory_operations.execute_memory_operation", hold)
+    monkeypatch.setattr(memory, "_record_memory_output", record)
+
+    held = await memory.update_memory(
+        uuid.uuid4(),
+        {"memory_id": "explicit_old", "content": "Hold this update"},
+        execution_context=SimpleNamespace(),
+    )
+    assert not isinstance(held, ToolContentEnvelope)
+    assert "[Held]" in held
+
+    async def fail(*_args, **_kwargs):
+        raise RuntimeError("boom")
+
+    async def record_err(_tool, _agent, _args, _context, error):
+        return f"[Error] {error}"
+
+    monkeypatch.setattr("app.services.explicit_memory_operations.execute_memory_operation", fail)
+    monkeypatch.setattr(memory, "_record_memory_error", record_err)
+
+    failed = await memory.update_memory(
+        uuid.uuid4(),
+        {"memory_id": "explicit_old", "content": "Failing update"},
+        execution_context=SimpleNamespace(),
+    )
+    assert not isinstance(failed, ToolContentEnvelope)
+
+
+@pytest.mark.asyncio
+async def test_reconcile_memory_write_retry_emits_remembered_metadata(monkeypatch, tmp_path):
+    from app.tools.handlers import memory
+    from app.tools.result_envelope import ToolContentEnvelope
+
+    recovered = SimpleNamespace(
+        status="active",
+        category="feedback",
+        target_hint="user",
+        content="恢复后的周报顺序",
+        entry_id="explicit_recovered",
+    )
+
+    async def reconcile(*_args, **_kwargs):
+        return recovered
+
+    async def record(_tool, _agent, _args, _context, content, **_kwargs):
+        return content
+
+    monkeypatch.setattr("app.config.get_settings", lambda: SimpleNamespace(AGENT_DATA_DIR=str(tmp_path)))
+    monkeypatch.setattr("app.services.explicit_memory_operations.reconcile_memory_operation", reconcile)
+    monkeypatch.setattr(memory, "_record_memory_output", record)
+
+    envelope = await memory.reconcile_memory_write(
+        uuid.uuid4(),
+        {"operation_id": str(uuid.uuid4()), "action": "retry"},
+        execution_context=SimpleNamespace(),
+    )
+    assert isinstance(envelope, ToolContentEnvelope)
+    assert envelope.metadata["remembered"] == {
+        "memory_id": "explicit_recovered",
+        "text": "恢复后的周报顺序",
+    }
+
+
+@pytest.mark.asyncio
+async def test_execution_pipeline_marks_remembered_text_truncation_over_60_chars():
+    import asyncio
+
+    from app.tools import execution_pipeline as pipeline
+    from app.tools.result_envelope import ToolContentEnvelope
+
+    async def run_with_text(raw_text: str) -> dict:
+        sink: dict = {}
+
+        async def noop_async(*_args, **_kwargs):
+            return None
+
+        async def execute_with_context(*_args, **_kwargs):
+            return ToolContentEnvelope(
+                text=f"Updated memory [feedback]: {raw_text}",
+                metadata={"remembered": {"memory_id": "explicit_len", "text": raw_text}},
+            )
+
+        ports = SimpleNamespace(
+            asyncio=asyncio,
+            renew_runtime_lease=noop_async,
+            extract_error_payload=lambda _text: None,
+            tool_result_failed=lambda _result: False,
+            record_lifecycle=lambda *_args, **_kwargs: None,
+        )
+        request = pipeline.ToolExecutionRequest(
+            tool_name="update_memory",
+            arguments={"memory_id": "explicit_old", "content": raw_text},
+            agent_id=uuid.uuid4(),
+            user_id=uuid.uuid4(),
+            trace_metadata_sink=sink,
+            emit_runtime_hooks=False,
+        )
+        state = pipeline._ToolExecutionState(
+            service=SimpleNamespace(execute_with_context=execute_with_context, activity_logger=None),
+            request=request,
+            ports=ports,
+            tool_call_id="call-len",
+            arguments=dict(request.arguments),
+            runtime_context=SimpleNamespace(
+                tenant_id=None,
+                runtime_task_id=None,
+                session_id=None,
+                agent_id=request.agent_id,
+                user_id=request.user_id,
+                budget_run_id=None,
+                execution_identity=None,
+                machine_credential_id=None,
+                authority_frame_required=False,
+            ),
+            governance_context=None,
+        )
+        await pipeline._execute_tool(state)
+        return sink["remembered"]
+
+    exact_60 = "a" * 60
+    assert (await run_with_text(exact_60))["text"] == exact_60
+
+    over_61 = "a" * 59 + "bc"
+    assert (await run_with_text(over_61))["text"] == ("a" * 59) + "…"
+
+    normalized_60 = "  " + ("中" * 30) + "\n\t" + ("文" * 29) + "  "
+    assert (await run_with_text(normalized_60))["text"] == ("中" * 30) + " " + ("文" * 29)
+
+    normalized_61 = "  " + ("中" * 30) + "\n\t" + ("文" * 30) + "  "
+    assert (await run_with_text(normalized_61))["text"] == (("中" * 30) + " " + ("文" * 28)) + "…"

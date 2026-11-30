@@ -7522,7 +7522,11 @@
     },
     "memory": {
       "saved": "已记住：",
-      "edit": "改"
+      "edit": "改",
+      "forget": "忘掉",
+      "forgotten": "已忘掉：",
+      "alreadyGone": "这条已经改过或删掉了。",
+      "forgetFailed": "暂时没能忘掉，请重试。"
     },
     "process": {
       "stepsLabel": "做了什么",

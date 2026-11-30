@@ -1293,8 +1293,11 @@ async def complete_tool_invocation(
         "exit_code": command_result.get("exit_code"), "timed_out": command_result.get("timed_out"),
     }} if isinstance(command_result, Mapping) else {}
     remembered = None
-    if invocation.tool_name == "save_memory" and outcome == "success":
-        remembered = execution_evidence.get("remembered")
+    if (
+        invocation.tool_name in {"save_memory", "update_memory", "reconcile_memory_write"}
+        and outcome == "success"
+    ):
+        remembered = (execution_evidence or {}).get("remembered")
     member_target = await _member_target_for_invocation(
         db,
         tenant_id=tenant_id,

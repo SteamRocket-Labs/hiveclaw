@@ -7,6 +7,7 @@ import {
 } from './chatRuntime';
 import {
   CHAT_TRANSPORT_DEGRADED_AFTER_ATTEMPTS,
+  CHAT_TRANSPORT_READY_TIMEOUT_MS,
   isSessionSocketAuthClose,
   reconnectDelayMs,
   shouldReconnectSessionSocket,
@@ -18,10 +19,12 @@ import {
   buildSessionSubscribeMessage,
   connectionClosed,
   connectionFailed,
+  connectionNotReady,
   createSessionConnectionState,
   observeHighestContiguousSequence,
   parseSessionReady,
   receiveSessionReady,
+  retryPhase,
   type SessionConnectionState,
 } from './sessionConnectionStore';
 
@@ -137,6 +140,7 @@ export function useSessionTransportController(options: SessionTransportControlle
   const socketsRef = useRef<Record<SessionRuntimeKey, WebSocket>>({});
   const reconnectTimersRef = useRef<Record<SessionRuntimeKey, ReturnType<typeof setTimeout> | null>>({});
   const keepaliveTimersRef = useRef<Record<SessionRuntimeKey, ReturnType<typeof setInterval> | null>>({});
+  const readyTimersRef = useRef<Record<SessionRuntimeKey, ReturnType<typeof setTimeout> | null>>({});
   const reconnectDisabledRef = useRef<Record<SessionRuntimeKey, boolean>>({});
   const reconnectAttemptsRef = useRef<Record<SessionRuntimeKey, number>>({});
   const projectionRecoveryInFlightRef = useRef<Set<SessionRuntimeKey>>(new Set());
@@ -226,6 +230,12 @@ export function useSessionTransportController(options: SessionTransportControlle
     reconnectTimersRef.current[key] = null;
   };
 
+  const clearReadyTimer = (key: SessionRuntimeKey) => {
+    const timer = readyTimersRef.current[key];
+    if (timer) clearTimeout(timer);
+    readyTimersRef.current[key] = null;
+  };
+
   const clearKeepaliveTimer = (key: SessionRuntimeKey) => {
     const timer = keepaliveTimersRef.current[key];
     if (timer) clearInterval(timer);
@@ -248,6 +258,7 @@ export function useSessionTransportController(options: SessionTransportControlle
     if (disableReconnect) reconnectDisabledRef.current[key] = true;
     clearReconnectTimer(key);
     clearKeepaliveTimer(key);
+    clearReadyTimer(key);
     delete reconnectAttemptsRef.current[key];
     const socket = socketsRef.current[key];
     if (socket) {
@@ -363,6 +374,11 @@ export function useSessionTransportController(options: SessionTransportControlle
       agentId,
       sessionId,
     );
+    clearReadyTimer(key);
+    readyTimersRef.current[key] = setTimeout(() => {
+      readyTimersRef.current[key] = null;
+      commitConnectionState(key, connectionNotReady(connectionState(key), attemptId), agentId, sessionId);
+    }, CHAT_TRANSPORT_READY_TIMEOUT_MS);
     let subscribedAfterSequence: number | null | undefined;
 
     socket.onopen = () => {
@@ -385,6 +401,7 @@ export function useSessionTransportController(options: SessionTransportControlle
     socket.onclose = (event) => {
       if (socketsRef.current[key] === socket) delete socketsRef.current[key];
       clearKeepaliveTimer(key);
+      clearReadyTimer(key);
       const active = isActiveRuntime(agentId, sessionId);
       const phase: RuntimePhase = optionsRef.current.isRunActive(key) ? 'resuming' : 'idle';
       optionsRef.current.callbacks.onDisconnected({ key, phase, isActiveRuntime: active });
@@ -419,6 +436,7 @@ export function useSessionTransportController(options: SessionTransportControlle
           if (subscribedAfterSequence === undefined) throw new Error('session_ready_before_subscribe');
           const ready = parseSessionReady(data, sessionId, attemptId, subscribedAfterSequence);
           reconnectAttemptsRef.current[key] = 0;
+          clearReadyTimer(key);
           let readyState = connectionState(key);
           if (ready.cursorMode === 'live_tail') {
             optionsRef.current.callbacks.onLiveTailReady({
@@ -504,6 +522,7 @@ export function useSessionTransportController(options: SessionTransportControlle
     reconnectAttemptsRef.current[key] = 0;
     clearReconnectTimer(key);
     clearKeepaliveTimer(key);
+    clearReadyTimer(key);
     const existing = socketsRef.current[key];
     if (existing) {
       existing.onclose = null;
@@ -516,10 +535,11 @@ export function useSessionTransportController(options: SessionTransportControlle
     activeSocketRef.current = null;
     setWsConnected(false);
     setTransportReconnectAttempt(0);
-    connectionStatesRef.current[key] = createSessionConnectionState(
-      optionsRef.current.getHighestContiguousSequence(key),
-    );
-    setTransportPhase(typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'initializing');
+    // A connection that was failing keeps showing that it is while the new attempt is made.
+    const fresh = createSessionConnectionState(optionsRef.current.getHighestContiguousSequence(key));
+    const phase = retryPhase(connectionState(key).transport);
+    connectionStatesRef.current[key] = { ...fresh, transport: { ...fresh.transport, phase } };
+    setTransportPhase(typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : phase);
     void hydrateAndConnect(activeSession, agentId, token);
   };
 
@@ -547,7 +567,7 @@ export function useSessionTransportController(options: SessionTransportControlle
     setTransportPhase(
       typeof navigator !== 'undefined' && navigator.onLine === false
         ? 'offline'
-        : prior.transport.everReady ? 'reconnecting' : 'initializing',
+        : retryPhase(prior.transport),
     );
     void hydrateAndConnect(activeSession, agentId, token);
     syncActiveSocketState(activeSession, agentId);
@@ -560,7 +580,7 @@ export function useSessionTransportController(options: SessionTransportControlle
     const wake = () => {
       if (reconnectDisabledRef.current[key]) return;
       clearReconnectTimer(key);
-      setTransportPhase(connectionState(key).transport.everReady ? 'reconnecting' : 'initializing');
+      setTransportPhase(retryPhase(connectionState(key).transport));
       setTransportReconnectAttempt(reconnectAttemptsRef.current[key] || 0);
       void hydrateAndConnect(activeSession, agentId, token);
       // Browsers may emit an offline/online pair without closing an already
@@ -653,6 +673,7 @@ export function useSessionTransportController(options: SessionTransportControlle
     Object.keys(reconnectDisabledRef.current).forEach((key) => { reconnectDisabledRef.current[key] = true; });
     Object.keys(reconnectTimersRef.current).forEach(clearReconnectTimer);
     Object.keys(keepaliveTimersRef.current).forEach(clearKeepaliveTimer);
+    Object.keys(readyTimersRef.current).forEach(clearReadyTimer);
     projectionRecoveryInFlightRef.current.clear();
     Object.values(socketsRef.current).forEach((socket) => {
       socket.onclose = null;

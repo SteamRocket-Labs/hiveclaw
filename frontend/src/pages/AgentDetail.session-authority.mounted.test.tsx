@@ -1177,6 +1177,26 @@ it.each([false, true])('X9a.2 does not restore old attachments after a new text 
   expect(mocks.chatProps.attachedFiles).toEqual([]);
 });
 
+// v3 w2 (item 3): 新建对话 changes the location (a React transition) and the draft is created by an effect afterwards;
+// until then the previous conversation is still the active one. A send in that gap used to be posted to it
+// (run 50: the first message of the new conversation landed in the previous one). The history entry already carries
+// the request, so the send waits (the text stays in the composer) and goes to the new conversation once it is active.
+it('does not post a send to the previous conversation while 新建对话 is still switching', async () => {
+  await composeOrdinaryMessage('First message of the new conversation');
+  window.history.replaceState({ usr: { newSessionDraft: { agent_id: 'agent-1', request_id: 'request-1' } } }, '');
+  try {
+    await act(async () => { await mocks.chatProps.onSendChatMsg(); });
+    expect(mocks.startSessionRun).not.toHaveBeenCalled();
+    expect(mocks.createSessionRun).not.toHaveBeenCalled();
+    expect(mocks.chatProps.chatInput).toBe('First message of the new conversation');
+  } finally {
+    // createNewSession replaces the entry with `state: null` once the draft is the active conversation.
+    window.history.replaceState(null, '');
+  }
+  await act(async () => { await mocks.chatProps.onSendChatMsg(); });
+  expect(mocks.startSessionRun).toHaveBeenCalledTimes(1);
+});
+
 it.each(['accepted', 'deferred'])('R16a.4 does not describe a first %s input as merged work', async status => {
   mocks.language = 'zh';
   mocks.startSessionRun.mockResolvedValue({ schema: 'hive.human_input_receipt', status, run: null,

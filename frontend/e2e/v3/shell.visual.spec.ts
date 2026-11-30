@@ -12,7 +12,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
-import { COLLEAGUES, mockMemberApp } from './mockApi';
+import { COLLEAGUES, SESSION_ID, mockMemberApp } from './mockApi';
 import { mockLibraryApi } from './library.mocks';
 import { mockMessageState } from './messages.mocks';
 import { emptyConversation, inflightWork, manyColleagues, soloColleague } from './shell.mocks';
@@ -528,6 +528,45 @@ test('report-s3 with 显示详细过程 on brings the workspace rail back', asyn
   await expect(page.getByText('报告写好了：20 单')).toBeVisible();
   await expect(page.getByTestId('session-runtime-panel')).toHaveCount(1);
   expect(mock.unmocked).toEqual([]);
+});
+
+// v3 w2 (item 3): History › 新建对话 then an immediate send. The location change is a React transition and the draft is
+// created by an effect afterwards; a send in between used to be posted to the previous conversation (run 50). Whether
+// the send lands before or after the draft is active is a race, so the flow runs several times. Either way the first
+// message creates the new conversation and the previous one is never written to.
+test('the first message after 新建对话 creates the new conversation and not a post to the previous one', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  const mock = await mockMemberApp(page, { theme: 'light' });
+  const posts: string[] = [];
+  // Only where a post goes matters, so it is never answered: the composer then stays as the send left it.
+  await page.route(/\/api\/agents\/[^/]+\/sessions(\/[^/]+)?\/runs$/, (route) => {
+    posts.push(new URL(route.request().url()).pathname);
+  });
+  const input = page.getByTestId('session-composer-input');
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    posts.length = 0;
+    await page.goto(`/agents/${COLLEAGUES[0].id}/sessions/${SESSION_ID}`);
+    await expect(page.getByText('周报已经写好了').first()).toBeVisible({ timeout: 90_000 });
+    await page.getByRole('button', { name: '历史' }).click();
+    await page.getByRole('button', { name: /新建对话/ }).click();
+    await input.fill('第一句话');
+    await page.keyboard.press('Enter');
+    // The new conversation is open (the previous one's messages are gone), whatever happened to the first Enter.
+    await expect(page.getByText('周报已经写好了')).toHaveCount(0);
+    // The first Enter was either posted to the new conversation, or held until it was active (the words stay in the
+    // composer), or typed into the composer that was swapped out a moment later (Playwright is far faster than a
+    // member). Unless a post went out, the member writes and sends again.
+    await expect.poll(async () => posts.length > 0 || (await input.inputValue()) !== '', { timeout: 2_000 }).toBe(true).catch(() => undefined);
+    if (posts.length === 0) {
+      await input.fill('第一句话');
+      await input.click();
+      await page.keyboard.press('Enter');
+    }
+    await expect.poll(() => posts.length, { message: `attempt ${attempt}: one post` }).toBe(1);
+    expect(posts[0], `attempt ${attempt}: the post creates a conversation`).toMatch(/\/sessions\/runs$/);
+    expect(posts.some((path) => path.includes(SESSION_ID)), `attempt ${attempt}: the previous conversation got nothing`).toBe(false);
+  }
 });
 
 // Login: no prototype state; calm card on the page colour with the HiveClaw lockup.

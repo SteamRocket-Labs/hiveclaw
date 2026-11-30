@@ -100,7 +100,7 @@ import {
 } from './assignmentHandoff';
 import {
     createDraftChatSession,
-    readNewSessionDraftRequest,
+    readNewSessionDraftRequest, newSessionDraftOutstanding,
 } from './agent-detail/newSessionNavigation';
 import {
     AGENT_DETAIL_TABS,
@@ -1862,7 +1862,7 @@ function AgentDetailInner() {
         let sendSession = retrySession || activeSession;
         if (!id || !sendSession?.id) return;
         if (compactingSessionsRef.current.has(buildSessionRuntimeKey(id, String(sendSession.id)))) return false;
-        if (options?.expectedSessionId && String(sendSession.id) !== options.expectedSessionId) return false;
+        if (options?.expectedSessionId && String(sendSession.id) !== options.expectedSessionId || newSessionDraftOutstanding(id, consumedNewSessionDraftRequestRef.current)) return false; // v3 w2: not into the previous conversation
         const expectedSubject = `${readinessScopeKey}:${currentUser?.role || ''}`;
         const stillOriginalSubject = () => {
             const subject = useAuthStore.getState().user;

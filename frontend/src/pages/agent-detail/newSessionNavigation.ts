@@ -88,3 +88,19 @@ export function readNewSessionDraftRequest(
   if (!agentId || !requestId || !expectedAgentId || agentId !== String(expectedAgentId)) return null;
   return { agentId, requestId };
 }
+
+/**
+ * True from the moment 新建对话 changes the browser location until the page has made the new draft its active
+ * conversation (which also clears the request from the history entry). Router location updates are React
+ * transitions, so for that moment the previous conversation is still the one in state and on screen, and a send
+ * would go to it (run 50: the first message of a new conversation landed in the previous one). The history entry
+ * is updated at once, so it is read here instead of React state.
+ */
+export function newSessionDraftOutstanding(
+  agentId: string | null | undefined,
+  consumedRequestId: string | null,
+): boolean {
+  const usr = typeof window === 'undefined' ? null : recordValue(window.history.state).usr;
+  const request = readNewSessionDraftRequest(usr, agentId);
+  return Boolean(request && request.requestId !== consumedRequestId);
+}

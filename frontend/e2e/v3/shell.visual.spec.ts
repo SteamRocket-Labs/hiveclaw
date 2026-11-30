@@ -13,7 +13,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { COLLEAGUES, mockMemberApp } from './mockApi';
-import { emptyConversation, inflightWork, soloColleague } from './shell.mocks';
+import { emptyConversation, inflightWork, manyColleagues, soloColleague } from './shell.mocks';
 
 const OUT_DIR = '/Users/rocky243/hiveclaw-evidence/p1/ui-v3/shell-fix';
 
@@ -375,6 +375,73 @@ test('inflight list scrolls inside the popover on a short window', async ({ page
   await expect(pop).toHaveCount(0);
   await expect(page.locator('.v3-inflight')).toBeFocused();
 });
+
+// v3 w2 (item 1): with 22 colleagues the list scrolls inside itself. The brand row, the workspace line and the
+// footer (资料, 新同事, 设置) stay where they are and each one is the element a click at its own centre would hit
+// (the rows used to paint over the footer and take its clicks).
+const W2_DIR = '/Users/rocky243/hiveclaw-evidence/p1/ui-v3/w2-shell';
+for (const viewport of viewports) {
+  test(`roster list scrolls on its own with 22 colleagues ${viewport.name}`, async ({ page }) => {
+    await mkdir(W2_DIR, { recursive: true });
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+    const mock = await mockMemberApp(page, { theme: 'light' });
+    await manyColleagues(page, 22);
+    await page.goto(mock.paths.conversation);
+    if (viewport.name === 'mobile') await page.getByRole('button', { name: '返回同事列表' }).click();
+    await expect(page.locator('.v3-roster-row')).toHaveCount(22);
+
+    const fixedParts = () => page.evaluate(() => {
+      const hitAtCentre = (el: Element) => {
+        const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        return Boolean(hit && el.contains(hit));
+      };
+      const foot = [...document.querySelectorAll('.v3-roster-foot-item')];
+      const brand = document.querySelector('.v3-roster-brand')!;
+      const list = document.querySelector('.v3-roster-list')!.getBoundingClientRect();
+      const footBox = document.querySelector('.v3-roster-foot')!.getBoundingClientRect();
+      return {
+        footText: foot.map((el) => el.textContent?.trim()),
+        footHit: foot.map(hitAtCentre),
+        brandHit: hitAtCentre(brand),
+        workspaceHit: hitAtCentre(document.querySelector('.v3-roster-workspace-name, .v3-roster-workspace-select')!),
+        listBottom: Math.round(list.bottom),
+        footTop: Math.round(footBox.top),
+        brandTop: Math.round(brand.getBoundingClientRect().top),
+      };
+    });
+
+    const before = await fixedParts();
+    expect(before.footText).toEqual(['资料', '新同事', '设置']);
+    expect(before.footHit, 'each footer item is the element hit at its own centre').toEqual([true, true, true]);
+    expect(before.brandHit, 'the brand row is hit at its own centre').toBe(true);
+    expect(before.workspaceHit, 'the workspace line is hit at its own centre').toBe(true);
+    expect(before.listBottom, 'the list ends where the footer begins').toBeLessThanOrEqual(before.footTop);
+
+    const list = page.locator('.v3-roster-list');
+    const own = await list.evaluate((el) => ({ scrolls: el.scrollHeight > el.clientHeight, overflowY: getComputedStyle(el).overflowY }));
+    expect(own.scrolls, '22 rows are taller than the list: the list itself scrolls').toBe(true);
+    expect(own.overflowY).toBe('auto');
+    const last = page.locator('.v3-roster-row').last();
+    await last.scrollIntoViewIfNeeded();
+    const reach = await page.evaluate(() => {
+      const row = [...document.querySelectorAll('.v3-roster-row')].pop()!.getBoundingClientRect();
+      const box = document.querySelector('.v3-roster-list')!.getBoundingClientRect();
+      const roster = document.querySelector('.v3-roster') as HTMLElement;
+      return { rowTop: row.top, rowBottom: row.bottom, boxTop: box.top, boxBottom: box.bottom, rosterScrolled: roster.scrollTop };
+    });
+    expect(reach.rowBottom, 'the last colleague is inside the list, above the footer').toBeLessThanOrEqual(reach.boxBottom + 0.5);
+    expect(reach.rowTop).toBeGreaterThanOrEqual(reach.boxTop - 0.5);
+    expect(reach.rosterScrolled, 'the panel as a whole did not scroll; only the list did').toBe(0);
+    const after = await fixedParts();
+    expect(after.footHit, 'after scrolling the list, the footer is still what a click hits').toEqual([true, true, true]);
+    expect(after.brandTop, 'the brand row did not move').toBe(before.brandTop);
+    await page.screenshot({ path: `${W2_DIR}/roster-22-${viewport.name}.png` });
+    await noHorizontalScroll(page);
+    expect(mock.unmocked).toEqual([]);
+  });
+}
 
 // Login: no prototype state; calm card on the page colour with the HiveClaw lockup.
 for (const viewport of viewports) {

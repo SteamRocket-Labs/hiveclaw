@@ -110,8 +110,8 @@ describe('cold start with a stored token', () => {
     await mount();
     await settle();
 
-    expect(mocks.getMe.mock.calls.length).toBeGreaterThan(1);
-    expect(mocks.getMe.mock.calls.length).toBeLessThanOrEqual(4);
+    // One attempt plus two retries: a small fixed number, then the page stops asking.
+    expect(mocks.getMe).toHaveBeenCalledTimes(3);
     expect(zh.common.serverUnreachable).toContain('连不上服务器');
     expect(screen.getByText(zh.common.serverUnreachable)).toBeTruthy();
     expect(screen.getByRole('button', { name: zh.common.retry })).toBeTruthy();

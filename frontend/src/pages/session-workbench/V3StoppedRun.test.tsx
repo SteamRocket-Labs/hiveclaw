@@ -5,6 +5,7 @@ import { cleanup, render } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import zh from '../../i18n/zh.json';
+import rows from '../../test/fixtures/x3dRun19Rows.json';
 import { translateFromCatalog } from '../../test/i18nMock';
 import RunDisclosureBlock from '../agent-detail/RunDisclosureBlock';
 import { openRun, stepRows } from '../agent-detail/runDisclosureTestHelpers';
@@ -101,4 +102,48 @@ it('wire shape: a run that already answered stays done when a stop frame follows
   ]);
   expect(view.status).toBe('done');
   expect(view.container.querySelector('.v3-act-st')?.textContent).toBe('完成');
+});
+
+// ---- v3 fix (messages, item 6): the stop frame behind other boundaries, and a run that was waiting ----
+
+const read = { ...call, status: 'done', result: '订单 20 行' };
+const readResult = () => wire(2, 'tool_result', 'tool_result', read, { tool_name: 'read_file', tool_call_id: 'call-1' });
+const stopFrame = (sequence: number) => wire(sequence, 'boundary', 'run_cancelled', '任务已取消。', {}, 'cancelled');
+
+it('wire shape: a stop frame behind another boundary still reads 已停止', () => {
+  const view = runLine([ask(), readResult(), wire(3, 'boundary', 'warning', '这一步有提醒。'), stopFrame(4)]);
+  expect(view.status).toBe('cancelled');
+  expect(view.container.querySelector('.v3-act-st')?.textContent).toBe('已停止');
+  view.unmount();
+  // The search ends at the next cell that is not a boundary: a stop frame after the next turn began
+  // belongs to that turn, and the earlier run stays done.
+  const messages = hydrateSessionTranscriptEvents([
+    ask(), readResult(),
+    { ...ask(), sequence: 3, id: '00000000-0000-4000-8000-000000000003', run_id: 'run-2', turn_id: 'turn-2', content: '再读一次' },
+    stopFrame(4),
+  ] as never, 0).messages;
+  const model = buildThreadTimeline({ messages, activeSession: { id: 'session', title: 'Stopped run' },
+    isWaiting: false, isStreaming: false, activeRunStatus: null });
+  const firstRun = model.cells.find(cell => cell.kind === 'active_run');
+  if (firstRun?.kind !== 'active_run') throw new Error('Expected a run cell');
+  expect(firstRun.timeline.status).toBe('done');
+});
+
+it('wire shape: a run that was waiting for the member and then stopped reads 已停止, not 等你决定', () => {
+  const view = runLine([
+    ask(),
+    wire(2, 'tool_result', 'tool_result', { ...call, status: 'approval_required', result: '' }, { tool_name: 'read_file', tool_call_id: 'call-1' }),
+    stopFrame(3),
+  ]);
+  expect(view.status).toBe('cancelled');
+  expect(view.container.querySelector('.v3-act-st')?.textContent).toBe('已停止');
+});
+
+it('native: a run that waited for the member and was then stopped reads 已停止, not 等你决定', () => {
+  const waiting = rows.approval.find((event) => event.item_kind === 'run' && event.lifecycle === 'waiting')!;
+  const cancelled = { ...waiting, sequence: waiting.sequence + 1, ordinal: waiting.sequence, event_id: 'event-cancelled',
+    kind: 'run.cancelled', lifecycle: 'cancelled', payload_schema: 'hive.session.payload.run.cancelled.v2', payload: {} };
+  const view = runLine([...rows.approval.filter((event) => event.sequence <= waiting.sequence), cancelled]);
+  expect(view.status).toBe('cancelled');
+  expect(view.container.querySelector('.v3-act-st')?.textContent).toBe('已停止');
 });

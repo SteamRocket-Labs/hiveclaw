@@ -2235,13 +2235,18 @@ function excludeMemberApprovalWait(cell: ThreadTimelineCell, messages: AgentChat
 
 /** A stored `run_cancelled` frame (the backend keeps it as a boundary item) ends the run it follows
  * before it answered. When the stop lands between tools no step is marked stopped, so the steps alone
- * would read "done"; the run's own terminal fact makes it read stopped. */
+ * would read "done"; a stop while the run waited for the member would read "waiting". The run's own
+ * terminal fact makes either read stopped. The frame can sit behind other boundary cells (a warning,
+ * a notice): it still ends this run, up to the next cell that is not a boundary. */
 function applyLegacyStopEvidence(cells: ThreadTimelineCell[]): ThreadTimelineCell[] {
   return cells.map((cell, index) => {
-    const next = cells[index + 1];
-    if (cell.kind !== 'active_run' || cell.timeline.status !== 'done' || cell.timeline.answerMessageId
-      || next?.kind !== 'boundary' || next.message.eventType !== 'run_cancelled') return cell;
-    return { ...cell, timeline: { ...cell.timeline, status: 'cancelled' } };
+    if (cell.kind !== 'active_run' || cell.timeline.answerMessageId
+      || (cell.timeline.status !== 'done' && cell.timeline.status !== 'blocked')) return cell;
+    for (const next of cells.slice(index + 1)) {
+      if (next.kind !== 'boundary') break;
+      if (next.message.eventType === 'run_cancelled') return { ...cell, timeline: { ...cell.timeline, status: 'cancelled' } };
+    }
+    return cell;
   });
 }
 

@@ -548,8 +548,17 @@ async def test_a_delegated_colleague_s_runtime_reader_still_refuses_the_removed_
         async with tenant_scoped_session(n.tenant, session_factory=n.app_user_sessionmaker) as db:
             await validate_runtime_workspace_receipt(db, n.tenant, readers[name], receipt, receipt.content_sha256)
 
-    # Positive control: before the source goes the owner's own runtime reader passes, so the call shape is a working one.
-    await read("owner_interactive")
+    # Positive control: before the source goes, which of these readers can use it at all. The owner's two readers can; the
+    # colleague cannot even now (it is the owner's own material), so its later refusal only shows that the owner rule gives
+    # a delegated colleague nothing, not that removal is what refuses it.
+    usable = []
+    for name in readers:
+        try:
+            await read(name)
+            usable.append(name)
+        except ContentInputReceiptError:
+            pass
+    assert usable == ["owner_interactive", "delegation_for_owner"], usable
     await derived.remove()
     for name in readers:
         with pytest.raises(ContentInputReceiptError) as refused:

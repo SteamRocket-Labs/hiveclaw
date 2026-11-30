@@ -1,0 +1,82 @@
+// @vitest-environment jsdom
+// v3 w3 (wait, item 1): the honey line lists other conversations that wait for the member, never the one on screen.
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import zh from '../../i18n/zh.json';
+import { useAuthStore } from '../../stores';
+import type { AgentChatMessage } from './chatRuntime';
+import MemberWaiterLines from './MemberWaiterLines';
+
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key: string, fallback?: string | Record<string, unknown>, options?: Record<string, unknown>) => {
+      const value = key.split('.').reduce<any>((node, part) => node?.[part], zh);
+      return String(value ?? (typeof fallback === 'string' ? fallback : key))
+        .replace(/\{\{\s*(\w+)\s*\}\}/g, (_, name) => String((options ?? fallback as any)?.[name] ?? ''));
+    },
+    i18n: { language: 'zh' },
+  }),
+}));
+
+const SESSION = '6d560b02-69d6-541a-88a6-74784826cb32';
+const OWN_RUN = 'bc0612fd-844e-54c6-be33-d1b67a81c4ec';
+const CHILD_SESSION = '3840a4c3-eb67-57bb-8062-4d9e88050e4b';
+
+beforeEach(() => useAuthStore.setState({ user: { id: 'member', role: 'member' } as never }));
+afterEach(() => { cleanup(); useAuthStore.setState({ user: null }); });
+
+// What the backend returns in runtime_sections.runs for a web-chat turn (session_control_plane._runtime_task_payload):
+// the turn's own session is both its parent and its child session, and the row says nothing about "enterable".
+const ownTurn = (over: Record<string, unknown> = {}) => ({
+  id: OWN_RUN, runtime_task_id: OWN_RUN, task_type: 'web_chat_turn', status: 'running',
+  parent_session_id: SESSION, child_session_id: SESSION, metadata: {}, ...over,
+});
+// What it returns in runtime_sections.peer_a2a for a task handed to another colleague (_runtime_task_runtime_row):
+// the label falls back to the task type, the colleague's name sits in metadata.
+const handedOver = (over: Record<string, unknown> = {}) => ({
+  runtime_task_id: 'delegation-run', task_type: 'delegation', runtime_kind: 'peer_a2a', label: 'delegation',
+  status: 'awaiting_approval', parent_session_id: SESSION, child_session_id: CHILD_SESSION, enterable: true,
+  metadata: { target_agent_name: '周报助手' }, ...over,
+});
+// The card the member sees for a permission the conversation's own run is waiting on.
+const approvalCard = (runId: string): AgentChatMessage => ({
+  role: 'assistant', content: '', eventStatus: 'session_permission_required',
+  sessionPermissionRequest: { permission_request_id: 'permission-1', requested_by_user_id: 'member', runtime_task_id: runId,
+    session_id: SESSION, tool_name: 'plaza_create_post', arguments: {}, allow_session_allowed: true, destructive: false },
+} as unknown as AgentChatMessage);
+
+function lines(sections: Record<string, unknown[]>, messages: AgentChatMessage[], onSelectSession = vi.fn()) {
+  render(<MemberWaiterLines messages={messages} activeSession={{ id: SESSION, title: '广场发帖' }}
+    sessionWorkbench={{ schema: 'hive.session_workbench.v1', session: { id: SESSION }, runtime_sections: sections } as never}
+    activeRunStatus="running" activeRunId={OWN_RUN} presentationStatus="waiting" onSelectSession={onSelectSession} />);
+  return onSelectSession;
+}
+
+it('lists no line for the open conversation\'s own approval wait', () => {
+  lines({ runs: [ownTurn()] }, [approvalCard(OWN_RUN)]);
+  expect(screen.queryByTestId('member-waiters')).toBeNull();
+  expect(document.body.textContent).not.toContain('在等你');
+});
+
+it('lists no line when the run stores this session as a compact UUID', () => {
+  lines({ runs: [ownTurn({ child_session_id: SESSION.replace(/-/g, '').toUpperCase() })] }, [approvalCard(OWN_RUN)]);
+  expect(screen.queryByTestId('member-waiters')).toBeNull();
+});
+
+it('lists one line, with the colleague\'s name, for a task handed to another colleague, and opens that conversation', () => {
+  const onSelectSession = lines({ runs: [ownTurn()], peer_a2a: [handedOver()] }, [approvalCard(OWN_RUN)]);
+  const rows = screen.getAllByTestId('member-waiter');
+  expect(rows.map((row) => row.textContent)).toEqual(['周报助手 在等你']);
+  fireEvent.click(rows[0]);
+  expect(onSelectSession).toHaveBeenCalledWith(CHILD_SESSION);
+});
+
+it('keeps 一位同事 only when no name is known', () => {
+  lines({ peer_a2a: [handedOver({ metadata: {} })] }, []);
+  expect(screen.getAllByTestId('member-waiter').map((row) => row.textContent)).toEqual(['一位同事 在等你']);
+});
+
+it('names the colleague from the row label when the backend gave a real one', () => {
+  lines({ peer_a2a: [handedOver({ label: '客户助手', metadata: {} })] }, []);
+  expect(screen.getAllByTestId('member-waiter').map((row) => row.textContent)).toEqual(['客户助手 在等你']);
+});

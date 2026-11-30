@@ -265,6 +265,8 @@ export interface RuntimeConsoleWaiterModel {
   childSessionId: string | null;
   enterable: boolean;
   userBlocker: RuntimeUserBlockerModel | null;
+  /** The colleague the row hands work to, only when the backend names one (not the row id or its task type). */
+  colleagueName?: string | null;
 }
 
 export interface RuntimeConsoleModel {
@@ -1115,6 +1117,14 @@ function runtimeConsoleState({
   return 'idle';
 }
 
+/** Delegation rows carry the colleague's name in metadata; a row without one is labelled by its id or task type. */
+function runtimeColleagueName(item: RuntimeSectionItemModel): string | null {
+  const metadata = asRecord(item.raw.metadata);
+  const named = metadata ? readString(metadata, ['target_agent_name', 'child_agent_name']) : '';
+  if (named) return named;
+  return item.label && item.label !== item.id && item.label !== readString(item.raw, ['task_type']) ? item.label : null;
+}
+
 function runtimeWaiterFromItem(
   item: RuntimeSectionItemModel,
   segment: RuntimeConsoleSegmentKey,
@@ -1130,6 +1140,7 @@ function runtimeWaiterFromItem(
     childSessionId: item.childSessionId,
     enterable: item.enterable,
     userBlocker: item.userBlocker ?? null,
+    colleagueName: runtimeColleagueName(item),
   };
 }
 

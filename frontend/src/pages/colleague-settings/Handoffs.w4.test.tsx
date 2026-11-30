@@ -100,3 +100,21 @@ it('shows 0 when nothing was handed over, and a dash, not a number, while the re
   expect(within(statOf('交给同事的事')).getByText('–')).toBeTruthy();
   expect(within(statOf('交给同事的事')).queryByText('0')).toBeNull();
 });
+
+// v3 w4 round 2: the count is the signed-in member's own delegations, so its cache entry is theirs: another member who signs in
+// on the same page session must not see the previous member's number, not even until their own read answers.
+it('does not show the previous member\'s count to the next member while the next member\'s read is on its way', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const show = () => render(<QueryClientProvider client={client}><MemoryRouter><HistorySection agent={agent} /></MemoryRouter></QueryClientProvider>);
+  useAuthStore.setState({ user: owner });
+  api.listRuntimeTasks.mockResolvedValue([delegation('a1', 'running'), delegation('a2', 'completed'), delegation('a3', 'completed')]);
+  show();
+  await waitFor(() => expect(within(statOf('交给同事的事')).getByText('3')).toBeTruthy());
+  cleanup();
+  useAuthStore.setState({ user: { ...owner, id: 'u-2' } });
+  api.listRuntimeTasks.mockReturnValue(new Promise(() => undefined));
+  show();
+  await waitFor(() => expect(api.listRuntimeTasks).toHaveBeenCalledTimes(2));
+  expect(within(statOf('交给同事的事')).getByText('–')).toBeTruthy();
+  expect(within(statOf('交给同事的事')).queryByText('3')).toBeNull();
+});

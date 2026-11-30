@@ -53,9 +53,9 @@ export default function HistorySection({ agent }: HistorySectionProps) {
   // v3 w4: the work this colleague handed to other colleagues in the member's conversations: every delegation RuntimeTask whose parent
   // is this colleague, a first task given to a colleague it has just created included. Not the business tasks listed below.
   const handoffsQuery = useQuery({
-    queryKey: ['agent-handoffs', agent.id],
+    queryKey: ['agent-handoffs', user?.id, agent.id],
     queryFn: () => autonomyApi.listRuntimeTasks(agent.id, { taskType: 'delegation', limit: HANDOFF_READ_LIMIT }),
-    enabled: Boolean(agent.id),
+    enabled: Boolean(agent.id && user?.id),
   });
 
   const triggersQuery = useQuery({

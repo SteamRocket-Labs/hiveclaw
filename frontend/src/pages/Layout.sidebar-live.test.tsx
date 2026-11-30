@@ -202,7 +202,9 @@ it('stops saying 在办 in the row and the bar in the render in which the header
 
 // v3 w4 round 2: which state wins. The header's word replaces the server's only when one of the two says running.
 it('keeps a done conversation done after a reload although its transcript still ends on an approval nobody can decide any more', async () => {
-  // The approval expired (or was rejected without a continuation): the server's read says done, the stored transcript still says "asked".
+  // The approval ran out (past its deadline or the 7-day cap) or was rejected without a continuation: the server's read says done
+  // (sidebar_conversations._pending_member_decision counts only approvals approval_is_waiting still honours, pinned by
+  // test_sidebar_waits_for_an_approval_only_while_it_can_still_be_decided), the stored transcript still says "asked".
   Object.assign(start, { items: approvalAsked, phase: 'done', status: undefined });
   server.rows = [row(null), row('running', 'beta')];
   const { container } = await mount();
@@ -247,4 +249,17 @@ it('shows the server\'s state again when the member leaves the chat tab while th
   expect(rowOf(container, 'bot')?.dataset.state).toBe('running');
   expect(screen.queryByRole('button', { name: /等你 1/ })).toBeNull();
   expect(screen.getByRole('button', { name: /在办 2/ })).toBeTruthy();
+});
+
+it('keeps another conversation\'s wait on the colleague\'s row while the open conversation is running', async () => {
+  // v3 w4 round 3: the colleague's row names an older conversation that the server says waits for the member; the open one is running.
+  server.rows = [{ ...row('waiting'), session_id: 'an-other-conversation', preview: 'a post that needs you' }, row('running', 'beta')];
+  const { container } = await mount();
+  expect(headerChip()?.textContent).toBe('运行中');
+  expect(rowOf(container, 'bot')?.dataset.state).toBe('waiting');
+  expect(rowOf(container, 'bot')?.querySelector('.v3-dot.is-honey')).not.toBeNull();
+  const bar = screen.getByRole('button', { name: /等你 1/ });
+  expect(bar.querySelector('.is-honey')?.textContent).toBe('等你 1');
+  fireEvent.click(bar);
+  expect(within(screen.getByRole('dialog')).getByText('a post that needs you')).toBeTruthy();
 });

@@ -69,6 +69,14 @@ it.each([
   expect(result[0].preview).toBe('preview of s1');
 });
 
+it('never replaces another conversation\'s waiting row: the open conversation going on does not hide a wait elsewhere', () => {
+  // v3 w4 round 3: the colleague's row names s-other, which the server says waits for the member; the open s-open is running.
+  const rows = [row('bot', 's-other', 'waiting')];
+  expect(withOpenConversationLive(rows, live('running', 'bot', 's-open'))).toBe(rows);
+  expect(withOpenConversationLive(rows, live('waiting', 'bot', 's-open'))).toBe(rows);
+  expect(rows[0].preview).toBe('preview of s-other');
+});
+
 it('leaves an older conversation\'s running row, with its preview, when the open newer conversation ends (the review\'s reproduced clobber)', () => {
   const rows = [row('bot', 's-old', 'running')];
   expect(withOpenConversationLive(rows, live('finished', 'bot', 's-new'))).toBe(rows);

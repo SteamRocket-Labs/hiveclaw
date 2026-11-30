@@ -2,6 +2,7 @@
 
 import { create } from 'zustand';
 import type { SidebarConversation } from '../api/domains/chat';
+import { isDraftHumanChatSession } from '../pages/agent-detail/chatRuntime';
 
 /** Which colleague's conversation the member has open, as the sidebar names it. */
 export interface OpenConversation {
@@ -16,11 +17,11 @@ export interface OpenConversation {
  * name no row of this member's sidebar.
  */
 export function ownOpenConversation(
-  session: { id?: unknown; agent_id?: unknown; is_current_user_session?: boolean; audience_kind?: string; operator_view?: boolean; is_draft?: boolean } | null | undefined,
+  session: { id?: unknown; agent_id?: unknown; is_current_user_session?: boolean; audience_kind?: string; operator_view?: boolean } | null | undefined,
 ): OpenConversation | null {
   if (!session?.id || !session.agent_id || session.is_current_user_session !== true
     || session.audience_kind === 'group' || session.operator_view
-    || session.is_draft || String(session.id).startsWith('draft:')) return null;
+    || isDraftHumanChatSession(session)) return null;
   return { agentId: String(session.agent_id), sessionId: String(session.id) };
 }
 
@@ -44,10 +45,11 @@ export function liveStatusOfHeader(status: string): OpenConversationLiveStatus |
 }
 
 /**
- * Set by the open conversation's header with the status it shows (the one it computes from the conversation itself: a live pause
- * for a decision, a run that ended asking a company approval, a hire card that waits for the member, a colleague still working on a
- * finished run), and cleared when the header leaves. The header is only on screen on the chat tab, so nothing is held after the
- * member leaves it. Other conversations keep what the server said.
+ * Set by the open conversation's header with the status it shows, and cleared when the header leaves (it is only on screen on the
+ * chat tab, so nothing is held after the member leaves it). The server's sidebar read knows every wait the header shows: a pause
+ * for a tool permission, an open question, a company approval that can still be decided, a hire card that waits for the member
+ * (sidebar_conversations._pending_member_decision). So this fact is only for the lag: the moments before the read has answered,
+ * when the run pauses for a decision or ends. Other conversations keep what the server said.
  */
 export const useOpenConversationLiveStore = create<{ live: OpenConversationLive | null }>(() => ({ live: null }));
 
@@ -57,7 +59,8 @@ export const useOpenConversationLiveStore = create<{ live: OpenConversationLive 
  * server running + header waiting is waiting (the card is shown before the wait is stored), server running + header done is done
  * (the read lags the end), but server done + header waiting is done (a stored transcript can end on an approval nobody can decide
  * any more) and server waiting + header done is waiting (this tab's header can be stale). The server's word is the colleague's row,
- * whichever conversation it names; a conversation that ended or failed says nothing about a row that is another conversation's.
+ * whichever conversation it names; a conversation that ended or failed says nothing about a row that is another conversation's, and
+ * no state of the open conversation replaces another conversation's waiting row.
  */
 export function withOpenConversationLive(
   rows: SidebarConversation[],
@@ -72,7 +75,8 @@ export function withOpenConversationLive(
   if (own && state === server) return rows;
   if (state !== 'running' && server !== 'running') return rows;
   if (own) return rows.map((candidate) => (candidate === row ? { ...row, state } : candidate));
-  if (state !== 'running' && state !== 'waiting') return rows;
+  // Another conversation's wait is the member's to decide: the open conversation going on never replaces it, and an end says nothing.
+  if (server === 'waiting' || (state !== 'running' && state !== 'waiting')) return rows;
   // A row that points to an older conversation (or none) says nothing about this one: show it without a preview or time.
   const shown: SidebarConversation = { agent_id: agentId, session_id: sessionId, last_message_at: null, preview: null, state };
   return row ? rows.map((candidate) => (candidate === row ? shown : candidate)) : [...rows, shown];

@@ -4412,7 +4412,6 @@
       "addressDetails": "详情",
       "hideDetails": "收起",
       "reviewSourceFrom": "来自 {{host}}",
-      "reviewRequester": "{{name}} 申请",
       "reviewComponentCountItem": "{{count}} 个{{kind}}",
       "reviewHasAutoCheck": "含自动检查，需单独确认",
       "legacyMigrationTitle": "旧版插件迁移检查",

@@ -207,3 +207,27 @@ describe('V3W3-TIDY Round 2 Item A: visible address identifies publisher safely'
     qc.clear();
   });
 });
+
+describe('V3W3-TIDY Round 2 Item B: no requester line from non-existent backend fields', () => {
+  it('renders no requester text and removes reviewRequester keys from catalogs', async () => {
+    extensionsMocks.listExternalCapabilityReviews.mockResolvedValue([
+      {
+        id: 'r-1',
+        source_format: 'mcp_server',
+        source_uri: 'https://mcp.notion.so/sse',
+        normalized_name: 'Notion',
+        status: 'review_required',
+        requested_by_name: '李想',
+        created_by_name: '陈舟',
+      } as any,
+    ]);
+
+    const { container, qc } = renderCatalog('pending');
+    expect(await screen.findByText('Notion')).toBeTruthy();
+    expect(container.textContent).not.toContain('李想');
+    expect(container.textContent).not.toContain('陈舟');
+    expect('reviewRequester' in zh.enterprise.extensions).toBe(false);
+    expect('reviewRequester' in en.enterprise.extensions).toBe(false);
+    qc.clear();
+  });
+});

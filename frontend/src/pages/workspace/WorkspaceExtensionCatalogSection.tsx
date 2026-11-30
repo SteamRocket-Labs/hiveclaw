@@ -132,15 +132,6 @@ function reviewDescription(review: ExternalCapabilityReviewSummary): string | nu
   return typeof desc === 'string' && desc.trim() ? desc.trim() : null;
 }
 
-function reviewRequesterName(review: ExternalCapabilityReviewSummary): string | null {
-  const extra = review as ExternalCapabilityReviewSummary & {
-    requested_by_name?: string | null;
-    created_by_name?: string | null;
-  };
-  const name = (extra.requested_by_name || extra.created_by_name || '').trim();
-  return name || null;
-}
-
 function reviewComponentCounts(review: ExternalCapabilityReviewSummary): Record<string, number> {
   const counts: Record<string, number> = {};
   const components = review.normalized_manifest?.components;
@@ -540,7 +531,6 @@ export default function WorkspaceExtensionCatalogSection({
         ) : (
           <div className="workspace-extension-catalog-list">
             {pendingReviews.map((review) => {
-              const requester = reviewRequesterName(review);
               const description = reviewDescription(review);
               const capabilities = summarizeReviewCapabilities(review, t);
               return (
@@ -553,15 +543,6 @@ export default function WorkspaceExtensionCatalogSection({
                     <div className="workspace-extension-catalog-name">{review.normalized_name}</div>
                     <div className="workspace-extension-catalog-sub">
                       <span>{localizeExtensionFormat(review.source_format, t)}</span>
-                      {requester && (
-                        <span>
-                          {' · '}
-                          {t('enterprise.extensions.reviewRequester', {
-                            defaultValue: 'Requested by {{name}}',
-                            name: requester,
-                          })}
-                        </span>
-                      )}
                       {review.source_uri && (
                         <>
                           {' · '}

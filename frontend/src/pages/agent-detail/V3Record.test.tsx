@@ -76,7 +76,7 @@ describe('v3 detailed record is per run', () => {
     call('a1', 'read_file', { path: 'uploads/old.csv' }, inRun('run-1', { toolStatus: 'running' })),
     second,
     call('b1', 'read_file', { path: 'uploads/new.csv' }, inRun('run-2')),
-    call('b2', 'run_python', { code: 'print(1)' }, inRun('run-2', { toolStatus: 'failed' })),
+    call('b2', 'run_python', { code: 'print(1)' }, inRun('run-2')),
   ];
   const rowsOf = (runId?: string | null, live = false) => {
     render(<DetailedRecordDrawer messages={twoRuns} sessionId="s1" live={live} />);

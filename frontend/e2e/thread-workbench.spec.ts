@@ -747,9 +747,10 @@ for (const viewport of [
     await expect(page.getByTestId('message-action-dislike')).toHaveCount(0);
     await expect(page.getByTestId('message-action-branch')).toHaveCount(0);
     await expect(page.getByTestId('message-action-rewind')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Allow once' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Allow for this session' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Deny' })).toHaveCount(0);
+    // v3 w3 (ask): the resolve buttons name the action now (this request is write_file), so the same absence is checked by those names.
+    await expect(page.getByRole('button', { name: 'Change the file' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /this conversation will not ask again/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Hold off' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Send', exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Resume', exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Close team', exact: true })).toHaveCount(0);

@@ -130,7 +130,8 @@ it('X7f: approval refetch keeps net working time when transcript precedes the wo
   expect(duration()).toBe('2 分 54 秒');
 
   vi.setSystemTime(new Date('2026-11-16T12:30:13.685Z'));
-  fireEvent.click(screen.getByRole('button', { name: '本次允许' }));
+  // v3 w3 (ask): the card's first choice names the action (a plaza post: 发出), not the permission (本次允许).
+  fireEvent.click(screen.getByRole('button', { name: '发出' }));
   expect(m.resolve).toHaveBeenCalledExactlyOnceWith(session.agent_id, session.id, request.permission_request_id, { action: 'allow_once' });
   vi.setSystemTime(new Date('2026-11-16T12:30:17.264Z'));
   await act(async () => { receive([run23AfterApproval[run23Waiting.length]]); });

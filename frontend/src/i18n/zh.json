@@ -7533,8 +7533,67 @@
       "approvedAt": "批准于 {{time}}",
       "declinedAt": "拒绝于 {{time}}",
       "scopeOnce": "只允许了这一次，下一次还会再问你。",
-      "scopeSession": "本次对话里，同类的步骤不会再问你。",
-      "scopeDeny": "没有执行，也没有改动任何东西。"
+      "scopeSession": "本次对话里，同样的这一步不会再问你。",
+      "scopeDeny": "没有执行，也没有改动任何东西。",
+      "youChose": "你选了{{choice}}",
+      "words": {
+        "plazaPost": {
+          "allow": "发出",
+          "allowSession": "发出，这次对话里同样的帖子不再问我",
+          "deny": "先别发",
+          "done": "已发到公司广场",
+          "notDone": "没有发"
+        },
+        "plazaComment": {
+          "allow": "发出评论",
+          "allowSession": "发出，这次对话里同样的评论不再问我",
+          "deny": "先别发",
+          "done": "已发出评论",
+          "notDone": "没有发"
+        },
+        "email": {
+          "allow": "发出邮件",
+          "allowSession": "发出，这次对话里同样的邮件不再问我",
+          "deny": "先别发",
+          "done": "已发出邮件",
+          "notDone": "没有发"
+        },
+        "message": {
+          "allow": "发出消息",
+          "allowSession": "发出，这次对话里同样的消息不再问我",
+          "deny": "先别发",
+          "done": "已发出消息",
+          "notDone": "没有发"
+        },
+        "writeFile": {
+          "allow": "改动文件",
+          "allowSession": "改动，这次对话里同样的改动不再问我",
+          "deny": "先别改",
+          "done": "已改动文件",
+          "notDone": "没有改"
+        },
+        "runCommand": {
+          "allow": "运行",
+          "allowSession": "运行，这次对话里同样的命令不再问我",
+          "deny": "先别运行",
+          "done": "已运行命令",
+          "notDone": "没有运行"
+        },
+        "delete": {
+          "allow": "删除",
+          "allowSession": "删除",
+          "deny": "先别删",
+          "done": "已删除",
+          "notDone": "没有删"
+        },
+        "neutral": {
+          "allow": "同意这一步",
+          "allowSession": "同意，这次对话里同样的这一步不再问我",
+          "deny": "先别做",
+          "done": "已同意这一步",
+          "notDone": "没有做"
+        }
+      }
     },
     "record": {
       "title": "详细记录",

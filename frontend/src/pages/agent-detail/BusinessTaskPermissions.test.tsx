@@ -55,17 +55,19 @@ describe('original assignment permission consumer', () => {
     const markup = renderToStaticMarkup(<BusinessTaskPermissions agentId="agent-1" task={task}
       permissions={[destructive]} userId="owner" onResolved={async () => {}} />);
     expect(markup).toContain('workspace/report.md');
-    expect(markup).toContain('Allow once');
-    expect(markup).toContain('Deny');
+    // v3 w3 (ask): the choices name the action (a delete reads 删除 / Delete), not the permission (Allow once / Deny).
+    expect(markup).toContain('>Delete<');
+    expect(markup).toContain('>Hold off<');
     expect(markup).toContain('Delete actions can only be allowed once.');
-    expect(markup).not.toContain('Allow for this session');
+    expect(markup).not.toContain('this conversation will not ask again');
   });
 
   it('shows authorized readers the original requester wait and hides stale run cards', () => {
     const markup = renderToStaticMarkup(<BusinessTaskPermissions agentId="agent-1" task={task}
       permissions={[permission]} userId="another-reader" onResolved={async () => {}} />);
     expect(markup).toContain('Waiting for the original requester to decide.');
-    expect(markup).not.toContain('Allow once');
+    // v3 w3 (ask): this request is fs_write, so its first choice reads Change the file (was Allow once).
+    expect(markup).not.toContain('Change the file');
     const stale = renderToStaticMarkup(<BusinessTaskPermissions agentId="agent-1"
       task={{ ...task, active_runtime_task_id: 'another-run' }} permissions={[permission]} userId="owner" onResolved={async () => {}} />);
     expect(stale).toBe('');

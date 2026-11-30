@@ -96,7 +96,8 @@ describe('v3 permission card actions', () => {
     render(<SessionPermissionActions permissionRequest={request} onResolveSessionPermission={resolve} showArgumentDetails={false}
       t={translate as never} />);
     const buttons = screen.getAllByRole('button');
-    expect(buttons.map((button) => button.textContent)).toEqual(['Allow once', 'Allow for this session', 'Deny']);
+    // v3 w3 (ask): a request with no tool name gets the neutral set (was Allow once / Allow for this session / Deny).
+    expect(buttons.map((button) => button.textContent)).toEqual(['Approve this step', 'Approve; this conversation will not ask again about this same step', 'Hold off']);
     expect(buttons[0].className).toContain('btn-primary');
     expect(buttons[1].className).toContain('btn-secondary');
     expect(screen.getByText(/Why we ask/)).toBeTruthy();

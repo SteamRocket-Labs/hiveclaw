@@ -97,3 +97,59 @@ export function approvalActionLabel(
   if (known) return t(known.key, known.fallback);
   return t('sessionWorkbench.approvalAction.generic', 'An externally visible action');
 }
+
+// v3 w3: the three choices on the waiting card and the line on the decided record say the action, not a permission
+// (发出 / 先别发, not 本次允许 / 拒绝). One lookup from tool name to wording serves both, so they never disagree.
+// The tool is read by exact backend name; any other tool gets the neutral set. A delete is recognised by the request's
+// own risk_class too, because a command that deletes is flagged by the backend, not by its name.
+const DECISION_FAMILY_BY_TOOL: Record<string, string> = {
+  plaza_create_post: 'plazaPost',
+  plaza_add_comment: 'plazaComment',
+  send_email: 'email',
+  reply_email: 'email',
+  send_feishu_message: 'message',
+  send_web_message: 'message',
+  send_channel_message: 'message',
+  write_file: 'writeFile',
+  fs_write: 'writeFile',
+  edit_file: 'writeFile',
+  run_command: 'runCommand',
+  delete_file: 'delete',
+  feishu_doc_delete: 'delete',
+  feishu_base_record_delete: 'delete',
+  feishu_calendar_delete: 'delete',
+};
+
+// English fallbacks, in the order: allow, allowSession, deny, done, notDone. The keys are
+// v3Cards.approval.words.<family>.<field>. allowSession says "the same <thing>": the backend's session grant matches the
+// exact tool and the exact input (governance.py _has_exact_session_grant), so it must not read as a standing rule.
+// A delete is once only (the backend refuses a conversation-wide grant for a destructive tool), so the card never shows
+// allowSession for it (onceOnly below) and its slot only repeats allow to keep the table whole.
+const DECISION_WORDS_EN: Record<string, [string, string, string, string, string]> = {
+  plazaPost: ['Post it', 'Post it; this conversation will not ask again about this same post', 'Hold off', 'Posted to the company plaza', 'Not posted'],
+  plazaComment: ['Post the comment', 'Post it; this conversation will not ask again about this same comment', 'Hold off', 'Comment posted', 'Not posted'],
+  email: ['Send the email', 'Send it; this conversation will not ask again about this same email', 'Hold off', 'Email sent', 'Not sent'],
+  message: ['Send the message', 'Send it; this conversation will not ask again about this same message', 'Hold off', 'Message sent', 'Not sent'],
+  writeFile: ['Change the file', 'Change it; this conversation will not ask again about this same change', 'Hold off', 'File changed', 'Not changed'],
+  runCommand: ['Run it', 'Run it; this conversation will not ask again about this same command', 'Hold off', 'Command run', 'Not run'],
+  delete: ['Delete', 'Delete', 'Hold off', 'Deleted', 'Not deleted'],
+  neutral: ['Approve this step', 'Approve; this conversation will not ask again about this same step', 'Hold off', 'Step approved', 'Not done'],
+};
+const DECISION_FIELDS = ['allow', 'allowSession', 'deny', 'done', 'notDone'] as const;
+
+export type ApprovalDecisionWords = Record<(typeof DECISION_FIELDS)[number], string> & { onceOnly: boolean };
+
+export function approvalDecisionWords(
+  request: { tool_name?: unknown; risk_class?: unknown } | null | undefined,
+  t: (key: string, fallback: string) => string,
+): ApprovalDecisionWords {
+  const tool = typeof request?.tool_name === 'string' ? request.tool_name.trim() : '';
+  const family = request?.risk_class === 'destructive_delete' ? 'delete'
+    : (Object.prototype.hasOwnProperty.call(DECISION_FAMILY_BY_TOOL, tool) ? DECISION_FAMILY_BY_TOOL[tool] : 'neutral');
+  return {
+    ...Object.fromEntries(DECISION_FIELDS.map((field, index) => [
+      field, t(`v3Cards.approval.words.${family}.${field}`, DECISION_WORDS_EN[family][index]),
+    ])),
+    onceOnly: family === 'delete',
+  } as ApprovalDecisionWords;
+}

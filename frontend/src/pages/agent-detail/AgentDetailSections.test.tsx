@@ -1687,9 +1687,10 @@ describe('AgentDetail extracted sections', () => {
     expect(markup).not.toContain('data-testid="message-action-rewind"');
     expect(markup).not.toContain('data-testid="thread-item-retry-turn"');
     expect(markup).not.toContain('chat-inline-plan-card');
-    expect(markup).not.toContain('Allow once');
-    expect(markup).not.toContain('Allow for this session');
-    expect(markup).not.toContain('>Deny<');
+    // v3 w3 (ask): the operator view still shows no resolve buttons; they are now named by the action (send_email), not the permission.
+    expect(markup).not.toContain('Send the email');
+    expect(markup).not.toContain('this conversation will not ask again');
+    expect(markup).not.toContain('>Hold off<');
     expect(markup).toContain('Validate runtime panel');
     expect(markup).not.toContain('session-goal-actions');
     expect(markup).not.toContain('>Send<');
@@ -4250,13 +4251,14 @@ describe('AgentDetail extracted sections', () => {
     expect(markup).not.toContain('communication.email.send');
     if (reader === 'other') {
       expect(markup).toContain('Waiting for the original requester to decide.');
-      expect(markup).not.toContain('Allow once');
-      expect(markup).not.toContain('Allow for this session');
-      expect(markup).not.toContain('>Deny<');
+      // v3 w3 (ask): the choices are named by the action (send_email), not the permission (Allow once / Allow for this session / Deny).
+      expect(markup).not.toContain('Send the email');
+      expect(markup).not.toContain('this conversation will not ask again');
+      expect(markup).not.toContain('>Hold off<');
     } else {
-      expect(markup).toContain('Allow once');
-      expect(markup).toContain('Allow for this session');
-      expect(markup).toContain('Deny');
+      expect(markup).toContain('Send the email');
+      expect(markup).toContain('Send it; this conversation will not ask again about this same email');
+      expect(markup).toContain('Hold off');
     }
   });
 
@@ -4348,10 +4350,11 @@ describe('AgentDetail extracted sections', () => {
     expect(markup).toContain('See exactly what will run');
     expect(markup).not.toContain('run_command');
     expect(markup).toContain('rm workspace/report.md');
-    expect(markup).toContain('Allow once');
-    expect(markup).not.toContain('Allow for this session');
+    // v3 w3 (ask): a command the backend flags as a delete reads Delete / Hold off, once only, not Allow once / Deny.
+    expect(markup).toContain('>Delete<');
+    expect(markup).not.toContain('this conversation will not ask again');
     expect(markup).toContain('Delete actions can only be allowed once.');
-    expect(markup).toContain('Deny');
+    expect(markup).toContain('>Hold off<');
   });
 
   it('keeps child session runtime evidence behind the collapsed ordinary-user rail', () => {

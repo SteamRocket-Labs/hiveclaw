@@ -12,6 +12,9 @@ import { applyTranscriptToSessionRuntime, type SessionTranscriptApplierDeps } fr
 import type { SessionEventV2 } from './sessionEventStore';
 import { buildThreadTimeline } from './timelineModel';
 
+// v3 w3 (ask): the card's first choice names the action (this request is a plaza post), not the permission (本次允许).
+const ALLOW = '发出';
+
 vi.mock('react-i18next', () => ({ useTranslation: () => ({
   t: (key: string, fallback?: string, values?: Record<string, unknown>) => translateFromCatalog(zh, key, fallback, values),
   i18n: { language: 'zh' },
@@ -111,11 +114,11 @@ it.each(['live', 'reload'] as const)('X7e: %s keeps applying after HTTP success 
   const resolve = vi.fn(() => new Promise<void>(done => { finish = done; }));
   const view = render(chat(mode, 5, resolve));
   expect(header()).toBe('等你决定');
-  fireEvent.click(screen.getByRole('button', { name: '本次允许' }));
+  fireEvent.click(screen.getByRole('button', { name: ALLOW }));
   expect(screen.getByText('正在应用决定…')).toBeTruthy();
   await act(async () => { finish(); });
   expect(screen.getByText('正在应用决定…')).toBeTruthy();
-  expect((screen.getByRole('button', { name: '本次允许' }) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole('button', { name: ALLOW }) as HTMLButtonElement).disabled).toBe(true);
   expect(resolve).toHaveBeenCalledExactlyOnceWith(request, 'allow_once');
   view.rerender(chat(mode, 8, resolve));
   expect(header()).toBe('运行中');
@@ -129,13 +132,13 @@ it.each(['live', 'reload'] as const)('X7e: %s has no blank/stale-wait gap when d
   let finish!: () => void;
   const resolve = vi.fn(() => new Promise<void>(done => { finish = done; }));
   const view = render(chat(mode, 5, resolve));
-  fireEvent.click(screen.getByRole('button', { name: '本次允许' }));
+  fireEvent.click(screen.getByRole('button', { name: ALLOW }));
   for (const through of [6, 7, 8, 9]) {
     view.rerender(chat(mode, through, resolve));
     expect(header()).toBe('运行中');
     expect(screen.getByTestId('run-disclosure-block').getAttribute('data-status')).toBe('running');
   }
-  expect(screen.queryByRole('button', { name: '本次允许' })).toBeNull();
+  expect(screen.queryByRole('button', { name: ALLOW })).toBeNull();
   await act(async () => { finish(); });
 });
 
@@ -144,7 +147,7 @@ it('X7e: restores the same card and existing failure text when the POST fails', 
   let fail!: (error: unknown) => void;
   const resolve = vi.fn(() => new Promise<void>((_done, reject) => { fail = reject; }));
   render(chat('reload', 5, resolve));
-  const button = screen.getByRole('button', { name: '本次允许' }) as HTMLButtonElement;
+  const button = screen.getByRole('button', { name: ALLOW }) as HTMLButtonElement;
   fireEvent.click(button);
   expect(screen.getByText('正在应用决定…')).toBeTruthy();
   await act(async () => { fail(undefined); });

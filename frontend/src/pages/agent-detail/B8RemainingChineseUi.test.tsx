@@ -53,7 +53,8 @@ it('B8-r2 keeps the complete approval arguments exact and approves the untouched
   // equal the exact proposed arguments, not merely retain the same values.
   expect(display.textContent).toBe(JSON.stringify(args, null, 2));
   expect(JSON.parse(display.textContent!)).toEqual(args);
-  fireEvent.click(screen.getByRole('button', { name: '本次允许' }));
+  // v3 w3 (ask): a tool with no named action gets the neutral choice 同意这一步 (was 本次允许).
+  fireEvent.click(screen.getByRole('button', { name: '同意这一步' }));
   await waitFor(() => expect(resolve).toHaveBeenCalledExactlyOnceWith(request, 'allow_once'));
   expect(JSON.stringify(request)).toBe(original);
 });

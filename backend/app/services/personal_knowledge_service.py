@@ -107,6 +107,16 @@ def _credential_reference_from_metadata(metadata: dict[str, Any] | None) -> str 
     return None
 
 
+def _import_extension_unsupported(ext: str) -> bool:
+    """True when neither the media pipeline nor the document converter takes this extension.
+
+    The queue path and the import worker both ask this, so a file type is
+    refused on receipt exactly when the worker would refuse it later.
+    """
+
+    return _media_kind_for_extension(ext) is None and ext not in _SUPPORTED_IMPORT_EXTENSIONS
+
+
 @dataclass(frozen=True)
 class PersonalKnowledgeIngestResult:
     document_id: uuid.UUID
@@ -1180,6 +1190,59 @@ class PersonalKnowledgeService:
         await session.flush()
         return warnings
 
+    async def _existing_import_result(
+        self,
+        session: Any,
+        *,
+        tenant_id: uuid.UUID,
+        owner_user_id: uuid.UUID,
+        source_sha256: str,
+        artifact_hash: str,
+    ) -> PersonalKnowledgeIngestResult | None:
+        """The dedupe by source digest: the owner's existing document for these bytes, or None."""
+
+        existing_result = await session.execute(
+            select(KnowledgeDocument).where(
+                KnowledgeDocument.tenant_id == tenant_id,
+                KnowledgeDocument.scope_type == "person",
+                KnowledgeDocument.scope_id == owner_user_id,
+                KnowledgeDocument.source_sha256 == source_sha256,
+            )
+        )
+        document = existing_result.scalar_one_or_none()
+        if document is None:
+            return None
+        # Idempotent duplicate upload: identical source bytes for the same
+        # owner return the existing document/job untouched — ready stays
+        # ready, archived stays archived, attempts stay stable. Only the
+        # explicit Retry / Restore / Rebuild actions own reprocessing, so a
+        # duplicate can never reset a terminal state or resurrect a job at
+        # the attempt ceiling back into a permanent queued loop.
+        job_result = await session.execute(
+            select(KnowledgeIndexJob).where(
+                KnowledgeIndexJob.tenant_id == tenant_id,
+                KnowledgeIndexJob.document_id == document.id,
+                KnowledgeIndexJob.artifact_hash == artifact_hash,
+            )
+        )
+        existing_job = job_result.scalar_one_or_none()
+        # Truthful dedupe: when the persisted document has no matching job
+        # row (legacy data), the result carries job_id=None — a fabricated
+        # job id would be nonexistent evidence.
+        existing_job_id = getattr(existing_job, "id", None)
+        existing_status = str(getattr(document, "status", "") or "queued")
+        await session.flush()
+        return PersonalKnowledgeIngestResult(
+            document_id=document.id,
+            job_id=existing_job_id,
+            source_sha256=source_sha256,
+            artifact_hash=str(getattr(document, "artifact_hash", "") or artifact_hash),
+            canonical_md_path=str(getattr(document, "canonical_md_path", "") or ""),
+            segment_count=int(dict(getattr(document, "doc_metadata_json", {}) or {}).get("segment_count") or 0),
+            status=existing_status,
+            warnings=[],
+        )
+
     async def _queue_import_job(
         self,
         session: Any,
@@ -1202,46 +1265,15 @@ class PersonalKnowledgeService:
         clean_source_sha256 = _validate_source_sha256(source_sha256)
         clean_source_kind = _clean_title(source_kind).lower().replace(" ", "_")
         clean_title = _clean_title(title)
-        existing_result = await session.execute(
-            select(KnowledgeDocument).where(
-                KnowledgeDocument.tenant_id == tenant_id,
-                KnowledgeDocument.scope_type == "person",
-                KnowledgeDocument.scope_id == owner_user_id,
-                KnowledgeDocument.source_sha256 == clean_source_sha256,
-            )
+        existing = await self._existing_import_result(
+            session,
+            tenant_id=tenant_id,
+            owner_user_id=owner_user_id,
+            source_sha256=clean_source_sha256,
+            artifact_hash=artifact_hash,
         )
-        document = existing_result.scalar_one_or_none()
-        if document is not None:
-            # Idempotent duplicate upload: identical source bytes for the same
-            # owner return the existing document/job untouched — ready stays
-            # ready, archived stays archived, attempts stay stable. Only the
-            # explicit Retry / Restore / Rebuild actions own reprocessing, so a
-            # duplicate can never reset a terminal state or resurrect a job at
-            # the attempt ceiling back into a permanent queued loop.
-            job_result = await session.execute(
-                select(KnowledgeIndexJob).where(
-                    KnowledgeIndexJob.tenant_id == tenant_id,
-                    KnowledgeIndexJob.document_id == document.id,
-                    KnowledgeIndexJob.artifact_hash == artifact_hash,
-                )
-            )
-            existing_job = job_result.scalar_one_or_none()
-            # Truthful dedupe: when the persisted document has no matching job
-            # row (legacy data), the result carries job_id=None — a fabricated
-            # job id would be nonexistent evidence.
-            existing_job_id = getattr(existing_job, "id", None)
-            existing_status = str(getattr(document, "status", "") or "queued")
-            await session.flush()
-            return PersonalKnowledgeIngestResult(
-                document_id=document.id,
-                job_id=existing_job_id,
-                source_sha256=clean_source_sha256,
-                artifact_hash=str(getattr(document, "artifact_hash", "") or artifact_hash),
-                canonical_md_path=str(getattr(document, "canonical_md_path", "") or ""),
-                segment_count=int(dict(getattr(document, "doc_metadata_json", {}) or {}).get("segment_count") or 0),
-                status=existing_status,
-                warnings=[],
-            )
+        if existing is not None:
+            return existing
         document_metadata = {
             **metadata,
             "sensitivity": canonical_sensitivity,
@@ -1382,10 +1414,38 @@ class PersonalKnowledgeService:
         canonical_sensitivity = canonicalize_sensitivity(sensitivity).value
         safe_name = _safe_filename(filename)
         source_hash = _sha256_bytes(data)
+        clean_source_kind = _clean_title(source_kind).lower().replace(" ", "_")
+        if _import_extension_unsupported(_extension_for_filename(safe_name)):
+            # Refuse a file type the library cannot convert on receipt, with the
+            # record the worker would write later: nothing is spooled and no
+            # job is queued. Identical bytes already in the library still
+            # return that document through the digest dedupe, as before.
+            existing = await self._existing_import_result(
+                session,
+                tenant_id=tenant_id,
+                owner_user_id=owner_user_id,
+                source_sha256=source_hash,
+                artifact_hash=source_hash,
+            )
+            if existing is not None:
+                return existing
+            return await self._record_unsupported_import(
+                session,
+                tenant_id=tenant_id,
+                owner_user_id=owner_user_id,
+                safe_name=safe_name,
+                source_kind=clean_source_kind,
+                source_uri=source_uri,
+                source_hash=source_hash,
+                sensitivity=canonical_sensitivity,
+                agent_searchable=agent_searchable,
+                created_by_user_id=created_by_user_id,
+                source_mime_type=source_mime_type or mimetypes.guess_type(safe_name)[0] or "",
+                doc_metadata=doc_metadata,
+            )
         spool_path = personal_knowledge_import_spool_path(self.data_root, owner_user_id, source_hash, safe_name)
         spool_path.parent.mkdir(parents=True, exist_ok=True)
         spool_path.write_bytes(data)
-        clean_source_kind = _clean_title(source_kind).lower().replace(" ", "_")
         clean_title = title_from_filename_or_uri(safe_name, source_uri, title)
         metadata = {
             "queued_import_kind": "source_bytes",
@@ -1798,28 +1858,20 @@ class PersonalKnowledgeService:
                 attempt_increment=attempt_increment,
                 managed_job_id=managed_job_id,
             )
-        if ext not in _SUPPORTED_IMPORT_EXTENSIONS:
-            return await self._record_failed_import(
+        if _import_extension_unsupported(ext):
+            return await self._record_unsupported_import(
                 session,
                 tenant_id=tenant_id,
                 owner_user_id=owner_user_id,
+                safe_name=safe_name,
                 source_kind=source_kind,
                 source_uri=source_uri,
                 source_hash=source_hash,
-                artifact_hash=artifact_hash,
-                title=_clean_title(safe_name),
                 sensitivity=canonical_sensitivity,
                 agent_searchable=agent_searchable,
                 created_by_user_id=created_by_user_id,
-                stage="converting",
-                error_message=f"unsupported_file_type:{ext or 'unknown'}",
-                error_code="unsupported_file_type",
-                metadata={
-                    "source_filename": safe_name,
-                    "source_mime_type": source_mime_type or "",
-                    "error": "unsupported_file_type",
-                    **(doc_metadata or {}),
-                },
+                source_mime_type=source_mime_type,
+                doc_metadata=doc_metadata,
                 managed_job_id=managed_job_id,
             )
 
@@ -1924,6 +1976,53 @@ class PersonalKnowledgeService:
             doc_metadata=metadata,
             warnings=warnings,
             attempt_increment=attempt_increment,
+            managed_job_id=managed_job_id,
+        )
+
+    async def _record_unsupported_import(
+        self,
+        session: Any,
+        *,
+        tenant_id: uuid.UUID,
+        owner_user_id: uuid.UUID,
+        safe_name: str,
+        source_kind: str,
+        source_uri: str | None,
+        source_hash: str,
+        sensitivity: str,
+        agent_searchable: bool,
+        created_by_user_id: uuid.UUID | None,
+        source_mime_type: str | None,
+        doc_metadata: dict[str, Any] | None,
+        managed_job_id: uuid.UUID | None = None,
+    ) -> PersonalKnowledgeIngestResult:
+        """The one failed record for a file type the library cannot convert.
+
+        Written by the queue path when the file is received and by the import
+        worker for payloads queued before that check existed.
+        """
+
+        return await self._record_failed_import(
+            session,
+            tenant_id=tenant_id,
+            owner_user_id=owner_user_id,
+            source_kind=source_kind,
+            source_uri=source_uri,
+            source_hash=source_hash,
+            artifact_hash=source_hash,
+            title=_clean_title(safe_name),
+            sensitivity=sensitivity,
+            agent_searchable=agent_searchable,
+            created_by_user_id=created_by_user_id,
+            stage="converting",
+            error_message=f"unsupported_file_type:{_extension_for_filename(safe_name) or 'unknown'}",
+            error_code="unsupported_file_type",
+            metadata={
+                "source_filename": safe_name,
+                "source_mime_type": source_mime_type or "",
+                "error": "unsupported_file_type",
+                **(doc_metadata or {}),
+            },
             managed_job_id=managed_job_id,
         )
 

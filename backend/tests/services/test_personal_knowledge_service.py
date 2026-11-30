@@ -631,6 +631,200 @@ async def test_queue_source_bytes_import_writes_spool_job_without_conversion(tmp
     assert spool_path.read_bytes() == b"%PDF queued bytes"
 
 
+class _DigestLookupSession(_FakeAsyncSession):
+    """Fake session whose selects find what this session already added: a document by source digest, a job by document id."""
+
+    async def execute(self, statement):
+        self.executed.append(statement)
+        if isinstance(statement, Select):
+            entity = statement.column_descriptions[0]["entity"]
+            bound = list(statement.compile().params.values())
+            rows = [
+                obj
+                for obj in self.added
+                if isinstance(obj, entity)
+                and (getattr(obj, "source_sha256", None) or getattr(obj, "document_id", None)) in bound
+            ]
+            return _ScalarResult(rows[0] if rows else None)
+        return _ScalarResult()
+
+
+_QUEUE_IMPORT_KWARGS = {
+    "source_kind": "upload",
+    "sensitivity": "internal",
+    "doc_metadata": {"source_context": "unit-test"},
+}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("filename", "expected_ext"),
+    [("bundle.zip", ".zip"), ("anim.gif", ".gif"), ("archive.bin", ".bin"), ("README", "unknown")],
+)
+async def test_queue_source_bytes_import_refuses_unsupported_file_without_spool_or_job(
+    tmp_path: Path, filename: str, expected_ext: str
+) -> None:
+    tenant_id = uuid.uuid4()
+    owner_id = uuid.uuid4()
+    session = _DigestLookupSession()
+    service = PersonalKnowledgeService(data_root=tmp_path, conversion_service=_FailingConversionService())
+
+    result = await service.queue_source_bytes_import(
+        session,
+        tenant_id=tenant_id,
+        owner_user_id=owner_id,
+        filename=filename,
+        data=b"not convertible",
+        source_uri=f"upload://{filename}",
+        created_by_user_id=owner_id,
+        **_QUEUE_IMPORT_KWARGS,
+    )
+
+    documents = [obj for obj in session.added if isinstance(obj, KnowledgeDocument)]
+    jobs = [obj for obj in session.added if isinstance(obj, KnowledgeIndexJob)]
+    assert result.status == "failed"
+    assert result.error_code == "unsupported_file_type"
+    assert result.warnings == [f"unsupported_file_type:{expected_ext}"]
+    assert result.job_id == jobs[0].id
+    assert [doc.status for doc in documents] == ["failed"]
+    assert [job.status for job in jobs] == ["failed"]
+    assert "queued_source_path" not in documents[0].doc_metadata_json
+    assert list(tmp_path.rglob("*")) == []
+
+
+@pytest.mark.asyncio
+async def test_queue_source_bytes_import_unsupported_failure_matches_the_worker_record(tmp_path: Path) -> None:
+    owner_id = uuid.uuid4()
+    tenant_id = uuid.uuid4()
+    common = {
+        "tenant_id": tenant_id,
+        "owner_user_id": owner_id,
+        "filename": "archive.bin",
+        "data": b"binary",
+        "source_uri": "upload://archive.bin",
+        "created_by_user_id": owner_id,
+        **_QUEUE_IMPORT_KWARGS,
+    }
+    queue_session = _DigestLookupSession()
+    worker_session = _DigestLookupSession()
+    service = PersonalKnowledgeService(data_root=tmp_path, conversion_service=_FailingConversionService())
+
+    queued = await service.queue_source_bytes_import(queue_session, **common)
+    # The worker reads the MIME type the queue step stored (guessed from the filename).
+    ingested = await service.ingest_source_bytes(worker_session, source_mime_type="application/octet-stream", **common)
+
+    def _records(session):
+        document = next(obj for obj in session.added if isinstance(obj, KnowledgeDocument))
+        job = next(obj for obj in session.added if isinstance(obj, KnowledgeIndexJob))
+        return (
+            document.title,
+            document.status,
+            document.source_kind,
+            document.source_sha256,
+            document.doc_metadata_json,
+            job.stage,
+            job.status,
+            job.error_message,
+            job.job_metadata_json,
+        )
+
+    assert _records(queue_session) == _records(worker_session)
+    assert (queued.status, queued.error_code, queued.warnings) == (
+        ingested.status,
+        ingested.error_code,
+        ingested.warnings,
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("filename", ["report.pdf", "notes.md", "voice.mp3", "photo.png"])
+async def test_queue_source_bytes_import_still_queues_supported_documents_and_media(
+    tmp_path: Path, filename: str
+) -> None:
+    owner_id = uuid.uuid4()
+    session = _DigestLookupSession()
+    service = PersonalKnowledgeService(data_root=tmp_path, conversion_service=_FailingConversionService())
+
+    result = await service.queue_source_bytes_import(
+        session,
+        tenant_id=uuid.uuid4(),
+        owner_user_id=owner_id,
+        filename=filename,
+        data=b"queued bytes",
+        created_by_user_id=owner_id,
+        **_QUEUE_IMPORT_KWARGS,
+    )
+
+    documents = [obj for obj in session.added if isinstance(obj, KnowledgeDocument)]
+    jobs = [obj for obj in session.added if isinstance(obj, KnowledgeIndexJob)]
+    assert (result.status, result.error_code, result.warnings) == ("queued", None, [])
+    assert [doc.status for doc in documents] == ["queued"]
+    assert [(job.stage, job.status) for job in jobs] == [("queued", "queued")]
+    assert (tmp_path / jobs[0].job_metadata_json["queued_source_path"]).read_bytes() == b"queued bytes"
+
+
+@pytest.mark.asyncio
+async def test_queue_source_bytes_import_second_unsupported_upload_returns_the_same_failed_document(
+    tmp_path: Path,
+) -> None:
+    owner_id = uuid.uuid4()
+    tenant_id = uuid.uuid4()
+    session = _DigestLookupSession()
+    service = PersonalKnowledgeService(data_root=tmp_path, conversion_service=_FailingConversionService())
+    common = {
+        "tenant_id": tenant_id,
+        "owner_user_id": owner_id,
+        "filename": "archive.bin",
+        "data": b"same bytes",
+        "created_by_user_id": owner_id,
+        **_QUEUE_IMPORT_KWARGS,
+    }
+
+    first = await service.queue_source_bytes_import(session, **common)
+    second = await service.queue_source_bytes_import(session, **common)
+
+    assert first.status == "failed"
+    assert second.status == "failed"
+    assert second.document_id == first.document_id
+    assert second.job_id == first.job_id
+    assert len([obj for obj in session.added if isinstance(obj, KnowledgeDocument)]) == 1
+    assert len([obj for obj in session.added if isinstance(obj, KnowledgeIndexJob)]) == 1
+    assert list(tmp_path.rglob("*")) == []
+
+
+@pytest.mark.asyncio
+async def test_queue_source_bytes_import_unsupported_name_on_bytes_already_ready_keeps_the_existing_document(
+    tmp_path: Path,
+) -> None:
+    owner_id = uuid.uuid4()
+    ready_document = SimpleNamespace(
+        id=uuid.uuid4(),
+        status="ready",
+        artifact_hash="a" * 64,
+        canonical_md_path="persons/owner/kb/documents/aa/ready.md",
+        doc_metadata_json={"segment_count": 3},
+    )
+    session = _FakeAsyncSession(existing_document=ready_document)
+    service = PersonalKnowledgeService(data_root=tmp_path, conversion_service=_FailingConversionService())
+
+    result = await service.queue_source_bytes_import(
+        session,
+        tenant_id=uuid.uuid4(),
+        owner_user_id=owner_id,
+        filename="renamed.bin",
+        data=b"bytes that are already a ready document",
+        created_by_user_id=owner_id,
+        **_QUEUE_IMPORT_KWARGS,
+    )
+
+    assert result.document_id == ready_document.id
+    assert result.status == "ready"
+    assert result.segment_count == 3
+    assert session.added == []
+    assert ready_document.status == "ready"
+    assert list(tmp_path.rglob("*")) == []
+
+
 @pytest.mark.asyncio
 async def test_ingest_source_bytes_records_failed_job_for_unsupported_file(tmp_path: Path) -> None:
     from app.services.personal_knowledge_service import PersonalKnowledgeService

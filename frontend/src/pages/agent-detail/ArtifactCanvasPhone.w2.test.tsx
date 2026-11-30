@@ -41,14 +41,70 @@ it('on a phone the form waits behind one button that opens it, and the draft sti
   expect(send.mock.calls[0][1].parts).toEqual([
     { type: 'workspace_file_ref', agent_id: 'employee', path: 'workspace/sales-run50-analysis.md' },
   ]);
-  expect(screen.queryByRole('button', { name: 'Keep editing' })).toBeNull();
+  // v3 w2 (round 3): this used to assert the button stayed gone after sending. The form now folds back after a successful
+  // send (the review: once opened it could not be closed), so the button is there again.
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Keep editing' })).toBeTruthy());
 });
 
-it('on a desktop the form is there at once, with no extra button', () => {
+it('moves focus into the form when it opens, so the next key goes into the text', () => {
+  stubWidth(390);
+  panel();
+  fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+  expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Continue with this file' }));
+});
+
+it('on a phone the open form has a Collapse button that folds it back and returns focus to Keep editing', () => {
+  stubWidth(390);
+  panel();
+  fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Collapse' }));
+  expect(screen.queryByRole('textbox', { name: 'Continue with this file' })).toBeNull();
+  const open = screen.getByRole('button', { name: 'Keep editing' });
+  expect(open.getAttribute('aria-expanded')).toBe('false');
+  expect(document.activeElement).toBe(open);
+});
+
+it('keeps the draft when it is collapsed and opened again', () => {
+  stubWidth(390);
+  panel();
+  fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Continue with this file' }), { target: { value: 'Shorten the summary.' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Collapse' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+  expect((screen.getByRole('textbox', { name: 'Continue with this file' }) as HTMLTextAreaElement).value).toBe('Shorten the summary.');
+});
+
+it('after a successful send it folds back and the folded bar still says the input is recorded', async () => {
+  stubWidth(390);
+  const { send } = panel();
+  fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Continue with this file' }), { target: { value: 'Shorten the summary.' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Continue in this work' }));
+  await waitFor(() => expect(send).toHaveBeenCalledOnce());
+  await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Continue with this file' })).toBeNull());
+  expect(document.querySelector('.artifact-continuation.is-folded [role="status"]')?.textContent)
+    .toBe('Your input is recorded. Follow progress in this work.');
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Keep editing' }));
+});
+
+it('a failed send keeps the form open with its draft and the error', async () => {
+  stubWidth(390);
+  const { send } = panel(vi.fn().mockRejectedValue(new Error('offline')));
+  fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Continue with this file' }), { target: { value: 'Shorten the summary.' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Continue in this work' }));
+  await waitFor(() => expect(send).toHaveBeenCalledOnce());
+  await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('offline'));
+  expect((screen.getByRole('textbox', { name: 'Continue with this file' }) as HTMLTextAreaElement).value).toBe('Shorten the summary.');
+});
+
+it('on a desktop the form is there at once, with no extra button, no Collapse and no focus taken', () => {
   stubWidth(1440);
   panel();
   expect(screen.getByRole('textbox', { name: 'Continue with this file' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Keep editing' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Collapse' })).toBeNull();
+  expect(document.activeElement).toBe(document.body);
 });
 
 it('shows no Original row for a result: nothing in its data links it to the file it came from', () => {

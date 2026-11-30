@@ -15,11 +15,18 @@
 .artifact-continuation p[role="alert"] { color: var(--danger-text); }
 .artifact-continuation textarea { min-height: 60px; max-height: 140px; resize: vertical; }
 .artifact-continuation button { justify-self: end; }
+.artifact-continuation-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
 /* Phones: one button in place of the form, so the footer no longer pins a third of the screen over the document. */
 .v3c-canvas .artifact-continuation.is-folded {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
   padding: 8px 14px;
   overflow: visible;
+}
+
+/* The button stays at the end whether or not the "recorded" line is beside it. */
+.v3c-canvas .artifact-continuation.is-folded button {
+  margin-left: auto;
 }

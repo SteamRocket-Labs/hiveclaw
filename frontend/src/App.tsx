@@ -98,67 +98,123 @@ function NotificationBar() {
     );
 }
 
+// An identity check that is interrupted says nothing about the stored login:
+// the request got no HTTP answer (network error, abort, bad body) or the
+// server itself failed (5xx). Only a definite refusal may end the login.
+const STARTUP_RETRIES = 2;
+const STARTUP_RETRY_WAIT_MS = 1000;
+
+function isInterrupted(error: unknown): boolean {
+    return !(error instanceof ApiError) || error.status === 0 || error.status >= 500;
+}
+
+async function getMeWithRetry() {
+    for (let attempt = 0; ; attempt += 1) {
+        try {
+            return await authApi.getMe();
+        } catch (error) {
+            if (!isInterrupted(error) || attempt >= STARTUP_RETRIES) throw error;
+            await new Promise((resolve) => setTimeout(resolve, STARTUP_RETRY_WAIT_MS));
+        }
+    }
+}
+
 export default function App() {
     const { t } = useTranslation();
     const { token, setUser, user } = useAuthStore();
     const [loading, setLoading] = useState(true);
+    const [unreachable, setUnreachable] = useState(false);
     const revalidationInFlightRef = useRef(false);
+
+    // Cold-start revalidation pins the member/org-admin home tenant exactly
+    // like setAuth does, but never writes a company for a platform
+    // administrator: a valid explicit selection survives reload, an
+    // explicitly invalid one is cleared below without silently falling
+    // back to the admin's home tenant.
+    const applyRevalidatedUser = (u: Parameters<typeof setUser>[0]) => {
+        if (u.tenant_id && u.role !== 'platform_admin') {
+            localStorage.setItem('current_tenant_id', u.tenant_id);
+        }
+        setUser(u);
+    };
+
+    const revalidate = () => {
+        // StrictMode dev double-mount fires the effect twice; the first
+        // chain owns the outcome and the duplicate must not race its
+        // clear-and-retry recovery into a false logout.
+        if (revalidationInFlightRef.current) return;
+        revalidationInFlightRef.current = true;
+        setUnreachable(false);
+        setLoading(true);
+        getMeWithRetry()
+            .then((u) => applyRevalidatedUser(u))
+            .catch(async (firstError) => {
+                // Still unreachable after the retries: keep the stored login
+                // and let the member retry from the unreachable page.
+                if (isInterrupted(firstError)) {
+                    setUnreachable(true);
+                    return;
+                }
+                // A stored company selection the server now rejects (stale,
+                // deleted, or disabled — the typed 400/403/404 X-Tenant-Id
+                // responses) is not an expired login: clear only the
+                // selection and re-validate the bearer without it, so the
+                // authenticated user lands on the company selector. A
+                // genuine 401, or any other refusal with no selection
+                // attached, still logs out.
+                const hadSelection = Boolean(localStorage.getItem('current_tenant_id'));
+                const status = firstError instanceof ApiError ? firstError.status : null;
+                if (hadSelection && (status === 400 || status === 403 || status === 404)) {
+                    localStorage.removeItem('current_tenant_id');
+                    try {
+                        applyRevalidatedUser(await getMeWithRetry());
+                        return;
+                    } catch (secondError) {
+                        if (isInterrupted(secondError)) {
+                            setUnreachable(true);
+                            return;
+                        }
+                        // The bearer itself is rejected even without a
+                        // selection — fall through to the real logout.
+                    }
+                }
+                useAuthStore.getState().logout();
+            })
+            .finally(() => {
+                revalidationInFlightRef.current = false;
+                setLoading(false);
+            });
+    };
 
     useEffect(() => {
         applyThemePreference(readThemePreference());
-
-        // Cold-start revalidation pins the member/org-admin home tenant exactly
-        // like setAuth does, but never writes a company for a platform
-        // administrator: a valid explicit selection survives reload, an
-        // explicitly invalid one is cleared below without silently falling
-        // back to the admin's home tenant.
-        const applyRevalidatedUser = (u: Parameters<typeof setUser>[0]) => {
-            if (u.tenant_id && u.role !== 'platform_admin') {
-                localStorage.setItem('current_tenant_id', u.tenant_id);
-            }
-            setUser(u);
-        };
-
-        if (token && !user) {
-            // StrictMode dev double-mount fires this effect twice; the first
-            // chain owns the outcome and the duplicate must not race its
-            // clear-and-retry recovery into a false logout.
-            if (revalidationInFlightRef.current) return;
-            revalidationInFlightRef.current = true;
-            authApi.getMe()
-                .then((u) => applyRevalidatedUser(u))
-                .catch(async (firstError) => {
-                    // A stored company selection the server now rejects (stale,
-                    // deleted, or disabled — the typed 400/403/404 X-Tenant-Id
-                    // responses) is not an expired login: clear only the
-                    // selection and re-validate the bearer without it, so the
-                    // authenticated user lands on the company selector. A
-                    // genuine 401, or any failure with no selection attached,
-                    // still logs out.
-                    const hadSelection = Boolean(localStorage.getItem('current_tenant_id'));
-                    const status = firstError instanceof ApiError ? firstError.status : null;
-                    if (hadSelection && (status === 400 || status === 403 || status === 404)) {
-                        localStorage.removeItem('current_tenant_id');
-                        try {
-                            applyRevalidatedUser(await authApi.getMe());
-                            return;
-                        } catch {
-                            // The bearer itself is rejected even without a
-                            // selection — fall through to the real logout.
-                        }
-                    }
-                    useAuthStore.getState().logout();
-                })
-                .finally(() => setLoading(false));
-        } else {
-            setLoading(false);
-        }
+        if (token && !user) revalidate();
+        else setLoading(false);
     }, []);
 
     if (loading) {
         return (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', color: 'var(--text-tertiary)' }}>
                 {t('common.loading')}
+            </div>
+        );
+    }
+
+    // The user is still unknown and the login is still stored: show a plain
+    // page, never the login form and never the signed-in app.
+    if (unreachable) {
+        return (
+            <div
+                role="alert"
+                style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, height: '100vh', padding: 24, textAlign: 'center', color: 'var(--text-primary)' }}
+            >
+                <h1 style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>{t('common.serverUnreachable', 'Cannot reach the server')}</h1>
+                <p style={{ margin: 0, color: 'var(--text-tertiary)' }}>
+                    {t('common.serverUnreachableHint', 'Check your network and try again in a moment.')}
+                </p>
+                <button type="button" className="btn btn-primary" onClick={revalidate}>
+                    {t('common.retry', 'Retry')}
+                </button>
             </div>
         );
     }

@@ -201,3 +201,23 @@ async def test_a_team_lead_sees_what_the_admin_sees(owner_sessionmaker, app_user
     assert {i for i, r in by_lead.items() if r["expired"]} == {str(late.id), str(consumed.id)}
     # The lead gets the deadline of a tool row too, which the page turns into the "will ask again" line.
     assert by_lead[str(late_tool.id)]["expires_at"] is not None
+
+
+async def test_a_team_lead_gets_the_code_for_the_paired_computer_sentence(owner_sessionmaker, app_user_sessionmaker, monkeypatch):
+    # v3 w3: the projection kept only a few detail keys, dropped reason_code, and left the English audit sentence on the card.
+    tenant, user, agent, _, _ = await _seed_session(owner_sessionmaker)
+    now = datetime.now(timezone.utc)
+    row = ApprovalRequest(id=uuid4(), tenant_id=tenant, agent_id=agent, status="pending", action_type="local_agent.execute",
+        details={**LOCAL_AGENT_DETAILS, "content_length": 12}, created_at=now, expires_at=now + timedelta(minutes=30))
+    lead, _ = await _team_lead_page(owner_sessionmaker, tenant, user, agent, [row])
+
+    app = _page_app(app_user_sessionmaker, monkeypatch)
+    headers = {"Authorization": "Bearer " + create_access_token(str(lead), "member", str(tenant))}
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://fixture.local") as http:
+        page = await http.get("/api/enterprise/approvals", headers=headers)
+    assert page.status_code == 200, page.text
+    [listed] = page.json()
+    assert listed["id"] == str(row.id)
+    assert listed["details"]["reason_code"] == "local_agent_owner_approval"
+    # Nothing else about the request leaks through the projection.
+    assert "content_length" not in listed["details"] and "origin" not in listed["details"]

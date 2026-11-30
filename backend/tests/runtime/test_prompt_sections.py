@@ -117,6 +117,27 @@ class TestToneStyleSection:
         for term in ("如实说明", "口径", "待确认", "可回溯", "for the record", "pending confirmation", "traceable"):
             assert f'"{term}"' in section
 
+    def test_three_line_rule_governs_every_chat_reply(self) -> None:
+        # v3 w2: "flowing paragraphs" and "assume the person has stepped away ... complete sentences" contradicted
+        # the three-line rule; a weak model read them as leave to write long chat replies (run 50).
+        section = build_tone_style_section()
+        assert "Keep every chat reply to at most three short lines, whatever the question" in section
+        assert "Write anything longer, including reports, explanations, documents and code, in full in a file" in section
+        for licence in ("flowing", "stepped away", "pick back up cold", "complete sentences", "Don't pack reasoning"):
+            assert licence not in section
+        assert "Put tables in files, not in chat" in section
+        assert "and still within the three lines" in section
+
+    def test_audit_phrases_say_what_to_write_instead(self) -> None:
+        section = build_tone_style_section()
+        assert 'Instead of "口径", say what was counted and how' in section
+        assert 'Instead of "待确认", ask the one question directly or say what is missing' in section
+        assert 'Leave out "如实说明" and "可回溯" and just state the fact' in section
+
+    def test_section_is_no_longer_than_before_the_rewrite(self) -> None:
+        # Built length at e7f788193 was 4007; the rewrite removes more than it adds.
+        assert len(build_tone_style_section()) <= 4_007
+
     def test_prose_over_bullets_discipline(self) -> None:
         section = build_tone_style_section()
         assert "Default to prose" in section

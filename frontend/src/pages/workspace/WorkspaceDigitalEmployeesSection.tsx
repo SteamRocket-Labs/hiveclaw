@@ -404,7 +404,7 @@ export default function WorkspaceDigitalEmployeesSection({ selectedTenantId }: W
                                                     size="sm"
                                                 />
                                                 <span className="ws-employees-name-stack">
-                                                    <b className="ws-employees-name">{resolvedName}</b>
+                                                    <b className="ws-employees-name" title={resolvedName}>{resolvedName}</b>
                                                     <span className="v3a-meta ws-employees-role">
                                                         {isOwnAssistant
                                                             ? assistantRoleForDisplay(agent.role_description || '', t('assistant.role', 'The user\'s assistant')) || t('employees.noRole', 'No role description yet')

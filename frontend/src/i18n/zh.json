@@ -476,8 +476,8 @@
     "governance": "治理",
     "activeProjection": "上下文投影",
     "rewind": {
-      "activeRunBlocked": "回退前请先停止当前轮次；仍可新建一个分支会话。",
-      "sameSessionHere": "在当前会话回退到这里",
+      "activeRunBlocked": "重来前请先停止当前轮次；仍可新建一个分支会话。",
+      "sameSessionHere": "从这里重来",
       "branchNewSession": "从这里新建分支会话"
     },
     "team": {
@@ -7167,8 +7167,8 @@
         "fullMemoryLink": "查看完整记忆文件",
         "whenToAskTitle": "什么时候问你",
         "actionExternal": "对外发送与外部操作",
-        "actionLocalRead": "读你给它的文件和内部资料",
-        "actionLocalWrite": "改动工作区文件与内部状态",
+        "actionLocalRead": "查看内部资料",
+        "actionLocalWrite": "改动工作区与内部状态",
         "zoneAsk": "每次问你",
         "zoneDirect": "直接做",
         "zoneNever": "从不执行",

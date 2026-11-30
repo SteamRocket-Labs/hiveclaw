@@ -98,9 +98,11 @@
   flex-wrap: nowrap;
 }
 
-.ws-employees-actions .btn {
-  padding: 4px 6px;
-  font-size: var(--fs-meta);
+@media (min-width: 761px) {
+  .ws-employees-actions .btn {
+    padding: 4px 6px;
+    font-size: var(--fs-meta);
+  }
 }
 
 .ws-employees-del {

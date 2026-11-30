@@ -429,3 +429,31 @@ describe('PersonalKnowledge document detail robustness (mounted)', () => {
     });
   });
 });
+
+describe('Company knowledge empty state (mounted, v3 w2 repair minor 1)', () => {
+  it('does not claim a search ran while the member has only typed, then names the search once it was submitted', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    vi.mocked(companyKnowledgeApi.searchLibrary).mockResolvedValue({ documents: [] } as never);
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/knowledge?tab=company']}>
+          <PersonalKnowledge />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Search' }));
+    const box = screen.getByPlaceholderText('Search company policies, playbooks, and guides…') as HTMLInputElement;
+    fireEvent.change(box, { target: { value: 'refund policy' } });
+
+    // Typed but not submitted: results still come from the plain library list, so the empty state must not mention a search.
+    expect(await screen.findByText('No Company Knowledge is available to your account')).toBeTruthy();
+    expect(screen.queryByText('No matching company knowledge')).toBeNull();
+    expect(document.body.textContent).not.toContain('refund policy');
+
+    // Submitted: now the empty state is about that search.
+    fireEvent.submit(screen.getByRole('search', { name: 'Search Personal Knowledge' }));
+    expect(await screen.findByText('No matching company knowledge')).toBeTruthy();
+    expect(document.body.textContent).toContain('refund policy');
+  });
+});

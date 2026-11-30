@@ -23,6 +23,7 @@ import {
   IconTool,
 } from '@tabler/icons-react';
 
+import { ApiError } from '../../api/core';
 import { memoryApi } from '../../api/domains/memory';
 import MarkdownRenderer from '../../components/MarkdownRenderer';
 import { assistantReplyForDisplay } from './CanonicalCardAssistantSupplement';
@@ -809,17 +810,19 @@ function MemoryNote({
   text,
   agentId,
   memoryId,
+  viewerOwnsSession = false,
 }: {
   text: string;
   agentId?: string | null;
   memoryId?: string;
+  viewerOwnsSession?: boolean;
 }) {
   const { t } = useTranslation();
   const queryClient = React.useContext(QueryClientContext) as ReturnType<typeof useQueryClient> | null;
-  const [status, setStatus] = React.useState<'idle' | 'forgetting' | 'forgotten' | 'error'>('idle');
+  const [status, setStatus] = React.useState<'idle' | 'forgetting' | 'forgotten' | 'gone' | 'error'>('idle');
 
   const handleForget = async () => {
-    if (!agentId || !memoryId || status === 'forgetting' || status === 'forgotten') return;
+    if (!viewerOwnsSession || !agentId || !memoryId || status === 'forgetting' || status === 'forgotten' || status === 'gone') return;
     setStatus('forgetting');
     try {
       await memoryApi.deleteOwn(agentId, memoryId);
@@ -828,7 +831,11 @@ function MemoryNote({
         queryClient?.invalidateQueries({ queryKey: ['my-bot-memory'] }),
         queryClient?.invalidateQueries({ queryKey: ['knowledge-overview', agentId] }),
       ]);
-    } catch {
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) {
+        setStatus('gone');
+        return;
+      }
       setStatus('error');
     }
   };
@@ -843,12 +850,12 @@ function MemoryNote({
   }
 
   return (
-    <div className="v3-mem" data-testid="run-memory-note">
+    <div className="v3-mem" data-testid="run-memory-note" data-state={status === 'gone' ? 'gone' : undefined}>
       <IconBookmark size={15} stroke={1.75} aria-hidden="true" />
       <span className="v3-mem-body">
         <span>{t('v3Messages.memory.saved', 'Remembered: ')}<b>{text}</b></span>
         {agentId && <Link to={`/agents/${agentId}/settings/rules`}>{t('v3Messages.memory.edit', 'Edit')}</Link>}
-        {agentId && memoryId && (
+        {viewerOwnsSession && agentId && memoryId && status !== 'gone' && (
           <button
             type="button"
             disabled={status === 'forgetting'}
@@ -856,6 +863,11 @@ function MemoryNote({
           >
             {t('v3Messages.memory.forget', 'Forget')}
           </button>
+        )}
+        {status === 'gone' && (
+          <span className="v3-mem-note" role="status">
+            {t('v3Messages.memory.alreadyGone', 'This memory was already changed or removed.')}
+          </span>
         )}
         {status === 'error' && (
           <span className="v3-mem-error" role="alert">
@@ -1040,6 +1052,7 @@ function RunDisclosureBlockInner({
       text={memory.text}
       memoryId={memory.memoryId}
       agentId={memory.agentId || agentId}
+      viewerOwnsSession={viewerOwnsSession}
     />
   ));
   // Runtime-authored progress notes keep their place under a folded process.

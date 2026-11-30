@@ -295,7 +295,11 @@ for (const viewport of viewports) {
     await page.route(/\/api\/enterprise\/memory\/agents\/[^/]+\/my-entries\/[^/]+$/, async (route) => {
       if (route.request().method() === 'DELETE') {
         deletedUrls.push(route.request().url());
-        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ deleted: true }) });
+        if (deletedUrls.length === 1) {
+          await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ deleted: true }) });
+        } else {
+          await route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ detail: 'Memory entry not found' }) });
+        }
         return;
       }
       await route.fallback();
@@ -322,6 +326,16 @@ for (const viewport of viewports) {
     await expect(reloadedNote).toContainText('已忘掉：写周报先放日期区间，再放结论');
     expect(deletedUrls).toHaveLength(1);
     expect(deletedUrls[0]).toMatch(/\/api\/enterprise\/memory\/agents\/[^/]+\/my-entries\/memory-weekly-updated$/);
+
+    // After another reload, clicking 忘掉 on the already-removed entry gets 404 and states so honestly.
+    await page.reload();
+    await page.getByTestId('session-workbench').waitFor({ timeout: 90_000 });
+    const staleNote = page.getByTestId('run-memory-note');
+    await staleNote.getByRole('button', { name: '忘掉' }).click();
+    await expect(staleNote).toHaveAttribute('data-state', 'gone');
+    await expect(staleNote).toContainText('这条已经改过或删掉了');
+    await expect(staleNote).not.toContainText('已忘掉');
+    await expect(staleNote.getByRole('button', { name: '忘掉' })).toHaveCount(0);
     expect(mock.unmocked, 'every /api request of this screen should be mocked').toEqual([]);
   });
 }

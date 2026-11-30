@@ -843,6 +843,11 @@ button.v3-act-line:hover {
   font-weight: 500;
 }
 
+.v3-mem-note {
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+
 .v3-mem-error {
   color: var(--bad);
   font-size: var(--fs-meta);

@@ -9,7 +9,7 @@
  */
 
 import type { Page } from '@playwright/test';
-import { COLLEAGUES, SESSION_ID } from './mockApi';
+import { COLLEAGUES, SESSION_ID, USER_ID } from './mockApi';
 
 export type MessageState =
   | 'report-s1'
@@ -373,6 +373,22 @@ export async function mockMessageState(page: Page, state: MessageState): Promise
       }
     });
   });
+  const mockedSession = {
+    id: SESSION_ID,
+    title: '销售周报',
+    agent_id: AGENT_ID,
+    user_id: USER_ID,
+    source_channel: 'web',
+    created_at: `${DAY}T01:00:00Z`,
+    updated_at: data.now,
+    last_message_at: data.now,
+    message_count: data.transcript.length,
+  };
+  await page.route(/\/api\/agents\/[^/]+\/sessions(\?.*)?$/, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const scope = new URL(route.request().url()).searchParams.get('scope');
+    return route.fulfill({ json: scope === 'groups' ? [] : [mockedSession] });
+  });
   await page.route(/\/api\/agents\/[^/]+\/sessions\/[^/]+\/(transcript|runs\/active|workbench)(\?.*)?$/, async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (route.request().method() !== 'GET') return route.fallback();
@@ -389,7 +405,7 @@ export async function mockMessageState(page: Page, state: MessageState): Promise
         audience: 'user',
         operator_details_available: false,
         agent_id: AGENT_ID,
-        session: { id: SESSION_ID, title: '销售周报', agent_id: AGENT_ID, source_channel: 'web', created_at: `${DAY}T01:00:00Z`, updated_at: data.now, last_message_at: data.now, message_count: data.transcript.length },
+        session: mockedSession,
         active_run: data.active ? { id: RUN_ID, task_type: 'web_chat_turn', status: 'running' } : null,
         runtime_tasks: data.active ? [{ id: RUN_ID, task_type: 'web_chat_turn', status: 'running', user_status: 'Working' }] : [],
         runtime_sections: {},

@@ -7524,6 +7524,7 @@
       "edit": "Edit",
       "forget": "Forget",
       "forgotten": "Forgotten: ",
+      "alreadyGone": "This memory was already changed or removed.",
       "forgetFailed": "Could not forget this memory. Please try again."
     },
     "process": {

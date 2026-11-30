@@ -126,6 +126,16 @@ function provisioningStatusLabel(status: string, t: Translate): string {
   }
 }
 
+function findScrollContainer(element: HTMLElement | null): HTMLElement | null {
+  let node = element?.parentElement ?? null;
+  while (node) {
+    const { overflowY } = getComputedStyle(node);
+    if (overflowY === 'auto' || overflowY === 'scroll') return node;
+    node = node.parentElement;
+  }
+  return null;
+}
+
 export function HrBlueprintPreviewCard({ agentId, preview, onSendMessage }: HrBlueprintPreviewCardProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -154,6 +164,12 @@ export function HrBlueprintPreviewCard({ agentId, preview, onSendMessage }: HrBl
     || (['completed', 'rejected', 'superseded', 'expired'].includes(preview.status) ? preview.status : '');
   const createdAgentId = draft?.created_agent_id;
   const draftId = draft?.blueprint_id;
+  const cardRef = useRef<HTMLElement>(null);
+  const footerRef = useRef<HTMLElement>(null);
+  const scrollKey = preview.blueprintId || draftId || '';
+  const scrolledKeyRef = useRef<string | null>(null);
+  const userScrolledUpRef = useRef(false);
+  const hasFooter = Boolean(draft);
   const observedCreation = useRef<{ draftId: string; hasCreatedAgent: boolean } | null>(null);
   useEffect(() => {
     if (!draftId) return;
@@ -164,6 +180,41 @@ export function HrBlueprintPreviewCard({ agentId, preview, onSendMessage }: HrBl
       void queryClient.invalidateQueries({ queryKey: ['agents'] });
     }
   }, [createdAgentId, draftId, queryClient]);
+  useEffect(() => {
+    userScrolledUpRef.current = false;
+    if (!scrollKey || scrolledKeyRef.current === scrollKey) return undefined;
+    const container = findScrollContainer(cardRef.current);
+    if (!container) return undefined;
+    let lastTop = container.scrollTop;
+    const onScroll = () => {
+      if (container.scrollTop < lastTop - 4) userScrolledUpRef.current = true;
+      lastTop = container.scrollTop;
+    };
+    container.addEventListener('scroll', onScroll, { passive: true });
+    return () => container.removeEventListener('scroll', onScroll);
+  }, [scrollKey]);
+  // Once the card's action footer arrives, bring it into view once unless the member scrolled up.
+  useEffect(() => {
+    if (!hasFooter || !scrollKey || scrolledKeyRef.current === scrollKey) return undefined;
+    const frame = window.requestAnimationFrame(() => {
+      scrolledKeyRef.current = scrollKey;
+      if (userScrolledUpRef.current) return;
+      const card = cardRef.current;
+      const footer = footerRef.current;
+      const container = findScrollContainer(card);
+      if (!card || !footer || !container) return;
+      const containerRect = container.getBoundingClientRect();
+      const cardRect = card.getBoundingClientRect();
+      const footerRect = footer.getBoundingClientRect();
+      if (cardRect.top > containerRect.bottom + 120) return;
+      const desiredBottom = Math.max(footerRect.bottom + 12, cardRect.bottom + 8);
+      const overflowBottom = desiredBottom - containerRect.bottom;
+      if (overflowBottom > 0) {
+        container.scrollTop += overflowBottom;
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [hasFooter, scrollKey]);
   const canonicalPreview = draft && Object.keys(draft.blueprint || {}).length > 0
     ? parsePreviewAgentBlueprintResult({ status: 'preview', ...draft }) || preview
     : preview;
@@ -287,7 +338,7 @@ export function HrBlueprintPreviewCard({ agentId, preview, onSendMessage }: HrBl
 
   if (canonicalPreview.authorizationMode === 'policy_direct' && status && status !== 'awaiting_confirmation') {
     const conversation = createdAgentId ? buildNewSessionDraftNavigation(createdAgentId) : null;
-    return <article className={`hr-blueprint-card v3c-idc tone-${avatarToneIndex(identityId)}${joined ? ' is-joined' : ''}`}>
+    return <article ref={cardRef} className={`hr-blueprint-card v3c-idc tone-${avatarToneIndex(identityId)}${joined ? ' is-joined' : ''}`}>
       <div className="v3c-idc-band" aria-hidden="true" />
       <header><Avatar id={identityId} name={canonicalPreview.name || '?'} size="lg" className="v3c-idc-av" /><div><h3>{canonicalPreview.name}</h3></div>
         <StatusPill tone={pillTone}>{stopped ? t('agent.chat.toolResults.createdBotStopped', 'Stopped') : statusLabel}</StatusPill>
@@ -298,7 +349,7 @@ export function HrBlueprintPreviewCard({ agentId, preview, onSendMessage }: HrBl
       {status === 'failed' && <p role="alert">{companyFailure || t('agent.chat.toolResults.creationFailed', 'Creation failed. Please retry.')}</p>}
       {firstTask?.status === 'blocked' && <p role="alert">{firstTask.message || t('agent.chat.toolResults.firstTaskDenied', 'Company policy blocks this task. Restore the required permission before retrying.')}</p>}
       {undoMutation.isError && <p role="alert">{t('agent.chat.toolResults.undoCreationFailed', 'Could not undo creation. Please retry.')}</p>}
-      {draft && <footer>
+      {draft && <footer ref={footerRef}>
         {conversation && !stopped && <Link className="btn btn-primary" to={conversation.to} state={conversation.state}>{t('agent.chat.toolResults.talkToCreatedBot', 'Talk to it')}</Link>}
         {createdAgentId && !stopped && <button type="button" className="btn btn-ghost"
           disabled={undoMutation.isPending || undoMutation.isSuccess}
@@ -311,7 +362,7 @@ export function HrBlueprintPreviewCard({ agentId, preview, onSendMessage }: HrBl
   }
 
   return (
-    <article className={`hr-blueprint-card v3c-idc tone-${avatarToneIndex(identityId)}${joined ? ' is-joined' : ''}`}>
+    <article ref={cardRef} className={`hr-blueprint-card v3c-idc tone-${avatarToneIndex(identityId)}${joined ? ' is-joined' : ''}`}>
       <div className="v3c-idc-band" aria-hidden="true" />
       <header>
         <Avatar id={identityId} name={canonicalPreview.name || '?'} size="lg" className="v3c-idc-av" />
@@ -444,7 +495,7 @@ export function HrBlueprintPreviewCard({ agentId, preview, onSendMessage }: HrBl
           </div>
         </form>
       )}
-      {draft && <footer>
+      {draft && <footer ref={footerRef}>
         <button
           type="button"
           className="btn btn-primary"

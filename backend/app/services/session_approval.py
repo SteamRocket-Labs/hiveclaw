@@ -104,7 +104,7 @@ async def session_approval_projection(approval, *, db, agent, user):
     return {
         "id": str(approval.id), "status": approval.status, "action_type": approval.action_type,
         "agent_id": str(agent.id), "agent_name": agent.name, "created_at": approval.created_at,
-        "resolved_at": approval.resolved_at, "resolved_by": approval.resolved_by,
+        "expires_at": approval.expires_at, "resolved_at": approval.resolved_at, "resolved_by": approval.resolved_by,
         "tool_name": approval.tool_name, "execution_status": approval.execution_status,
         **({"execution_kind": "browser_human"} if is_human_approval(approval) else {}),
         "details": details,

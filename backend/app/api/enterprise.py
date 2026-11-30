@@ -892,7 +892,8 @@ async def list_approvals(
         else:
             continue
         d.agent_name = agent_names.get(a.agent_id)
-        d.expired = d.status == "pending" and not approval_is_waiting(d)
+        # The row itself, not d: the team-lead projection carries neither expires_at nor consumed_at.
+        d.expired = d.status == "pending" and not approval_is_waiting(a)
         out.append(d)
     return out
 

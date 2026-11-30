@@ -1005,8 +1005,10 @@ function RunDisclosureBlockInner({
   const grouped = !detail;
   const listSteps = grouped ? visibleSteps.filter((step) => !isNarrationStep(step)) : visibleSteps;
   const hasRows = listSteps.length > 0;
-  // The summary counts the rows the list shows, so the line and the list under it agree.
-  const parts = activityParts(groupFinishedSteps(listSteps), t);
+  // The line counts the same rows the list shows, taken before dedupeSteps: dedupe only drops a repeat attempt of one call
+  // (the last attempt wins, so a refused retry can hide a read that did happen), and the line still says what was done.
+  const countedSteps = processedSteps.filter((step) => stepShownAsRow(step, detail) && !isNarrationStep(step));
+  const parts = activityParts(groupFinishedSteps(countedSteps), t);
   // A finished run with nothing to open or summarize adds no empty "done" line.
   if (timeline.status === 'idle') return null;
   if (timeline.status === 'done' && !hasRows && parts.length === 0 && !resultsKept) {

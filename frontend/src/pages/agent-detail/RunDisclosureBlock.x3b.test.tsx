@@ -129,10 +129,7 @@ it('counts only successful file reads, including reloaded content_source_changed
   // v3: the aggregate is on the activity line of a finished run, in colleague words.
   const { container } = render(<RunDisclosureBlock timeline={{ ...timeline, status: 'done' }} />);
   expand(container);
-  // v3 w3: the line counts the rows the list shows. The five attempts are one call with one set of arguments, so the
-  // list keeps only the last one (a refused read) and says no read was done; the line used to add up the two earlier
-  // attempts the list had folded away. A refused read is still never counted as a look.
-  expect(container.querySelector('.v3-act-parts')).toBeNull();
+  expect(container.querySelector('.v3-act-parts')?.textContent).toContain('看了 2 份文件');
   safe(container.textContent || '');
 });
 

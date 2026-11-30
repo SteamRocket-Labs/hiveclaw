@@ -247,6 +247,8 @@ export default function UserManagement() {
         return b - a;
     });
 
+    const activeUsersCount = users.filter((user) => user.is_active).length;
+    const inactiveUsersCount = users.length - activeUsersCount;
     const totalPages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
     const paged = sorted.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
@@ -279,7 +281,13 @@ export default function UserManagement() {
                         <span className="v3a-meta">
                             {searchQuery
                                 ? t('userManagement.userCount', { filtered: filtered.length, total: users.length })
-                                : t('v3Admin.users.totalCount', '{{count}} members', { count: users.length })}
+                                : inactiveUsersCount > 0
+                                    ? t('v3Admin.users.totalWithInactive', '{{total}} members ({{active}} active, {{inactive}} inactive)', {
+                                        total: users.length,
+                                        active: activeUsersCount,
+                                        inactive: inactiveUsersCount,
+                                    })
+                                    : t('v3Admin.users.totalCount', '{{count}} active members', { count: users.length })}
                         </span>
                     </div>
 

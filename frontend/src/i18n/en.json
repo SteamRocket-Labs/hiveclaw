@@ -7140,7 +7140,7 @@
       "backToChat": "Back to chat",
       "roleAdmin": "You are an admin",
       "rolePlatformAdmin": "You are a platform admin",
-      "memberCount": "{{count}} members"
+      "memberCount": "{{count}} active members"
     },
     "nav": {
       "users": "Members & Login",
@@ -7161,7 +7161,8 @@
       "tabDepartments": "Departments",
       "inviteButton": "Invite members",
       "searchPlaceholder": "Find people: name, handle, email",
-      "totalCount": "{{count}} members",
+      "totalCount": "{{count}} active members",
+      "totalWithInactive": "{{total}} members ({{active}} active, {{inactive}} inactive)",
       "colName": "Name",
       "colRole": "Role",
       "colLogin": "Sign-in",

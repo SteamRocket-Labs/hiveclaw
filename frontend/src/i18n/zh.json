@@ -7140,7 +7140,7 @@
       "backToChat": "回到对话",
       "roleAdmin": "你是管理员",
       "rolePlatformAdmin": "你是平台管理员",
-      "memberCount": "{{count}} 人"
+      "memberCount": "在用 {{count}} 人"
     },
     "nav": {
       "users": "成员和登录",
@@ -7161,7 +7161,8 @@
       "tabDepartments": "部门",
       "inviteButton": "邀请成员",
       "searchPlaceholder": "找人：名字、账号、邮箱",
-      "totalCount": "{{count}} 人",
+      "totalCount": "在用 {{count}} 人",
+      "totalWithInactive": "共 {{total}} 人（在用 {{active}}，已停用 {{inactive}}）",
       "colName": "名字",
       "colRole": "角色",
       "colLogin": "登录",

@@ -65,7 +65,7 @@ export function manyColleaguesRows(count: number) {
     return {
       ...assistantRow(),
       id: `7e57a9e7-0000-4000-8000-${String(100 + n).padStart(12, '0')}`,
-      name: `同事${String(n).padStart(2, '0')}`,
+      name: `${n}号业务助手（负责日常事务）`,
       role_description: '负责一类固定的日常事务',
     };
   });

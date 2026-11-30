@@ -13,6 +13,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { COLLEAGUES, mockMemberApp } from './mockApi';
+import { mockLibraryApi } from './library.mocks';
 import { emptyConversation, inflightWork, manyColleagues, soloColleague } from './shell.mocks';
 
 const OUT_DIR = '/Users/rocky243/hiveclaw-evidence/p1/ui-v3/shell-fix';
@@ -440,6 +441,38 @@ for (const viewport of viewports) {
     await page.screenshot({ path: `${W2_DIR}/roster-22-${viewport.name}.png` });
     await noHorizontalScroll(page);
     expect(mock.unmocked).toEqual([]);
+  });
+}
+
+// v3 w2 (item 5): 资料 › 成果 with 22 colleagues. The colleague filter stays one compact control, so the first file
+// is inside the first screen at both sizes, and choosing a colleague still narrows the list to that colleague's files.
+for (const viewport of viewports) {
+  test(`library results keep the files in the first screen with 22 colleagues ${viewport.name}`, async ({ page }) => {
+    await mkdir(W2_DIR, { recursive: true });
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+    const mock = await mockMemberApp(page, { theme: 'light', lang: 'zh' });
+    await mockLibraryApi(page, 'default');
+    await manyColleagues(page, 22);
+    await page.goto('/knowledge?tab=results');
+    await expect(page.getByRole('heading', { name: '成果' })).toBeVisible();
+    await expect(page.getByText('销售分析报告.md')).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    const filterBox = (await page.getByLabel('按同事筛选').boundingBox())!;
+    expect(filterBox.height, 'the colleague filter stays one compact control, whatever the number of colleagues').toBeLessThanOrEqual(48);
+    const firstRow = (await page.locator('.v3-lib-row').first().boundingBox())!;
+    expect(firstRow.y + firstRow.height, 'the first file row is inside the first screen').toBeLessThanOrEqual(viewport.height);
+    await page.screenshot({ path: `${W2_DIR}/library-22-${viewport.name}.png` });
+
+    // Filtering by colleague is still possible, and 全部 brings every file back.
+    const filter = page.getByRole('combobox', { name: '按同事筛选' });
+    await filter.selectOption({ label: '数据核对' });
+    await expect(page.locator('.v3-lib-row')).toHaveCount(1);
+    await expect(page.getByText('合同付款条款汇总表')).toBeVisible();
+    await filter.selectOption({ label: '全部' });
+    await expect(page.locator('.v3-lib-row')).toHaveCount(5);
+    await noHorizontalScroll(page);
+    expect(mock.unmocked, 'every /api request of this screen should be mocked').toEqual([]);
   });
 }
 

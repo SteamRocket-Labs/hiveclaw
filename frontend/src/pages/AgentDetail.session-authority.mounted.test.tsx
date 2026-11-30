@@ -35,6 +35,7 @@ const mocks = vi.hoisted(() => ({
   userRole: 'platform_admin' as string,
   projectActiveTimeline: false,
   realChat: false,
+  inRouter: false,
   realTransport: false,
   startSessionRun: vi.fn(),
   createSession: vi.fn(),
@@ -132,7 +133,7 @@ vi.mock('@tanstack/react-query', async importOriginal => {
 });
 
 vi.mock('react-router-dom', () => ({
-  useInRouterContext: () => false,
+  useInRouterContext: () => mocks.inRouter,
   Link: ({ to, children, ...props }: any) => <a href={to} {...props}>{children}</a>,
   useParams: () => ({ id: 'agent-1', sessionId: mocks.sessionId }),
   useLocation: () => ({
@@ -279,6 +280,7 @@ beforeEach(() => {
   mocks.userRole = 'platform_admin';
   mocks.projectActiveTimeline = false;
   mocks.realChat = false;
+  mocks.inRouter = false;
   mocks.realTransport = false;
   mocks.executedActivityQueries.clear();
   mocks.activityList.mockResolvedValue([]);
@@ -1177,24 +1179,46 @@ it.each([false, true])('X9a.2 does not restore old attachments after a new text 
   expect(mocks.chatProps.attachedFiles).toEqual([]);
 });
 
-// v3 w2 (item 3): 新建对话 changes the location (a React transition) and the draft is created by an effect afterwards;
-// until then the previous conversation is still the active one. A send in that gap used to be posted to it
-// (run 50: the first message of the new conversation landed in the previous one). The history entry already carries
-// the request, so the send waits (the text stays in the composer) and goes to the new conversation once it is active.
-it('does not post a send to the previous conversation while 新建对话 is still switching', async () => {
-  await composeOrdinaryMessage('First message of the new conversation');
-  window.history.replaceState({ usr: { newSessionDraft: { agent_id: 'agent-1', request_id: 'request-1' } } }, '');
-  try {
-    await act(async () => { await mocks.chatProps.onSendChatMsg(); });
-    expect(mocks.startSessionRun).not.toHaveBeenCalled();
-    expect(mocks.createSessionRun).not.toHaveBeenCalled();
-    expect(mocks.chatProps.chatInput).toBe('First message of the new conversation');
-  } finally {
-    // createNewSession replaces the entry with `state: null` once the draft is the active conversation.
-    window.history.replaceState(null, '');
-  }
-  await act(async () => { await mocks.chatProps.onSendChatMsg(); });
-  expect(mocks.startSessionRun).toHaveBeenCalledTimes(1);
+// v3 w2 (item 3): 历史 › 新建对话 used to only change the location (a React transition) and the draft was created by an
+// effect afterwards; until then the previous conversation was still the active one, so an immediate first Enter was
+// posted to it (run 50: the first message of the new conversation landed in the previous one). The menu now calls
+// the page's createNewSession, which switches the active conversation to the draft inside the click.
+async function startNewConversationFromHistory() {
+  mocks.realChat = true;
+  mocks.inRouter = true;
+  mocks.language = 'zh';
+  mocks.userRole = 'member';
+  mocks.accessLevel = 'use';
+  // The route keeps naming the previous conversation (the router commits the new address a moment later): the draft stays.
+  const sendCard = await mountOwnedArtifactWork();
+  fireEvent.click(screen.getByRole('button', { name: '历史' }));
+  fireEvent.click(screen.getByRole('button', { name: /新建对话/ }));
+  await waitFor(() => expect(mocks.chatProps.activeSession.id).toMatch(/^draft:/));
+  expect(mocks.navigate).toHaveBeenCalledWith({ pathname: '/agents/agent-1', search: '', hash: '#chat' }, { replace: true, state: null });
+  return sendCard;
+}
+
+it('sends the first message after 历史 > 新建对话 to the new conversation, not the previous one', async () => {
+  mocks.createSessionRun.mockResolvedValue({
+    session: { id: 'brand-new-session', agent_id: 'agent-1', user_id: 'platform-admin-1',
+      session_kind: 'human_chat', read_only: false },
+    run: { schema: 'hive.human_input_receipt', admission_state: 'admitted', run: null },
+  });
+  await startNewConversationFromHistory();
+  await act(async () => { enterComposerText('First message of the new conversation'); });
+  expect(mocks.createSessionRun).toHaveBeenCalledOnce();
+  expect(mocks.createSessionRun.mock.calls[0][1]).toEqual(expect.objectContaining({ content: 'First message of the new conversation' }));
+  expect(mocks.startSessionRun).not.toHaveBeenCalled();
+  expect(mocks.chatProps.activeSession.id).toBe('brand-new-session');
+});
+
+it('refuses an inline-card send for the previous conversation after 历史 > 新建对话', async () => {
+  const sendCard = await startNewConversationFromHistory();
+  await act(async () => {
+    await expect(sendCard('Please retry', { expectedSessionId: 'owned-artifact-work', inputId: 'card-input-1' })).rejects.toThrow();
+  });
+  expect(mocks.startSessionRun).not.toHaveBeenCalled();
+  expect(mocks.createSessionRun).not.toHaveBeenCalled();
 });
 
 it.each(['accepted', 'deferred'])('R16a.4 does not describe a first %s input as merged work', async status => {

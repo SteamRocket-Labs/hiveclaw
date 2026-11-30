@@ -35,6 +35,7 @@ import { SessionTransportStatus } from './SessionTransportStatus';
 import type { ChatTransportPhase } from './chatTransportRecovery';
 import { SessionWorkbenchHeader, settledRunHidesNotice } from '../session-workbench/SessionWorkbenchChrome';
 import { sessionTitleForUser } from '../session-workbench/sessionTitlePresentation';
+import { buildSessionHistoryProps } from './sessionHistoryProps';
 import { shouldRenderThreadItemInConversation, ThreadItemRenderer } from '../session-workbench/ThreadItemRenderer';
 import { normalizeThreadItemPayload } from '../session-workbench/threadItemReducer';
 import { SessionComposer, type ComposerActionKey } from '../session-workbench/SessionComposer';
@@ -2035,25 +2036,11 @@ function AgentChatSection({
         {operatorReadEnabled && (
           <SessionWorkbenchHeader
             model={{ ...threadTimelineModel.header, title: sessionTitleForUser(activeSession, threadTimelineModel.header.title, t('agent.chat.delegation', 'Delegation'), t('assistant.title', 'My Assistant')) }}
-            history={effectiveAgentId && agent?.access_level !== 'operator' ? {
-              // 历史 (B3): the bot's own conversations live behind one header
-              // entry; the app sidebar no longer lists sessions. The merged
-              // mine+groups list can name a row twice — keep the first.
-              agentId: effectiveAgentId,
-              sessions: sessions.filter((session: any, index: number) => (
-                !session.is_draft
-                && sessions.findIndex((other: any) => String(other?.id) === String(session.id)) === index
-              )).map((session: any) => String(session.id) === activeSessionId
-                ? { ...session, status: threadTimelineModel.header.status === 'idle' ? null : threadTimelineModel.header.status } : session),
-              loading: sessionsLoading,
-              activeSessionId: activeSession?.id ? String(activeSession.id) : null,
-              currentUserId: currentUser?.id ? String(currentUser.id) : null,
-              onRemoveSession: isAdmin ? undefined : onDeleteSession,
-              // 设置 (B5): the one management entry, for people who can already manage this bot.
-              manageHref: (agent as any)?.action_capabilities?.can_manage === true
-                ? `/agents/${effectiveAgentId}?manage=true#status`
-                : null,
-            } : undefined}
+            history={effectiveAgentId && agent?.access_level !== 'operator' ? buildSessionHistoryProps({
+              agentId: effectiveAgentId, sessions, loading: sessionsLoading, activeSession, headerStatus: threadTimelineModel.header.status,
+              currentUserId: currentUser?.id ? String(currentUser.id) : null, onRemoveSession: isAdmin ? undefined : onDeleteSession,
+              onNewSession: onCreateNewSession, canManage: (agent as any)?.action_capabilities?.can_manage === true,
+            }) : undefined}
           />
         )}
         {activeSession?.operator_view && operatorReadEnabled && (

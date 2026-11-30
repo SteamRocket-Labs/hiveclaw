@@ -65,6 +65,8 @@ export interface SessionHistoryMenuProps {
   manageHref?: string | null;
   currentUserId?: string | null;
   onRemoveSession?: (sessionId: string) => void;
+  /** Starts the draft in place (switches the active conversation at once); without it the menu navigates there. */
+  onNewSession?: () => void;
 }
 
 /** The menu routes between conversations, so it needs a Router; mounted
@@ -74,7 +76,7 @@ function SessionHistoryMenuWithRouter(props: SessionHistoryMenuProps) {
   return <SessionHistoryMenu {...props} />;
 }
 
-function SessionHistoryMenu({ agentId, sessions, loading, activeSessionId, currentUserId, onRemoveSession }: SessionHistoryMenuProps) {
+function SessionHistoryMenu({ agentId, sessions, loading, activeSessionId, currentUserId, onRemoveSession, onNewSession }: SessionHistoryMenuProps) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -117,6 +119,7 @@ function SessionHistoryMenu({ agentId, sessions, loading, activeSessionId, curre
             className="swb-history-new"
             onClick={() => {
               setOpen(false);
+              if (onNewSession) return onNewSession();
               const request = buildNewSessionDraftNavigation(agentId);
               navigate(request.to, { state: request.state });
             }}

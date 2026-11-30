@@ -290,15 +290,20 @@ const STATES: StateSpec[] = [
       if (viewportName === 'desktop') {
         const tableCard = page.locator('table.ws-employees-table');
         const tableBox = await tableCard.boundingBox();
-        const handoverBtn = page.getByRole('button', { name: '更换负责人' }).first();
-        const disableBtn = page.getByRole('button', { name: '停用' }).first();
-        const handoverBox = await handoverBtn.boundingBox();
-        const disableBox = await disableBtn.boundingBox();
         expect(tableBox).not.toBeNull();
-        expect(handoverBox).not.toBeNull();
-        expect(disableBox).not.toBeNull();
-        expect(handoverBox!.x + handoverBox!.width).toBeLessThanOrEqual(Math.min(1440, tableBox!.x + tableBox!.width + 1));
-        expect(disableBox!.x + disableBox!.width).toBeLessThanOrEqual(Math.min(1440, tableBox!.x + tableBox!.width + 1));
+        // v3 w3: row actions sit behind the per-row 更多 menu so every row fits inside the 1440 table
+        const moreButtons = tableCard.getByRole('button', { name: '更多' });
+        const moreCount = await moreButtons.count();
+        expect(moreCount).toBeGreaterThanOrEqual(2);
+        for (let i = 0; i < moreCount; i += 1) {
+          const box = await moreButtons.nth(i).boundingBox();
+          expect(box).not.toBeNull();
+          expect(box!.x + box!.width).toBeLessThanOrEqual(Math.min(1440, tableBox!.x + tableBox!.width + 1));
+        }
+        await moreButtons.first().click();
+        await expect(tableCard.getByRole('menuitem', { name: '更换负责人', exact: true })).toBeVisible();
+        await expect(tableCard.getByRole('menuitem', { name: '停用', exact: true })).toBeVisible();
+        await page.keyboard.press('Escape');
       }
     },
   },

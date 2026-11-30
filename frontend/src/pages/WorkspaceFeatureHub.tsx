@@ -787,7 +787,7 @@ export default function WorkspaceFeatureHub({ kind, initialAutomationCreateOpen 
               >
                 {ownedAutomationAgents.map((agent: Agent) => (
                   <option key={agent.id} value={agent.id}>
-                    {agent.name || agent.id}
+                    {assistantName(agent.name || agent.id, agent.id)}
                   </option>
                 ))}
               </select>

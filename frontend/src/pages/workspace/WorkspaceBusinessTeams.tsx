@@ -514,7 +514,7 @@ export function WorkspaceBusinessTeams({ agents }: { agents: Agent[] }) {
             {detail.can_manage && (detail.home_employees?.length ?? 0) > 0 && <>
               <h4>{t('employeeReadiness.homeEmployees', 'Employees assigned to this team')}</h4>
               <ul className="business-team-employees">{detail.home_employees?.map((employee) => <li key={employee.id}>
-                <strong>{employee.name}</strong>
+                <strong>{assistantName(employee.name, employee.id)}</strong>
                 <EmployeeReadinessControls key={`${scopeKey}:${employee.id}`} agentId={employee.id} teamId={detail.id} scopeKey={scopeKey} />
               </li>)}</ul>
             </>}
@@ -568,14 +568,14 @@ export function WorkspaceBusinessTeams({ agents }: { agents: Agent[] }) {
                 {agentId && (
                   <p>{t('featureHub.businessTeams.shareEffect', '{{team}} members get use access to {{employee}}. Ownership does not move, and existing conversations stay private.', {
                     team: detail.name,
-                    employee: ownedAgents.find((agent) => agent.id === agentId)?.name || t('featureHub.businessTeams.employeeLabel', 'Employee'),
+                    employee: assistantName(ownedAgents.find((agent) => agent.id === agentId)?.name || '', agentId) || t('featureHub.businessTeams.employeeLabel', 'Employee'),
                   })}</p>
                 )}
                 <label htmlFor="business-team-employee">{t('featureHub.businessTeams.employeeLabel', 'Employee')}</label>
                 <select id="business-team-employee" className="form-input" value={agentId} onChange={(event) => setAgentId(event.target.value)} required>
                   <option value="">{t('featureHub.businessTeams.employeeLabel', 'Employee')}</option>
                   {ownedAgents.map((agent) => (
-                    <option key={agent.id} value={agent.id}>{agent.name}</option>
+                    <option key={agent.id} value={agent.id}>{assistantName(agent.name, agent.id)}</option>
                   ))}
                 </select>
                 <button type="submit" className="btn btn-primary" disabled={pending || !agentId}>

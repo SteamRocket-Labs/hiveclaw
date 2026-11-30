@@ -58,7 +58,6 @@ export default function SessionPermissionActions({
     permissionRequest.allow_session_allowed !== false
     && permissionRequest.risk_class !== 'destructive_delete'
     && permissionRequest.confirmation_kind !== 'destructive_once'
-    && !words.onceOnly
     && Boolean(words.allowSession);
   return (
     <>
@@ -87,7 +86,7 @@ export default function SessionPermissionActions({
             disabled={applying || !onResolveSessionPermission}
             onClick={() => void resolve('allow_session')}
           >
-            {words.allowSession || words.allow}
+            {words.allowSession}
           </button>
         )}
         <button

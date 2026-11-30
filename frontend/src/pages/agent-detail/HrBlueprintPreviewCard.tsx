@@ -283,7 +283,7 @@ export function HrBlueprintPreviewCard({ agentId, preview, onSendMessage }: HrBl
   // v3 w3 (ask, r2): the backend exposes the deterministic future agent id as planned_agent_id on both the preview tool
   // result and the draft payload (hr_creation_service.py planned_hr_agent_id), so the waiting card, joined card, and
   // roster share one avatar without client-side UUID derivation; older transcripts without it fall back to blueprintId.
-  const plannedAgentId = draft?.planned_agent_id || canonicalPreview.plannedAgentId || preview.plannedAgentId;
+  const plannedAgentId = draft?.planned_agent_id || preview.plannedAgentId;
   const identityId = createdAgentId
     || plannedAgentId
     || preview.blueprintId

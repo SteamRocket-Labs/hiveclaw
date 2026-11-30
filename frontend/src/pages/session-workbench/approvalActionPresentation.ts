@@ -131,7 +131,6 @@ export interface ApprovalDecisionWords {
   deny: string;
   done: string;
   notDone: string;
-  onceOnly: boolean;
 }
 
 // v3 w3 (r2 M6): English strings live only in en.json (no duplicate DECISION_WORDS_EN table) and are passed through t().
@@ -153,6 +152,5 @@ export function approvalDecisionWords(
     deny: t(`v3Cards.approval.words.${family}.deny`, enFamily.deny),
     done: t(`v3Cards.approval.words.${family}.done`, enFamily.done),
     notDone: t(`v3Cards.approval.words.${family}.notDone`, enFamily.notDone),
-    onceOnly: family === 'delete',
   };
 }

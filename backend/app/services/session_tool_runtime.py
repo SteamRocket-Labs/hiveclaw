@@ -1345,6 +1345,15 @@ async def complete_tool_invocation(
                     "tool_name": invocation.tool_name,
                     "outcome": outcome,
                     "retryable": retryable,
+                    # v3 w4: the refusal's typed reason codes, from the same
+                    # decision the ledger holds, so the member projection can
+                    # tell a malformed call from a permission refusal without
+                    # reading the result text. Denied outcomes only.
+                    **(
+                        {"reason_codes": [str(code) for code in decision["reason_codes"]]}
+                        if outcome == "denied" and decision.get("reason_codes")
+                        else {}
+                    ),
                     "content": content,
                     "content_hash": content_hash,
                     **command_payload,

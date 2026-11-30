@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import { toolFailureForDisplay } from './toolFailurePresentation';
+import { isArgumentErrorClass, toolFailureForDisplay } from './toolFailurePresentation';
 
 /**
  * X3: expanded member steps for a fixed tool set show one plain sentence, not
@@ -192,6 +192,10 @@ export function memberToolSummarySentence(summary: MemberToolSummary, t: TFuncti
   // X3c: a successful write/edit row names the file (base name only).
   if (['file_write', 'file_edit'].includes(summary.kind) && summary.state === 'not_done' && summary.errorClass === 'auth_or_permission') {
     return t('agent.chat.disclosure.failure.permission', 'You do not have permission to complete this operation.');
+  }
+  // v3 w4: a call refused for its arguments is not a permission refusal; the backend names it by typed class.
+  if (['file_write', 'file_edit'].includes(summary.kind) && summary.state === 'not_done' && isArgumentErrorClass(summary.errorClass)) {
+    return t('agent.chat.disclosure.failure.arguments', 'Required information is missing or incorrect.');
   }
   if (summary.kind === 'file_write') {
     if (summary.state !== 'done') return extra('fileWriteFailed', 'The file was not written this time.');

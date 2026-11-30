@@ -1364,6 +1364,14 @@ _LEGACY_TOOL_ENVELOPE_FIELDS = (
 # (the model's input) stay byte-identical. Compatibility rows' outbox envelope
 # stores this user projection at write time (chat_transcript).
 MEMBER_PERMISSION_DENIED_MESSAGE = "当前没有权限完成这次操作。"
+# v3 w4: a call refused at argument validation settles as a denied outcome (the
+# ledger is unchanged) but is not a permission refusal. The stored tool_result
+# carries the decision's typed reason codes; this exact code tells the member
+# projection to use the argument-error sentence (same copy as
+# app.tools.result_envelope for "invalid_tool_arguments"). Rows stored without
+# reason codes keep the permission sentence.
+MEMBER_ARGUMENT_ERROR_MESSAGE = "这次操作缺少必要信息，或提供的信息不正确。"
+ARGUMENT_REFUSAL_REASON_CODE = "invalid_tool_arguments"
 
 MEMBER_TOOL_SUMMARY_KINDS: dict[str, str] = {
     "search_personal_kb": "personal_kb_search",
@@ -1647,6 +1655,17 @@ def _member_summary_state(
     return "done"
 
 
+def _is_argument_refusal(payload: Mapping[str, Any]) -> bool:
+    """A denied tool_result whose typed reason codes name a malformed call."""
+
+    codes = payload.get("reason_codes")
+    return (
+        payload.get("outcome") == "denied"
+        and isinstance(codes, (list, tuple))
+        and ARGUMENT_REFUSAL_REASON_CODE in codes
+    )
+
+
 def _member_summary_projection(
     payload: Mapping[str, Any], *, item_kind: str
 ) -> tuple[dict[str, Any], bool, Mapping[str, Any]] | None:
@@ -1791,6 +1810,8 @@ def _member_summary_projection(
         and isinstance(result_obj.get("error_class"), str)
     ):
         summary["error_class"] = result_obj["error_class"]
+    if state == "not_done" and _is_argument_refusal(payload):
+        summary["error_class"] = ARGUMENT_REFUSAL_REASON_CODE
     if kind in {"delegation", "colleague_result"} and result_obj:
         summary["status"] = "cancelled" if typed_status in {"killed", "cancelled"} else typed_status
     if (kind == "delegation" or (kind == "colleague_result" and state == "in_progress")) and result_obj:
@@ -1831,10 +1852,18 @@ def _apply_member_tool_summary(payload: dict[str, Any], *, item_kind: str) -> di
             return {key: value for key, value in payload.items() if key != "member_target"}
         return payload
     summary, native, envelope = projection or ({}, True, {})
-    clean = {key: value for key, value in payload.items() if key != "member_target"}
+    clean = {key: value for key, value in payload.items() if key not in {"member_target", "reason_codes"}}
+    argument_refusal = _is_argument_refusal(payload)
+    if argument_refusal:
+        # v3 w4: only the one member-safe code rides in the member view (so a
+        # second projection pass decides the same); other refusal reasons are
+        # governance detail and stay operator-only.
+        clean["reason_codes"] = [ARGUMENT_REFUSAL_REASON_CODE]
     if summary:
         clean["member_summary"] = summary
-    clean["result"] = MEMBER_PERMISSION_DENIED_MESSAGE if denied else ""
+    clean["result"] = (
+        (MEMBER_ARGUMENT_ERROR_MESSAGE if argument_refusal else MEMBER_PERMISSION_DENIED_MESSAGE) if denied else ""
+    )
     if native or not envelope:
         clean["content"] = clean["result"]
     else:

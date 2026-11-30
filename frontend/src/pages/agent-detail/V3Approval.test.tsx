@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ThreadItemRenderer } from '../session-workbench/ThreadItemRenderer';
@@ -148,6 +148,30 @@ describe('v3 company approval card', () => {
     await screen.findByText('Succeeded');
     expect(document.querySelector('details.v3c-receipt-fold summary')?.textContent).toContain('Approved at 14:02');
     expect(document.querySelector('details.v3c-receipt-fold summary')?.textContent).not.toContain('You approved');
+  });
+
+  it('keeps the waiting card when one poll fails: buttons wait and the retry note shows until the next poll works', async () => {
+    const pending = { id: 'x', status: 'pending', execution_status: 'pending', can_resolve: true, action_type: 'agent.message.send',
+      details: { reason: 'Send the first task' } };
+    api.getApproval.mockResolvedValue(pending);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><InlineApprovalCard agentId="a" sessionId="s" approvalId="x" /></QueryClientProvider>);
+    expect((await screen.findByRole('button', { name: 'Approve' }) as HTMLButtonElement).disabled).toBe(false);
+
+    api.getApproval.mockRejectedValueOnce(new Error('network'));
+    await act(async () => { await client.refetchQueries({ queryKey: ['session-approval'] }); });
+    expect(await screen.findByText('Approval status could not load.')).toBeTruthy();
+    // Still the waiting card, not a receipt, and it cannot be decided on stale data.
+    expect(document.querySelector('.v3c-ask')).toBeTruthy();
+    expect(document.querySelector('details.v3c-receipt-fold')).toBeNull();
+    expect((screen.getByRole('button', { name: 'Approve' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Reject' }) as HTMLButtonElement).disabled).toBe(true);
+
+    // The next poll works: the note goes and the buttons come back.
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.queryByText('Approval status could not load.')).toBeNull());
+    expect((screen.getByRole('button', { name: 'Approve' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(document.querySelector('.v3c-ask')).toBeTruthy();
   });
 
   it('opens by itself when the execution failed, because it needs a look', async () => {

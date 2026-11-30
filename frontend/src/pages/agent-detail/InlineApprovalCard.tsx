@@ -58,7 +58,9 @@ export default function InlineApprovalCard({ agentId, sessionId, approvalId, aut
   const data = query.data;
   const execution = approvalExecutionPresentation(data);
   const continuation = approvalContinuationPresentation(data);
-  const canDecide = data.can_resolve && data.status === 'pending' && !query.isError;
+  // A failed poll must not fold a waiting card into a receipt: the card stays, its buttons wait (below) and the
+  // retry note shows until the next poll succeeds.
+  const canDecide = data.can_resolve && data.status === 'pending';
   // The requester is not the approver: one plain line, no approval machinery
   // (P3). Only the responsible approver sees the decision card.
   if (data.status === 'pending' && !data.can_resolve) {
@@ -106,7 +108,7 @@ export default function InlineApprovalCard({ agentId, sessionId, approvalId, aut
     <div className="v3c-ask-actions">
       {(['approve', 'reject'] as const).map((action) => <button key={action} type="button"
         className={`btn ${action === 'approve' ? 'btn-primary' : 'btn-secondary'}`}
-        disabled={resolve.isPending || query.isFetching}
+        disabled={resolve.isPending || query.isFetching || query.isError}
         onClick={() => { setActionError(null); resolve.mutate(action); }}>
         {action === 'approve' ? t('agent.approvals.approve', 'Approve') : t('agent.approvals.reject', 'Reject')}
       </button>)}

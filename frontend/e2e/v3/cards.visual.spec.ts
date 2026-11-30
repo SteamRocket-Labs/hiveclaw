@@ -162,6 +162,15 @@ const checkApprovalWaiting = async (page: Page) => {
   // v3 w3 (ask): three choices that say the action; the second says its scope is this conversation, never 以后.
   const choices = page.locator('.v3c-ask-actions button');
   await expect(choices).toHaveText(['发出', '发出，这次对话里同样的帖子不再问我', '先别发']);
+  // Every choice button stays inside the approval card's padding (even on a 390px phone).
+  const overflow = await page.locator('.thread-item-approval_request').evaluate((card) => {
+    const style = getComputedStyle(card);
+    const innerRight = card.getBoundingClientRect().right - parseFloat(style.paddingRight);
+    return Array.from(card.querySelectorAll('.v3c-ask-actions button'))
+      .map((btn) => Math.round(btn.getBoundingClientRect().right - innerRight))
+      .filter((delta) => delta > 1);
+  });
+  expect(overflow, 'approval buttons stay inside the card padding').toEqual([]);
   // The card quotes what will be sent, right on the card (not behind the fold).
   const preview = page.getByTestId('approval-preview');
   await expect(preview).toBeVisible();

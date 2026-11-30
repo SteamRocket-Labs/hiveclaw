@@ -601,8 +601,11 @@ describe('v3-fix-set regressions', () => {
   it('#10 removes dead token cap code and uses assistantScope helper instead of name === 我的助理', async () => {
     renderRoute('/agents/agent-weekly/settings/history');
     await screen.findByText('本月用量');
-    // v3 w2: item 3 requires stating 没有设上限 when backend exposes no colleague/company quota, while still ignoring dead max_tokens_per_month (500K)
-    expect(screen.getByText(/没有设上限/)).toBeTruthy();
+    // v3 w2: round 1 asserted 没有设上限 here, but a missing member cap does not mean the run is unlimited (company and colleague caps
+    // are enforced by quota_guard.py yet unreadable here), so the card says nothing about a limit unless the member has a personal cap.
+    // This restores the original assertion: no limit text at all for a member without a cap, and the dead max_tokens_per_month stays ignored.
+    expect(screen.queryByText(/上限/)).toBeNull();
+    expect(screen.queryByText(/没有设上限/)).toBeNull();
     expect(screen.queryByText(/500\.?0?K/)).toBeNull();
 
     cleanup();

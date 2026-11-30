@@ -291,15 +291,13 @@ async def list_agent_company_rules(
     rows = await db.execute(
         _automatic_checks(agent.tenant_id).where(hook.status == "approved").order_by(hook.created_at, hook.id)
     )
-    for registration, component_name, _creator_id, _creator_name in rows:
+    for registration, _component_name, _creator_id, _creator_name in rows:
         rule = parse_registration_rule(registration)
         if rule is None or rule.kind != "declarative" or rule.layer != "company" or rule.decision not in _CHECK_EFFECT:
             continue
+        # Named by the admin-written reason, never by the importer's component name (it can be a tool-style slug).
         reason = _member_line(registration.matcher_json.get("reason"))
-        lines.append({
-            "name": _member_line(component_name) or reason or "公司自动检查",
-            "description": f"{_CHECK_EFFECT[rule.decision]}{reason}".strip(),
-        })
+        lines.append({"name": reason or "公司自动检查", "description": _CHECK_EFFECT[rule.decision]})
     return lines
 
 

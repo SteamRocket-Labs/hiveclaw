@@ -58,14 +58,16 @@ async def test_member_who_may_use_the_colleague_reads_company_rules_without_inte
             egress=[{"rule_id": "control_plane_default", "tools": ["*"], "decision": "deny",
                      "reason": "Company approval is required for outbound actions"}],
         )
-        pending_id, command_id, managed_id, linked_id = await _import_checks(api, admin, "reports", [
+        pending_id, command_id, managed_id, linked_id, slug_id = await _import_checks(api, admin, "reports", [
             _hook("Approval for reports", reason="Only reviewed reports may be saved."),
             _hook("External script", handler="command", reason="Runs a script"),
             _hook("Managed policy", layer="managed", reason="Managed only"),
             _hook("Ask before sharing", mode="ask", reason="See https://wiki.example.test/sharing for details"),
+            # The importer's local name can be a tool-style slug; members must never see it.
+            _hook("hook:PreToolUse:Write|Edit:0"),
         ])
         # Only an approved check is in force; listing it does not need the admin to approve the others.
-        for check_id in (pending_id, linked_id):
+        for check_id in (pending_id, linked_id, slug_id):
             assert (await api.post(f"{CHECKS}/{check_id}/approve", headers=admin)).status_code == 200
 
         # Another company has its own rules; none of them may show up here.
@@ -91,19 +93,23 @@ async def test_member_who_may_use_the_colleague_reads_company_rules_without_inte
                 {"name": "外发内容不能有身份证号", "description": "命中时会拦下操作。"},
                 {"name": "对外发送的操作", "description": "发到公司以外的消息、文件和命令一律拦下。"},
             ]
-            assert sorted(lines[3:], key=lambda line: line["name"]) == [
-                {"name": "Approval for reports", "description": "命中时会拦下操作。Only reviewed reports may be saved."},
-                {"name": "Ask before sharing", "description": "命中时要先经过确认。"},
+            # v3 w2: a check is named by the admin-written reason, never by the importer's component name
+            # (review finding: component names can be tool-style slugs); no reason reads 公司自动检查.
+            assert sorted(lines[3:], key=lambda line: (line["name"], line["description"])) == [
+                {"name": "Only reviewed reports may be saved.", "description": "命中时会拦下操作。"},
+                {"name": "公司自动检查", "description": "命中时会拦下操作。"},
+                {"name": "公司自动检查", "description": "命中时要先经过确认。"},
             ]
         text = (await api.get(rules, headers=member)).text
         for internal in ("write_file", "send_feishu_message", '"channel"', "wiki.example", "control_plane",
                          "Other company", "External script", "Runs a script", "Managed policy", "Managed only",
-                         pending_id, linked_id):
+                         "Approval for reports", "Ask before sharing", "PreToolUse", "Write|Edit",
+                         pending_id, linked_id, slug_id):
             assert internal not in text
 
         # Turning a check off removes it from the colleague's list.
         assert (await api.post(f"{CHECKS}/{pending_id}/disable", headers=admin)).status_code == 200
-        assert "Approval for reports" not in (await api.get(rules, headers=member)).text
+        assert "Only reviewed reports may be saved." not in (await api.get(rules, headers=member)).text
 
         # The other company's administrator cannot read this colleague's rules at all.
         assert (await api.get(rules, headers=other)).status_code in (403, 404)

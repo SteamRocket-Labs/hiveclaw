@@ -601,7 +601,9 @@ describe('v3-fix-set regressions', () => {
   it('#10 removes dead token cap code and uses assistantScope helper instead of name === 我的助理', async () => {
     renderRoute('/agents/agent-weekly/settings/history');
     await screen.findByText('本月用量');
-    expect(screen.queryByText(/上限/)).toBeNull();
+    // v3 w2: item 3 requires stating 没有设上限 when backend exposes no colleague/company quota, while still ignoring dead max_tokens_per_month (500K)
+    expect(screen.getByText(/没有设上限/)).toBeTruthy();
+    expect(screen.queryByText(/500\.?0?K/)).toBeNull();
 
     cleanup();
     renderRoute('/agents/agent-weekly/settings/rules', { ...memberUser, role: 'org_admin' });

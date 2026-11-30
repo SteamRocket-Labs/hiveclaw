@@ -74,6 +74,8 @@ export default function HistorySection({ agent }: HistorySectionProps) {
   const activityLogs = Array.isArray(activityQuery.data) ? activityQuery.data : [];
 
   const monthUsed = agent.tokens_used_month || 0;
+  const rawQuotaMonth = (agent as Agent & { quota_tokens_per_month?: number | null }).quota_tokens_per_month;
+  const monthLimit = typeof rawQuotaMonth === 'number' && rawQuotaMonth > 0 ? rawQuotaMonth : null;
 
   const taskStatusMeta = (status: string): { label: string; cls: string } => {
     if (status === 'done') return { label: t('v3Settings.colleague.history.statusDone', 'Done'), cls: 'ok' };
@@ -101,12 +103,27 @@ export default function HistorySection({ agent }: HistorySectionProps) {
         </div>
         <div className="v3-stat">
           <span className="v3-meta">{t('v3Settings.colleague.history.statUsage', 'Monthly usage')}</span>
-          <b>{formatTokens(monthUsed)}</b>
+          <b>
+            {t('v3Settings.colleague.history.usageAmount', {
+              defaultValue: '{{value}} text units',
+              value: formatTokens(monthUsed),
+            })}
+          </b>
           <span className="v3-meta">
             {t('v3Settings.colleague.history.statUsageToday', {
               defaultValue: 'Today {{today}}',
               today: formatTokens(agent.tokens_used_today || 0),
             })}
+            {' · '}
+            {monthLimit != null
+              ? t('v3Settings.colleague.history.usageLimit', {
+                defaultValue: 'Monthly limit {{limit}}',
+                limit: formatTokens(monthLimit),
+              })
+              : t('v3Settings.colleague.history.usageNoLimit', 'No limit set')}
+          </span>
+          <span className="v3-meta">
+            {t('v3Settings.colleague.history.usageUnitExplain', 'Counted by text read and written')}
           </span>
         </div>
         <div className="v3-stat">

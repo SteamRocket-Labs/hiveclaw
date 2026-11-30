@@ -7425,6 +7425,7 @@
       "greet": "Say hello to it",
       "fieldWho": "Who can use it",
       "fieldFirst": "First thing",
+      "fieldAfter": "Once it joins",
       "fieldFor": "Helps",
       "fieldDelivers": "Hands in",
       "firstStarts": "starts as soon as it joins",

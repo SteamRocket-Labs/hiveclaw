@@ -76,7 +76,7 @@ describe('HrBlueprintPreviewCard', () => {
         <HrBlueprintPreviewCard agentId="hr-agent" preview={{ ...preview, firstTaskAutostart: false }} />
       </QueryClientProvider>,
     );
-    expect(disabledMarkup).toContain('First thing'); // v3 fix: the row reads "First thing" (was "First task").
+    expect(disabledMarkup).toContain('Once it joins'); // v3 fix: the chip reads "Once it joins" (was "First task"): it says whether work starts on its own, and "First thing" labels the first mission below it.
     expect(disabledMarkup).toContain('nothing yet, it waits for you'); // v3 fix: plain words for the same fact (no first task runs on creation).
 
     const enabledMarkup = renderToStaticMarkup(

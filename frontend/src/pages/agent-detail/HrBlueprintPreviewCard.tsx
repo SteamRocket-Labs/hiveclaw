@@ -312,10 +312,11 @@ export function HrBlueprintPreviewCard({ agentId, preview, onSendMessage }: HrBl
         {/* v3: the permission scope is who may use the colleague, so the label says that. The risk class is
             only the label the drafting model declared (its one effect is that boundaries become required),
             so there is nothing true to tell the member about it and the row is gone. */}
+        {/* "First thing" is the first mission (below, as in the design); this chip is only whether work starts on its own. */}
         {scopeLabel && <span>{t('v3Cards.hire.fieldWho', 'Who can use it')}: {scopeLabel}</span>}
         {canonicalPreview.firstTaskAutostart !== null && !canonicalPreview.explicitFirstTask && (
           <span>
-            {t('v3Cards.hire.fieldFirst', 'First thing')}:{' '}
+            {t('v3Cards.hire.fieldAfter', 'Once it joins')}:{' '}
             {canonicalPreview.firstTaskAutostart
               ? t('v3Cards.hire.firstStarts', 'starts as soon as it joins')
               : t('v3Cards.hire.firstWaits', 'nothing yet, it waits for you')}
@@ -326,7 +327,7 @@ export function HrBlueprintPreviewCard({ agentId, preview, onSendMessage }: HrBl
       <PreviewList label={t('v3Cards.hire.fieldDelivers', 'Hands in')} items={canonicalPreview.coreOutputs} />
       {canonicalPreview.firstMission && !canonicalPreview.explicitFirstTask && canonicalPreview.authorizationMode !== 'policy_direct' && (
         <section className="hr-blueprint-boundaries">
-          <h4>{t('agent.chat.toolResults.firstMission', 'First mission')}</h4>
+          <h4>{t('v3Cards.hire.fieldFirst', 'First thing')}</h4>
           <p>{canonicalPreview.firstMission}</p>
         </section>
       )}

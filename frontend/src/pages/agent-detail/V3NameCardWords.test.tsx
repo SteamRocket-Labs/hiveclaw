@@ -40,8 +40,11 @@ describe('v3 name card speaks the member\'s words', () => {
     expect(screen.getByRole('button', { name: '改一改' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '拒绝' })).toBeTruthy();
     const text = document.body.textContent || '';
-    for (const label of ['谁能用', '第一件事', '帮谁', '交出什么']) expect(text).toContain(label);
+    for (const label of ['谁能用', '第一件事', '建好后', '帮谁', '交出什么']) expect(text).toContain(label);
     expect(text).toContain('先不做，等你吩咐');
+    // The first mission is "第一件事"; the autostart chip does not claim to be the first thing (it said "none yet" next to a first mission).
+    expect(text).not.toContain('首个任务');
+    expect(text).not.toMatch(/第一件事[:：]\s*先不做/);
     for (const builderWord of ['确认并创建', '要求修改', '访问范围', '风险', '首任务', '主要服务对象', '核心交付物', '常规', '高风险']) {
       expect(text, builderWord).not.toContain(builderWord);
     }

@@ -4,10 +4,14 @@ import { describe, expect, it, vi } from 'vitest';
 
 import AgentSubagentsSection, { toolFaceSummary } from './AgentSubagentsSection';
 import type { SubagentRow } from '../../api/domains/subagents';
+import zh from '../../i18n/zh.json';
+import { translateFromCatalog } from '../../test/i18nMock';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string, options?: Record<string, unknown>) => {
+      // v3 w2: built-in helper rows now read through the real Chinese catalog (v3Catalog.subagents.*); the rest keep the key-tail stub.
+      if (key.startsWith('v3Catalog.')) return translateFromCatalog(zh, key);
       if (options && 'count' in options) {
         return `${key.split('.').pop()}:${String(options.count)}`;
       }
@@ -80,7 +84,12 @@ describe('AgentSubagentsSection', () => {
     expect(html).toContain('claude-x');
     // whenToUse description surfaces on every row (CC parity)
     expect(html).toContain('Market research scout for DeFi landscape questions.');
-    expect(html).toContain('Fast read-only agent specialized for exploring codebases.');
+    // v3 w2: the built-in explorer helper is the platform's own text, so its row shows the Chinese name and description
+    // (v3Catalog.subagents.explorer) instead of the backend's English; helpers a person or company wrote stay as typed.
+    expect(html).toContain('资料检索助手');
+    expect(html).toContain('快速只读检索工作区文件');
+    expect(html).not.toContain('Fast read-only agent specialized for exploring codebases.');
+    expect(html).toContain('Company-wide adversarial reviewer.');
   });
 
   it('shows the new-definition button only with manage access', () => {

@@ -53,7 +53,7 @@ function sourceText(sourceKind: string, t: ReturnType<typeof useTranslation>['t'
 function statusCue(status: string, t: ReturnType<typeof useTranslation>['t']): string | null {
   if (status === 'ready') return null;
   if (status === 'queued') return t('personalKnowledge.documentStatus.queued', 'Queued');
-  if (status === 'degraded') return t('personalKnowledge.documentStatus.degraded', 'Partially indexed');
+  if (status === 'degraded') return t('v3Library.mine.statusPartial', 'Partially readable');
   if (status === 'failed') return t('personalKnowledge.documentStatus.failed', 'Failed');
   if (status === 'archived') return t('personalKnowledge.documentStatus.archived', 'Archived');
   return t('personalKnowledge.documentStatus.unknown', 'Status unavailable');
@@ -233,9 +233,6 @@ export default function LibraryMineTab({
     const extraStatus = statusCue(doc.status, t);
     const subParts = [
       sourceText(doc.source_kind, t),
-      doc.segment_count > 0
-        ? `${doc.segment_count} ${t('personalKnowledge.segmentUnit', { count: doc.segment_count })}`
-        : null,
       extraStatus,
     ].filter(Boolean);
     const dateLabel = formatLibraryDate(doc.updated_at || doc.created_at);

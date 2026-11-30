@@ -7,28 +7,12 @@ import { fileApi } from '../../api/domains/files';
 import { skillApi } from '../../api/domains/skills';
 import { showAppToast } from '../../components/AppDialogs';
 import ConfirmModal from '../../components/ConfirmModal';
+import { localizeBuiltinSkill, localizeSkillSource } from '../../utils/builtinCatalogDisplay';
 import './AgentSkillsSection.css';
 
 type AgentSkillsSectionProps = {
   agentId: string;
 };
-
-function skillSourceLabel(t: ReturnType<typeof useTranslation>['t'], source?: string | null): string {
-  const normalized = String(source || '').toLowerCase();
-  if (normalized === 'internal' || normalized === 'system' || normalized === 'platform') {
-    return t('agent.skills.sourceInternal', 'Internal');
-  }
-  if (normalized === 'agent' || normalized === 'imported') {
-    return t('agent.skills.sourceAgent', 'Agent/imported');
-  }
-  if (normalized === 'clawhub') {
-    return t('agent.skills.sourceClawhub', 'ClawHub');
-  }
-  if (normalized === 'url' || normalized === 'github') {
-    return t('agent.skills.sourceUrl', 'URL');
-  }
-  return source || t('agent.skills.sourceUnknown', 'Unknown source');
-}
 
 export function invalidateAgentSkillQueries(
   queryClient: Pick<QueryClient, 'invalidateQueries'>,
@@ -83,7 +67,7 @@ export default function AgentSkillsSection({ agentId }: AgentSkillsSectionProps)
                 setAgentUrlInput('');
               }}
             >
-              Import from URL
+              {t('agent.skills.importFromUrl', 'Import from URL')}
             </button>
             <button
               className="btn btn-secondary agent-skills-toolbar-btn"
@@ -93,18 +77,18 @@ export default function AgentSkillsSection({ agentId }: AgentSkillsSectionProps)
                 setAgentClawhubResults([]);
               }}
             >
-              Browse ClawHub
+              {t('agent.skills.browseClawhub', 'Browse ClawHub')}
             </button>
             <button
               className="btn btn-primary agent-skills-primary-btn"
               onClick={() => setShowImportSkillModal(true)}
             >
-              Import from Presets
+              {t('agent.skills.importPreset', 'Import from Presets')}
             </button>
           </div>
         </div>
         <div className="agent-skills-format-note">
-          <strong>Skill Format:</strong>
+          <strong>{t('agent.skills.formatNote', 'Skill Format:')}</strong>
           <br />
           • <code>skills/my-skill/SKILL.md</code> — {t('agent.skills.folderFormat', 'Each skill is a folder with a SKILL.md file and optional auxiliary files (scripts/, examples/)')}
         </div>
@@ -147,10 +131,10 @@ export default function AgentSkillsSection({ agentId }: AgentSkillsSectionProps)
               {installedSkills.map((skill) => (
                 <div key={skill.id || skill.name} className="agent-skills-row">
                   <span className="agent-skills-row-name">
-                    {skill.name}
+                    {localizeBuiltinSkill(skill, t).name}
                   </span>
                   <span className="agent-skills-row-meta">
-                    {skillSourceLabel(t, skill.source)}
+                    {localizeSkillSource(skill.source, t)}
                   </span>
                   {skill.source === 'workspace' && skill.folder_name && (
                     <button className="btn btn-secondary" disabled={uninstalling}
@@ -321,24 +305,27 @@ export default function AgentSkillsSection({ agentId }: AgentSkillsSectionProps)
             </p>
             <div className="agent-skills-scroll">
               {!globalSkillsForImport ? (
-                <div className="agent-skills-empty-hint">Loading...</div>
+                <div className="agent-skills-empty-hint">{t('common.loading', 'Loading...')}</div>
               ) : globalSkillsForImport.length === 0 ? (
-                <div className="agent-skills-empty-hint">No preset skills available</div>
+                <div className="agent-skills-empty-hint">{t('agent.skills.presetEmpty', 'No preset skills available')}</div>
               ) : (
-                globalSkillsForImport.map((skill: any) => (
+                globalSkillsForImport.map((skill: any) => {
+                  const shown = localizeBuiltinSkill(skill, t);
+                  return (
                   <div key={skill.id} className="agent-skills-preset-row">
                     <div className="agent-skills-preset-main">
                       <span className="agent-skills-preset-icon">{skill.icon || '📋'}</span>
                       <div>
-                        <div className="agent-skills-preset-name">{skill.name}</div>
+                        <div className="agent-skills-preset-name">{shown.name}</div>
                         <div className="agent-skills-preset-desc">
-                          {skill.description?.substring(0, 100)}
-                          {skill.description?.length > 100 ? '...' : ''}
+                          {shown.description?.substring(0, 100)}
+                          {(shown.description?.length ?? 0) > 100 ? '...' : ''}
                         </div>
-                        <div className="agent-skills-preset-folder">
-                          📁 {skill.folder_name}
-                          {skill.is_default && <span className="agent-skills-preset-default">✓ Default</span>}
-                        </div>
+                        {skill.is_default && (
+                          <div className="agent-skills-preset-folder">
+                            <span className="agent-skills-preset-default">✓ {t('agent.skills.presetDefault', 'Default')}</span>
+                          </div>
+                        )}
                       </div>
                     </div>
                     <button
@@ -348,20 +335,21 @@ export default function AgentSkillsSection({ agentId }: AgentSkillsSectionProps)
                         setImportingSkillId(skill.id);
                         try {
                           const response = await fileApi.importSkill(agentId, skill.id);
-                          showAppToast(`Imported "${skill.name}" (${response.files_written} files)`, 'success');
+                          showAppToast(t('agent.skills.importedToast', 'Imported "{{name}}" ({{count}} files)', { name: shown.name, count: response.files_written }), 'success');
                           invalidateAgentSkillQueries(queryClient, agentId);
                           setShowImportSkillModal(false);
                         } catch (error: any) {
-                          showAppToast(`Import failed: ${error?.message || error}`, 'error');
+                          showAppToast(t('agent.skills.importFailedToast', 'Import failed: {{message}}', { message: error?.message || String(error) }), 'error');
                         } finally {
                           setImportingSkillId(null);
                         }
                       }}
                     >
-                      {importingSkillId === skill.id ? '⏳ ...' : '⬇️ Import'}
+                      {importingSkillId === skill.id ? '⏳ ...' : t('agent.skills.importAction', 'Import')}
                     </button>
                   </div>
-                ))
+                  );
+                })
               )}
             </div>
           </div>

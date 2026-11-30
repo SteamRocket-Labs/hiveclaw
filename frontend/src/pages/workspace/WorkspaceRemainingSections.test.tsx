@@ -230,8 +230,9 @@ describe('Workspace remaining sections', () => {
     expect(quotasMarkup).toContain('Employee Token Quotas');
     expect(quotasMarkup).not.toContain('minHeartbeatInterval');
     expect(quotasMarkup).toContain('defaultMaxTriggers');
-    expect(toolsMarkup).toContain('Extensions &amp; Add-ons');
-    expect(toolsMarkup).toContain('MCP Servers');
+    // v3 w2: plain connection tab labels replacing Extensions & Add-ons / MCP Servers (admin-s5)
+    expect(toolsMarkup).toContain('Available connections');
+    expect(toolsMarkup).toContain('Connected services');
     expect(toolsMarkup).not.toContain('Plugins');
     expect(toolsMarkup).not.toContain('Feishu Runtime Status');
   });

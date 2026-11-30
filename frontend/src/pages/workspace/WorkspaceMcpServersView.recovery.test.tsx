@@ -78,7 +78,8 @@ describe('MCP metadata review recovery', () => {
     mocks.listEnterpriseMcpServerTools.mockReset().mockResolvedValue([pending]);
     mocks.reviewEnterpriseMcpServerToolMetadata.mockReset().mockResolvedValue({ runtime_approved: true });
     render(<WorkspaceMcpServersView selectedTenantId="company-default" />);
-    fireEvent.click(await screen.findByRole('button', { name: '审查元数据' }));
+    // v3 w2: plain Chinese label replacing 审查元数据 (admin-s5)
+    fireEvent.click(await screen.findByRole('button', { name: '查看并审核能力' }));
     expect((await screen.findByLabelText('审核后的工具用途') as HTMLTextAreaElement).value).toBe(pending.canonical_description);
     fireEvent.click(screen.getByRole('button', { name: '批准工具' }));
     await waitFor(() => expect(mocks.reviewEnterpriseMcpServerToolMetadata).toHaveBeenCalledExactlyOnceWith(
@@ -115,7 +116,8 @@ describe('MCP metadata review recovery', () => {
       });
 
     render(<WorkspaceMcpServersView selectedTenantId="tenant-1" />);
-    fireEvent.click(await screen.findByRole('button', { name: '审查元数据' }));
+    // v3 w2: plain Chinese label replacing 审查元数据 (admin-s5)
+    fireEvent.click(await screen.findByRole('button', { name: '查看并审核能力' }));
 
     expect(await screen.findByText('https://mcp.example/review')).toBeTruthy();
     expect(screen.getByText('acme.ledger')).toBeTruthy();
@@ -139,7 +141,8 @@ describe('MCP metadata review recovery', () => {
     });
 
     fireEvent.click(screen.getByRole('button', { name: '关闭' }));
-    fireEvent.click(screen.getByRole('button', { name: '审查元数据' }));
+    // v3 w2: plain Chinese label replacing 审查元数据 (admin-s5)
+    fireEvent.click(screen.getByRole('button', { name: '查看并审核能力' }));
     expect(await screen.findByText('ledger:admin')).toBeTruthy();
     const description = screen.getByLabelText('审核后的工具用途') as HTMLTextAreaElement;
     fireEvent.change(description, { target: { value: 'Search the reviewed ledger.' } });
@@ -168,7 +171,8 @@ describe('MCP metadata review recovery', () => {
     mocks.listEnterpriseMcpServerTools.mockResolvedValue([candidate(firstDigest, ['wiki:read'], true)]);
     mocks.reviewEnterpriseMcpServerToolMetadata.mockReset().mockResolvedValue({ runtime_approved: true });
     render(<WorkspaceMcpServersView selectedTenantId="tenant-1" />);
-    fireEvent.click(await screen.findByRole('button', { name: '审查元数据' }));
+    // v3 w2: plain Chinese label replacing 审查元数据 (admin-s5)
+    fireEvent.click(await screen.findByRole('button', { name: '查看并审核能力' }));
     await screen.findByText('可使用');
     // Edit: 修改用途 reveals the editor prefilled with the approved purpose.
     fireEvent.click(screen.getByRole('button', { name: '修改用途' }));
@@ -194,7 +198,8 @@ describe('MCP metadata review recovery', () => {
       .mockRejectedValueOnce(new Error('MCP metadata description must be 1-500 characters'))
       .mockResolvedValue({ runtime_approved: true });
     render(<WorkspaceMcpServersView selectedTenantId="tenant-1" />);
-    fireEvent.click(await screen.findByRole('button', { name: '审查元数据' }));
+    // v3 w2: plain Chinese label replacing 审查元数据 (admin-s5)
+    fireEvent.click(await screen.findByRole('button', { name: '查看并审核能力' }));
     await screen.findByText('可使用');
     fireEvent.click(screen.getByRole('button', { name: '修改用途' }));
     const editor = screen.getByLabelText('审核后的工具用途') as HTMLTextAreaElement;
@@ -233,7 +238,8 @@ describe('MCP metadata review recovery', () => {
     render(<WorkspaceMcpServersView selectedTenantId="tenant-1" />);
     await screen.findByText('DeepWiki');
     // Exactly two OAuth actions remain: the configured and the needs_auth servers.
-    expect(screen.queryAllByRole('button', { name: 'OAuth 授权' })).toHaveLength(2);
+    // v3 w2: the button label OAuth 授权 became 登录授权 (plain words for admins); the rule it guards is unchanged.
+    expect(screen.queryAllByRole('button', { name: '登录授权' })).toHaveLength(2);
   });
 });
 
@@ -244,7 +250,8 @@ it('keeps the workspace OAuth draft and pending link through manual status and s
     registration: { authorization_endpoint: 'https://auth.test/authorize', token_endpoint: 'https://auth.test/token', client_id: 'client', redirect_uri: 'https://hive.test/callback' } });
   mocks.startMcpOAuth.mockResolvedValue({ authorization_url: 'https://auth.test/authorize?state=pending', attempt_id: 'pending' });
   const view = render(<WorkspaceMcpServersView selectedTenantId="tenant-1" />);
-  fireEvent.click(await screen.findByRole('button', { name: 'OAuth 授权' }));
+  // v3 w2: the button label OAuth 授权 became 登录授权 (plain words for admins); the flow it opens is unchanged.
+  fireEvent.click(await screen.findByRole('button', { name: '登录授权' }));
   await waitFor(() => expect((screen.getByLabelText('客户端 ID') as HTMLInputElement).value).toBe('client'));
   fireEvent.change(screen.getByLabelText('请求范围（可选）'), { target: { value: 'documents:read' } });
   fireEvent.click(screen.getByRole('button', { name: '生成授权链接' }));

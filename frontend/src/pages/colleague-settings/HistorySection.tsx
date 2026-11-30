@@ -14,11 +14,9 @@ import { SettingsIcon } from '../my-settings/settingsIcons';
 const AgentBusinessTasksSection = lazy(() => import('../agent-detail/AgentBusinessTasksSection'));
 const AgentActivityLogSection = lazy(() => import('../agent-detail/AgentActivityLogSection'));
 
-function formatTokens(n: number): string {
-  if (!n) return '0';
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
-  return String(n);
+// Compact count in the reader's language: 万 / 亿 in Chinese, K / M in English (never K/M inside Chinese text).
+function formatTokens(n: number, locale: string): string {
+  return new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 }).format(n || 0);
 }
 
 function formatShortDate(value?: string | null): string {
@@ -35,7 +33,8 @@ interface HistorySectionProps {
 }
 
 export default function HistorySection({ agent }: HistorySectionProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const locale = i18n?.language?.startsWith('zh') ? 'zh' : 'en';
   const user = useAuthStore((state) => state.user);
   const [expandedPanel, setExpandedPanel] = useState<'tasks' | 'logs' | null>(null);
   const [logFilter, setLogFilter] = useState('user');
@@ -74,6 +73,12 @@ export default function HistorySection({ agent }: HistorySectionProps) {
   const activityLogs = Array.isArray(activityQuery.data) ? activityQuery.data : [];
 
   const monthUsed = agent.tokens_used_month || 0;
+  // Runs are charged to the member who asked (quota_guard.py, invoker.py), so the only limit this page can state is the
+  // viewer's own, from /auth/me. Admins are exempt from it (quota_guard.py:209); and company and colleague caps are not
+  // visible here, so a missing member cap never supports "no limit".
+  const memberLimit = user && user.role === 'member' && (user.quota_tokens_per_month ?? 0) > 0
+    ? user.quota_tokens_per_month!
+    : null;
 
   const taskStatusMeta = (status: string): { label: string; cls: string } => {
     if (status === 'done') return { label: t('v3Settings.colleague.history.statusDone', 'Done'), cls: 'ok' };
@@ -101,13 +106,29 @@ export default function HistorySection({ agent }: HistorySectionProps) {
         </div>
         <div className="v3-stat">
           <span className="v3-meta">{t('v3Settings.colleague.history.statUsage', 'Monthly usage')}</span>
-          <b>{formatTokens(monthUsed)}</b>
+          <b>
+            {t('v3Settings.colleague.history.usageAmount', {
+              defaultValue: '{{value}} text units',
+              value: formatTokens(monthUsed, locale),
+            })}
+          </b>
           <span className="v3-meta">
             {t('v3Settings.colleague.history.statUsageToday', {
               defaultValue: 'Today {{today}}',
-              today: formatTokens(agent.tokens_used_today || 0),
+              today: formatTokens(agent.tokens_used_today || 0, locale),
             })}
           </span>
+          <span className="v3-meta">
+            {t('v3Settings.colleague.history.usageUnitExplain', 'Counted by text read and written')}
+          </span>
+          {memberLimit != null && (
+            <span className="v3-meta">
+              {t('v3Settings.colleague.history.usageMemberLimit', {
+                defaultValue: 'Your monthly allowance: {{limit}} (all work you start, combined)',
+                limit: formatTokens(memberLimit, locale),
+              })}
+            </span>
+          )}
         </div>
         <div className="v3-stat">
           <span className="v3-meta">{t('v3Settings.colleague.history.statSchedules', 'Scheduled tasks')}</span>

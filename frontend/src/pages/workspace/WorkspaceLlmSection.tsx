@@ -66,6 +66,33 @@ export interface WorkspaceLlmModelForm {
 
 type ProviderDefaultPatch = Partial<WorkspaceLlmModelForm>;
 
+const PROVIDER_DISPLAY_NAMES: Record<string, string> = {
+  openai: 'OpenAI',
+  anthropic: 'Anthropic',
+  google: 'Google Gemini',
+  gemini: 'Google Gemini',
+  deepseek: 'DeepSeek',
+  minimax: 'MiniMax',
+  openrouter: 'OpenRouter',
+  zhipu: '智谱 AI',
+  moonshot: 'Moonshot',
+  qwen: '通义千问',
+  dashscope: '通义千问',
+  azure: 'Azure OpenAI',
+  ollama: 'Ollama',
+};
+
+function providerDisplayName(
+  provider: string,
+  providerOptions: WorkspaceLlmProviderSpec[],
+): string {
+  const matched = providerOptions.find((item) => item.provider === provider);
+  if (matched?.display_name) return matched.display_name;
+  const known = PROVIDER_DISPLAY_NAMES[provider.trim().toLowerCase()];
+  if (known) return known;
+  return provider;
+}
+
 export function buildProviderDefaultPatch(
   providerOptions: WorkspaceLlmProviderSpec[],
   newProvider: string,
@@ -386,7 +413,7 @@ export default function WorkspaceLlmSection({
           <div key={model.id} className={`v3a-li${model.enabled ? '' : ' muted-row'}`}>
             {editingModelId === model.id ? (
               <div className="ws-llm-card-editing" style={{ width: '100%' }}>
-                <h3 className="ws-llm-form-title">Edit Model</h3>
+                <h3 className="ws-llm-form-title">{t('enterprise.llm.editModel', 'Edit Model')}</h3>
                 <div className="ws-llm-grid">
                   <div className="form-group">
                     <label className="form-label">{t('enterprise.llm.provider')}</label>
@@ -422,7 +449,7 @@ export default function WorkspaceLlmSection({
                   </div>
                   <div className="form-group ws-llm-span2">
                     <label className="form-label">{t('enterprise.llm.apiKey')}</label>
-                    <input className="form-input" type="password" placeholder="•••••••• (Leave blank to keep unchanged)" value={modelForm.api_key} onChange={(event) => onModelFormChange({ api_key: event.target.value })} />
+                    <input className="form-input" type="password" placeholder={t('enterprise.llm.apiKeyKeepPlaceholder', '•••••••• (Leave blank to keep unchanged)')} value={modelForm.api_key} onChange={(event) => onModelFormChange({ api_key: event.target.value })} />
                   </div>
                   <div className="form-group ws-llm-span2">
                     <label className="ws-llm-check-label">
@@ -464,15 +491,14 @@ export default function WorkspaceLlmSection({
                   <IconCpu size={16} stroke={1.75} />
                 </span>
                 <div className="v3a-li-main">
-                  <b>{model.label}</b>
+                  <b>{model.label || model.model}</b>
                   <span className="v3a-meta">
-                    {model.provider}/{model.model}
-                    {model.base_url ? ` · ${model.base_url}` : ''}
+                    {providerDisplayName(model.provider, providerOptions)}
                     {!model.enabled ? ` · ${t('v3Admin.models.disabledHint', 'Disabled')}` : ''}
                   </span>
                 </div>
                 <div className="v3a-li-end ws-llm-row-actions">
-                  {model.supports_vision ? <span className="v3a-pill-line">Vision</span> : null}
+                  {model.supports_vision ? <span className="v3a-pill-line">{t('enterprise.llm.visionBadge', 'Vision')}</span> : null}
                   {model.is_default && model.default_is_explicit !== false ? (
                     <span className="v3a-pill-line">{t('enterprise.llm.default', 'Default')}</span>
                   ) : onSetDefaultModel ? (

@@ -238,7 +238,8 @@ describe('Company Knowledge control plane — mounted authority views', () => {
     await waitFor(() => expect(api.getReviewWorkspace).toHaveBeenCalledTimes(2));
 
     fireEvent.click(screen.getByRole('tab', { name: /Pending Review/i }));
-    await screen.findByText('No authorized review items are waiting for you.');
+    // v3 w2: plain review-empty copy replacing authorized review items / 已授权审核条目 (admin-s6)
+    await screen.findByText('No company knowledge is waiting for review.');
     // v3 fix: admin-s6 displays the review queue as a full-width list and opens memory-s5 detail
     // only after clicking Review, so an empty queue has no side-by-side "Select an item..." pane.
     expect(screen.queryByText('Employee Handbook')).toBeNull();

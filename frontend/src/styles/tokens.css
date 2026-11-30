@@ -30,7 +30,7 @@
   /* Text */
   --ink: #1A1A19;
   --ink-2: #45453F;
-  --muted: #73726C;
+  --muted: #6C6B65; /* v3 fix: was #73726C (4.35:1 on --sunken, 4.1:1 on a 6% ink thread card); now 5.35 surface / 5.12 paper / 4.81 sunken / 4.56 on the 6% ink card tint */
   --faint: #ABAAA4;
   /* Lines */
   --rule: rgba(20, 20, 15, 0.08);
@@ -167,8 +167,9 @@
 
   --text-primary: var(--ink);
   --text-secondary: var(--muted);
-  /* Light --muted (prototype value) is 4.82:1 on --surface, 4.62:1 on --paper, but 4.34:1 on --page and --sunken:
-     below AA 4.5 for small text on those two. Keep metadata on --surface/--paper, or darken --muted later. */
+  /* Light --muted is 5.35:1 on --surface, 5.12:1 on --paper, 4.81:1 on --sunken and --page, 4.73:1 on --bubble and
+     4.56:1 on the 6% ink tint of a neutral thread card, so small text clears AA 4.5 on all of them.
+     (The prototype's #73726C was 4.35:1 on --sunken.) */
   --text-tertiary: var(--muted);
   --text-inverse: var(--btn-ink);
 

@@ -988,24 +988,22 @@
   font-size: var(--fs-meta);
 }
 
-/* ── Responsive: mobile <= 760px (matches design.html lines 749-760) ── */
+/* ── Responsive: mobile <= 760px (design.html lines 749-760, except that the section nav wraps instead of scrolling) ── */
 @media (max-width: 760px) {
   .v3-lib-body {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
   }
 
+  /* v3 fix: the prototype scrolls this strip sideways with the scrollbar hidden, but the four sections are 513px wide and
+     at 390px only a 58px sliver of "Company knowledge" showed, with nothing saying it was a tab. Wrap onto a second row
+     instead: every section stays visible at any phone width and in any language. */
   .v3-lib-nav {
     flex-direction: row;
-    overflow-x: auto;
+    flex-wrap: wrap;
     border-right: 0;
     border-bottom: 1px solid var(--rule);
     padding: 8px;
-    scrollbar-width: none;
-  }
-
-  .v3-lib-nav::-webkit-scrollbar {
-    display: none;
   }
 
   .v3-lib-nav-count {

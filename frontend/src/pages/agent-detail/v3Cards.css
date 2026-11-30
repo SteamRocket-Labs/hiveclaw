@@ -486,7 +486,14 @@
   border-radius: 16px;
   background: var(--surface);
   box-shadow: 0 0 0 1px var(--rule), var(--shadow-lg);
-  animation: v3c-slide-in 220ms var(--ease) both;
+  /* v3 w2: the drawer only slides. v3c-slide-in also fades from opacity 0, so for its first frames the conversation
+     showed through the header and the rows (run 50, report-s5); the sheet is opaque in every frame now. */
+  animation: v3c-drawer-in 220ms var(--ease) both;
+}
+
+@keyframes v3c-drawer-in {
+  from { transform: translateX(16px); }
+  to { transform: none; }
 }
 
 .v3c-drawer-head {

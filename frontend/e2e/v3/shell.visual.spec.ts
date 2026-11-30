@@ -661,6 +661,44 @@ test('the first send from a new conversation shows the message at once and no lo
   expect(mock.unmocked).toEqual([]);
 });
 
+// v3 w2 (item 7): the 详细记录 drawer is opaque in every frame. It used to fade in from opacity 0 together with its slide, so
+// for 220 ms the conversation showed through its header and rows (run 50, report-s5-desktop). Motion is on here: the other
+// specs ask for reduced motion, which hides the fade.
+for (const viewport of viewports) {
+  test(`the detailed record drawer is opaque in every frame ${viewport.name}`, async ({ page }) => {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' });
+    const mock = await mockMemberApp(page, { theme: 'light' });
+    await mockMessageState(page, 'report-s3');
+    await page.goto(mock.paths.conversation);
+    await page.getByTestId('session-workbench').waitFor({ timeout: 90_000 });
+    await expect(page.getByText('报告写好了：20 单')).toBeVisible();
+    // Open it the way the message list does and read the drawer's own and its ancestors' opacity on every frame.
+    const frames = await page.evaluate(() => new Promise<Array<{ opacity: number; background: string }>>((resolve) => {
+      const seen: Array<{ opacity: number; background: string }> = [];
+      window.dispatchEvent(new CustomEvent('hc:detailed-record', { detail: { runId: null } }));
+      const start = performance.now();
+      const tick = () => {
+        const drawer = document.querySelector<HTMLElement>('[data-testid="detailed-record-drawer"]');
+        if (drawer) {
+          let opacity = 1;
+          for (let node: HTMLElement | null = drawer; node; node = node.parentElement) opacity *= Number(getComputedStyle(node).opacity);
+          seen.push({ opacity, background: getComputedStyle(drawer).backgroundColor });
+        }
+        if (performance.now() - start < 500) requestAnimationFrame(tick);
+        else resolve(seen);
+      };
+      requestAnimationFrame(tick);
+    }));
+    expect(frames.length, 'the drawer was on screen for several frames').toBeGreaterThan(3);
+    expect(Math.min(...frames.map((frame) => frame.opacity)), 'no frame of the drawer is see-through').toBe(1);
+    expect(new Set(frames.map((frame) => frame.background)).size, 'one solid background').toBe(1);
+    expect(frames[0].background).not.toMatch(/rgba\(.*,\s*0(\.\d+)?\)$/);
+    await page.screenshot({ path: `${W2_DIR}/record-drawer-${viewport.name}.png` });
+    expect(mock.unmocked).toEqual([]);
+  });
+}
+
 // Login: no prototype state; calm card on the page colour with the HiveClaw lockup.
 for (const viewport of viewports) {
   test(`login ${viewport.name}`, async ({ page }) => {

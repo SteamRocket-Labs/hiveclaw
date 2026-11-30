@@ -694,6 +694,23 @@ for (const viewport of viewports) {
   });
 }
 
+// v3 w2 (round 3): the drawer's slide must give way to reduced motion. The rule that says so sat above the drawer's own
+// animation with the same specificity, so the drawer still moved for people who asked for no motion.
+test('the detailed record drawer does not move when reduced motion is asked for', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  const mock = await mockMemberApp(page, { theme: 'light' });
+  await mockMessageState(page, 'report-s3');
+  await page.goto(mock.paths.conversation);
+  await page.getByTestId('session-workbench').waitFor({ timeout: 90_000 });
+  await expect(page.getByText('报告写好了：20 单')).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('hc:detailed-record', { detail: { runId: null } })));
+  const drawer = page.getByTestId('detailed-record-drawer');
+  await expect(drawer).toBeVisible();
+  expect(await drawer.evaluate((node) => getComputedStyle(node).animationName)).toBe('none');
+  expect(mock.unmocked).toEqual([]);
+});
+
 // v3 w2 (item 8): weekly-s1 on a phone. A long live status shared its row with the timer and the chevron, which left it a
 // column of about six characters, eight lines deep (run 50). The status takes the row and the timer sits at its end. The
 // status text is put into the real live line, so the markup and the CSS are the app's own.

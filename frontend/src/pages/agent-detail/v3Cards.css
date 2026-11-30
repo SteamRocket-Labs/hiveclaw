@@ -304,8 +304,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .v3c-canvas,
-  .v3c-drawer { animation: none; }
+  .v3c-canvas { animation: none; }
 }
 
 .v3c-canvas-head {
@@ -494,6 +493,11 @@
 @keyframes v3c-drawer-in {
   from { transform: translateX(16px); }
   to { transform: none; }
+}
+
+/* After the drawer rule: the same specificity, so it wins only from below (the earlier block lost to it). */
+@media (prefers-reduced-motion: reduce) {
+  .v3c-drawer { animation: none; }
 }
 
 .v3c-drawer-head {

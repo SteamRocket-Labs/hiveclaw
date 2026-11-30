@@ -471,14 +471,27 @@ function narrationLine(step: RunStepSnapshot): string {
 }
 
 function firstLine(text: string): string {
-  const line = text.split('\n').map((part) => part.replace(/^[#>*\-•\s]+/, '').trim()).find(Boolean) || '';
+  const line = text.split('\n').map((part) => plainLine(part).replace(/^[#>*\-•\s]+/, '').trim()).find(Boolean) || '';
   return line.length > 80 ? `${line.slice(0, 79)}…` : line;
+}
+
+/** Inline markdown marks removed, the words kept: a one-line status is plain text, never `**` or a link's brackets. */
+function plainLine(text: string): string {
+  return text
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/<(https?:[^>\s]+)>/g, '$1')
+    .replace(/`+([^`]*)`+/g, '$1')
+    .replace(/\*\*(.+?)\*\*/g, '$1')
+    .replace(/(^|\W)__(\S(?:.*?\S)?)__(?=\W|$)/g, '$1$2')
+    .replace(/~~(.+?)~~/g, '$1')
+    .replace(/(^|[^*\w])\*(\S(?:[^*]*\S)?)\*(?!\w)/g, '$1$2')
+    .replace(/\*\*/g, '');
 }
 
 /** The typed one-line detail of a step (a query, a host, a file name). A pasted credential never shows,
  * on a row, on the live line or on the stuck card. */
 function stepDetailText(step: RunStepSnapshot): string {
-  return step.summary && !step.summary.includes('[REDACTED_SECRET]') ? step.summary : '';
+  return step.summary && !step.summary.includes('[REDACTED_SECRET]') ? plainLine(step.summary) : '';
 }
 
 /** What a tool step is, as words: its title, then its detail. */

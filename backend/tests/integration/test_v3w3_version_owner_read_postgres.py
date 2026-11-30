@@ -108,6 +108,34 @@ async def _seed_source(n, owner_sessionmaker, tmp_path, scenario):
 
         return {"source_kind": "workspace_artifact", "source_id": str(receipt.id), "source_version": digest}, remove, tamper
 
+    if scenario == "archived_own_document":
+        from app.models.knowledge import KnowledgeDocument
+        from app.services.personal_knowledge_service import PersonalKnowledgeService
+
+        canonical = tmp_path / "source.md"
+        canonical.write_text("The member's own uploaded material")
+        digest = _digest(canonical.read_bytes())
+        document_id = uuid.uuid4()
+        async with owner_sessionmaker() as db:
+            db.add(KnowledgeDocument(id=document_id, tenant_id=n.tenant, scope_type="person", scope_id=n.user,
+                owner_user_id=n.user, source_kind="text", source_sha256="f" * 64, title="Sales", status="ready",
+                canonical_md_path="source.md", canonical_md_sha256=digest))
+            await db.commit()
+
+        async def remove():
+            """The owner removes the material from 资料: the product archives the personal document."""
+            async with owner_sessionmaker() as db:
+                archived = await PersonalKnowledgeService().patch_personal_document(db, tenant_id=n.tenant,
+                    owner_user_id=n.user, document_id=document_id, current_user_id=n.user, agent_id=n.agent,
+                    status="archived")
+                assert archived is not None
+                await db.commit()
+
+        async def tamper():
+            canonical.write_text("The source was rewritten after the report used it")
+
+        return {"source_kind": "knowledge_document", "source_id": str(document_id), "source_version": digest}, remove, tamper
+
     from app.models.knowledge import KnowledgeDocument, KnowledgeGrant
 
     canonical = tmp_path / "source.md"
@@ -326,3 +354,17 @@ async def test_a_file_made_in_a_shared_group_session_is_not_an_owner_read(derive
         refused = await _version(n, derived.v1, action)
         assert refused.status_code == 403 and refused.json()["detail"]["code"] == expected, refused.text
         assert BODIES[0] not in refused.text
+
+
+@pytest.mark.parametrize("derived", ["archived_own_document"], indirect=True)
+async def test_archiving_the_owners_own_material_leaves_the_older_version_open(derived):
+    """What 移除 in 资料 does (archive the personal document) keeps the owner's own document readable to them.
+
+    Characterization, not a fix: this passes on 22e133755 as well. It records that this one removal does not by itself
+    produce the run-51 403, so the production refusal came from another recorded input (see the slice report).
+    """
+    n = derived.n
+    await derived.remove()
+    for version, body in ((derived.v1, BODIES[0]), (derived.v2, BODIES[1])):
+        opened = await _version(n, version, "content")
+        assert opened.status_code == 200 and opened.json()["content"] == body, opened.text

@@ -14,7 +14,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { COLLEAGUES, SESSION_ID, USER_ID, mockMemberApp } from './mockApi';
 import { mockLibraryApi } from './library.mocks';
-import { mockMessageState } from './messages.mocks';
+import { messageState, mockMessageState } from './messages.mocks';
 import { emptyConversation, inflightWork, manyColleagues, soloColleague } from './shell.mocks';
 
 const OUT_DIR = '/Users/rocky243/hiveclaw-evidence/p1/ui-v3/shell-fix';
@@ -698,6 +698,47 @@ for (const viewport of viewports) {
     expect(mock.unmocked).toEqual([]);
   });
 }
+
+// v3 w2 (item 8): weekly-s1 on a phone. A long live status shared its row with the timer and the chevron, which left it a
+// column of about six characters, eight lines deep (run 50). The status takes the row and the timer sits at its end. The
+// status text is put into the real live line, so the markup and the CSS are the app's own.
+test('a long live status takes the row and the timer sits at its end on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  const mock = await mockMemberApp(page, { theme: 'light' });
+  await mockMessageState(page, 'report-s2');
+  // The run started 21 minutes 49 seconds before the page's clock, and its running step began 9 seconds before it (a step
+  // quiet for minutes is the stuck card, not the live line).
+  const transcript = messageState('report-s2').transcript as Array<Record<string, unknown>>;
+  const running = { ...transcript[transcript.length - 1], created_at: '2026-11-29T01:39:40Z' };
+  await page.route(/\/sessions\/[^/]+\/transcript(\?.*)?$/, (route) => route.fulfill({ json: [...transcript.slice(0, -1), running] }));
+  await page.clock.setFixedTime(new Date('2026-11-29T01:39:49Z'));
+  await page.goto(mock.paths.conversation);
+  await page.getByTestId('session-workbench').waitFor({ timeout: 90_000 });
+  const line = page.getByTestId('run-live-line');
+  await expect(line).toBeVisible();
+  const geometry = () => page.evaluate(() => {
+    const row = document.querySelector<HTMLElement>('[data-testid="run-live-line"]')!.getBoundingClientRect();
+    const text = document.querySelector<HTMLElement>('[data-testid="run-live-line"] .v3-live-text')!.getBoundingClientRect();
+    const time = document.querySelector<HTMLElement>('[data-testid="run-live-line"] .v3-time')!.getBoundingClientRect();
+    const chevron = document.querySelector<HTMLElement>('[data-testid="run-live-line"] .v3-act-chev')!.getBoundingClientRect();
+    return { row: { left: row.left, right: row.right, height: row.height }, text: { width: text.width, height: text.height, bottom: text.bottom }, time: { top: time.top }, end: chevron.right };
+  });
+  // A short status keeps one row, the timer at its end.
+  const short = await geometry();
+  expect(short.row.height, 'a short status is one row').toBeLessThanOrEqual(26);
+  expect(Math.abs(short.end - short.row.right), 'the timer and chevron end the row').toBeLessThanOrEqual(4);
+  await page.evaluate(() => {
+    document.querySelector('[data-testid="run-live-line"] .v3-live-text')!.textContent = '核对清单那 21 条是我的检查逻辑写错了（拿标签整体去正文里找，而非逐个数字）。修正后做终检。';
+  });
+  const long = await geometry();
+  expect(long.text.width, 'the status has the width of the row').toBeGreaterThanOrEqual(long.row.right - long.row.left - 30);
+  expect(long.text.height, 'three lines at most (it was eight at six characters a line)').toBeLessThanOrEqual(3 * 23);
+  expect(Math.abs(long.end - long.row.right), 'the timer and chevron sit at the end of the row').toBeLessThanOrEqual(4);
+  expect(long.time.top, 'the timer is under the status, not squeezed beside it').toBeGreaterThanOrEqual(long.text.bottom - 2);
+  await page.screenshot({ path: `${W2_DIR}/weekly-s1-live-mobile.png` });
+  expect(mock.unmocked).toEqual([]);
+});
 
 // Login: no prototype state; calm card on the page colour with the HiveClaw lockup.
 for (const viewport of viewports) {

@@ -736,10 +736,16 @@ function ActivityLine({
 function LiveLine({ text, duration, expanded, onToggle }: { text: string; duration: string; expanded: boolean; onToggle?: () => void }) {
   const content = (
     <>
-      <i className="v3-dot ui-breathe" aria-hidden="true" />
-      <span className="v3-live-text ui-shimmer">{text}</span>
-      {duration && <span className="v3-time run-disclosure-duration">{duration}</span>}
-      {onToggle && <IconChevronRight className="v3-act-chev" size={14} stroke={2.2} aria-hidden="true" />}
+      <span className="v3-live-main">
+        <i className="v3-dot ui-breathe" aria-hidden="true" />
+        <span className="v3-live-text ui-shimmer">{text}</span>
+      </span>
+      {(duration || onToggle) && (
+        <span className="v3-act-tail">
+          {duration && <span className="v3-time run-disclosure-duration">{duration}</span>}
+          {onToggle && <IconChevronRight className="v3-act-chev" size={14} stroke={2.2} aria-hidden="true" />}
+        </span>
+      )}
     </>
   );
   // With steps to look at, the line opens them in place; with none it is just a status.

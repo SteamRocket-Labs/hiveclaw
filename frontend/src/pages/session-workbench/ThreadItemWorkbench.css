@@ -444,9 +444,37 @@
   line-height: 1.6;
 }
 
+/* v3 w2: the dot and the status are one item, the timer and chevron another. On a phone a long status takes the row and the
+   tail drops to its end, instead of a column of about six characters beside the timer (run 50, weekly-s1). */
+.v3-live-main {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.v3-live-main .v3-dot {
+  margin-top: calc((1.6em - 7px) / 2);
+}
+
 .v3-live-text {
   flex: 1;
   min-width: 0;
+}
+
+@media (max-width: 760px) {
+  .v3-live-line {
+    flex-wrap: wrap;
+  }
+
+  .v3-live-main {
+    flex: 1 1 auto;
+  }
+
+  .v3-live-line > .v3-act-tail {
+    margin-left: auto;
+  }
 }
 
 button.v3-live-line {

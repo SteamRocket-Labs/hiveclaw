@@ -75,7 +75,8 @@ export default function WorkspaceApprovalsSection({
         const waiting = approval.status === 'pending' && !approval.expired;
         const colleague = assistantName(approval.agent_name || '', approval.agent_id) || t('approvalRequest.unknownColleague', 'A colleague');
         // A tool row past its deadline is still decided (the backend keeps it waiting), but 确认 now makes the assistant ask
-        // again instead of running it, so say so. Only a hint: the browser's clock never decides what is offered.
+        // again instead of running it, so say so. The browser's clock decides only this hint and whether the reviewer control
+        // shows; the server decides what 确认 / 拒绝 do.
         const askAgain = waiting && Boolean(approval.tool_name) && Boolean(approval.expires_at)
           && Date.parse(approval.expires_at as string) <= Date.now();
         return <div

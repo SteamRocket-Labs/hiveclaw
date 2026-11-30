@@ -16,8 +16,9 @@ import pytest
 from app.tools.handlers.hr import _SOUL_REFINE_PROMPT
 
 AUDIT_WORDS = ("如实说明", "口径", "待确认", "可回溯")
-# v3 w3: the prompt now names the four audit words once, inside this block, to ban them.
-PLAIN_WORDS_BLOCK = re.compile(r"<plain_words>.*?</plain_words>", re.S)
+# v3 w3: the prompt now names the four audit words once, inside this block, to ban them. The tags match as whole lines, so a
+# mention of the tag in running text cannot stretch the exempt span over the examples around it.
+PLAIN_WORDS_BLOCK = re.compile(r"^<plain_words>$.*?^</plain_words>$", re.S | re.M)
 
 
 @pytest.fixture(scope="module")

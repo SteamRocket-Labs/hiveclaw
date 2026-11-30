@@ -171,7 +171,8 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
   };
 
   const welcomeMessage = (agent as any).welcome_message as string | undefined;
-  // One line of duty, the same text the header shows; the stored text behind it stays one tap away.
+  // One line of duty, the same text the header shows; the stored text behind it stays one tap away unless it is the
+  // same sentence with its full stop.
   const storedRole = (agent.role_description || '').trim();
   const isDefaultAssistant = storedRole === PLATFORM_ASSISTANT_ROLE;
   const duty = isDefaultAssistant ? t('assistant.role', "The user's assistant") : agentDuty(agent);
@@ -213,7 +214,7 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
             <dt>{t('v3Settings.colleague.abilities.role', 'Role')}</dt>
             <dd>
               {duty || '—'}
-              {storedRole && !isDefaultAssistant && storedRole !== duty && (
+              {storedRole && !isDefaultAssistant && storedRole.replace(/[。.]+$/, '') !== duty && (
                 <details className="v3-duty-full">
                   <summary>{t('v3Settings.colleague.abilities.roleFull', 'Full description')}</summary>
                   <p>{storedRole}</p>

@@ -346,4 +346,16 @@ describe('ColleagueSettings', () => {
     await screen.findByText('每周一整理销售数据，写好周报草稿给你看');
     expect(container.querySelector('details.v3-duty-full')).toBeNull();
   });
+
+  it('v3 w2: a one-sentence duty that differs from the stored text only by its full stop has no full-text control', async () => {
+    agentApiMocks.getById.mockResolvedValue({ ...baseAgent, role_description: '把用户提供的要点整理成一段中文周报。' });
+    const { container } = renderAt('/agents/agent-weekly/settings/abilities');
+    await screen.findByText('把用户提供的要点整理成一段中文周报');
+    expect(container.querySelector('details.v3-duty-full')).toBeNull();
+    cleanup();
+    agentApiMocks.getById.mockResolvedValue({ ...baseAgent, role_description: 'Prepares weekly sales summaries.' });
+    const english = renderAt('/agents/agent-weekly/settings/abilities');
+    await screen.findByText('Prepares weekly sales summaries');
+    expect(english.container.querySelector('details.v3-duty-full')).toBeNull();
+  });
 });

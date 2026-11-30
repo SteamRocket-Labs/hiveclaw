@@ -3740,13 +3740,15 @@
         "expired": "Auth expired",
         "failed": "Failed",
         "error": "Error",
-        "disabled": "Disabled"
+        "disabled": "Disabled",
+        "other": "Other status"
       },
       "authStatus": {
-        "none": "none",
-        "configured": "configured",
-        "expired": "expired",
-        "error": "error"
+        "none": "No separate sign-in needed",
+        "configured": "Signed in",
+        "expired": "Sign-in expired",
+        "error": "Sign-in failed",
+        "other": "Other sign-in state"
       },
       "metadataApproved": "Metadata approved",
       "metadataReviewRequired": "Metadata review required"
@@ -4331,39 +4333,33 @@
       "marketplaceSourceType": "Marketplace source type",
       "marketplaceSourceTypeManual": "Manual",
       "marketplaceSourceTypeGithub": "GitHub manifest",
-      "marketplaceSourceTypeCc": "Extension directory",
-      "marketplaceSourceTypeCodex": "Extension directory",
+      "marketplaceSourceTypeCc": "Claude Code extension directory",
+      "marketplaceSourceTypeCodex": "Codex extension directory",
       "sourceTypeOther": "External source",
       "statusLabels": {
         "enabled": "Enabled",
         "disabled": "Disabled",
         "available": "Ready to submit",
-        "reviewRequired": "Pending review",
-        "approved": "Approved",
-        "rejected": "Rejected",
-        "revoked": "Revoked",
-        "other": "Status updating"
+        "review_required": "Pending review",
+        "missing": "No longer in the source",
+        "other": "Other status"
       },
       "syncLabels": {
+        "never_synced": "Not synced yet",
         "synced": "Synced",
-        "syncing": "Syncing",
         "failed": "Sync failed",
-        "neverSynced": "Not synced yet",
-        "other": "Pending sync"
+        "other": "Other sync state"
       },
       "formatLabels": {
-        "mcpServer": "Service connection",
+        "cc_plugin": "Claude Code extension",
+        "codex_plugin": "Codex extension",
+        "legacy_pack": "Legacy capability pack",
+        "slash_command": "Slash command",
         "skill": "Skill",
-        "hook": "Automatic check",
-        "pack": "Extension bundle",
         "subagent": "Helper",
-        "other": "External capability"
-      },
-      "policyLabels": {
-        "allow": "Allowed",
-        "requireApproval": "Requires approval",
-        "deny": "Blocked",
-        "other": "Company policy"
+        "hook": "Automatic check",
+        "mcp_server": "Service connection",
+        "other": "Other external capability"
       },
       "marketplaceSourceUriPlaceholder": "manual://workspace",
       "marketplaceSourceConfigPlaceholder": "Manual source JSON",
@@ -4560,7 +4556,6 @@
       "companyMcpConnections": "Application connections",
       "mcpConfigPlaceholder": "Paste a public MCP URL or configuration JSON",
       "mcpNamePlaceholder": "Name this connection",
-      "mcpHttpConnection": "HTTP connection",
       "openMcpConnections": "Connect applications and review tools",
       "mcpDescriptionPlaceholder": "Describe what employees may use this tool for.",
       "mcpImportPartial": "Imported {{count}}/{{total}} tools. Failed: {{errors}}",
@@ -4640,12 +4635,6 @@
       "deleteConnectorConfirm": "Delete {{name}}?",
       "testArgumentsJson": "Test arguments JSON",
       "testConnector": "Test",
-      "authStatus": "auth: {{status}}",
-      "authSummaryNone": "No separate sign-in required",
-      "authSummaryConnected": "Signed in",
-      "authSummaryRequired": "Sign-in required",
-      "authSummaryExpired": "Sign-in expired",
-      "authSummaryOther": "Sign-in managed by company",
       "usedByAgents": "{{count}} agents",
       "removeFromAgent": "Remove \"{{name}}\" from this employee?",
       "delete": "Delete",
@@ -7105,6 +7094,9 @@
         "noSkills": "No additional skills installed yet.",
         "skillSourceCompany": "Company skill",
         "skillSourceWorkspace": "Workspace skill",
+        "skillSourceClawhub": "Installed from ClawHub",
+        "skillSourceUrl": "Imported from a link",
+        "skillSourceOther": "Other source",
         "connections": "Connections",
         "connectionsDesc": "Company connections work by default; your own accounts are used only when you ask.",
         "manageConnections": "Manage connections & channels",
@@ -7609,17 +7601,9 @@
         "name": "Office Documents",
         "desc": "Create and process Word, Excel, PowerPoint, and PDF files"
       },
-      "industryResearch": {
-        "name": "Industry Research",
-        "desc": "Compile structured industry and competitor briefs"
-      },
-      "topicDeepDive": {
-        "name": "Topic Deep Dive",
-        "desc": "Research a specific topic in depth and summarize findings"
-      },
-      "sourceLedgerAudit": {
-        "name": "Source Verification",
-        "desc": "Cross-check figures and claims against original materials"
+      "createEmployee": {
+        "name": "Hire a digital employee",
+        "desc": "Hire and set up a new digital employee through a confirmed plan"
       }
     },
     "subagents": {

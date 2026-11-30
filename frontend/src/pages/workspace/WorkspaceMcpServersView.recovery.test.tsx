@@ -238,7 +238,8 @@ describe('MCP metadata review recovery', () => {
     render(<WorkspaceMcpServersView selectedTenantId="tenant-1" />);
     await screen.findByText('DeepWiki');
     // Exactly two OAuth actions remain: the configured and the needs_auth servers.
-    expect(screen.queryAllByRole('button', { name: 'OAuth 授权' })).toHaveLength(2);
+    // v3 w2: the button label OAuth 授权 became 登录授权 (plain words for admins); the rule it guards is unchanged.
+    expect(screen.queryAllByRole('button', { name: '登录授权' })).toHaveLength(2);
   });
 });
 
@@ -249,7 +250,8 @@ it('keeps the workspace OAuth draft and pending link through manual status and s
     registration: { authorization_endpoint: 'https://auth.test/authorize', token_endpoint: 'https://auth.test/token', client_id: 'client', redirect_uri: 'https://hive.test/callback' } });
   mocks.startMcpOAuth.mockResolvedValue({ authorization_url: 'https://auth.test/authorize?state=pending', attempt_id: 'pending' });
   const view = render(<WorkspaceMcpServersView selectedTenantId="tenant-1" />);
-  fireEvent.click(await screen.findByRole('button', { name: 'OAuth 授权' }));
+  // v3 w2: the button label OAuth 授权 became 登录授权 (plain words for admins); the flow it opens is unchanged.
+  fireEvent.click(await screen.findByRole('button', { name: '登录授权' }));
   await waitFor(() => expect((screen.getByLabelText('客户端 ID') as HTMLInputElement).value).toBe('client'));
   fireEvent.change(screen.getByLabelText('请求范围（可选）'), { target: { value: 'documents:read' } });
   fireEvent.click(screen.getByRole('button', { name: '生成授权链接' }));

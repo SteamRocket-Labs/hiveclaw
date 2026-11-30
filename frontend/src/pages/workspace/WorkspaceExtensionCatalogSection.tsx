@@ -1,5 +1,6 @@
 import { type FormEvent, useContext, useEffect, useState } from 'react';
 import { QueryClientContext } from '@tanstack/react-query';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -13,9 +14,7 @@ import {
 import { showAppToast } from '../../components/AppDialogs';
 import {
   localizeExtensionFormat,
-  localizeExtensionPolicy,
   localizeExtensionStatus,
-  localizeMarketplaceSourceType,
   localizeSyncStatus,
 } from '../../utils/builtinCatalogDisplay';
 import './WorkspaceExtensionCatalogSection.css';
@@ -42,6 +41,11 @@ export const MARKETPLACE_SOURCE_TYPE_OPTIONS = [
   { value: 'cc_marketplace', labelKey: 'enterprise.extensions.marketplaceSourceTypeCc', fallback: 'CC marketplace' },
   { value: 'codex_marketplace', labelKey: 'enterprise.extensions.marketplaceSourceTypeCodex', fallback: 'Codex marketplace' },
 ] as const;
+
+function marketplaceSourceTypeLabel(sourceType: string, t: TFunction): string {
+  const option = MARKETPLACE_SOURCE_TYPE_OPTIONS.find((item) => item.value === sourceType);
+  return option ? t(option.labelKey, option.fallback) : t('enterprise.extensions.sourceTypeOther', 'External source');
+}
 
 export function marketplaceSourceDefaults(sourceType: string): { uri: string; config: string } {
   if (sourceType === 'github') {
@@ -414,9 +418,10 @@ export default function WorkspaceExtensionCatalogSection() {
               <div key={source.id} className="card workspace-extension-catalog-row">
                 <div className="workspace-extension-catalog-main">
                   <div className="workspace-extension-catalog-name">{source.name}</div>
+                  <div className="workspace-extension-catalog-sub" title={source.source_uri}>{source.source_uri}</div>
                 </div>
                 <div className="workspace-extension-catalog-tags">
-                  <span>{localizeMarketplaceSourceType(source.source_type, t)}</span>
+                  <span>{marketplaceSourceTypeLabel(source.source_type, t)}</span>
                   <span>{localizeExtensionStatus(source.status, t)}</span>
                   <span>{localizeSyncStatus(source.sync_status, t)}</span>
                 </div>
@@ -450,6 +455,7 @@ export default function WorkspaceExtensionCatalogSection() {
               <div key={entry.id} className="card workspace-extension-catalog-row">
                 <div className="workspace-extension-catalog-main">
                   <div className="workspace-extension-catalog-name">{entry.display_name}</div>
+                  <div className="workspace-extension-catalog-sub" title={entry.source_uri}>{entry.source_uri}</div>
                 </div>
                 <div className="workspace-extension-catalog-tags">
                   <span>{localizeExtensionFormat(entry.source_format, t)}</span>
@@ -489,8 +495,6 @@ export default function WorkspaceExtensionCatalogSection() {
                 </div>
                 <div className="workspace-extension-catalog-tags">
                   <span>{localizeExtensionFormat(entry.component_type, t)}</span>
-                  <span>{localizeExtensionPolicy(entry.policy, t)}</span>
-                  <span>{localizeExtensionStatus(entry.status, t)}</span>
                 </div>
                 <button
                   type="button"

@@ -171,7 +171,7 @@ describe('V3 W2 admin screens plain Chinese copy', () => {
     expect(serversContainer.textContent).not.toContain('MCP');
   });
 
-  it('hides raw JSON, raw URLs, and raw enums (manual/enabled/synced/mcp_server/review_required) on the connection review queue', async () => {
+  it('hides raw JSON and raw enums on the connection review queue but keeps each outside item\'s address where the admin decides', async () => {
     extensionsMocks.listExternalExtensionCatalog.mockResolvedValue([
       {
         id: 'cat-1',
@@ -179,11 +179,21 @@ describe('V3 W2 admin screens plain Chinese copy', () => {
         component_name: 'Context7',
         qualified_name: 'context7',
         component_type: 'mcp_server',
-        policy: 'allow',
-        status: 'enabled',
+        // backend trust_gate.py:342-347 returns only status 'available' rows and :448-449 always writes policy 'optional'.
+        policy: 'optional',
+        status: 'available',
+        source_format: 'cc_plugin',
       },
     ]);
-    extensionsMocks.listExternalCapabilityReviews.mockResolvedValue([]);
+    extensionsMocks.listExternalCapabilityReviews.mockResolvedValue([
+      {
+        id: 'rev-2',
+        source_format: 'codex_plugin',
+        source_uri: 'https://github.com/org/codex-marketplace',
+        normalized_name: 'Codex 示例扩展',
+        status: 'review_required',
+      },
+    ]);
     extensionsMocks.listMarketplaceSources.mockResolvedValue([
       {
         id: 'src-1',
@@ -199,9 +209,18 @@ describe('V3 W2 admin screens plain Chinese copy', () => {
         id: 'ent-1',
         display_name: 'WRC Context7',
         source_uri: 'https://mcp.context7.com/mcp',
-        source_format: 'mcp_server',
+        // marketplace_sources.py:351-352: default source_format is cc_plugin (codex_plugin for a Codex directory).
+        source_format: 'cc_plugin',
         status: 'review_required',
         review_id: 'rev-1',
+      },
+      {
+        id: 'ent-2',
+        display_name: 'WRC Docs',
+        source_uri: 'https://example.com/docs-plugin',
+        source_format: 'codex_plugin',
+        status: 'available',
+        review_id: null,
       },
     ]);
     extensionsMocks.dryRunLegacyPackMigration.mockResolvedValue({
@@ -221,19 +240,78 @@ describe('V3 W2 admin screens plain Chinese copy', () => {
     expect(await screen.findByText('WRC Context7')).toBeTruthy();
     expect(container.textContent).not.toContain('"entries"');
     expect(container.textContent).not.toContain('manual://workspace');
-    expect(container.textContent).not.toContain('https://mcp.context7.com/mcp');
-    expect(container.textContent).not.toContain('https://context7.com/docs/resources/all-clients');
+    // v3 w2: was `not.toContain` for both addresses. A name comes from the outside item's own manifest, so the admin who
+    // approves it must see where it points (candidate and source rows); round 1 removed the address everywhere.
+    expect(container.textContent).toContain('https://mcp.context7.com/mcp');
+    expect(container.textContent).toContain('https://context7.com/docs/resources/all-clients');
     expect(container.textContent).not.toMatch(/\bmanual\b/);
     expect(container.textContent).not.toMatch(/\benabled\b/);
     expect(container.textContent).not.toMatch(/\bsynced\b/);
     expect(container.textContent).not.toContain('mcp_server');
+    expect(container.textContent).not.toContain('cc_plugin');
+    expect(container.textContent).not.toContain('codex_plugin');
     expect(container.textContent).not.toContain('review_required');
     expect(container.textContent).toContain('外部服务连接');
     expect(container.textContent).toContain('待审核');
 
+    // The approved catalog only ever holds 'available' / 'optional' rows, so the row must not claim "still needs submitting"
+    // next to its 撤销 button, nor print a policy label that is identical on every row.
+    const approvedHeading = screen.getByText('已审批目录');
+    const approvedPanel = approvedHeading.closest('section') as HTMLElement;
+    expect(approvedPanel.textContent).toContain('Context7');
+    expect(approvedPanel.textContent).not.toContain('可提交审核');
+    expect(approvedPanel.textContent).not.toContain('公司策略');
+    expect(approvedPanel.textContent).toContain('撤销');
+
+    // A candidate that can still be submitted says so; one already in review says that instead.
+    const rows = Array.from(container.querySelectorAll('.workspace-extension-catalog-row'));
+    const docsRow = rows.find((row) => row.textContent?.includes('WRC Docs'))!;
+    expect(docsRow.textContent).toContain('可提交审核');
+    const queuedRow = rows.find((row) => row.textContent?.includes('WRC Context7') && row.textContent?.includes('https://mcp.context7.com/mcp'))!;
+    expect(queuedRow.textContent).toContain('待审核');
+
     // Admin can still expand the source creation form on demand
     fireEvent.click(screen.getByRole('button', { name: '添加来源' }));
-    expect(screen.getByRole('button', { name: '创建源' })).toBeTruthy();
+    // v3 w2: the submit button was 创建源 (engineering word); it now reads 保存来源.
+    expect(screen.getByRole('button', { name: '保存来源' })).toBeTruthy();
+  });
+
+  it('shows a failed connection sign-in as a failure, never as managed by the company', async () => {
+    extensionsMocks.listEnterpriseMcpServers.mockResolvedValue([
+      // mcp_server_service.py:1511-1512 sets auth_status 'error' when an OAuth sign-in fails; the column allows none|configured|expired|error.
+      { id: 'srv-e', name: 'Notion', status: 'failed', auth_status: 'error', tool_count: 3, agent_count: 0, agents: [], oauth_configured: true },
+      { id: 'srv-x', name: 'Linear', status: 'needs_auth', auth_status: 'expired', tool_count: 2, agent_count: 0, agents: [], oauth_configured: true },
+      { id: 'srv-u', name: 'Mystery', status: 'brand_new_state', auth_status: 'brand_new_auth', tool_count: 1, agent_count: 0, agents: [], oauth_configured: false },
+    ]);
+
+    const { container } = render(<WorkspaceMcpServersView selectedTenantId="t-1" />);
+    expect(await screen.findByText('Notion')).toBeTruthy();
+    const cards = Array.from(container.querySelectorAll('.ws-tools-card-pad'));
+    expect(cards[0]!.textContent).toContain('授权失败');
+    expect(cards[0]!.textContent).not.toContain('由公司统一管理');
+    expect(cards[1]!.textContent).toContain('授权已过期');
+    // Unknown values read as a neutral label that claims no state and never echo the raw value.
+    expect(cards[2]!.textContent).not.toContain('brand_new');
+    expect(cards[2]!.textContent).not.toContain('已连接');
+    expect(cards[2]!.textContent).not.toContain('由公司统一管理');
+  });
+
+  it('names whose assistant is the top consumer when it is not the viewer\'s own', async () => {
+    // AgentOut.creator_username (schemas.py:150) is filled by the API layer; the platform default assistant is stored as 'My Assistant'.
+    agentListMock.mockResolvedValue([
+      { id: 'agent-alice', name: 'My Assistant', creator_username: 'alice', tokens_used_month: 90_000_000, tokens_used_today: 0 },
+      { id: 'agent-my-assistant', name: 'My Assistant', creator_username: 'me', tokens_used_month: 1_000, tokens_used_today: 0 },
+    ]);
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { container } = render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <WorkspaceModelsBudgetSection selectedTenantId="t-1" models={[]} modelPool={<div />} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText('alice的助理')).toBeTruthy();
+    expect(container.textContent).not.toContain('My Assistant');
   });
 
   it('uses plain Chinese copy for digital employees subtitle, company knowledge empty review, and company info intro placeholder', () => {

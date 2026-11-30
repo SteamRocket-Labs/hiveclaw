@@ -54,7 +54,7 @@ export default function WorkspaceModelsBudgetSection({
       isAgent: true,
       authorAgentId: topAgent.id,
       viewerAssistantId: assistantAgentId,
-      ownerName: null,
+      ownerName: topAgent.creator_username ?? null,
       t,
     })
     : '—';

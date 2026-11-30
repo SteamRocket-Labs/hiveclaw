@@ -688,3 +688,72 @@ async def test_reconcile_memory_write_retry_emits_remembered_metadata(monkeypatc
         "memory_id": "explicit_recovered",
         "text": "恢复后的周报顺序",
     }
+
+
+@pytest.mark.asyncio
+async def test_execution_pipeline_marks_remembered_text_truncation_over_60_chars():
+    import asyncio
+
+    from app.tools import execution_pipeline as pipeline
+    from app.tools.result_envelope import ToolContentEnvelope
+
+    async def run_with_text(raw_text: str) -> dict:
+        sink: dict = {}
+
+        async def noop_async(*_args, **_kwargs):
+            return None
+
+        async def execute_with_context(*_args, **_kwargs):
+            return ToolContentEnvelope(
+                text=f"Updated memory [feedback]: {raw_text}",
+                metadata={"remembered": {"memory_id": "explicit_len", "text": raw_text}},
+            )
+
+        ports = SimpleNamespace(
+            asyncio=asyncio,
+            renew_runtime_lease=noop_async,
+            extract_error_payload=lambda _text: None,
+            tool_result_failed=lambda _result: False,
+            record_lifecycle=lambda *_args, **_kwargs: None,
+        )
+        request = pipeline.ToolExecutionRequest(
+            tool_name="update_memory",
+            arguments={"memory_id": "explicit_old", "content": raw_text},
+            agent_id=uuid.uuid4(),
+            user_id=uuid.uuid4(),
+            trace_metadata_sink=sink,
+            emit_runtime_hooks=False,
+        )
+        state = pipeline._ToolExecutionState(
+            service=SimpleNamespace(execute_with_context=execute_with_context, activity_logger=None),
+            request=request,
+            ports=ports,
+            tool_call_id="call-len",
+            arguments=dict(request.arguments),
+            runtime_context=SimpleNamespace(
+                tenant_id=None,
+                runtime_task_id=None,
+                session_id=None,
+                agent_id=request.agent_id,
+                user_id=request.user_id,
+                budget_run_id=None,
+                execution_identity=None,
+                machine_credential_id=None,
+                authority_frame_required=False,
+            ),
+            governance_context=None,
+        )
+        await pipeline._execute_tool(state)
+        return sink["remembered"]
+
+    exact_60 = "a" * 60
+    assert (await run_with_text(exact_60))["text"] == exact_60
+
+    over_61 = "a" * 59 + "bc"
+    assert (await run_with_text(over_61))["text"] == ("a" * 59) + "…"
+
+    normalized_60 = "  " + ("中" * 30) + "\n\t" + ("文" * 29) + "  "
+    assert (await run_with_text(normalized_60))["text"] == ("中" * 30) + " " + ("文" * 29)
+
+    normalized_61 = "  " + ("中" * 30) + "\n\t" + ("文" * 30) + "  "
+    assert (await run_with_text(normalized_61))["text"] == (("中" * 30) + " " + ("文" * 28)) + "…"

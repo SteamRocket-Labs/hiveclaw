@@ -43,7 +43,8 @@ async def test_saved_memory_notice_follows_the_private_tool_result(shared_memory
                if event["kind"] == "tool_result.completed" and event["payload"]["tool_name"] == "save_memory"]
     assert len(results) == 2
     assert [p["remembered"] for p in results if "remembered" in p] == [
-        {"memory_id": entry["id"], "text": entry["content"][:60], "agent_id": str(n.agent)}
+        # v3 w4: remembered text over 60 normalized chars ends with an ellipsis after 59 chars.
+        {"memory_id": entry["id"], "text": f"{entry['content'][:59]}…", "agent_id": str(n.agent)}
     ]
 
 
@@ -125,7 +126,8 @@ async def test_updated_memory_notice_follows_update_and_can_be_forgotten(
         ]
         assert len(update_results) == 3
         assert [p["remembered"] for p in update_results if "remembered" in p] == [
-            {"memory_id": entry["id"], "text": stored_text[:60], "agent_id": str(n.agent)}
+            # v3 w4: remembered text of 60 normalized chars or fewer stays unchanged (only >60 gets 59 + ellipsis).
+            {"memory_id": entry["id"], "text": stored_text, "agent_id": str(n.agent)}
         ]
 
         # Forgetting the updated memory through the member API removes it.

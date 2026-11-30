@@ -587,7 +587,7 @@ def _load_visible_t3_entry(data_root: Path, agent_id: uuid.UUID, entry_id: str):
 )
 async def update_memory(
     agent_id: uuid.UUID, arguments: dict, tenant_id: uuid.UUID | str | None = None, *, execution_context=None
-) -> str:
+) -> str | ToolContentEnvelope:
     from app.config import get_settings
     from app.memory.explicit_overlay import (
         load_explicit_overlay_entries_by_ids,

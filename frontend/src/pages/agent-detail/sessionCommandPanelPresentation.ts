@@ -23,7 +23,9 @@ export function commandCategoryForDisplay(command: CommandIndexEntry, t: TFuncti
 }
 
 export function commandDescriptionForDisplay(command: CommandIndexEntry, t: TFunction): string {
-  if (command.source === 'skill') {
+  // The built-in /skill command (command_registry.py) also has source 'skill', but it is not one of the installed skills;
+  // a skill cannot take its name (the registry rejects a duplicate), so it reads from its own copy below.
+  if (command.source === 'skill' && (command.canonical_name || command.name) !== 'skill') {
     return localizeSkillCommandDescription(command, t);
   }
   return t(`agent.chat.commands.description.${command.canonical_name || command.name}`,

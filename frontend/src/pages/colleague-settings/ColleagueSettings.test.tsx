@@ -415,4 +415,29 @@ describe('ColleagueSettings', () => {
     await screen.findByText('Prepares weekly sales summaries');
     expect(english.container.querySelector('details.v3-duty-full')).toBeNull();
   });
+
+  it('v3 w3: shows model name with admin lock and hint (and no change action) for a member, even when owning the colleague', async () => {
+    renderAt('/agents/agent-weekly/settings/abilities', baseUser);
+    await screen.findByText('MiniMax M3');
+    expect(screen.getByText('管理员设')).toBeTruthy();
+    expect(screen.getByText('公司管理员给它选的。想换，跟管理员说一声。')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '更换模型' })).toBeNull();
+  });
+
+  it('v3 w3: shows 更换模型 control for a company admin and hides the lock', async () => {
+    // Scoped admin projection from GET /agents/:id has access_level="manage" and can_manage_permissions=true.
+    agentApiMocks.getById.mockResolvedValue({
+      ...baseAgent,
+      action_capabilities: { ...baseAgent.action_capabilities!, can_manage_permissions: true },
+    });
+    for (const role of ['org_admin', 'platform_admin'] as const) {
+      renderAt('/agents/agent-weekly/settings/abilities', { ...baseUser, role });
+      await screen.findByText('MiniMax M3');
+      expect(screen.getByRole('button', { name: '更换模型' })).toBeTruthy();
+      expect(screen.getByText('从公司已启用的模型里选择，或跟随公司默认。')).toBeTruthy();
+      expect(screen.queryByText('管理员设')).toBeNull();
+      expect(screen.queryByText('公司管理员给它选的。想换，跟管理员说一声。')).toBeNull();
+      cleanup();
+    }
+  });
 });

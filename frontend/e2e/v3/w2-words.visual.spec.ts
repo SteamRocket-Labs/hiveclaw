@@ -290,15 +290,20 @@ const STATES: StateSpec[] = [
       if (viewportName === 'desktop') {
         const tableCard = page.locator('table.ws-employees-table');
         const tableBox = await tableCard.boundingBox();
-        const handoverBtn = page.getByRole('button', { name: '更换负责人' }).first();
-        const disableBtn = page.getByRole('button', { name: '停用' }).first();
-        const handoverBox = await handoverBtn.boundingBox();
-        const disableBox = await disableBtn.boundingBox();
         expect(tableBox).not.toBeNull();
-        expect(handoverBox).not.toBeNull();
-        expect(disableBox).not.toBeNull();
-        expect(handoverBox!.x + handoverBox!.width).toBeLessThanOrEqual(Math.min(1440, tableBox!.x + tableBox!.width + 1));
-        expect(disableBox!.x + disableBox!.width).toBeLessThanOrEqual(Math.min(1440, tableBox!.x + tableBox!.width + 1));
+        // v3 w3: row actions sit behind the per-row 更多 menu so every row fits inside the 1440 table
+        const moreButtons = tableCard.getByRole('button', { name: '更多' });
+        const moreCount = await moreButtons.count();
+        expect(moreCount).toBeGreaterThanOrEqual(2);
+        for (let i = 0; i < moreCount; i += 1) {
+          const box = await moreButtons.nth(i).boundingBox();
+          expect(box).not.toBeNull();
+          expect(box!.x + box!.width).toBeLessThanOrEqual(Math.min(1440, tableBox!.x + tableBox!.width + 1));
+        }
+        await moreButtons.first().click();
+        await expect(tableCard.getByRole('menuitem', { name: '更换负责人', exact: true })).toBeVisible();
+        await expect(tableCard.getByRole('menuitem', { name: '停用', exact: true })).toBeVisible();
+        await page.keyboard.press('Escape');
       }
     },
   },
@@ -378,6 +383,9 @@ const STATES: StateSpec[] = [
     admin: true,
     setupMocks: async (page) => {
       await installAdminMocks(page);
+      await page.route(/^.*\/api\/enterprise\/ai-assets(\?.*)?$/, (route) =>
+        route.fulfill({ json: [] }),
+      );
       await page.route(/^.*\/api\/enterprise\/external-capabilities\/legacy-pack-migration\/dry-run(\?.*)?$/, (route) =>
         route.fulfill({
           json: {
@@ -456,18 +464,24 @@ const STATES: StateSpec[] = [
     },
     ready: async (page) => {
       await expect(page.getByRole('heading', { name: '公司连接' })).toBeVisible();
-      await page.getByRole('tab', { name: /待审核/ }).click();
+      // v3 w3: sources and approved extensions moved under 更多 › 外部来源与目录; keep their assertions there.
+      await page.getByRole('tab', { name: '更多' }).click();
+      await page.getByRole('tab', { name: '外部来源与目录' }).click();
       await expect(page.getByText('公司内置目录')).toBeVisible();
+      await expect(page.getByText('Apify 抓取连接')).toBeVisible();
+      await expect(page.getByText('公司策略')).toHaveCount(0);
+      await expect(page.getByText(/https:\/\//)).toHaveCount(0);
+      await expect(page.getByText('{"entries": []}')).toHaveCount(0);
+
+      // v3 w3: 待审核 now shows only waiting reviews with publisher address (no raw https://).
+      await page.getByRole('tab', { name: /待审核/ }).click();
       await expect(page.getByText('Apify 网页抓取').first()).toBeVisible();
-      // v3 w2 repair: an admin approves from the outside item's address, so source and candidate rows show it as muted text.
-      await expect(page.getByText('manual://workspace').first()).toBeVisible();
-      await expect(page.getByText('https://mcp.apify.com').first()).toBeVisible();
+      await expect(page.getByText('来自 mcp.apify.com')).toBeVisible();
+      await expect(page.getByText(/https:\/\//)).toHaveCount(0);
+      await expect(page.getByText('公司内置目录')).toHaveCount(0);
       await expect(page.getByText('review_required')).toHaveCount(0);
       await expect(page.getByText('mcp_server')).toHaveCount(0);
       await expect(page.getByText('cc_plugin')).toHaveCount(0);
-      // The approved row says nothing identical on every row: no 'ready to submit' next to Revoke, no company-policy tag.
-      await expect(page.getByText('Apify 抓取连接')).toBeVisible();
-      await expect(page.getByText('公司策略')).toHaveCount(0);
       await expect(page.getByText('{"entries": []}')).toHaveCount(0);
     },
   },

@@ -47,3 +47,14 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.approval-request-fold {
+  margin-top: var(--space-2);
+}
+
+.approval-request-fold summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--text-tertiary);
+  font-size: var(--text-meta);
+}

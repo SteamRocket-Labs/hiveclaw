@@ -34,6 +34,10 @@ class _FakeDB:
     async def execute(self, _statement):
         return _SessionResult(self.sessions)
 
+    # v3 w3: the version read endpoints look up the file's root session to decide the owner read of an older version.
+    async def get(self, _model, identity):
+        return next((session for session in self.sessions if session.id == identity), None)
+
     async def scalars(self, statement):
         from app.models.organization_identity import ContentInputReceipt
 
@@ -81,6 +85,9 @@ def _snapshot_session(*, agent_id, tmp_path):
             id=session_id,
             user_id=uuid4(),
             root_session_id=None,
+            # v3 w3: the owner read of an older version also looks at the root session's tenant and audience.
+            tenant_id=None,
+            audience_kind=None,
             transcript_metadata_json={"workspace_snapshots": {str(checkpoint_id): snapshot}},
         ),
         snapshot,
@@ -147,7 +154,8 @@ async def test_file_versions_api_lists_opaque_authorized_checkpoint_versions(tmp
             root_session_id=session.id,
             authority_source="resource_owner",
             operator_view=False,
-            manifest=SimpleNamespace(),
+            # v3 w3: the owner read of an older version asks the manifest for its audience.
+            manifest=SimpleNamespace(audience_kind=None),
         )
 
     monkeypatch.setattr(files_api, "check_agent_access", fake_access)

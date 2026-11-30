@@ -13,6 +13,11 @@ import type { ChatTranscriptEventPayload } from '../agent-detail/chatRuntime';
 import { createSessionEventStore, reduceSessionEvent, type SessionEventV2 } from './sessionEventStore';
 import { buildThreadTimeline } from './timelineModel';
 
+// v3 w3 (ask): the card's choices name the action (this request is a plaza post), not the permission (本次允许 / 本会话允许 / 拒绝).
+const ALLOW = '发出';
+const ALLOW_SESSION = '发出，这次对话里同样的帖子不再问我';
+const DENY = '先别发';
+
 vi.mock('react-i18next', () => ({ useTranslation: () => ({
   t: (key: string, fallback?: string, values?: Record<string, unknown>) => translateFromCatalog(zh, key, fallback, values),
   i18n: { language: 'zh' },
@@ -139,7 +144,7 @@ it.each(['completed', 'failed', 'cancelled', 'needs_reconciliation'].flatMap(sta
     const resolve = vi.fn(() => new Promise<void>(done => { finish = done; }));
     const waiting = [...prefix.slice(0, 5), event(6, 'tool_call', 'completed', { name: 'search_memory' }, 'previous-call')];
     const view = render(chat(waiting, resolve));
-    fireEvent.click(screen.getByRole('button', { name: '本次允许' }));
+    fireEvent.click(screen.getByRole('button', { name: ALLOW }));
     if (http === 'before') await act(async () => { finish(); });
     // A disconnected stream is not proof of completion. Recovery uses existing events.
     view.rerender(chat(waiting, resolve, false));
@@ -147,13 +152,13 @@ it.each(['completed', 'failed', 'cancelled', 'needs_reconciliation'].flatMap(sta
     // An observed terminal status may arrive before the transcript terminal.
     view.rerender(chat(waiting, resolve, false, status));
     expect.soft(screen.queryByText('正在应用决定…')).toBeNull();
-    expect.soft((screen.getByRole('button', { name: '本次允许' }) as HTMLButtonElement).disabled).toBe(false);
+    expect.soft((screen.getByRole('button', { name: ALLOW }) as HTMLButtonElement).disabled).toBe(false);
     const terminal = [...waiting];
     if (status === 'completed') terminal.push(event(terminal.length + 1, 'assistant_final', 'completed', { content: 'Finished.' }));
     terminal.push(event(terminal.length + 1, 'run', status, {}, runId));
     view.rerender(chat(terminal, resolve, false));
     expect(screen.queryByText('正在应用决定…')).toBeNull();
-    expect((screen.getByRole('button', { name: '本次允许' }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole('button', { name: ALLOW }) as HTMLButtonElement).disabled).toBe(false);
     if (http === 'after') await act(async () => { finish(); });
     expect(screen.queryByText('正在应用决定…')).toBeNull();
   },
@@ -162,19 +167,19 @@ it('X7e-r2: a rejected control releases a successful HTTP decision on the same c
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const resolve = vi.fn().mockResolvedValue({ status: 'resolved' });
   const view = render(chat(prefix.slice(0, 5), resolve));
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '本次允许' })); });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: ALLOW })); });
   expect(screen.getByText('正在应用决定…')).toBeTruthy();
   view.rerender(chat([...prefix.slice(0, 5), event(6, 'control_input', 'rejected',
     { kind: 'permission_response', permission_item_id: request.permission_request_id })], resolve));
   expect(screen.queryByText('正在应用决定…')).toBeNull();
-  expect((screen.getByRole('button', { name: '本次允许' }) as HTMLButtonElement).disabled).toBe(false);
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '本次允许' })); });
+  expect((screen.getByRole('button', { name: ALLOW }) as HTMLButtonElement).disabled).toBe(false);
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: ALLOW })); });
   expect(screen.getByText('正在应用决定…')).toBeTruthy();
   view.rerender(chat([...prefix.slice(0, 5),
     event(6, 'control_input', 'rejected', { kind: 'permission_response', permission_item_id: request.permission_request_id }),
     event(7, 'control_input', 'rejected', { kind: 'permission_response', permission_item_id: request.permission_request_id }, 'control-2')], resolve));
   expect(screen.queryByText('正在应用决定…')).toBeNull();
-  expect((screen.getByRole('button', { name: '本次允许' }) as HTMLButtonElement).disabled).toBe(false);
+  expect((screen.getByRole('button', { name: ALLOW }) as HTMLButtonElement).disabled).toBe(false);
 });
 it.each(['conversation', 'business task'].flatMap(surface =>
   (['resolved', 'waiting_for_sibling_permissions', 'awaiting_tool_result'] as const).map(status => ({ surface, status }))))(
@@ -193,11 +198,11 @@ it.each(['conversation', 'business task'].flatMap(surface =>
   else render(<BusinessTaskPermissions agentId="agent" task={{ id: 'task', agent_id: 'agent', status: 'doing',
     last_execution_status: 'awaiting_permission', active_runtime_task_id: runId, reflection_session_id: session.id } as never}
     permissions={[{ session_id: session.id, can_resolve: true, request }]} userId={session.user_id} onResolved={vi.fn().mockResolvedValue(undefined)} />);
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '本次允许' })); });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: ALLOW })); });
   expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith('/permissions/permission-1/resolve'))).toHaveLength(1);
   expect(screen.queryByRole('alert')).toBeNull();
   expect(screen.getByText('正在应用决定…')).toBeTruthy();
-  expect((screen.getByRole('button', { name: '本次允许' }) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole('button', { name: ALLOW }) as HTMLButtonElement).disabled).toBe(true);
 });
 
 it.each((['live', 'reload'] as const).flatMap(mode => ['accepted', 'applied'].flatMap(control =>
@@ -213,12 +218,12 @@ it.each((['live', 'reload'] as const).flatMap(mode => ['accepted', 'applied'].fl
           : next === 'idless' ? { reason_code: 'tool_permission_required' } : {}, runId));
     const view = render(chat(mode === 'live' ? prefix.slice(0, 5) : events, resolve, true, 'suspended', mode));
     if (mode === 'live') {
-      fireEvent.click(screen.getByRole('button', { name: '本次允许' }));
+      fireEvent.click(screen.getByRole('button', { name: ALLOW }));
       view.rerender(chat(events, resolve, true, 'suspended', mode));
       await act(async () => { finish(); });
     }
     expect(screen.getByText('正在应用决定…')).toBeTruthy();
-    for (const name of ['本次允许', '本会话允许', '拒绝']) {
+    for (const name of [ALLOW, ALLOW_SESSION, DENY]) {
       const button = screen.getByRole('button', { name }) as HTMLButtonElement;
       expect(button.disabled).toBe(true);
       fireEvent.click(button);
@@ -241,7 +246,7 @@ it.each((['live', 'reload'] as const).flatMap(mode => ['transcript', 'live', 'ta
     if (source === 'task') await act(async () => {
       client!.setQueryData(['chat-session-workbench', 'agent', session.id, 'owner'], { runtime_tasks: [{ id: runId, status: 'stopped' }] });
     });
-    await waitFor(() => expect((screen.getByRole('button', { name: '本次允许' }) as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect((screen.getByRole('button', { name: ALLOW }) as HTMLButtonElement).disabled).toBe(false));
     expect(screen.queryByText('正在应用决定…')).toBeNull();
   },
 );
@@ -255,5 +260,5 @@ it.each(['live', 'reload'] as const)('X7e-r3: %s rejected control still releases
   view.rerender(chat([...accepted, event(7, 'control_input', 'rejected',
     { kind: 'permission_response', permission_item_id: request.permission_request_id })], resolve, true, 'suspended', mode));
   expect(screen.queryByText('正在应用决定…')).toBeNull();
-  expect((screen.getByRole('button', { name: '本次允许' }) as HTMLButtonElement).disabled).toBe(false);
+  expect((screen.getByRole('button', { name: ALLOW }) as HTMLButtonElement).disabled).toBe(false);
 });

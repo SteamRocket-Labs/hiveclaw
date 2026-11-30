@@ -87,7 +87,8 @@ it.each(['live', 'reload'] as const)('%s: a decided record carries the decision 
   expect(rest).toHaveLength(0);
   expect(record.timestamp).toBe(DECIDED_AT);
   render(<ThreadItemRenderer item={itemFor(record)} />);
-  expect(summary()).toContain(`at ${formatClock(DECIDED_AT, 'en')}`);
+  // v3 w3: the label states the decision, so the time part is only the clock
+  expect(summary()).toBe(`Approved to post· ${formatClock(DECIDED_AT, 'en')}`);
   expect(formatClock(DECIDED_AT, 'en')).not.toBe(formatClock(REQUESTED_AT, 'en'));
   expect(summary()).not.toContain(formatClock(REQUESTED_AT, 'en'));
 });
@@ -96,7 +97,8 @@ it.each(['live', 'reload'] as const)('%s: the record says 你 when the viewer de
   useAuthStore.setState({ user: { id: viewer } as never });
   const [record] = resolved(wire('completed', { type: 'user', id: viewer }, 'allow_once'), mode);
   render(<ThreadItemRenderer item={itemFor(record)} />);
-  expect(summary()).toContain(`You approved at ${formatClock(DECIDED_AT, 'en')}`);
+  // v3 w3: the label states the decision, so the time part is only the clock
+  expect(summary()).toBe(`Approved to post· ${formatClock(DECIDED_AT, 'en')}`);
 });
 
 it('keeps the time and the chevron in one group so a phone never leaves the chevron alone on a line', () => {
@@ -104,7 +106,8 @@ it('keeps the time and the chevron in one group so a phone never leaves the chev
   const [record] = resolved(wire('completed', { type: 'user', id: viewer }, 'allow_once'), 'reload');
   render(<ThreadItemRenderer item={itemFor(record)} />);
   const tail = document.querySelector('details.v3c-receipt-fold summary .v3c-receipt-tail');
-  expect(tail?.textContent).toContain('You approved');
+  // v3 w3: the label states the decision, so the time part is only the clock
+  expect(tail?.textContent).toContain(formatClock(DECIDED_AT, 'en'));
   expect(tail?.querySelector('svg.v3c-receipt-chev')).toBeTruthy();
 });
 
@@ -112,19 +115,22 @@ it('a declined record says you declined, at the decision time', () => {
   useAuthStore.setState({ user: { id: viewer } as never });
   const [record] = resolved(wire('denied', { type: 'user', id: viewer }, 'deny'), 'reload');
   render(<ThreadItemRenderer item={itemFor(record)} />);
-  expect(summary()).toContain(`You declined at ${formatClock(DECIDED_AT, 'en')}`);
+  // v3 w3: the label states the decision, so the time part is only the clock
+  expect(summary()).toBe(`Not posted · you chose Hold off· ${formatClock(DECIDED_AT, 'en')}`);
 });
 
 it('names nobody when someone else decided or the decider is not on the event', () => {
   useAuthStore.setState({ user: { id: viewer } as never });
   const [other] = resolved(wire('completed', { type: 'user', id: 'someone-else' }, 'allow_once'), 'reload');
   const { unmount } = render(<ThreadItemRenderer item={itemFor(other)} />);
-  expect(summary()).toContain(`Approved at ${formatClock(DECIDED_AT, 'en')}`);
+  // v3 w3: the label states the decision, so the time part is only the clock
+  expect(summary()).toBe(`Approved to post· ${formatClock(DECIDED_AT, 'en')}`);
   expect(summary()).not.toContain('You approved');
   unmount();
   const [unknown] = resolved(wire('completed', { type: 'runtime' }, 'allow_once'), 'reload');
   render(<ThreadItemRenderer item={itemFor(unknown)} />);
-  expect(summary()).toContain(`Approved at ${formatClock(DECIDED_AT, 'en')}`);
+  // v3 w3: the label states the decision, so the time part is only the clock
+  expect(summary()).toBe(`Approved to post· ${formatClock(DECIDED_AT, 'en')}`);
   expect(summary()).not.toContain('You approved');
 });
 

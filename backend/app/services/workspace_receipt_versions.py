@@ -202,23 +202,28 @@ async def collect_receipt_versions(db, tenant_id, agent_id, path):
     ]
 
 
-async def resolve_receipt_version(db, tenant_id, agent_id, path, version_id, user):
+async def resolve_receipt_version(db, tenant_id, agent_id, path, version_id, user, *, owner_read=False):
+    """owner_read: the caller proved the reader owns this file in their own private session (RL1 owner rule).
+
+    Only that proof skips the source walk; the version's own stored bytes are still checked either way.
+    """
     import asyncio
 
     for receipt in await _receipts(db, tenant_id, agent_id, path):
         if _version_id(receipt) != version_id:
             continue
-        await _validate_input_dependencies(
-            db, tenant_id, receipt.dependencies_json, user=user, active_workspace_receipts=frozenset({receipt.id})
-        )
+        if not owner_read:
+            await _validate_input_dependencies(
+                db, tenant_id, receipt.dependencies_json, user=user, active_workspace_receipts=frozenset({receipt.id})
+            )
         return receipt, await asyncio.to_thread(
             project_receipt_version, agent_id, path, receipt, require_available=True
         )
     return None
 
 
-async def read_receipt_version(db, tenant_id, agent_id, path, version_id, user):
-    resolved = await resolve_receipt_version(db, tenant_id, agent_id, path, version_id, user)
+async def read_receipt_version(db, tenant_id, agent_id, path, version_id, user, *, owner_read=False):
+    resolved = await resolve_receipt_version(db, tenant_id, agent_id, path, version_id, user, owner_read=owner_read)
     if resolved is None:
         return None
     receipt, version = resolved
@@ -238,9 +243,10 @@ async def read_receipt_version(db, tenant_id, agent_id, path, version_id, user):
         ) from exc
     if hashlib.sha256(body).hexdigest() != receipt.content_sha256:
         raise ContentInputReceiptError("workspace_version_unavailable", "The saved version changed while reading.", 503)
-    await _validate_input_dependencies(
-        db, tenant_id, receipt.dependencies_json, user=user, active_workspace_receipts=frozenset({receipt.id})
-    )
+    if not owner_read:
+        await _validate_input_dependencies(
+            db, tenant_id, receipt.dependencies_json, user=user, active_workspace_receipts=frozenset({receipt.id})
+        )
     return WorkspaceFileVersionContent(
         version_id=version.version_id,
         state="available",

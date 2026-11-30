@@ -263,15 +263,23 @@ describe('ThreadItemRenderer', () => {
     const decision = { ...item('approval_decision'), audience: 'user', event_type: 'permission_resolved' } as ThreadItem;
     expect(shouldRenderThreadItemInConversation(decision, false)).toBe(true);
     expect(shouldRenderThreadItemInConversation({ ...decision, audience: 'operator' }, false)).toBe(false);
+    const summaryText = (html: string) => (html.match(/<summary\b[^>]*>([\s\S]*?)<\/summary>/)?.[1] || '').replace(/<[^>]+>/g, '');
     const markup = renderToStaticMarkup(<ThreadItemRenderer item={decision} />);
-    expect(markup).toContain('Allowed · this time');
+    // v3 w3 (ask, r2): check the record's <summary> label directly (the fold body always contains "Not done. Nothing was changed." on deny).
+    expect(summaryText(markup)).toContain('Step approved');
+    expect(markup).toContain('Allowed once; the next one asks again.');
     expect(markup).not.toContain('Approval decision');
     expect(markup).not.toContain('allow_once');
     expect(markup).not.toContain('Approval required');
     const denied = { ...decision, item_data: { ...decision.item_data, action: 'deny' } } as ThreadItem;
-    expect(renderToStaticMarkup(<ThreadItemRenderer item={denied} />)).toContain('Declined');
+    const deniedSummary = summaryText(renderToStaticMarkup(<ThreadItemRenderer item={denied} />));
+    expect(deniedSummary).toContain('Not done');
+    expect(deniedSummary).not.toContain('Step approved');
     const sessionWide = { ...decision, item_data: { ...decision.item_data, action: 'allow_session' } } as ThreadItem;
-    expect(renderToStaticMarkup(<ThreadItemRenderer item={sessionWide} />)).toContain('Allowed · for this session');
+    // The conversation-wide choice is told apart in the fold's scope line now that the label reads the same.
+    const sessionMarkup = renderToStaticMarkup(<ThreadItemRenderer item={sessionWide} />);
+    expect(summaryText(sessionMarkup)).toContain('Step approved');
+    expect(sessionMarkup).toContain('Allowed for this conversation; this same step will not ask again.');
   });
   it('keeps the source-access notice out of the conversation; operators still get a clean card', () => {
     const notice = { ...item('warning'), event_type: 'source_access_notice', item_status: 'waiting_user',

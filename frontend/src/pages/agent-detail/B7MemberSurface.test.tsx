@@ -243,12 +243,15 @@ it.each(['member', 'org_admin'])('shows deliverables and decisions to %s with co
 
 // v3 w2 (round 3): with 显示详细过程 off the rail is not mounted, so a delegated colleague's conversation that waits for
 // the member needs its own way in; and nothing is read for a rail that is not there.
-const waitingChild = (over: Record<string, unknown> = {}) => ({ id: 'child-run', label: '周报助手', status: 'waiting', child_session_id: 'child-1',
+// v3 w3: a task handed to a colleague is a runtime_sections.peer_a2a row (not a `runs` row), labelled by its task type, with the
+// colleague's name in child_agent_name (session_control_plane._runtime_task_runtime_row). It used to sit in `runs` with the name as label.
+const waitingChild = (over: Record<string, unknown> = {}) => ({ id: 'child-run', task_type: 'delegation',
+  runtime_kind: 'peer_a2a', label: 'delegation', child_agent_name: '周报助手', status: 'waiting', child_session_id: 'child-1',
   enterable: true, user_blocker: { status: 'waiting', title: '等你决定', reason: '确认发送。' }, ...over });
-function memberChat(runs: unknown[], over: Record<string, unknown> = {}) {
+function memberChat(delegations: unknown[], over: Record<string, unknown> = {}) {
   useAuthStore.setState({ user: { id: 'member', role: 'member' } as never });
   vi.spyOn(ccParityApi, 'getSessionWorkbench').mockResolvedValue({ schema: 'hive.session_workbench.v1', agent_id: 'bot',
-    session: { id: 'work' }, runtime_sections: { runs } } as never);
+    session: { id: 'work' }, runtime_sections: { peer_a2a: delegations } } as never);
   vi.spyOn(chatApi, 'listSessionDecisions').mockResolvedValue([] as never);
   return chat({ activeSession: { id: 'work', user_id: 'member', title: '销售报告' }, chatMessagesSessionId: 'work',
     onSelectBranchSession: vi.fn(), ...over });
@@ -266,12 +269,12 @@ it('shows a honey line for a delegated colleague waiting for the member when the
 });
 
 it('shows one line per waiting conversation and none when nothing waits', async () => {
-  memberChat([waitingChild(), waitingChild({ id: 'second-run', label: '客户助手', child_session_id: 'child-2' }),
-    { id: 'done-run', label: '已完成', status: 'completed', child_session_id: 'child-3', enterable: true }]);
+  memberChat([waitingChild(), waitingChild({ id: 'second-run', child_agent_name: '客户助手', child_session_id: 'child-2' }),
+    waitingChild({ id: 'done-run', child_agent_name: '已完成', status: 'completed', user_blocker: undefined, child_session_id: 'child-3' })]);
   await screen.findAllByTestId('member-waiter');
   expect(screen.getAllByTestId('member-waiter').map((line) => line.textContent)).toEqual(['周报助手 在等你', '客户助手 在等你']);
   cleanup();
-  memberChat([{ id: 'done-run', label: '已完成', status: 'completed', child_session_id: 'child-3', enterable: true }]);
+  memberChat([waitingChild({ id: 'done-run', child_agent_name: '已完成', status: 'completed', user_blocker: undefined, child_session_id: 'child-3' })]);
   await vi.waitFor(() => expect(ccParityApi.getSessionWorkbench).toHaveBeenCalled());
   expect(screen.queryByTestId('member-waiters')).toBeNull();
 });

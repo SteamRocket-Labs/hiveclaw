@@ -957,7 +957,8 @@ it.each(['owner', 'other_user', 'operator', 'read_grant'])('resolves first-task 
     activeSession={{ ...base.activeSession, session_kind: 'delegation_run', user_id: 'operator-user',
       operator_view: mode === 'operator' }} currentUser={{ id: mode === 'other_user' ? 'other-user' : 'operator-user' }}
     historyMsgs={[message]} onResolveSessionPermission={resolve} />);
-  const allow = screen.queryByRole('button', { name: 'Allow once' });
+  // v3 w3 (ask): the first choice names the action (this request is write_file), not the permission (Allow once).
+  const allow = screen.queryByRole('button', { name: 'Change the file' });
   if (mode !== 'owner') {
     expect(allow).toBeNull();
     expect(resolve).not.toHaveBeenCalled();

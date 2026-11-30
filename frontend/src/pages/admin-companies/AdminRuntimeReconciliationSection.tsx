@@ -1,6 +1,7 @@
 import { runtimeStatusLabel } from '../agent-detail/runtimeStatus';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { assistantNameForSharedDisplay } from '../assistant/assistantScope';
 
 import {
   adminApi,
@@ -44,8 +45,12 @@ function formatDate(value?: string | null) {
   }
 }
 
-function taskLabel(task: RuntimeReconciliationTask) {
-  return task.child_agent_name || task.child_agent_id || task.parent_agent_id || task.task_id;
+// A platform admin reads other companies' tasks, so a stored "My Assistant" is never the viewer's own: the neutral label.
+function taskLabel(task: RuntimeReconciliationTask, t: (key: string, fallback: string, values?: Record<string, unknown>) => string) {
+  const childName = task.child_agent_name
+    ? assistantNameForSharedDisplay({ name: task.child_agent_name, isAgent: true, authorAgentId: task.child_agent_id, t })
+    : '';
+  return childName || task.child_agent_id || task.parent_agent_id || task.task_id;
 }
 
 function isUuid(value?: string | null): value is string {
@@ -258,7 +263,7 @@ export default function AdminRuntimeReconciliationSection({
             || task.trigger_disposition_readiness?.ready !== true
             || !String(effectEvidenceNotes[task.task_id] || '').trim()
           }
-          aria-label={`${label(disposition)} — ${taskLabel(task)}`}
+          aria-label={`${label(disposition)} — ${taskLabel(task, t)}`}
         >
           {label(disposition)}
         </button>
@@ -292,12 +297,12 @@ export default function AdminRuntimeReconciliationSection({
                 type="button"
                 className="btn-secondary"
                 onClick={() => void copyEvidence(normalized)}
-                aria-label={`${t('admin.reconciliation.copyEvidence', 'Copy')} ${label} — ${taskLabel(task)}`}
+                aria-label={`${t('admin.reconciliation.copyEvidence', 'Copy')} ${label} — ${taskLabel(task, t)}`}
               >
                 {t('admin.reconciliation.copyEvidence', 'Copy')}
               </button>
               {href ? (
-                <a href={href} aria-label={`${t('admin.reconciliation.openEvidence', 'Open')} ${label} — ${taskLabel(task)}`}>
+                <a href={href} aria-label={`${t('admin.reconciliation.openEvidence', 'Open')} ${label} — ${taskLabel(task, t)}`}>
                   {t('admin.reconciliation.openEvidence', 'Open')}
                 </a>
               ) : (
@@ -418,7 +423,7 @@ export default function AdminRuntimeReconciliationSection({
           {tasks.map((task) => {
             const workflowResults = workflowTriggerResults(task);
             const settlementEntries = triggerSettlementEntries(task);
-            const label = taskLabel(task);
+            const label = taskLabel(task, t);
             const evidenceInputId = `admin-reconcile-evidence-${task.task_id}`;
             const evidenceLabel = task.tool_effect_reconciliation_required
               ? t('admin.reconciliation.effectEvidenceNote', 'Required effect evidence note')

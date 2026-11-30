@@ -4,6 +4,7 @@ import { toolsApi, type SessionChannelConfiguration } from '../../api/domains/to
 import ChannelConfig from '../../components/ChannelConfig';
 import TenantFeishuSettings from '../../components/TenantFeishuSettings';
 import { useAuthStore } from '../../stores';
+import { assistantNameForDisplay } from '../assistant/assistantScope';
 
 export default function InlineChannelConfigurationCard({ agentId, sessionId, questionId, channelType, question, answered, onAnswer }: {
   agentId: string; sessionId: string; questionId: string; channelType: string; question: string;
@@ -58,7 +59,7 @@ export default function InlineChannelConfigurationCard({ agentId, sessionId, que
   if (answered || submitted || !onAnswer) return <p>{question} · {t('agent.configuration.recorded', 'Configuration request recorded')}</p>;
   return <section className="card" aria-label={t('agent.configuration.channelTitle', 'Configure channel for this work')}>
     <p>{question}</p>
-    {configuration && <p><strong>{configuration.target_agent_name}</strong> · {configuration.configuration?.scope === 'company'
+    {configuration && <p><strong>{assistantNameForDisplay(configuration.target_agent_name, t('assistant.title', 'My Assistant'))}</strong> · {configuration.configuration?.scope === 'company'
       ? t('agent.configuration.companyChannel', 'Existing company channel') : t('agent.configuration.employeeChannel', 'Employee channel')}</p>}
     <p>{t('agent.configuration.channelPrivate', 'Channel credentials stay in connection settings. Configuration readback does not verify external delivery or grant additional permissions.')}</p>
     {error && <p role="alert">{error}</p>}

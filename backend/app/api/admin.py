@@ -192,7 +192,9 @@ async def get_pending_counts(
         enterprise_visible_approval_filter(ApprovalRequest),
         ApprovalRequest.agent_id.in_(select(Agent.id).where(Agent.tenant_id == tenant)),
         ApprovalRequest.created_at >= sqla_func.now() - MAX_APPROVAL_AGE,
-        or_(ApprovalRequest.expires_at.is_(None), ApprovalRequest.expires_at > sqla_func.now()),
+        # A tool row past its deadline is still decided (see approval_is_waiting), so it is still counted.
+        or_(ApprovalRequest.tool_name.is_not(None), ApprovalRequest.expires_at.is_(None),
+            ApprovalRequest.expires_at > sqla_func.now()),
     )
     row = dict((await db.execute(select(
         handovers.label("members"), retirements.label("digital_employees"), reviews.label("connections"),

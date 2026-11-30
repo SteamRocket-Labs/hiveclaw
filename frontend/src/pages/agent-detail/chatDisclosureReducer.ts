@@ -1,6 +1,7 @@
 import { isStreamingAssistantMessage, type AgentChatMessage } from './chatRuntime';
 import { memberFilename, memberHostFromUrl } from './memberToolSummary';
 import { isBetweenActions } from './runStepKinds';
+import { reportsToolFailure } from './toolFailurePresentation';
 
 export type RunStepKind =
   | 'reasoning'
@@ -914,19 +915,22 @@ export function commandOutcome(details: unknown): 'done' | 'failed' | 'unknown' 
 }
 
 
-export type GroupIntent = 'read' | 'check' | 'write' | 'edit' | 'search' | 'run';
-export interface StepGroup { intent: GroupIntent; count: number; names: string[] }
+export type GroupIntent = 'read' | 'check' | 'write' | 'edit' | 'search' | 'run' | 'plazaRead' | 'plazaPost';
+/** One row of the opened list. `count` is what the row says in words (files by path, other actions by call); `times` is
+ * how many calls the row stands for, so a file written twice is one file written 2 times. */
+export interface StepGroup { intent: GroupIntent; count: number; names: string[]; times: number }
 export type ListItem = { kind: 'group'; id: string; group: StepGroup } | { kind: 'step'; step: RunStepSnapshot };
 
 const SCRIPT_FILE = /\.(?:py|js|mjs|cjs|ts|sh|bash|rb|sql)$/i;
 
-/** The file a file step touched, as its base name: the backend's typed summary names it first (settled events carry no
- * arguments), else the path argument. Used only to tell files apart; what is shown goes through `memberFilename`. */
+/** The file a file step touched, as the key that tells files apart: its full path when the step has one, else the base name
+ * the backend's typed summary keeps (a settled member row carries no arguments, so two folders' README.md are one file
+ * there: the ceiling of this key). What is shown goes through `memberFilename`. */
 function stepFile(step: RunStepSnapshot): string | undefined {
   const details = step.details as { memberSummary?: { filename?: unknown }; args?: Record<string, unknown> } | null;
-  const raw = [details?.memberSummary?.filename, details?.args?.path, details?.args?.file_path]
+  const raw = [details?.args?.path, details?.args?.file_path, details?.memberSummary?.filename]
     .find((value): value is string => typeof value === 'string' && value.trim() !== '');
-  return raw?.trim().split(/[/\\]/).pop() || undefined;
+  return raw?.trim();
 }
 
 /** The script a shell command ran when its arguments name one. The command text itself is never shown. */
@@ -940,11 +944,23 @@ function ranScript(step: RunStepSnapshot): string | undefined {
   return memberFilename(script);
 }
 
+/** A step that finished and whose own row says it went well. It asks the checks the row's sentence asks (the summary's
+ * state, the command's outcome, the tool-failure envelope), so a count of what was done never disagrees with its row.
+ * A task notification is a notice about work somewhere else, not a step of this run. */
+export function stepFinishedWell(step: RunStepSnapshot): boolean {
+  if (step.status !== 'done' || step.systemEvent?.type === 'agent_task_notification') return false;
+  const details = step.details as { toolName?: unknown; memberSummary?: { state?: string } } | null;
+  const state = details?.memberSummary?.state;
+  if (state && state !== 'done') return false;
+  if (step.kind === 'command' || COMMAND_TOOLS.has(String(details?.toolName))) return commandOutcome(step.details) === 'done';
+  // A summary that says done is the row's sentence; without one the result may still be a failure envelope.
+  return state === 'done' || !reportsToolFailure(step.details, step.status);
+}
+
 /** What a finished step was for, or null when it keeps its own row (failed, unconfirmed, or no plain name for it).
  * Reading back a file this run wrote is a check, not another look. */
 function groupIntent(step: RunStepSnapshot, written: Set<string>): GroupIntent | null {
-  if (step.status !== 'done' || stepIsUnconfirmed(step) || step.presentation === 'external') return null;
-  if ((step.details as { memberSummary?: { state?: string } } | null)?.memberSummary?.state === 'not_done') return null;
+  if (!stepFinishedWell(step) || step.presentation === 'external') return null;
   const action = stepFileAction(step);
   if (action === 'file_read') {
     const file = stepFile(step);
@@ -952,34 +968,77 @@ function groupIntent(step: RunStepSnapshot, written: Set<string>): GroupIntent |
   }
   if (action === 'file_write') return 'write';
   if (action === 'file_edit') return 'edit';
+  // The plaza is read and posted to by these two tools (backend/app/tools/handlers/plaza.py); a comment keeps its own row.
+  const toolName = (step.details as { toolName?: unknown } | null)?.toolName;
+  if (toolName === 'plaza_get_new_posts') return 'plazaRead';
+  if (toolName === 'plaza_create_post') return 'plazaPost';
   if (step.kind === 'search') return 'search';
-  if (step.kind === 'command' && commandOutcome(step.details) === 'done') return 'run';
+  if (step.kind === 'command') return 'run';
   return null;
 }
 
-/** Neighbouring steps with the same purpose become one row; the same file twice in a row counts once. */
+const FILE_INTENTS: ReadonlySet<GroupIntent> = new Set(['read', 'check', 'write', 'edit']);
+// Looking at a file again after something else happened is a new look (pinned by x3b), so reads and checks only merge
+// with their neighbours. Everything else folds into the row that already says it, wherever that row sits.
+const NEIGHBOUR_ONLY: ReadonlySet<GroupIntent> = new Set(['read', 'check']);
+
+/** Steps with the same purpose become one row. Neighbours merge; a write or edit of a file an earlier row already
+ * names, a run of the same script, one more unnamed command, search or plaza look folds into that row, so nothing is
+ * listed twice, unless that file failed to write or was checked since: then the later write is a new row, so the list
+ * reads in the order things happened. A file is one file however often it was written: files count by path, other
+ * actions by call. */
 export function groupFinishedSteps(steps: RunStepSnapshot[]): ListItem[] {
   const written = new Set<string>();
   const items: ListItem[] = [];
-  let seen = new Set<string>();
+  const rowFor = new Map<string, StepGroup>();
+  // What happened to a file since its write row was drawn ends that row's reach: a later write starts a new row.
+  const endWriteRows = (file: string) => { rowFor.delete(`write|${file}`); rowFor.delete(`edit|${file}`); };
   for (const step of steps) {
     if (isBetweenActions(step)) continue;
     const intent = groupIntent(step, written);
-    if (!intent) { items.push({ kind: 'step', step }); continue; }
     const file = stepFile(step);
+    if (!intent) {
+      const action = stepFileAction(step);
+      if (file && (action === 'file_write' || action === 'file_edit')) endWriteRows(file);
+      items.push({ kind: 'step', step });
+      continue;
+    }
+    if (file && intent === 'check') endWriteRows(file);
     if ((intent === 'write' || intent === 'edit') && file) written.add(file);
-    const name = intent === 'run' ? ranScript(step) : intent === 'search' ? undefined : memberFilename(file);
-    const key = intent === 'run' || intent === 'search' || !file ? step.id : file;
+    const fileIntent = FILE_INTENTS.has(intent);
+    const name = intent === 'run' ? ranScript(step) : fileIntent ? memberFilename(file) : undefined;
+    const key = `${intent}|${fileIntent ? (file ?? `#${step.id}`) : (name ?? '')}`;
+    const again = NEIGHBOUR_ONLY.has(intent) ? undefined : rowFor.get(key);
+    if (again) {
+      again.times += 1;
+      if (!fileIntent) again.count += 1;
+      continue;
+    }
     const last = items[items.length - 1];
     if (last?.kind === 'group' && last.group.intent === intent) {
-      if (!seen.has(key)) { seen.add(key); last.group.count += 1; }
-      if (name && !last.group.names.includes(name)) last.group.names.push(name);
-    } else {
-      seen = new Set([key]);
-      items.push({ kind: 'group', id: step.id, group: { intent, count: 1, names: name ? [name] : [] } });
+      const row = last.group;
+      // Only a read or a check can meet its own file again in the row it merges into; the others folded above.
+      const sameFile = fileIntent && rowFor.get(key) === row;
+      row.times += 1;
+      if (!sameFile) {
+        row.count += 1;
+        if (name) row.names.push(name);
+      }
+      rowFor.set(key, row);
+      continue;
     }
+    const group: StepGroup = { intent, count: 1, names: name ? [name] : [], times: 1 };
+    rowFor.set(key, group);
+    items.push({ kind: 'group', id: step.id, group });
   }
   return items;
+}
+
+/** The rows' totals per purpose, in the order the list shows them: what the summary line is made of. */
+export function groupTotals(items: ListItem[]): Array<{ intent: GroupIntent; count: number }> {
+  const totals = new Map<GroupIntent, number>();
+  for (const item of items) if (item.kind === 'group') totals.set(item.group.intent, (totals.get(item.group.intent) ?? 0) + item.group.count);
+  return [...totals].map(([intent, count]) => ({ intent, count }));
 }
 
 
@@ -987,7 +1046,7 @@ export function buildRunAggregateSummary(steps: RunStepSnapshot[]): RunAggregate
   // Counted from the grouping the opened list uses (groupFinishedSteps), so the summary line and the list agree: a
   // file is counted by name, a file this run wrote is not "read" again, and a call that did not finish (interrupted,
   // failed, unconfirmed) is not counted as a completed action ("Searched the web N times" inside a stopped run).
-  const counts: Record<GroupIntent, number> = { read: 0, check: 0, write: 0, edit: 0, search: 0, run: 0 };
+  const counts: Record<GroupIntent, number> = { read: 0, check: 0, write: 0, edit: 0, search: 0, run: 0, plazaRead: 0, plazaPost: 0 };
   for (const item of groupFinishedSteps(steps)) if (item.kind === 'group') counts[item.group.intent] += item.group.count;
   const { read: files, write: writes, edit: edits, search: searches, run: commands } = counts;
   return files + writes + edits + searches + commands > 0

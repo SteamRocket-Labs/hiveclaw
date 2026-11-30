@@ -136,6 +136,14 @@ vi.mock('@tanstack/react-query', () => ({
             status: 'pending',
             createdAt: '2026-06-23T08:30:00Z',
           },
+          // v3 w3: a pending row past its deadline reads as expired, not as waiting.
+          {
+            id: 'approval-2',
+            actionType: 'workspace.command.escalation',
+            agentName: 'Research Lead',
+            status: 'expired',
+            createdAt: '2026-06-01T08:30:00Z',
+          },
         ],
         isLoading: false,
       };
@@ -190,9 +198,12 @@ import WorkspaceFeatureHub, {
   automationScheduleFacts,
   automationScheduleLabel,
   automationStatus,
+  collectApprovalRows,
   planReviewHref,
 } from './WorkspaceFeatureHub';
 import zh from '../i18n/zh.json';
+import en from '../i18n/en.json';
+import { enterpriseApi } from '../api/domains/enterprise';
 
 const recordingT = (keys: string[]) => (key: string, fallback?: string, values?: Record<string, unknown>) => {
   keys.push(key);
@@ -289,6 +300,26 @@ describe('WorkspaceFeatureHub', () => {
     expect(markup).toContain('pending');
     expect(markup).toContain('Research Lead');
     expect(markup).toContain('href="/enterprise/approvals"');
+  });
+
+  it('v3 w3: an expired approval row is not shown as waiting, and its status has a catalog label', async () => {
+    const rows = [
+      { id: 'a-waiting', status: 'pending', expired: false, action_type: 'local_agent.execute', agent_name: 'Mac', created_at: '2026-11-30T09:40:00Z' },
+      { id: 'a-expired', status: 'pending', expired: true, action_type: 'workspace.command.escalation', agent_name: 'My Assistant', created_at: '2026-11-08T02:34:01Z' },
+      { id: 'a-done', status: 'approved', expired: false, action_type: 'local_agent.execute', agent_name: 'Mac', created_at: '2026-09-08T20:43:31Z' },
+    ];
+    const spy = vi.spyOn(enterpriseApi, 'listApprovals').mockResolvedValue(rows as never);
+    try {
+      const collected = await collectApprovalRows();
+      expect(collected.map((row) => [row.id, row.status])).toEqual([['a-waiting', 'pending'], ['a-expired', 'expired'], ['a-done', 'approved']]);
+    } finally {
+      spy.mockRestore();
+    }
+    const markup = renderToStaticMarkup(<WorkspaceFeatureHub kind="approvals" />);
+    expect(markup.match(/employee-status pending/g)).toHaveLength(1);
+    expect(markup.match(/employee-status expired/g)).toHaveLength(1);
+    expect((zh as any).approvalExecution.expired).toBe('已过期');
+    expect((en as any).approvalExecution.expired).toBe('Expired');
   });
 
   it('renders A2A and Team as a real front-end surface over A2A collaborators, subagents, and local channel entry points', () => {

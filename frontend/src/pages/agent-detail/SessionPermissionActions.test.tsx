@@ -23,7 +23,8 @@ it('lets the requester inspect the exact proposal before sending one decision', 
   expect(container.querySelector('details')?.open).toBe(true);
   expect(container.querySelector('script')).toBeNull();
   expect(resolve).not.toHaveBeenCalled();
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Allow once' })); });
+  // v3 w3 (ask): create_employee_from_request has no named action, so its first choice reads Approve this step (was Allow once).
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Approve this step' })); });
   expect(resolve).toHaveBeenCalledExactlyOnceWith(request, 'allow_once');
   expect(JSON.stringify(request)).toBe(original);
 });

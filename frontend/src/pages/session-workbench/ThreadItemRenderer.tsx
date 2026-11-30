@@ -13,8 +13,8 @@ import {
 } from '@tabler/icons-react';
 
 import type { ThreadItem, ThreadItemStatus, ThreadItemType } from '../../api/domains/threadItems.generated';
-import { runtimeFailurePresentation, type RuntimeFailurePresentation } from './runtimeFailurePresentation';
-import { approvalActionLabel, isSimpleWorkspaceRead } from './approvalActionPresentation';
+import { runtimeFailurePresentation, storedFailureSentenceForMember, type RuntimeFailurePresentation } from './runtimeFailurePresentation';
+import { approvalActionLabel, approvalDecisionWords, isSimpleWorkspaceRead } from './approvalActionPresentation';
 import './ThreadItemWorkbench.css';
 import { formatClock, ReceiptFold } from '../agent-detail/ReceiptFold';
 import { useAuthStore } from '../../stores';
@@ -365,6 +365,7 @@ export function ThreadItemRenderer({
     : item.item_type === 'approval_request'
       && (item.audience === 'operator' || item.item_data.permission_request_id !== 'unknown')
     ? approvalSentence(item, t)
+    : item.item_type === 'error' ? storedFailureSentenceForMember(item.user_summary || item.content, t)
     : item.user_summary || item.content;
   // The fold is the card's only complete view of the arguments; every tool
   // that can ask for approval keeps it (X1-r2 ruling 1).
@@ -397,29 +398,46 @@ export function ThreadItemRenderer({
     </dl>
   );
 
-  if (item.item_type === 'approval_decision' && item.event_type === 'permission_resolved') {
+  if (item.item_type === 'approval_decision' && (item.event_type === 'permission_resolved' || item.event_type === 'session_permission_expired')) {
     // A settled permission decision collapses to one plain line (product
     // definition P3) instead of a full decision card. v3: the line is a
     // past-tense receipt that opens to what was decided and when.
     const action = item.item_data.action;
-    const label = action === 'allow_once'
-      ? t('sessionWorkbench.threadItem.permissionDecision.allowOnce', 'Allowed · this time')
-      : action === 'allow_session'
-        ? t('sessionWorkbench.threadItem.permissionDecision.allowSession', 'Allowed · for this session')
-        : t('sessionWorkbench.threadItem.permissionDecision.deny', 'Declined');
     const clock = formatClock(item.created_at, i18n.language);
     // The backend clears approver_id in the member's view, so "you" is only written when it is known to be the viewer.
     const byYou = Boolean(item.item_data.approver_id && viewerId && item.item_data.approver_id === viewerId);
-    const when = clock ? (action === 'deny'
-      ? t(byYou ? 'v3Cards.approval.youDeclinedAt' : 'v3Cards.approval.declinedAt', byYou ? 'You declined at {{time}}' : 'Declined at {{time}}', { time: clock })
-      : t(byYou ? 'v3Cards.approval.youApprovedAt' : 'v3Cards.approval.approvedAt', byYou ? 'You approved at {{time}}' : 'Approved at {{time}}', { time: clock })) : '';
+    // v3 w3 (r2): the decision event is written before the tool executes (session_tool_runtime.py:1683-1705), so an
+    // approved record states what the member decided (已同意发出 / 已同意运行), never a tool outcome it cannot know.
+    // A refused record states that the action was not taken (没有发 · 你选了先别发). An expired/cancelled request with
+    // no decision reads 没有处理 · 已过期 with its time (never 批准于). An item without tool metadata reads neutral.
+    const words = approvalDecisionWords({ tool_name: item.metadata?.tool_name, risk_class: item.metadata?.risk_class }, t);
+    const approved = action === 'allow_once' || action === 'allow_session';
+    const denied = action === 'deny';
+    const expired = !approved && !denied;
+    const label = approved ? words.done
+      : denied
+        ? (byYou
+          ? `${words.notDone} · ${t('v3Cards.approval.youChose', 'you chose {{choice}}', { choice: words.deny })}`
+          : words.notDone)
+        : t('v3Cards.approval.expired', 'Not handled · expired');
+    // v3 w3 (r3): when the label already states the decision (approved, refused by you, or expired), the time part is
+    // only the clock so the decision is never said twice. Only a refusal whose label does not say who refused keeps 拒绝于.
+    const when = clock
+      ? (denied && !byYou
+        ? t('v3Cards.approval.declinedAt', 'Declined at {{time}}', { time: clock })
+        : clock)
+      : '';
     const scope = action === 'allow_session'
-      ? t('v3Cards.approval.scopeSession', 'Allowed for this conversation; the same kind of step will not ask again.')
+      // v3 w3: the backend's session grant matches the exact tool and input (governance.py _has_exact_session_grant), so
+      // "the same kind of step" claimed more than the system does.
+      ? t('v3Cards.approval.scopeSession', 'Allowed for this conversation; this same step will not ask again.')
       : action === 'allow_once'
         ? t('v3Cards.approval.scopeOnce', 'Allowed once; the next one asks again.')
-        : t('v3Cards.approval.scopeDeny', 'Not done. Nothing was changed.');
+        : expired
+          ? t('v3Cards.approval.scopeExpired', 'No decision came in time. Nothing was changed.')
+          : t('v3Cards.approval.scopeDeny', 'Not done. Nothing was changed.');
     const reason = typeof item.item_data.decision_reason === 'string' ? item.item_data.decision_reason.trim() : '';
-    return <ReceiptFold tone={action === 'deny' ? 'no' : 'ok'} label={label} time={when}>
+    return <ReceiptFold tone={approved ? 'ok' : 'no'} label={label} time={when}>
       <p>{scope}</p>
       {reason && <p>{reason}</p>}
     </ReceiptFold>;

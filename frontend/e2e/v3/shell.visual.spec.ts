@@ -722,7 +722,10 @@ for (const viewport of viewports) {
     await page.route(/\/api\/agents\/[^/]+\/sessions\/[^/]+\/workbench$/, (route) => route.fulfill({ json: {
       schema: 'hive.ccplus.session_workbench.v1', audience: 'user', operator_details_available: false, agent_id: COLLEAGUES[0].id,
       session: { id: SESSION_ID }, active_run: null, runtime_tasks: [], goals: [], teams: [], controls: {},
-      runtime_sections: { runs: [{ id: 'child-run', label: '周报助手', status: 'waiting', child_session_id: 'child-session-1', enterable: true,
+      // v3 w3: a task handed to a colleague is a peer_a2a row labelled by its task type, with the colleague's name in child_agent_name
+      // (session_control_plane._runtime_task_runtime_row). It used to sit in `runs`, labelled with the name.
+      runtime_sections: { peer_a2a: [{ id: 'child-run', task_type: 'delegation', runtime_kind: 'peer_a2a', label: 'delegation',
+        child_agent_name: '周报助手', status: 'waiting', child_session_id: 'child-session-1', enterable: true,
         user_blocker: { status: 'waiting', title: '等你决定', reason: '确认发送。' } }] },
       turn: { truth_source: 'chat_transcript_events', event_count: 0, checkpoint_count: 0 },
     } }));

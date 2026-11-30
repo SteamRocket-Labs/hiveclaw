@@ -2,7 +2,9 @@
 
 import { useSyncExternalStore } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import { assistantApi } from '../../api/domains/assistant';
+import { useAuthStore } from '../../stores';
 
 /** Localize the platform default before the binding request has resolved. */
 export function assistantNameForDisplay(name: string, assistantLabel: string): string {
@@ -29,8 +31,21 @@ export function assistantNameForSharedDisplay(input: {
     return t('assistant.title', 'My Assistant');
   }
   return ownerName
-    ? t('assistant.ownerLabel', '{{owner}}的助理', { owner: ownerName })
-    : t('assistant.neutralLabel', '助理');
+    ? t('assistant.ownerLabel', "{{owner}}'s assistant", { owner: ownerName })
+    : t('assistant.neutralLabel', 'Assistant');
+}
+
+/**
+ * For company-wide surfaces (admin pages): names a stored "My Assistant" the way assistantNameForSharedDisplay does,
+ * for the signed-in viewer. The stored row keeps its English default; only the display changes.
+ */
+export function useSharedAssistantName(company?: string) {
+  const { t } = useTranslation();
+  const user = useAuthStore((state) => state.user);
+  const viewerAssistantId = useAssistantAgentId(user, company);
+  return (name: string, agentId?: string | null) => assistantNameForSharedDisplay({
+    name, isAgent: true, authorAgentId: agentId, viewerAssistantId, t,
+  });
 }
 
 /** The stored platform default for a provisioned assistant's description

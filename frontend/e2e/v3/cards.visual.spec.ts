@@ -13,7 +13,8 @@ import { mkdir } from 'node:fs/promises';
 import { mockMemberApp } from './mockApi';
 import { APPROVAL_DECIDED_AT, LONG_NAME, mockCards, SCENARIOS, type ScenarioName } from './cards.mocks';
 
-const OUT_DIR = '/Users/rocky243/hiveclaw-evidence/p1/ui-v3/w2-cards';
+// v3 w3: V3_SHOTS_DIR re-takes the shots into a wave's own folder; unset, they go where wave 2 put them.
+const OUT_DIR = process.env.V3_SHOTS_DIR || '/Users/rocky243/hiveclaw-evidence/p1/ui-v3/w2-cards';
 
 const viewports = [
   { name: 'desktop', width: 1440, height: 900 },
@@ -158,6 +159,18 @@ const checkCanvasFoot = async (page: Page, viewport: Viewport) => {
 };
 
 const checkApprovalWaiting = async (page: Page) => {
+  // v3 w3 (ask): three choices that say the action; the second says its scope is this conversation, never 以后.
+  const choices = page.locator('.v3c-ask-actions button');
+  await expect(choices).toHaveText(['发出', '发出，这次对话里同样的帖子不再问我', '先别发']);
+  // Every choice button stays inside the approval card's padding (even on a 390px phone).
+  const overflow = await page.locator('.thread-item-approval_request').evaluate((card) => {
+    const style = getComputedStyle(card);
+    const innerRight = card.getBoundingClientRect().right - parseFloat(style.paddingRight);
+    return Array.from(card.querySelectorAll('.v3c-ask-actions button'))
+      .map((btn) => Math.round(btn.getBoundingClientRect().right - innerRight))
+      .filter((delta) => delta > 1);
+  });
+  expect(overflow, 'approval buttons stay inside the card padding').toEqual([]);
   // The card quotes what will be sent, right on the card (not behind the fold).
   const preview = page.getByTestId('approval-preview');
   await expect(preview).toBeVisible();
@@ -185,8 +198,11 @@ const checkApprovalDecided = async (page: Page, _viewport: Viewport) => {
   const decided = new Date(APPROVAL_DECIDED_AT);
   const clock = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Shanghai' }).format(decided);
   expect(clock).toBe('18:14');
-  await expect(summary).toContainText(/你(批准|拒绝)于 18:14/);
-  await expect(summary).toContainText('18:14');
+  // v3 w3: the label states the decision, so the time part is only the clock
+  await expect(summary).toHaveText('已同意发出· 18:14');
+  await expect(summary).not.toContainText('已发到公司广场');
+  await expect(summary).not.toContainText('批准于');
+  await expect(summary).not.toContainText('已允许');
   await expect(summary).not.toContainText('18:12');
   // The chevron never sits alone on a line: it is level with the time it is grouped with (at 390 it had dropped below).
   const time = (await page.locator('details.v3c-receipt-fold .v3c-receipt-time').boundingBox())!;
@@ -246,7 +262,8 @@ const states: State[] = [
   },
   {
     name: 'approve-s1', scenario: 'approve-waiting', dark: true,
-    ready: async (page) => { await expect(page.getByRole('button', { name: '本次允许' })).toBeVisible(); },
+    // v3 w3 (ask): the card's choices name the action (a plaza post: 发出 / 先别发), not the permission (本次允许).
+    ready: async (page) => { await expect(page.getByRole('button', { name: '发出', exact: true })).toBeVisible(); },
   },
   {
     name: 'approve-s2', scenario: 'approve-done',
@@ -274,11 +291,30 @@ const states: State[] = [
   {
     name: 'hire-s1', scenario: 'hire-draft',
     ready: async (page) => { await expect(page.locator('.hr-blueprint-card.v3c-idc')).toBeVisible(); },
+    // v3 w3 (ask, item 3): the waiting card already draws the created colleague's tone and glyph (uuid5 of DRAFT_ID).
+    check: async (page) => {
+      const card = page.locator('.hr-blueprint-card.v3c-idc');
+      await expect(card).toHaveClass(/\btone-1\b/);
+      await expect(card.locator('.ui-avatar')).toHaveAttribute('data-glyph', 'wave');
+      await expect(card.locator('.ui-avatar')).toHaveClass(/\bui-avatar-t1\b/);
+    },
     frame: showNameCard,
   },
   {
     name: 'hire-s2', scenario: 'hire-done',
-    ready: async (page) => { await expect(page.locator('.hr-blueprint-card.v3c-idc')).toBeVisible(); },
+    ready: async (page) => { await expect(page.locator('.hr-blueprint-card.v3c-idc.is-joined')).toBeVisible(); },
+    // v3 w3 (ask, item 3): the joined card keeps the exact same avatar as the waiting card and the roster row for 周报助手.
+    check: async (page, viewport) => {
+      const card = page.locator('.hr-blueprint-card.v3c-idc.is-joined');
+      await expect(card).toHaveClass(/\btone-1\b/);
+      await expect(card.locator('.ui-avatar')).toHaveAttribute('data-glyph', 'wave');
+      await expect(card.locator('.ui-avatar')).toHaveClass(/\bui-avatar-t1\b/);
+      if (viewport.name === 'desktop') {
+        const rosterAvatar = page.locator('.v3-roster-row', { hasText: '周报助手' }).locator('.ui-avatar');
+        await expect(rosterAvatar).toHaveAttribute('data-glyph', 'wave');
+        await expect(rosterAvatar).toHaveClass(/\bui-avatar-t1\b/);
+      }
+    },
     frame: showNameCard,
   },
   {
@@ -293,13 +329,26 @@ const states: State[] = [
   },
   {
     name: 'approve-s1-native', scenario: 'approve-native-waiting',
-    ready: async (page) => { await expect(page.getByRole('button', { name: '本次允许' })).toBeVisible(); },
+    // v3 w3 (ask): see approve-s1.
+    ready: async (page) => { await expect(page.getByRole('button', { name: '发出', exact: true })).toBeVisible(); },
     check: checkApprovalWaiting,
   },
   {
     name: 'approve-s2-native', scenario: 'approve-native-done',
     ready: async (page) => { await expect(page.locator('details.v3c-receipt-fold')).toBeVisible(); },
     check: checkApprovalDecided,
+  },
+  {
+    // v3 w3 (ask): a refused plaza post reads 没有发 · 你选了先别发 (the prototype's approve-s3), not 已拒绝.
+    name: 'approve-s3-native', scenario: 'approve-native-denied',
+    ready: async (page) => { await expect(page.locator('details.v3c-receipt-fold.is-no')).toBeVisible(); },
+    check: async (page) => {
+      const summary = page.locator('details.v3c-receipt-fold summary');
+      // v3 w3: the label states the decision, so the time part is only the clock
+      await expect(summary).toHaveText('没有发 · 你选了先别发· 18:14');
+      await expect(summary).not.toContainText('拒绝于');
+      await expect(summary).not.toContainText('已拒绝');
+    },
   },
   {
     name: 'hire-s3', scenario: 'hire-first',

@@ -226,6 +226,31 @@ def _content_receipt_http_error(exc) -> HTTPException:
     )
 
 
+async def _owner_private_version_read(db: AsyncSession, user: User, decision, tenant_id: uuid.UUID) -> bool:
+    """RL1 owner rule for an older version: the reader owns the file and it is private work (no grant, admin or operator view).
+
+    The file's own records must show it: a private manifest and, when a root conversation made it, that conversation is a
+    private root of this tenant and the reader's own. A file made outside any conversation (upload, PUT files/content,
+    /office/create) has no root; there the reader must own the file itself.
+    """
+    from app.core.resource_authority import is_private_resource_owner
+
+    if decision.authority_source not in {"resource_owner", "root_session_owner"}:
+        return False
+    if decision.manifest is None or decision.manifest.audience_kind not in {None, "private"}:
+        return False
+    if decision.root_session_id is None:
+        return decision.authority_source == "resource_owner"
+    session = await db.get(ChatSession, decision.root_session_id)
+    return (
+        session is not None
+        and session.tenant_id == tenant_id
+        and session.audience_kind in {None, "private"}
+        and session.root_session_id in {None, session.id}
+        and await is_private_resource_owner(db, session, reader_id=user.id, authority_source=decision.authority_source)
+    )
+
+
 def _workspace_content_hash(agent_id: uuid.UUID, path: str) -> str:
     from app.services.workspace_resource_authority import open_workspace_file
 
@@ -771,7 +796,7 @@ async def read_file_version(
 ):
     """Read the exact bytes of one authorized checkpoint version when textual."""
     normalized = _require_workspace_file_path(path)
-    _agent_access, _decision, sessions, _coverage_complete = await _authorized_workspace_version_sessions(
+    _agent_access, decision, sessions, _coverage_complete = await _authorized_workspace_version_sessions(
         agent_id=agent_id,
         path=normalized,
         action="read",
@@ -791,7 +816,8 @@ async def read_file_version(
         from app.services.workspace_receipt_versions import read_receipt_version
 
         version = await read_receipt_version(
-            db, _agent_access[0].tenant_id, agent_id, normalized, version_id, current_user
+            db, _agent_access[0].tenant_id, agent_id, normalized, version_id, current_user,
+            owner_read=await _owner_private_version_read(db, current_user, decision, _agent_access[0].tenant_id),
         )
         if version is None:
             version = await asyncio.to_thread(
@@ -844,7 +870,7 @@ async def download_file_version(
 ):
     """Download an authorized checkpoint file without exposing snapshot paths."""
     normalized = _require_workspace_file_path(path)
-    _agent_access, _decision, sessions, _coverage_complete = await _authorized_workspace_version_sessions(
+    _agent_access, decision, sessions, _coverage_complete = await _authorized_workspace_version_sessions(
         agent_id=agent_id,
         path=normalized,
         action="read",
@@ -864,7 +890,8 @@ async def download_file_version(
         from app.services.workspace_receipt_versions import read_receipt_version
 
         version = await read_receipt_version(
-            db, _agent_access[0].tenant_id, agent_id, normalized, version_id, current_user
+            db, _agent_access[0].tenant_id, agent_id, normalized, version_id, current_user,
+            owner_read=await _owner_private_version_read(db, current_user, decision, _agent_access[0].tenant_id),
         )
         if version is None:
             version = await asyncio.to_thread(

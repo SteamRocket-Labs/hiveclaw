@@ -51,10 +51,16 @@ it('R15f.1 keeps the full filename and metadata with tappable file actions at 39
 });
 
 it('R15f.2 wraps between complete duration and aggregate items at 390px', () => {
+  // v3 w3: the line counts the steps the list shows, so the steps are the 1 file and 6 searches the old `summary`
+  // field claimed (it listed 18 searches while saying 6).
   const timeline: RunTimelineSnapshot = { id: 'stopped', status: 'cancelled', durationMs: 87_000,
-    summary: { files: 1, searches: 6, commands: 0 }, steps: Array.from({ length: 18 }, (_, index) => ({
-      id: `step-${index}`, kind: 'search', title: 'Search web', status: 'done', visibility: 'collapsed',
-    })) };
+    summary: { files: 1, searches: 6, commands: 0 }, steps: [
+      { id: 'read-0', kind: 'file', title: 'Read file', status: 'done', visibility: 'collapsed',
+        details: { toolName: 'read_file', args: { path: 'workspace/a.md' } } },
+      ...Array.from({ length: 6 }, (_, index) => ({
+        id: `step-${index}`, kind: 'search' as const, title: 'Search web', status: 'done' as const, visibility: 'collapsed' as const,
+      })),
+    ] };
   const { container } = render(<RunDisclosureBlock timeline={timeline} />);
   expect(container.querySelector('.run-disclosure-duration')?.textContent).toBe('1 分 27 秒');
   // v3: the step count is not on the line any more (the steps are listed by opening it), and the

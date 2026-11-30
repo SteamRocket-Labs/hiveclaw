@@ -1792,6 +1792,18 @@ async def update_agent(
 
     update_data = data.model_dump(exclude_unset=True)
 
+    model_fields_changing = any(
+        field in update_data and update_data[field] != getattr(agent, field)
+        for field in ("primary_model_id", "fallback_model_id")
+    )
+    if model_fields_changing and not is_scoped_business_admin(
+        current_user, resource_tenant_id=agent.tenant_id
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Company administrator access is required to change colleague models",
+        )
+
     from app.domain.agent_lifecycle import validate_system_agent_identity
 
     try:

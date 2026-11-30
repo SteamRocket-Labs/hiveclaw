@@ -188,7 +188,9 @@ const countsOf = (container: HTMLElement) => (container.querySelector('.v3-act-p
 it('the summary line counts what the opened list says: a read-back of a written file is not another look', () => {
   const { container } = view({ ...reportRun(), status: 'done' });
   // Run 50 said 看了 3 份文件 above a list of 看了 2 份 and 核对了 1 份.
-  expect(countsOf(container)).toBe('看了 2 份文件 · 写了 1 份文件 · 跑了 1 条命令');
+  // v3 w3: every row of the list has its count in the line, in the list's order, so the read-back is 核对了 1 份文件
+  // (it was missing) and the command comes before the write, as in the list.
+  expect(countsOf(container)).toBe('看了 2 份文件 · 跑了 1 条命令 · 写了 1 份文件 · 核对了 1 份文件');
   openRun(container);
   expect(stepSentences(container)).toEqual([
     '看了 2 份文件：sales-run50.csv、price-list.csv', '跑了 analyze.py', '写了 sales-run50-analysis.md', '核对了 sales-run50-analysis.md',

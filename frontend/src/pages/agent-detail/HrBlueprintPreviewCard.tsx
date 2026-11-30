@@ -280,8 +280,15 @@ export function HrBlueprintPreviewCard({ agentId, preview, onSendMessage }: HrBl
   const openEmployee = createdAgentId && durableAction !== 'retry';
   const joined = status === 'completed' && !stopped;
   const pillTone = joined ? 'joined' : status === 'awaiting_confirmation' && !stopped ? 'waiting' : undefined;
-  // The created colleague's own id keeps the tone it will wear in the sidebar; before that the draft id does.
-  const identityId = createdAgentId || preview.blueprintId || canonicalPreview.name || 'new';
+  // v3 w3 (ask, r2): the backend exposes the deterministic future agent id as planned_agent_id on both the preview tool
+  // result and the draft payload (hr_creation_service.py planned_hr_agent_id), so the waiting card, joined card, and
+  // roster share one avatar without client-side UUID derivation; older transcripts without it fall back to blueprintId.
+  const plannedAgentId = draft?.planned_agent_id || preview.plannedAgentId;
+  const identityId = createdAgentId
+    || plannedAgentId
+    || preview.blueprintId
+    || canonicalPreview.name
+    || 'new';
   // The preview's mission is the whole generated role description; the card shows its one-line duty.
   const duty = agentDuty({ name: canonicalPreview.name, role_description: canonicalPreview.mission });
 

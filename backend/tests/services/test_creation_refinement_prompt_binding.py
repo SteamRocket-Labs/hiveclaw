@@ -1,7 +1,8 @@
-"""A stored refinement receipt binds to the prompt it was made with: the current one or the previous one.
+"""A stored refinement receipt binds to the prompt it was made with: the current one or any earlier one.
 
-Receipts keep the exact request they were made with. The blueprint examples were rewritten in plain voice, so the
-current prompt differs from the one older receipts carry; both must bind, an edited prompt must not.
+Receipts keep the exact request they were made with. The blueprint prompt has been rewritten twice (wave 2 rewrote the
+examples in plain voice, wave 3 named the audit words no field may use), so older receipts carry texts the current
+prompt no longer has; every earlier text must still bind, an edited one must not.
 """
 
 from __future__ import annotations
@@ -16,6 +17,8 @@ import pytest
 
 # sha256 of _SOUL_REFINE_PROMPT as it stood at e7f788193 (`git show e7f788193:backend/app/tools/handlers/hr.py`).
 PREVIOUS_PROMPT_SHA256 = "41e13fbd670d74b3141a481c61ed2578e2bd7a539d57daab7e3401ba17d62f96"
+# sha256 of _SOUL_REFINE_PROMPT as UI v3 wave 2 left it (22e133755), the text receipts made during wave 2 carry.
+WAVE2_PROMPT_SHA256 = "324b3ea71de883456bbf151ae277dee89cd28119fc1c77dbd920e48a832e1e3e"
 
 BLUEPRINT = {
     "name": "小研",
@@ -79,12 +82,33 @@ def test_previous_prompt_is_kept_byte_for_byte_and_differs_from_the_current_one(
     assert _SOUL_REFINE_PROMPT != _PREVIOUS_SOUL_REFINE_PROMPT
 
 
+def test_wave2_prompt_is_kept_byte_for_byte_and_is_not_the_current_one():
+    from app.services.employee_creation_sources import (
+        _EARLIER_SOUL_REFINE_PROMPTS,
+        _PREVIOUS_SOUL_REFINE_PROMPT,
+        _WAVE2_SOUL_REFINE_PROMPT,
+    )
+    from app.tools.handlers.hr import _SOUL_REFINE_PROMPT
+
+    assert hashlib.sha256(_WAVE2_SOUL_REFINE_PROMPT.encode("utf-8")).hexdigest() == WAVE2_PROMPT_SHA256
+    assert _SOUL_REFINE_PROMPT != _WAVE2_SOUL_REFINE_PROMPT
+    assert set(_EARLIER_SOUL_REFINE_PROMPTS) == {_WAVE2_SOUL_REFINE_PROMPT, _PREVIOUS_SOUL_REFINE_PROMPT}
+
+
 async def test_receipt_made_with_the_current_prompt_binds(monkeypatch):
     from app.tools.handlers.hr import _SOUL_REFINE_PROMPT
 
     # v3 w2: the current prompt is the rewritten one, not the text older receipts carry.
     assert hashlib.sha256(_SOUL_REFINE_PROMPT.encode("utf-8")).hexdigest() != PREVIOUS_PROMPT_SHA256
+    # v3 w3: and it is no longer the wave-2 text either.
+    assert hashlib.sha256(_SOUL_REFINE_PROMPT.encode("utf-8")).hexdigest() != WAVE2_PROMPT_SHA256
     assert await _is_bound(await _made_with(monkeypatch, _SOUL_REFINE_PROMPT))
+
+
+async def test_receipt_made_with_the_wave2_prompt_still_binds(monkeypatch):
+    from app.services.employee_creation_sources import _WAVE2_SOUL_REFINE_PROMPT
+
+    assert await _is_bound(await _made_with(monkeypatch, _WAVE2_SOUL_REFINE_PROMPT))
 
 
 async def test_receipt_made_with_the_previous_prompt_still_binds(monkeypatch):
@@ -93,11 +117,11 @@ async def test_receipt_made_with_the_previous_prompt_still_binds(monkeypatch):
     assert await _is_bound(await _made_with(monkeypatch, _PREVIOUS_SOUL_REFINE_PROMPT))
 
 
-@pytest.mark.parametrize("which", ["current", "previous"])
+@pytest.mark.parametrize("which", ["current", "wave2", "previous"])
 async def test_receipt_made_with_an_edited_prompt_does_not_bind(monkeypatch, which):
-    from app.services.employee_creation_sources import _PREVIOUS_SOUL_REFINE_PROMPT
+    from app.services.employee_creation_sources import _PREVIOUS_SOUL_REFINE_PROMPT, _WAVE2_SOUL_REFINE_PROMPT
     from app.tools.handlers.hr import _SOUL_REFINE_PROMPT
 
-    base = _SOUL_REFINE_PROMPT if which == "current" else _PREVIOUS_SOUL_REFINE_PROMPT
+    base = {"current": _SOUL_REFINE_PROMPT, "wave2": _WAVE2_SOUL_REFINE_PROMPT, "previous": _PREVIOUS_SOUL_REFINE_PROMPT}[which]
     assert await _is_bound(await _made_with(monkeypatch, base))
     assert not await _is_bound(await _made_with(monkeypatch, base.replace("</role>", "Be brief.\n</role>", 1)))

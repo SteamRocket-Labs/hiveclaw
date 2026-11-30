@@ -1,3 +1,5 @@
+import en from '../../i18n/en.json';
+
 /** B2: the approval card names the action in the member's words; tool ids
  * (snake_case) stay behind the card's collapsed details disclosure. */
 export type ApprovalActionLabel = {
@@ -96,4 +98,59 @@ export function approvalActionLabel(
   const known = approvalActionFor(toolName);
   if (known) return t(known.key, known.fallback);
   return t('sessionWorkbench.approvalAction.generic', 'An externally visible action');
+}
+
+// v3 w3: the three choices on the waiting card and the line on the decided record say the action, not a permission
+// (发出 / 先别发, not 本次允许 / 拒绝). One lookup from tool name to wording serves both, so they never disagree.
+// The tool is read by exact backend name; any other tool gets the neutral set. A delete is recognised by the request's
+// own risk_class too, because a command that deletes is flagged by the backend, not by its name.
+const EN_DECISION_WORDS = en.v3Cards.approval.words;
+type DecisionFamily = keyof typeof EN_DECISION_WORDS;
+
+const DECISION_FAMILY_BY_TOOL: Record<string, DecisionFamily> = {
+  plaza_create_post: 'plazaPost',
+  plaza_add_comment: 'plazaComment',
+  send_email: 'email',
+  reply_email: 'email',
+  send_feishu_message: 'message',
+  send_web_message: 'message',
+  send_channel_message: 'message',
+  write_file: 'writeFile',
+  fs_write: 'writeFile',
+  edit_file: 'writeFile',
+  run_command: 'runCommand',
+  delete_file: 'delete',
+  feishu_doc_delete: 'delete',
+  feishu_base_record_delete: 'delete',
+  feishu_calendar_delete: 'delete',
+};
+
+export interface ApprovalDecisionWords {
+  allow: string;
+  allowSession: string | null;
+  deny: string;
+  done: string;
+  notDone: string;
+}
+
+// v3 w3 (r2 M6): English strings live only in en.json (no duplicate DECISION_WORDS_EN table) and are passed through t().
+// Deletes are once-only and have no allowSession catalog key.
+export function approvalDecisionWords(
+  request: { tool_name?: unknown; risk_class?: unknown } | null | undefined,
+  t: (key: string, fallback: string) => string,
+): ApprovalDecisionWords {
+  const tool = typeof request?.tool_name === 'string' ? request.tool_name.trim() : '';
+  const family: DecisionFamily = request?.risk_class === 'destructive_delete' ? 'delete'
+    : (Object.prototype.hasOwnProperty.call(DECISION_FAMILY_BY_TOOL, tool) ? DECISION_FAMILY_BY_TOOL[tool] : 'neutral');
+  const enFamily = EN_DECISION_WORDS[family];
+  const allowSession = family === 'delete'
+    ? null
+    : t(`v3Cards.approval.words.${family}.allowSession`, (enFamily as { allowSession: string }).allowSession);
+  return {
+    allow: t(`v3Cards.approval.words.${family}.allow`, enFamily.allow),
+    allowSession,
+    deny: t(`v3Cards.approval.words.${family}.deny`, enFamily.deny),
+    done: t(`v3Cards.approval.words.${family}.done`, enFamily.done),
+    notDone: t(`v3Cards.approval.words.${family}.notDone`, enFamily.notDone),
+  };
 }

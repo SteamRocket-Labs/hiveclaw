@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
 import EmployeeRoleEditor from '../../components/EmployeeRoleEditor';
 import { toolsApi, type SessionRoleConfiguration } from '../../api/domains/tools';
+import { assistantNameForDisplay } from '../assistant/assistantScope';
 
 export default function InlineRoleConfigurationCard({ agentId, sessionId, questionId, question, answered, onAnswer }: {
   agentId: string; sessionId: string; questionId: string; question: string;
@@ -40,7 +41,7 @@ export default function InlineRoleConfigurationCard({ agentId, sessionId, questi
   return <section className="card" aria-label={t('agent.roleSettings.title')}>
     <p>{question}</p>
     {configuration && <>
-      <p><strong>{configuration.target_agent_name}</strong></p>
+      <p><strong>{assistantNameForDisplay(configuration.target_agent_name, t('assistant.title', 'My Assistant'))}</strong></p>
       {configuration.state === 'ready' ? <>
         <p style={{ whiteSpace: 'pre-wrap' }}>{configuration.role_description}</p>
         <p role="status">{t('agent.roleSettings.ready')}</p>

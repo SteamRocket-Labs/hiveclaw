@@ -9,9 +9,16 @@ anti-patterns, hard rules, and JSON-only output contract.
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from app.tools.handlers.hr import _SOUL_REFINE_PROMPT
+
+AUDIT_WORDS = ("如实说明", "口径", "待确认", "可回溯")
+# v3 w3: the prompt now names the four audit words once, inside this block, to ban them. The tags match as whole lines, so a
+# mention of the tag in running text cannot stretch the exempt span over the examples around it.
+PLAIN_WORDS_BLOCK = re.compile(r"^<plain_words>$.*?^</plain_words>$", re.S | re.M)
 
 
 @pytest.fixture(scope="module")
@@ -82,17 +89,25 @@ class TestFieldRequirements:
 
 class TestFewShotExamples:
     def test_blueprint_prompt_avoids_audit_phrases(self, prompt_text: str) -> None:
-        audit_phrases = ("如实说明", "口径", "待确认", "可回溯", "交付前自检")
-        assert not [phrase for phrase in audit_phrases if phrase in prompt_text]
+        # v3 w3: only the one <plain_words> ban may name the four words, so there must be exactly one such block (a second
+        # one would exempt more text); the examples and rules around it still carry none. 交付前自检 is scanned against the
+        # full text, the ban included: nothing may name it.
+        assert len(PLAIN_WORDS_BLOCK.findall(prompt_text)) == 1
+        outside_the_ban = PLAIN_WORDS_BLOCK.sub("", prompt_text)
+        assert not [word for word in AUDIT_WORDS if word in outside_the_ban]
+        assert "交付前自检" not in prompt_text
 
     def test_hr_source_has_none_of_the_audit_words(self) -> None:
         # v3 w2: the old examples taught the audit voice; the previous prompt text lives with the receipt binding.
+        # v3 w3: the ban in <plain_words> names the words, so the rest of the source is what must stay clean.
         from pathlib import Path
 
         from app.tools.handlers import hr
 
-        source = Path(hr.__file__).read_text(encoding="utf-8")
-        assert [word for word in ("如实说明", "口径", "待确认", "可回溯") if word in source] == []
+        text = Path(hr.__file__).read_text(encoding="utf-8")
+        assert len(PLAIN_WORDS_BLOCK.findall(text)) == 1
+        assert [word for word in AUDIT_WORDS if word in PLAIN_WORDS_BLOCK.sub("", text)] == []
+        assert "交付前自检" not in text
 
     def test_has_two_full_examples(self, prompt_text: str) -> None:
         assert "Example 1" in prompt_text
@@ -114,6 +129,44 @@ class TestFewShotExamples:
         # language-match rule instead of defaulting to one locale.
         assert "投研" in prompt_text or "研报" in prompt_text
         assert "DevOps" in prompt_text or "postmortem" in prompt_text.lower()
+
+
+class TestPlainWords:
+    """v3 w3: run 51's new colleague introduced itself with 可回溯 because the prompt never told the model not to."""
+
+    def test_prompt_bans_the_audit_words_in_every_generated_field(self, prompt_text: str) -> None:
+        block = PLAIN_WORDS_BLOCK.search(prompt_text)
+        assert block is not None
+        for word in AUDIT_WORDS:
+            assert word in block.group(0), f"ban does not name {word}"
+        for field in (
+            "role_description", "personality", "boundaries", "primary_users", "core_outputs",
+            "quality_standards", "first_tasks", "first message",
+        ):
+            assert field in block.group(0), f"ban does not cover {field}"
+        assert "similar audit-style phrasing" in block.group(0)
+
+    def test_prompt_says_what_to_write_instead(self, prompt_text: str) -> None:
+        block = PLAIN_WORDS_BLOCK.search(prompt_text)
+        assert block is not None
+        assert "what a member would say instead" in block.group(0)
+        assert block.group(0).count("BAD:") >= len(AUDIT_WORDS) and block.group(0).count("GOOD:") >= len(AUDIT_WORDS)
+
+    def test_the_replacements_do_not_use_the_banned_words(self, prompt_text: str) -> None:
+        block = PLAIN_WORDS_BLOCK.search(prompt_text)
+        assert block is not None
+        # v3 w3: the four words may appear only in the ban sentence before the first BAD: and in BAD: text. Everything after
+        # a GOOD: marker, up to the next BAD: marker or the end of the block and on any line, is what a member would say.
+        intro, *pairs = block.group(0).split("BAD:")
+        assert len(pairs) >= len(AUDIT_WORDS)
+        assert "GOOD:" not in intro
+        assert all("GOOD:" in pair for pair in pairs)
+        good_texts = [pair.split("GOOD:", 1)[1] for pair in pairs]
+        assert not [word for text in good_texts for word in AUDIT_WORDS if word in text]
+
+    def test_hard_rules_point_at_the_ban(self, prompt_text: str) -> None:
+        rules = prompt_text.split("<hard_rules>", 1)[1]
+        assert "6. **Plain words**" in rules and "<plain_words>" in rules
 
 
 class TestAntiPatterns:

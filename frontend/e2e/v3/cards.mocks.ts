@@ -15,8 +15,10 @@ export const REPORT_ID = 'artifact-report';
 export const REPORT_PATH = 'workspace/sales-analysis.md';
 export const WEEKLY_ID = 'artifact-weekly';
 export const WEEKLY_PATH = 'workspace/reports/weekly-11-22.md';
-export const DRAFT_ID = 'draft-weekly-0001';
-export const NEW_AGENT_ID = '7e57a9e7-0000-4000-8000-000000000099';
+// v3 w3 (ask, item 3): DRAFT_ID is a real UUID and NEW_AGENT_ID is uuid5(NAMESPACE_URL, `hive://hr-creation/${DRAFT_ID}`),
+// matching backend/app/services/hr_provisioning_runner.py:468 so the waiting card, joined card, and roster share one avatar.
+export const DRAFT_ID = '7e57d4a7-0000-4000-8000-000000000002';
+export const NEW_AGENT_ID = '58980f3b-8f3b-561f-a1bf-158855a60116';
 
 type Json = Record<string, unknown>;
 
@@ -221,7 +223,8 @@ export const permissionRequest = (sequence: number): Json => ({
 
 export const permissionDecision = (sequence: number, action: 'allow_once' | 'allow_session' | 'deny'): Json => canonical(sequence, {
   item_type: 'approval_decision', actor_type: 'user', event_type: 'permission_resolved', type: 'permission_resolved', role: 'system',
-  content: '', item_data: { permission_request_id: 'perm-plaza-1', action, approver_id: USER_ID },
+  // v3 w3 (ask, r2 M4): backend thread_items.py:865 clears approver_id in the member's view.
+  content: '', item_data: { permission_request_id: 'perm-plaza-1', action, approver_id: null },
   // The replay finds the request to retire through the event's own id (as the backend sends it).
   metadata: { status: 'succeeded', permission_request_id: 'perm-plaza-1' },
   created_at: '2026-11-29T14:02:00',
@@ -276,7 +279,7 @@ const WEEKLY_V4 = WEEKLY_V5.replace('8,750', '7,500').replace('45.8%', '36.4%');
 export type ScenarioName =
   | 'report' | 'weekly' | 'weekly-delegating' | 'approve-waiting' | 'approve-done' | 'approve-denied'
   | 'fail' | 'hire-draft' | 'hire-done' | 'hire-first' | 'long-task'
-  | 'hire-long' | 'hire-long-done' | 'approve-native-waiting' | 'approve-native-done';
+  | 'hire-long' | 'hire-long-done' | 'approve-native-waiting' | 'approve-native-done' | 'approve-native-denied';
 
 export interface Scenario {
   transcript: Json[];
@@ -305,7 +308,7 @@ const plazaLook = (sequence: number) => toolStep(sequence, 'plaza_list_posts', {
 export const LONG_NAME = '[E2E] 第五十轮助手';
 const ONE_LINE_DUTY = '面向销售团队的每周销售数据整理数字员工';
 const longPreview = () => toolStep(3, 'preview_agent_blueprint', {}, { durationMs: 800, result: JSON.stringify({
-  status: 'preview', blueprint_id: DRAFT_ID, blueprint_version: 1, blueprint_hash: 'sha256:draft', draft_status: 'awaiting_confirmation',
+  status: 'preview', blueprint_id: DRAFT_ID, planned_agent_id: NEW_AGENT_ID, blueprint_version: 1, blueprint_hash: 'sha256:draft', draft_status: 'awaiting_confirmation',
   blueprint: {
     name: LONG_NAME, primary_users: ['test123'],
     core_outputs: ['可逐项回溯到原始记录的结构化汇总表', '逻辑连贯、可直接提交的中文周报草稿', '口径不一致与缺数据的清单'],
@@ -390,7 +393,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
       user(1, '帮我建一个同事，以后每周一负责整理销售周报'),
       assistant(2, '好。我替它拟了一张名片，你看看：'),
       toolStep(3, 'preview_agent_blueprint', {}, { durationMs: 800, result: JSON.stringify({
-        status: 'preview', blueprint_id: DRAFT_ID, blueprint_version: 1, blueprint_hash: 'sha256:draft', draft_status: 'awaiting_confirmation',
+        status: 'preview', blueprint_id: DRAFT_ID, planned_agent_id: NEW_AGENT_ID, blueprint_version: 1, blueprint_hash: 'sha256:draft', draft_status: 'awaiting_confirmation',
         blueprint: {
           name: '周报助手', primary_users: ['你'], core_outputs: ['读销售台账', '按你的格式写周报', '对比上周和去年同期'],
           boundaries: '对外发送、改动共享文件前先问你。', permission_scope: 'self', first_task_autostart: false,
@@ -406,7 +409,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
       user(1, '帮我建一个同事，以后每周一负责整理销售周报'),
       assistant(2, '好。我替它拟了一张名片，你看看：'),
       toolStep(3, 'preview_agent_blueprint', {}, { durationMs: 800, result: JSON.stringify({
-        status: 'preview', blueprint_id: DRAFT_ID, blueprint_version: 1, blueprint_hash: 'sha256:draft', draft_status: 'awaiting_confirmation',
+        status: 'preview', blueprint_id: DRAFT_ID, planned_agent_id: NEW_AGENT_ID, blueprint_version: 1, blueprint_hash: 'sha256:draft', draft_status: 'awaiting_confirmation',
         blueprint: {
           name: '周报助手', primary_users: ['你'], core_outputs: ['读销售台账', '按你的格式写周报', '对比上周和去年同期'],
           boundaries: '对外发送、改动共享文件前先问你。', permission_scope: 'self', first_task_autostart: false,
@@ -424,9 +427,15 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     transcript: [nativeUser(1, '在公司广场发个帖子：本周销售周报已经发到销售群'), ...nativeToolCall(2, 'plaza_list_posts', 'success'),
       ...nativePermission(5)],
   },
+  // v3 w3 (ask, r2): no plaza_create_post tool result is present here; the approved record states the decision (已同意发出), not an unverified post outcome.
   'approve-native-done': {
     transcript: [nativeUser(1, '在公司广场发个帖子：本周销售周报已经发到销售群'), ...nativeToolCall(2, 'plaza_list_posts', 'success'),
       ...nativePermission(5, 'allow_once'), nativeRunCompleted(7)],
+  },
+  // v3 w3 (ask): the same run when the member chose 先别发: the decision event carries only the decision (session_tool_runtime.py).
+  'approve-native-denied': {
+    transcript: [nativeUser(1, '在公司广场发个帖子：本周销售周报已经发到销售群'), ...nativeToolCall(2, 'plaza_list_posts', 'success'),
+      ...nativePermission(5, 'deny'), nativeRunCompleted(7)],
   },
   'hire-first': {
     transcript: [
@@ -517,9 +526,32 @@ export async function mockCards(page: Page, scenario: Scenario): Promise<CardsHa
     if (method === 'GET' && /\/hr-creation-drafts\//.test(path) && scenario.draft) {
       const done = scenario.draft === 'completed';
       return fulfillJson(route, {
-        blueprint_id: DRAFT_ID, blueprint_version: 1, draft_status: scenario.draft, creation_state: done ? 'created' : undefined,
+        blueprint_id: DRAFT_ID, planned_agent_id: NEW_AGENT_ID, blueprint_version: 1, draft_status: scenario.draft, creation_state: done ? 'created' : undefined,
         created_agent_id: done ? NEW_AGENT_ID : null, blueprint: {}, provisioning_steps: [],
       });
+    }
+
+    // v3 w3 (ask, item 3): after creation, the roster row for 周报助手 carries the created colleague's real id (NEW_AGENT_ID).
+    if (method === 'GET' && /^\/api\/agents\/?$/.test(path) && scenario.draft === 'completed') {
+      return fulfillJson(route, COLLEAGUES.map((colleague, index) => ({
+        tenant_id: 't-lab-0000-0000-0000-000000000001',
+        id: index === 1 ? NEW_AGENT_ID : colleague.id,
+        name: colleague.name,
+        role_description: colleague.role,
+        role_revision: 'a'.repeat(64),
+        bio: '',
+        status: index === 1 ? 'running' : 'idle',
+        creator_id: USER_ID,
+        owner_user_id: USER_ID,
+        deactivated_at: null,
+        is_expired: false,
+        access_level: 'manage',
+        is_owner: true,
+        primary_model_id: 'model-claude',
+        model_label: 'Claude',
+        created_at: '2026-11-29T09:00:00Z',
+        updated_at: '2026-11-29T09:00:00Z',
+      })));
     }
 
     // Files: the canvas, its versions and the original.

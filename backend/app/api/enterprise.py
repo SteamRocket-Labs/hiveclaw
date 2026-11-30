@@ -876,7 +876,7 @@ async def list_approvals(
 
     out = []
     for a in approvals:
-        from app.services.approval_service import _can_resolve_agent_approval, can_resolve_approval
+        from app.services.approval_service import _can_resolve_agent_approval, approval_is_waiting, can_resolve_approval
         from app.services.session_approval import session_approval_projection
 
         agent = await db.get(Agent, a.agent_id, populate_existing=True)
@@ -892,6 +892,8 @@ async def list_approvals(
         else:
             continue
         d.agent_name = agent_names.get(a.agent_id)
+        # The row itself, not d: the team-lead projection carries neither expires_at nor consumed_at.
+        d.expired = d.status == "pending" and not approval_is_waiting(a)
         out.append(d)
     return out
 

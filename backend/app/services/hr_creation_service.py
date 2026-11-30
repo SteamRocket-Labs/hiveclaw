@@ -43,6 +43,12 @@ def canonical_hr_blueprint_hash(blueprint: dict[str, Any]) -> str:
     return f"bp_{canonical_hr_blueprint_payload_hash(blueprint)[:24]}"
 
 
+def planned_hr_agent_id(draft_id: uuid.UUID | str) -> uuid.UUID:
+    """Deterministic agent UUID assigned when an HR creation draft is provisioned."""
+    normalized = draft_id if isinstance(draft_id, uuid.UUID) else uuid.UUID(str(draft_id))
+    return uuid.uuid5(uuid.NAMESPACE_URL, f"hive://hr-creation/{normalized}")
+
+
 def creation_request_evidence(draft: HrCreationDraft) -> dict[str, Any] | None:
     """Return bound request data; this alone never authorizes provisioning."""
     evidence = (draft.preview_json or {}).get("creation_authorization")
@@ -790,6 +796,7 @@ def hr_creation_draft_payload(
         ),
         "confirmed_by_user_id": str(draft.confirmed_by_user_id) if draft.confirmed_by_user_id else None,
         "confirmed_at": draft.confirmed_at.isoformat() if draft.confirmed_at else None,
+        "planned_agent_id": str(planned_hr_agent_id(draft.id)),
         "created_agent_id": str(draft.created_agent_id) if draft.created_agent_id else None,
         "provisioning_task_id": str(draft.provisioning_task_id) if draft.provisioning_task_id else None,
         "provisioning": dict(draft.provisioning_json or {}),

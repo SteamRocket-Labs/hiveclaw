@@ -4,9 +4,11 @@ import { useTranslation } from 'react-i18next';
 import { teamTasksApi, type SharedTeamTask, type TaskResponsibilityChange } from '../../api/domains/teamTasks';
 import { chatApi } from '../../api/domains/chat';
 import { ApiError } from '../../api/core/errors';
+import { useSharedAssistantName } from '../assistant/assistantScope';
 
 export default function TeamBusinessTasks({ teamId, scopeKey }: { teamId: string; scopeKey: string }) {
   const { t } = useTranslation();
+  const assistantName = useSharedAssistantName();
   const statusLabels: Record<string, string> = {
     pending: t('agent.businessTasks.status.pending', 'Queued'), doing: t('agent.businessTasks.status.doing', 'Running'),
     done: t('agent.businessTasks.status.done', 'Completed'), blocked: t('agent.businessTasks.status.blocked', 'Blocked'),
@@ -69,7 +71,7 @@ export default function TeamBusinessTasks({ teamId, scopeKey }: { teamId: string
     {query.isLoading && <p>{t('common.loading', 'Loading...')}</p>}
     {!query.isError && query.data?.tasks.map((task) => <article key={task.id} className="card card-pad-sm">
       <strong>{task.title}</strong><p>{task.description}</p>
-      <p>{task.agent_name} · {statusLabels[task.status]}</p>
+      <p>{assistantName(task.agent_name, task.agent_id)} · {statusLabels[task.status]}</p>
       <p>{t('teamTasks.responsibility', 'Responsible: {{name}} · Created by {{creator}}', { name: task.responsible_name, creator: task.created_by_name })}</p>
       <button type="button" className="btn btn-ghost" disabled={openWork.isPending || !task.work_context} onClick={() => { setWorkReview(task); openWork.reset(); }}>{t('teamTasks.myWork', 'Open my own work')}</button>
       {task.can_handover && <button type="button" className="btn btn-ghost" onClick={() => { setReview(task); command.current = null; handover.reset(); }}>{t('teamTasks.handover', 'Hand over responsibility')}</button>}

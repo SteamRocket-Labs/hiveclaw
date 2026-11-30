@@ -53,7 +53,8 @@ it('B8-r2 keeps the complete approval arguments exact and approves the untouched
   // equal the exact proposed arguments, not merely retain the same values.
   expect(display.textContent).toBe(JSON.stringify(args, null, 2));
   expect(JSON.parse(display.textContent!)).toEqual(args);
-  fireEvent.click(screen.getByRole('button', { name: '本次允许' }));
+  // v3 w3 (ask): a tool with no named action gets the neutral choice 同意这一步 (was 本次允许).
+  fireEvent.click(screen.getByRole('button', { name: '同意这一步' }));
   await waitFor(() => expect(resolve).toHaveBeenCalledExactlyOnceWith(request, 'allow_once'));
   expect(JSON.stringify(request)).toBe(original);
 });
@@ -91,9 +92,13 @@ it.each(['deactivate', 'end tracking'])('B8 identifies the owner-localized assis
   adminList();
   const names = await screen.findAllByText('张三的助理');
   const row = names.map(name => name.closest('tr')).find(Boolean)!;
-  fireEvent.click(action === 'deactivate'
-    ? within(row).getByRole('button', { name: '停用' })
-    : screen.getByRole('button', { name: '结束已停用请求人的任务跟踪' }));
+  if (action === 'deactivate') {
+    // v3 w3: row management actions moved into the per-row More menu (role="menuitem") so the 1440 table never clips actions
+    fireEvent.click(within(row).getByRole('button', { name: '更多' }));
+    fireEvent.click(within(row).getByRole('menuitem', { name: '停用' }));
+  } else {
+    fireEvent.click(screen.getByRole('button', { name: '结束已停用请求人的任务跟踪' }));
+  }
   await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
   expect(mocks.confirm.mock.calls[0][0].message).toContain('张三的助理');
   expect(mocks.confirm.mock.calls[0][0].message).not.toContain('My Assistant');

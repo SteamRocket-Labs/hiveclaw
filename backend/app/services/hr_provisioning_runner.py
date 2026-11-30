@@ -180,6 +180,7 @@ async def run_hr_provisioning(request: ToolExecutionRequest, *, support: Any) ->
         load_hr_creation_draft,
         mark_hr_creation_completed_record,
         mark_hr_creation_failed_record,
+        planned_hr_agent_id,
         release_hr_creation_claim_record,
         renew_hr_creation_claim_record,
         transition_hr_provisioning_step_record,
@@ -465,7 +466,7 @@ async def run_hr_provisioning(request: ToolExecutionRequest, *, support: Any) ->
                     status="running",
                     receipt={"deterministic_agent_id": True},
                 )
-                deterministic_agent_id = uuid.uuid5(uuid.NAMESPACE_URL, f"hive://hr-creation/{draft.id}")
+                deterministic_agent_id = planned_hr_agent_id(draft.id)
                 agent = Agent(
                     id=deterministic_agent_id,
                     name=name,

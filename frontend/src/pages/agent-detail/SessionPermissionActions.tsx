@@ -1,5 +1,6 @@
 import React from 'react';
 import type { SessionPermissionRequest } from './chatRuntime';
+import { approvalDecisionWords } from '../session-workbench/approvalActionPresentation';
 
 import './v3Cards.css';
 
@@ -51,10 +52,13 @@ export default function SessionPermissionActions({
     }
   };
   if (readOnly) return <p role="status">{t('agent.chat.permission.waitingForRequester', 'Waiting for the original requester to decide.')}</p>;
+  const words = approvalDecisionWords(permissionRequest, t);
+  // A delete tool is once only even when an older request does not say so: the second choice would read the same as the first.
   const allowSession =
     permissionRequest.allow_session_allowed !== false
     && permissionRequest.risk_class !== 'destructive_delete'
-    && permissionRequest.confirmation_kind !== 'destructive_once';
+    && permissionRequest.confirmation_kind !== 'destructive_once'
+    && Boolean(words.allowSession);
   return (
     <>
       {showArgumentDetails && permissionRequest.arguments && (
@@ -73,7 +77,7 @@ export default function SessionPermissionActions({
           disabled={applying || !onResolveSessionPermission}
           onClick={() => void resolve('allow_once')}
         >
-          {t('agent.chat.permission.allowOnce', 'Allow once')}
+          {words.allow}
         </button>
         {allowSession && (
           <button
@@ -82,7 +86,7 @@ export default function SessionPermissionActions({
             disabled={applying || !onResolveSessionPermission}
             onClick={() => void resolve('allow_session')}
           >
-            {t('agent.chat.permission.allowSession', 'Allow for this session')}
+            {words.allowSession}
           </button>
         )}
         <button
@@ -91,7 +95,7 @@ export default function SessionPermissionActions({
           disabled={applying || !onResolveSessionPermission}
           onClick={() => void resolve('deny')}
         >
-          {t('agent.chat.permission.deny', 'Deny')}
+          {words.deny}
         </button>
       </div>
       {applying && <p role="status">{t('agent.chat.permission.applying', 'Applying decision…')}</p>}

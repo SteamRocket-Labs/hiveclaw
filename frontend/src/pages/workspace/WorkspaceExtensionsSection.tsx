@@ -19,7 +19,7 @@ type WorkspaceExtensionsSectionProps = {
 };
 
 type PrimaryConnectionTab = 'mcp' | 'catalog' | 'skills' | 'chat' | 'more';
-type MoreSubview = 'assets' | 'subagents' | 'factors';
+type MoreSubview = 'assets' | 'sources' | 'subagents' | 'factors';
 type WorkspaceExtensionSubview = Exclude<PrimaryConnectionTab, 'more'> | MoreSubview;
 
 const VALID_SUBVIEWS = new Set<string>([
@@ -28,12 +28,13 @@ const VALID_SUBVIEWS = new Set<string>([
   'skills',
   'chat',
   'assets',
+  'sources',
   'subagents',
   'factors',
 ]);
 
 function isMoreSubview(view: WorkspaceExtensionSubview): view is MoreSubview {
-  return view === 'assets' || view === 'subagents' || view === 'factors';
+  return view === 'assets' || view === 'sources' || view === 'subagents' || view === 'factors';
 }
 
 function resolveInitialSubview(raw: string | null): WorkspaceExtensionSubview {
@@ -79,6 +80,7 @@ export default function WorkspaceExtensionsSection({ selectedTenantId }: Workspa
 
   const moreTabs: Array<{ value: MoreSubview; label: string }> = [
     { value: 'assets', label: t('v3Admin.connections.moreAssets', 'AI Assets') },
+    { value: 'sources', label: t('v3Admin.connections.moreSources', 'Sources & catalog') },
     { value: 'subagents', label: t('v3Admin.connections.moreSubagents', 'Sub-agents') },
     { value: 'factors', label: t('v3Admin.connections.moreFactors', 'Factor Intake') },
   ];
@@ -136,7 +138,7 @@ export default function WorkspaceExtensionsSection({ selectedTenantId }: Workspa
         {activeSubview === 'catalog' && (
           <div className="v3a-sec" data-testid="workspace-extensions-catalog-view">
             <p className="v3a-meta">{t('v3Admin.connections.pendingIntro', 'Member connection requests and imported skills/extensions require your approval before use.')}</p>
-            <WorkspaceExtensionCatalogSection />
+            <WorkspaceExtensionCatalogSection view="pending" selectedTenantId={selectedTenantId} />
           </div>
         )}
 
@@ -156,6 +158,12 @@ export default function WorkspaceExtensionsSection({ selectedTenantId }: Workspa
         {activeSubview === 'assets' && (
           <div data-testid="workspace-extensions-assets-view">
             <WorkspaceAIAssetsSection selectedTenantId={selectedTenantId} />
+          </div>
+        )}
+
+        {activeSubview === 'sources' && (
+          <div className="v3a-sec" data-testid="workspace-extensions-sources-view">
+            <WorkspaceExtensionCatalogSection view="sources" />
           </div>
         )}
 

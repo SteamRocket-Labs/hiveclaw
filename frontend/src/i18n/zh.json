@@ -144,11 +144,6 @@
       "evidenceRefs": "证据引用",
       "details": "详情",
       "approvalActions": "审批操作",
-      "permissionDecision": {
-        "allowOnce": "已允许 · 本次",
-        "allowSession": "已允许 · 本会话",
-        "deny": "已拒绝"
-      },
       "retryTurn": "重试本轮",
       "failure": {
         "deliveryUnknown": "这次请求没有确认完成。",
@@ -164,7 +159,8 @@
         "emptySearchSummaryFailed": "已停止继续搜索，但没能整理出答复。你可以让我根据目前的结果直接作答。",
         "refusedResult": "这份结果这次没法安全读取，我没能继续。你可以让我重新安排这项工作。",
         "terminalTaskRead": "同事那边的任务已经结束且没有成功，我没有再重复查询。你可以让我重新安排这项工作。",
-        "runningTaskRead": "同事正在处理，结果回来后会在这里继续。"
+        "runningTaskRead": "同事正在处理，结果回来后会在这里继续。",
+        "resultNotChecked": "这次任务的结果还没有核对完。"
       },
       "permissionNeeded": "需要你确认：{{tool}}。",
       "thisTool": "该工具",
@@ -930,9 +926,14 @@
     "failed": "执行失败",
     "needs_reconciliation": "需要管理员处理",
     "needs_reapproval": "需要重新审批",
+    "expired": "已过期",
     "unknown": "状态不可用"
   },
   "approvalRequest": {
+    "fold": "详情",
+    "onComputer": "已配对的电脑「{{name}}」",
+    "unknownColleague": "一位同事",
+    "askAgain": "这条已过确认时限。现在确认不会马上执行，{{name}}会再来请你确认一次。",
     "reviewer": "团队审批人",
     "chooseReviewer": "选择一位团队负责人",
     "authorizeReviewer": "授权处理本次审批",
@@ -948,6 +949,9 @@
       "path": "文件",
       "command": "命令",
       "attachments": "附件数"
+    },
+    "reasons": {
+      "localAgentOwnerApproval": "这项工作会交给一台已配对的电脑去做，确认后才会开始。"
     }
   },
   "approvalContinuation": {
@@ -3261,6 +3265,8 @@
       "save": "保存",
       "saving": "保存中...",
       "saved": "已保存",
+      "saveFailed": "保存设置失败，请重试。",
+      "saveForbidden": "没有权限保存这项修改。",
       "sessionPermissionDefault": {
         "title": "新对话默认模式",
         "description": "选择这个员工开启新对话时默认使用的权限模式。",
@@ -4352,21 +4358,19 @@
       "aiAssetsAllStates": "全部状态",
       "aiAssetsEmpty": "当前租户暂无 AI 资产",
       "aiAssetsSelect": "选择资产以检查证据与版本",
-      "catalogLoadFailed": "插件目录加载失败",
+      "catalogLoadFailed": "外部扩展信息加载失败",
       "reviewApproved": "审核已通过",
       "reviewApproveFailed": "审核通过失败",
       "reviewRejected": "审核已拒绝",
       "reviewRejectFailed": "审核拒绝失败",
-      "snapshotRevoked": "快照已撤销",
-      "snapshotRevokeFailed": "快照撤销失败",
-      "catalogAvailable": "可用",
-      "reviewQueue": "审核队列",
-      "approvedCatalog": "已审批目录",
-      "catalogEmpty": "还没有发布已审批的外部插件。",
-      "pendingReviews": "待审核",
-      "noPendingReviews": "暂无等待审核的外部能力。",
-      "marketplaceSources": "能力来源",
-      "marketplaceEntries": "可选能力",
+      "snapshotRevoked": "已撤销批准",
+      "snapshotRevokeFailed": "撤销批准失败",
+      "approvedCatalog": "已批准的扩展",
+      "catalogEmpty": "还没有已批准的外部扩展。",
+      "noPendingReviews": "目前没有等待你审核的申请。",
+      "pendingLoadFailed": "待审核列表暂时加载失败，请重试。",
+      "marketplaceSources": "外部来源",
+      "marketplaceEntries": "可导入的扩展",
       "marketplaceSourceNamePlaceholder": "来源名称",
       "marketplaceSourceType": "来源类型",
       "marketplaceSourceTypeManual": "手动",
@@ -4397,36 +4401,64 @@
         "subagent": "协作助手",
         "hook": "自动检查",
         "mcp_server": "外部服务连接",
-        "other": "其他外部能力"
+        "other": "其他扩展"
       },
-      "marketplaceSourceUriPlaceholder": "manual://workspace",
+      "marketplaceSourceUriPlaceholder": "来源地址",
       "marketplaceSourceConfigPlaceholder": "来源清单内容（高级）",
       "marketplaceSourceRequired": "来源名称和地址不能为空",
       "marketplaceSourceConfigInvalid": "来源清单格式不正确",
-      "marketplaceSourceCreated": "能力来源已添加",
-      "marketplaceSourceCreateFailed": "能力来源添加失败",
-      "marketplaceSourceSynced": "能力来源已同步",
-      "marketplaceSourceSyncFailed": "能力来源同步失败",
+      "marketplaceSourceCreated": "外部来源已添加",
+      "marketplaceSourceCreateFailed": "外部来源添加失败",
+      "marketplaceSourceSynced": "外部来源已同步",
+      "marketplaceSourceSyncFailed": "外部来源同步失败",
       "marketplaceEntrySubmitted": "已提交审核",
       "marketplaceEntrySubmitFailed": "提交审核失败",
-      "noMarketplaceSources": "还没有配置能力来源。",
-      "noMarketplaceEntries": "已配置的来源还没有同步出可选能力。",
-      "legacyMigrationTitle": "旧插件迁移演练",
+      "noMarketplaceSources": "还没有添加外部来源。",
+      "noMarketplaceEntries": "还没有从外部来源同步到可导入的扩展。",
+      "manualSourceAddress": "手动配置",
+      "addressDetails": "详情",
+      "hideDetails": "收起",
+      "collapse": "收起",
+      "reviewSourceFrom": "来自 {{host}}",
+      "componentCounts": {
+        "skill": "{{count}} 个技能",
+        "skill_one": "{{count}} 个技能",
+        "skill_other": "{{count}} 个技能",
+        "hook": "{{count}} 个自动检查",
+        "hook_one": "{{count}} 个自动检查",
+        "hook_other": "{{count}} 个自动检查",
+        "mcp_server": "{{count}} 个外部服务连接",
+        "mcp_server_one": "{{count}} 个外部服务连接",
+        "mcp_server_other": "{{count}} 个外部服务连接",
+        "slash_command": "{{count}} 个快捷指令",
+        "slash_command_one": "{{count}} 个快捷指令",
+        "slash_command_other": "{{count}} 个快捷指令",
+        "subagent": "{{count}} 个协作助手",
+        "subagent_one": "{{count}} 个协作助手",
+        "subagent_other": "{{count}} 个协作助手",
+        "other": "{{count}} 项扩展",
+        "other_one": "{{count}} 项扩展",
+        "other_other": "{{count}} 项扩展"
+      },
+      "reviewHasAutoCheck": "含自动检查，需单独确认",
+      "legacyMigrationTitle": "旧版插件迁移检查",
       "legacyMigrationMode": "仅用于迁移",
-      "legacyMigrationBlocksEntrypoint": "已停止新增入口",
+      "legacyMigrationBlocksEntrypoint": "已停止新增旧插件",
       "legacyMigrationReadOnly": "仅供查看",
-      "legacyPlugins": "插件",
-      "legacyAssignments": "分配",
-      "legacyEnabledAssignments": "已启用",
-      "legacyRuntimeWrites": "待改动的运行配置",
-      "legacyMigrationDryRunComplete": "旧插件迁移演练已完成",
-      "legacyMigrationDryRunFailed": "旧插件迁移演练失败",
-      "runDryRun": "运行演练",
+      "legacyMigrationAllClear": "没有需要迁移的旧插件，已停止新增。",
+      "legacyMigrationDetails": "查看检查与操作",
+      "legacyPlugins": "旧插件",
+      "legacyAssignments": "已分配",
+      "legacyEnabledAssignments": "仍在启用",
+      "legacyRuntimeWrites": "待改动配置",
+      "legacyMigrationDryRunComplete": "旧版插件迁移检查已完成",
+      "legacyMigrationDryRunFailed": "旧版插件迁移检查失败",
+      "runDryRun": "重新检查",
       "addSource": "添加来源",
       "createSource": "保存来源",
       "syncSource": "同步",
       "submitReview": "提交审核",
-      "reviewLinked": "已关联审核",
+      "reviewLinked": "已提交审核",
       "factorIntake": "能力因子入库",
       "factorLoadFailed": "能力因子入库加载失败",
       "noFactors": "还没有捕获能力因子。",
@@ -7092,7 +7124,7 @@
         "identitySaveFailed": "保存失败，请重试。",
         "model": "模型",
         "modelManageDesc": "从公司已启用的模型里选择，或跟随公司默认。",
-        "modelReadonlyDesc": "需要这位同事的管理权限才能换。",
+        "modelReadonlyDesc": "公司管理员给它选的。想换，跟管理员说一声。",
         "modelSaveFailed": "更换模型失败，请重试。",
         "modelUnset": "使用公司默认模型",
         "adminSet": "管理员设",
@@ -7116,8 +7148,8 @@
         "toolsCount": "{{count}} 项能力",
         "handoff": "能交给谁",
         "handoffDesc": "遇到不归它管的事，它会交给这些同事；结果回到你们的对话里。",
-        "manageSubagents": "管理子代理",
-        "noHandoff": "还没有配置可交接的子代理。",
+        "adjustHandoff": "调整",
+        "noHandoff": "还没有设置可以交接的同事。",
         "workspace": "工作区",
         "workspaceFiles": "它的文件",
         "workspaceCount": "{{count}} 个文件或目录",
@@ -7277,6 +7309,7 @@
       "statusHandover": "交接中",
       "changeModel": "换模型",
       "viewConversations": "查看对话",
+      "moreActions": "更多",
       "conversationsAuditNote": "“查看对话”会列出这位同事和每个人的对话，查看会记进审计日志。",
       "changeModelTitle": "更换数字员工模型",
       "changeModelDesc": "为这位数字员工指定使用的模型；负责人也可以在同事设置里切换。",
@@ -7324,6 +7357,7 @@
       "tabChat": "聊天软件",
       "tabMore": "更多",
       "moreAssets": "AI 资产",
+      "moreSources": "外部来源与目录",
       "moreSubagents": "子代理",
       "moreFactors": "因子接入",
       "pendingIntro": "成员申请的连接、从外面导入的技能和扩展包，你批了才能用。",
@@ -7472,7 +7506,14 @@
       "searches_other": "搜了 {{count}} 次网页",
       "commands": "跑了 {{count}} 条命令",
       "commands_one": "跑了 {{count}} 条命令",
-      "commands_other": "跑了 {{count}} 条命令"
+      "commands_other": "跑了 {{count}} 条命令",
+      "plazaRead": "看了广场的帖子",
+      "plazaPosts": "发了 {{count}} 条帖子",
+      "plazaPosts_one": "发了 {{count}} 条帖子",
+      "plazaPosts_other": "发了 {{count}} 条帖子",
+      "steps": "做了 {{count}} 步",
+      "steps_one": "做了 {{count}} 步",
+      "steps_other": "做了 {{count}} 步"
     },
     "live": {
       "doing": "正在{{what}}",
@@ -7500,7 +7541,8 @@
         "check_other": "核对了 {{count}} 份文件",
         "withNames": "{{what}}：{{names}}",
         "separator": "、",
-        "andMore": "{{names}} 等"
+        "andMore": "{{names}} 等",
+        "times": "{{what}}（{{times}} 次）"
       }
     },
     "stuck": {
@@ -7523,7 +7565,11 @@
       "versionLabel": "第 {{number}} 版 · {{time}}",
       "delivered": "本次交付",
       "original": "原件",
-      "versionFailed": "这一版打不开。"
+      "versionFailed": "这一版打不开。",
+      "versionSourceGone": "这一版用到的资料已被移除、撤回或改动过，或你已没有权限再看，所以打不开。",
+      "versionFileGone": "这个文件已经不在了，所以这一版打不开。",
+      "versionNoAccess": "你已没有权限再看这个文件，所以这一版打不开。",
+      "versionMissing": "这一版的存档找不到了，或已不完整，所以打不开。"
     },
     "approval": {
       "why": "为什么问你：按当前的权限设置，这一步要先问你。",
@@ -7533,8 +7579,68 @@
       "approvedAt": "批准于 {{time}}",
       "declinedAt": "拒绝于 {{time}}",
       "scopeOnce": "只允许了这一次，下一次还会再问你。",
-      "scopeSession": "本次对话里，同类的步骤不会再问你。",
-      "scopeDeny": "没有执行，也没有改动任何东西。"
+      "scopeSession": "本次对话里，同样的这一步不会再问你。",
+      "scopeDeny": "没有执行，也没有改动任何东西。",
+      "scopeExpired": "超时未处理，没有执行，也没有改动任何东西。",
+      "expired": "没有处理 · 已过期",
+      "youChose": "你选了{{choice}}",
+      "words": {
+        "plazaPost": {
+          "allow": "发出",
+          "allowSession": "发出，这次对话里同样的帖子不再问我",
+          "deny": "先别发",
+          "done": "已同意发出",
+          "notDone": "没有发"
+        },
+        "plazaComment": {
+          "allow": "发出评论",
+          "allowSession": "发出，这次对话里同样的评论不再问我",
+          "deny": "先别发",
+          "done": "已同意发出",
+          "notDone": "没有发"
+        },
+        "email": {
+          "allow": "发出邮件",
+          "allowSession": "发出，这次对话里同样的邮件不再问我",
+          "deny": "先别发",
+          "done": "已同意发送",
+          "notDone": "没有发"
+        },
+        "message": {
+          "allow": "发出消息",
+          "allowSession": "发出，这次对话里同样的消息不再问我",
+          "deny": "先别发",
+          "done": "已同意发送",
+          "notDone": "没有发"
+        },
+        "writeFile": {
+          "allow": "改动文件",
+          "allowSession": "改动，这次对话里同样的改动不再问我",
+          "deny": "先别改",
+          "done": "已同意改动",
+          "notDone": "没有改"
+        },
+        "runCommand": {
+          "allow": "运行",
+          "allowSession": "运行，这次对话里同样的命令不再问我",
+          "deny": "先别运行",
+          "done": "已同意运行",
+          "notDone": "没有运行"
+        },
+        "delete": {
+          "allow": "删除",
+          "deny": "先别删",
+          "done": "已同意删除",
+          "notDone": "没有删"
+        },
+        "neutral": {
+          "allow": "同意这一步",
+          "allowSession": "同意，这次对话里同样的这一步不再问我",
+          "deny": "先别做",
+          "done": "已同意这一步",
+          "notDone": "没有做"
+        }
+      }
     },
     "record": {
       "title": "详细记录",

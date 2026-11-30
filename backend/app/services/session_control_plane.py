@@ -441,6 +441,11 @@ def _runtime_task_runtime_row(task: RuntimeTask, *, runtime_kind: str | None = N
         row["user_blocker"] = user_blocker
     if metadata.get("subagent_type"):
         row["subagent_type"] = metadata.get("subagent_type")
+    # v3 w3: a delegation stores the colleague's name on the task column, not in metadata_json, so `label` falls back to the
+    # task type. Send the name as its own field (the label has other readers).
+    child_agent_name = str(getattr(task, "child_agent_name", None) or "").strip()
+    if child_agent_name:
+        row["child_agent_name"] = child_agent_name
     if is_subagent_row:
         return_contract = subagent_return_contract_from_metadata(
             metadata,

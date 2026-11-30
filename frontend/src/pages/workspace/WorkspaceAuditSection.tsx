@@ -5,6 +5,7 @@ import { IconDownload } from '@tabler/icons-react';
 
 import { enterpriseApi, type AuditLog } from '../../api/domains/enterprise';
 import { usersApi } from '../../api/domains/users';
+import { useSharedAssistantName } from '../assistant/assistantScope';
 
 interface WorkspaceAuditSectionProps {
   selectedTenantId: string;
@@ -89,6 +90,8 @@ export default function WorkspaceAuditSection({ selectedTenantId }: WorkspaceAud
     queryKey: ['users', selectedTenantId, 'audit-display'],
     queryFn: () => usersApi.list(selectedTenantId || undefined),
   });
+
+  const assistantName = useSharedAssistantName(selectedTenantId || undefined);
 
   const userName = (id: unknown) => users.find((user) => user.id === id)?.display_name
     || users.find((user) => user.id === id)?.email || t('enterprise.audit.unknownMember', 'Unknown member');
@@ -248,7 +251,7 @@ export default function WorkspaceAuditSection({ selectedTenantId }: WorkspaceAud
 
   // Names the page already has for digital employees, from the rows that carry agent_name.
   const employeeNames = new Map<string, string>();
-  for (const log of auditLogs) if (log.agent_id && log.agent_name) employeeNames.set(log.agent_id, log.agent_name);
+  for (const log of auditLogs) if (log.agent_id && log.agent_name) employeeNames.set(log.agent_id, assistantName(log.agent_name, log.agent_id));
 
   const filteredAuditLogs = combinedAuditLogs.filter((log) => {
     const isBackground = log.actor_type === 'system'
@@ -279,7 +282,7 @@ export default function WorkspaceAuditSection({ selectedTenantId }: WorkspaceAud
         ? t('enterprise.audit.systemActor', 'System')
         : t('enterprise.audit.actor', 'By {{name}}', { name: userName(log.user_id) });
     // An employee that acted itself is already named in the actor line; the second line is for rows about an employee.
-    const employee = log.agent_id && !byEmployee ? (log.agent_name || t('enterprise.audit.unknownEmployee', 'Unknown digital employee')) : '';
+    const employee = log.agent_id && !byEmployee ? (log.agent_name ? assistantName(log.agent_name, log.agent_id) : t('enterprise.audit.unknownEmployee', 'Unknown digital employee')) : '';
     let detailText = '';
     if (log.action === 'user:offboarded') {
       detailText = alreadyInactive

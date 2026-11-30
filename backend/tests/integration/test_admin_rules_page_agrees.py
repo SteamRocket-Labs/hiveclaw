@@ -11,6 +11,7 @@ from app.core.security import create_access_token
 from app.core.tenant_middleware import TenantMiddleware
 from app.models.audit import ApprovalRequest
 from app.models.user import User
+from app.services.command_escalation_service import build_command_escalation_request
 from tests.services.test_session_input_control_v2 import _seed_session
 
 # What _request_message_approval (local_agent_channel_service.py) writes for a paired computer's work.
@@ -85,3 +86,55 @@ async def test_nav_number_equals_the_rows_the_page_offers_buttons_for(
     # The paired computer row carries the code the page turns into a Chinese sentence.
     local = next(r for r in rows if r["id"] in waiting_ids and r["action_type"] == "local_agent.execute")
     assert local["details"]["reason_code"] == "local_agent_owner_approval"
+
+
+
+def _page_app(app_user_sessionmaker, monkeypatch):
+    monkeypatch.setattr("app.database.async_session", app_user_sessionmaker)
+    app = FastAPI()
+    app.add_middleware(TenantMiddleware)
+    app.include_router(admin.router, prefix="/api")
+    app.include_router(enterprise.router, prefix="/api")
+    return app
+
+
+def _escalation_row(company, bot, requester, **kwargs):
+    """A command escalation exactly as request_command_escalation stores it: tool run_command, the builder's details."""
+    action_type, details = build_command_escalation_request("ls -la", "list the folder", requested_by=requester, session_id="s1")
+    return ApprovalRequest(id=uuid4(), tenant_id=company, agent_id=bot, action_type=action_type, details=details,
+        tool_name="run_command", status="pending", **kwargs)
+
+
+async def test_a_tool_row_past_its_deadline_is_still_waiting(owner_sessionmaker, app_user_sessionmaker, monkeypatch):
+    # v3 w3: resolve_approval keeps a tool row under 7 days out of auto-rejection (拒绝 tells the conversation, 确认 makes the
+    # assistant ask again), so a decision on it is still honoured: it is counted and offered like a fresh row.
+    tenant, user, agent, _, _ = await _seed_session(owner_sessionmaker)
+    now = datetime.now(timezone.utc)
+    async with owner_sessionmaker() as db:
+        (await db.get(User, user)).role = "org_admin"
+        late_tool = _escalation_row(tenant, agent, user, created_at=now - timedelta(minutes=45), expires_at=now - timedelta(minutes=15))
+        old_tool = _escalation_row(tenant, agent, user, created_at=now - timedelta(days=8), expires_at=now - timedelta(days=8) + timedelta(minutes=30))
+        late_plain = ApprovalRequest(id=uuid4(), tenant_id=tenant, agent_id=agent, action_type="review", status="pending", details={},
+            created_at=now - timedelta(minutes=45), expires_at=now - timedelta(minutes=15))
+        db.add_all([late_tool, old_tool, late_plain])
+        await db.commit()
+        late_tool_id, old_tool_id, late_plain_id = str(late_tool.id), str(old_tool.id), str(late_plain.id)
+
+    app = _page_app(app_user_sessionmaker, monkeypatch)
+    headers = {"Authorization": "Bearer " + create_access_token(str(user), "org_admin", str(tenant))}
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://fixture.local") as http:
+        counts = await http.get("/api/admin/pending-counts", headers=headers)
+        page = await http.get("/api/enterprise/approvals", headers=headers)
+    assert counts.status_code == 200 and page.status_code == 200, (counts.text, page.text)
+    rows = {r["id"]: r for r in page.json()}
+
+    assert rows[late_tool_id]["expired"] is False
+    assert rows[late_tool_id]["tool_name"] == "run_command"
+    # The page needs the deadline to tell the person that confirming now makes the assistant ask again.
+    assert rows[late_tool_id]["expires_at"] is not None
+    # A tool row past the 7-day cap, and a row with no tool past its deadline, are still history.
+    assert rows[old_tool_id]["expired"] is True
+    assert rows[late_plain_id]["expired"] is True
+    offered = {i for i, r in rows.items() if r["status"] == "pending" and not r["expired"]}
+    assert offered == {late_tool_id}
+    assert counts.json()["rules"] == len(offered) == 1

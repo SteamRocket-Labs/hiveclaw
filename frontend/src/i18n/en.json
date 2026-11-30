@@ -963,6 +963,7 @@
     "fold": "Details",
     "onComputer": "Paired computer \"{{name}}\"",
     "unknownColleague": "A colleague",
+    "askAgain": "This request is past its time limit. Confirming now does not run it; {{name}} will ask you again.",
     "reviewer": "Team reviewer",
     "chooseReviewer": "Choose a team lead",
     "authorizeReviewer": "Authorize for this approval",

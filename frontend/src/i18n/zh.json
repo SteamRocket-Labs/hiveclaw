@@ -938,6 +938,7 @@
     "fold": "详情",
     "onComputer": "已配对的电脑「{{name}}」",
     "unknownColleague": "一位同事",
+    "askAgain": "这条已过确认时限。现在确认不会马上执行，{{name}}会再来请你确认一次。",
     "reviewer": "团队审批人",
     "chooseReviewer": "选择一位团队负责人",
     "authorizeReviewer": "授权处理本次审批",

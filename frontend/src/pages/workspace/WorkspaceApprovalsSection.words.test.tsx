@@ -108,3 +108,47 @@ it('v3 w3: another member\'s stored "My Assistant" reads as a neutral 助理, ne
   expect(document.body.textContent).not.toContain('My Assistant');
   client.clear();
 });
+
+// v3 w3: a command escalation is a tool row. resolve_approval keeps it out of auto-rejection past its 30 minutes, so the
+// page still offers both buttons; 确认 then makes the assistant ask again, and the card says so in one line.
+const MINUTES = 60_000;
+const lateTool = row({
+  id: 'late-tool', action_type: 'workspace.command.escalation', agent_id: 'own-assistant', agent_name: 'My Assistant',
+  tool_name: 'run_command', created_at: new Date(Date.now() - 45 * MINUTES).toISOString(),
+  expires_at: new Date(Date.now() - 15 * MINUTES).toISOString(),
+  details: { reason: '整理文件', command: 'ls workspace' },
+});
+const freshTool = row({
+  id: 'fresh-tool', action_type: 'workspace.command.escalation', agent_id: 'own-assistant', agent_name: 'My Assistant',
+  tool_name: 'run_command', expires_at: new Date(Date.now() + 25 * MINUTES).toISOString(),
+  details: { reason: '整理文件', command: 'ls workspace' },
+});
+const lateNoTool = row({
+  id: 'late-plain', action_type: 'local_agent.execute', agent_id: 'computer-1', agent_name: 'rocky-MacBook-Pro.local',
+  expired: true, expires_at: new Date(Date.now() - 15 * MINUTES).toISOString(),
+  details: { reason_code: 'local_agent_owner_approval' },
+});
+
+it('v3 w3: a tool row past its deadline that is still waiting keeps 确认 and 拒绝 and says confirming now makes the assistant ask again', async () => {
+  list.mockResolvedValue([lateTool, freshTool, lateNoTool]);
+  assistantGet.mockResolvedValue({ state: 'active', agent: { id: 'own-assistant' } });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><WorkspaceApprovalsSection selectedTenantId="company" /></QueryClientProvider>);
+  await screen.findAllByText('运行一次工作区命令');
+  await screen.findAllByText(/我的助理/);
+
+  const late = card('运行一次工作区命令', 0);
+  const buttons = Array.from(late.querySelectorAll('button')).map((button) => button.textContent);
+  expect(buttons).toEqual(expect.arrayContaining(['确认', '拒绝']));
+  expect(late.textContent).toContain('这条已过确认时限。现在确认不会马上执行，我的助理会再来请你确认一次。');
+
+  // A row still inside its deadline, and a row nobody can decide any more, get no such line.
+  const fresh = card('运行一次工作区命令', 1);
+  expect(fresh.querySelectorAll('button').length).toBe(2);
+  expect(fresh.textContent).not.toContain('会再来请你确认一次');
+  const history = card('向已连接的本地员工派发工作');
+  expect(history.querySelectorAll('button').length).toBe(0);
+  expect(history.textContent).toContain('已过期');
+  expect(history.textContent).not.toContain('会再来请你确认一次');
+  client.clear();
+});

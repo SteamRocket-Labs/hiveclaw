@@ -56,7 +56,8 @@ const EXECUTION_PRESENTATIONS: Record<string, ApprovalExecutionPresentation> = {
     tone: 'warning',
     agentClassName: 'is-pending',
   },
-  // A pending row past its deadline: GET /enterprise/approvals flags it, and nothing can approve it any more.
+  // A pending row nobody can decide any more (past the age cap, or past its deadline with no tool): GET /enterprise/approvals
+  // flags it. A tool row past its deadline is not flagged: a decision on it is still honoured.
   expired: { key: 'expired', label: 'Expired', tone: 'neutral', agentClassName: 'is-rejected' },
 };
 

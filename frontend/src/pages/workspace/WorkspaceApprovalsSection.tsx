@@ -23,6 +23,7 @@ interface WorkspaceApproval extends ApprovalRequestLike {
   created_at: string;
   status: 'pending' | 'approved' | 'rejected';
   expired?: boolean;
+  expires_at?: string | null;
   tool_name?: string | null;
   execution_status?: string | null;
   execution_receipt?: { continuation_status?: string | null } | null;
@@ -72,6 +73,11 @@ export default function WorkspaceApprovalsSection({
         const label = t(`approvalExecution.${presentation.key}`, presentation.label);
         // An expired row stays listed as history; it gets no 确认 / 拒绝, so the buttons match the nav number.
         const waiting = approval.status === 'pending' && !approval.expired;
+        const colleague = assistantName(approval.agent_name || '', approval.agent_id) || t('approvalRequest.unknownColleague', 'A colleague');
+        // A tool row past its deadline is still decided (the backend keeps it waiting), but 确认 now makes the assistant ask
+        // again instead of running it, so say so. Only a hint: the browser's clock never decides what is offered.
+        const askAgain = waiting && Boolean(approval.tool_name) && Boolean(approval.expires_at)
+          && Date.parse(approval.expires_at as string) <= Date.now();
         return <div
           key={approval.id}
           className="card"
@@ -87,8 +93,13 @@ export default function WorkspaceApprovalsSection({
               {approval.action_type === 'local_agent.execute' && approval.agent_name
                 // For this action the row's employee is the paired computer, named as in 设置 › 你的电脑.
                 ? t('approvalRequest.onComputer', 'Paired computer "{{name}}"', { name: approval.agent_name })
-                : assistantName(approval.agent_name || '', approval.agent_id) || t('approvalRequest.unknownColleague', 'A colleague')} · {new Date(approval.created_at).toLocaleString()}
+                : colleague} · {new Date(approval.created_at).toLocaleString()}
             </div>
+            {askAgain ? (
+              <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '4px' }}>
+                {t('approvalRequest.askAgain', 'This request is past its time limit. Confirming now does not run it; {{name}} will ask you again.', { name: colleague })}
+              </div>
+            ) : null}
             {continuation ? (
               <div className={`badge badge-${continuation.tone}`} style={{ marginTop: '4px' }}>
                 {t(`approvalContinuation.${continuation.reasonKey || continuation.status}`, continuation.label)}

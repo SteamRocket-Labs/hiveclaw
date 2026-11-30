@@ -32,11 +32,13 @@ MAX_APPROVAL_AGE = timedelta(days=7)
 
 
 def approval_is_waiting(approval, *, now: datetime | None = None) -> bool:
-    """Whether a decision on this approval can still be made.
+    """Whether a decision on this approval is still honoured.
 
-    The row-level twin of the `rules` count in GET /admin/pending-counts: pending, not consumed, younger than
-    MAX_APPROVAL_AGE and inside its own deadline. Nothing moves a row past these limits out of "pending", and
-    resolve_approval rejects such a row whichever button is pressed, so a surface offers 确认 / 拒绝 only while this holds.
+    The row-level twin of the `rules` count in GET /admin/pending-counts: pending, not consumed and younger than
+    MAX_APPROVAL_AGE, and, for a row with no tool, inside its own deadline. Nothing moves a row past these limits out of
+    "pending", and resolve_approval rejects such a row whichever button is pressed, so a surface offers 确认 / 拒绝 only
+    while this holds. A tool row past its deadline but inside MAX_APPROVAL_AGE still counts as waiting: resolve_approval
+    keeps it out of auto-rejection, 拒绝 tells the conversation, and 确认 makes the assistant ask again (needs_reapproval).
     """
     now = now or datetime.now(timezone.utc)
     return (
@@ -44,7 +46,7 @@ def approval_is_waiting(approval, *, now: datetime | None = None) -> bool:
         and approval.consumed_at is None
         and approval.created_at is not None
         and approval.created_at >= now - MAX_APPROVAL_AGE
-        and (approval.expires_at is None or approval.expires_at > now)
+        and (getattr(approval, "tool_name", None) is not None or approval.expires_at is None or approval.expires_at > now)
     )
 
 

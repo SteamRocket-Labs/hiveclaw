@@ -99,17 +99,20 @@ export function artifactContributorLabel(artifact: ChatArtifactPart, fallbackAge
 // What the version routes say when a stored version cannot be opened, by family so a new backend code needs no new line:
 //  source  - a source refusal or problem; the backend names them `<kind>_source_<state>` or `*_unverified`;
 //  gone    - the file itself is no longer there (opening the current file would fail the same way);
+//  access  - a refusal about access itself (`workspace_resource_forbidden`, or a 403 that gives no code): the current file is
+//            refused the same way;
 //  missing - this version's own saved copy is missing or incomplete (the existing codes, or a bare 404);
 //  unknown - anything else, including a refusal with no reason and a lost connection.
 const VERSION_SOURCE_CODE = /_source_(access_denied|revoked|changed|unavailable|authority_unavailable)$|_unverified$/;
 const VERSION_MISSING_CODES = new Set(['workspace_version_unavailable', 'workspace_file_version_unavailable']);
-export type VersionFailure = 'source' | 'gone' | 'missing' | 'unknown';
+export type VersionFailure = 'source' | 'gone' | 'access' | 'missing' | 'unknown';
 
 export function versionFailure(error: unknown): VersionFailure {
   if (!(error instanceof ApiError)) return 'unknown';
   const code = error.data && typeof error.data === 'object' ? (error.data as { code?: unknown }).code : undefined;
   if (code === 'workspace_resource_not_found') return 'gone';
   if (typeof code === 'string' && VERSION_SOURCE_CODE.test(code)) return 'source';
+  if (code === 'workspace_resource_forbidden' || (error.status === 403 && typeof code !== 'string')) return 'access';
   if (error.status === 404 || (typeof code === 'string' && VERSION_MISSING_CODES.has(code))) return 'missing';
   return 'unknown';
 }
@@ -117,6 +120,7 @@ export function versionFailure(error: unknown): VersionFailure {
 /** The plain words for a failed version, in the canvas and in a download toast; never the server's own message. */
 export function versionFailureText(failure: VersionFailure | undefined, t: (key: string, fallback: string) => string): string {
   if (failure === 'source') return t('v3Cards.canvas.versionSourceGone', 'The material this version was made from was removed, withdrawn or changed, or you no longer have access to it, so it cannot be opened.');
+  if (failure === 'access') return t('v3Cards.canvas.versionNoAccess', 'You no longer have access to this file, so this version cannot be opened.');
   if (failure === 'gone') return t('v3Cards.canvas.versionFileGone', 'This file is no longer there, so this version cannot be opened.');
   if (failure === 'missing') return t('v3Cards.canvas.versionMissing', "This version's saved copy is missing or no longer complete, so it cannot be opened.");
   return t('v3Cards.canvas.versionFailed', 'This version could not be opened.');

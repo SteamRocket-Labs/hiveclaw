@@ -7526,6 +7526,7 @@
       "versionFailed": "这一版打不开。",
       "versionSourceGone": "这一版用到的资料已被移除、撤回或改动过，或你已没有权限再看，所以打不开。",
       "versionFileGone": "这个文件已经不在了，所以这一版打不开。",
+      "versionNoAccess": "你已没有权限再看这个文件，所以这一版打不开。",
       "versionMissing": "这一版的存档找不到了，或已不完整，所以打不开。"
     },
     "approval": {

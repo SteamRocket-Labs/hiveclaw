@@ -185,9 +185,9 @@ export function ArtifactPreviewPanel({
   const versionLoading = Boolean(versionId) && versionBody?.id !== versionId;
   const versionFailed = Boolean(versionId) && versionBody?.id === versionId && versionBody.content === null;
   const versionFailedText = versionFailureText(versionBody?.failure, t);
-  // A failed version shows one Open current file (the panel's; the footer's steps aside), and none when the file is gone, since
-  // reading it or continuing from it would fail the same way.
-  const noCurrentFile = versionFailed && versionBody?.failure === 'gone';
+  // A failed version shows one Open current file (the panel's; the footer's steps aside), and none when the file is gone or
+  // access is refused, since reading it or continuing from it would fail the same way.
+  const noCurrentFile = versionFailed && (versionBody?.failure === 'gone' || versionBody?.failure === 'access');
   const failureOpensCurrent = Boolean(canOpenCurrent) && !noCurrentFile;
   const footerOpensCurrent = Boolean(canOpenCurrent) && !versionFailed;
   const openCurrent = () => { setVersionId(''); setOpenedFile(fileIdentity); setShowCurrent(true); }; // clears the selected version too

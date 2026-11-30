@@ -234,8 +234,9 @@ describe('v3 canvas version that stays shut', () => {
     expect(failed.textContent).not.toContain('The saved version is unavailable');
   });
 
+  // v3 w3 round 3: a 403 with no reason moved out of this table. It is a refusal about access itself, so it has its own family
+  // below ("says you no longer have access"): reading the current file fails the same way, so no Open current file is offered.
   it.each([
-    ['a refusal with no reason', new ApiError(403, 'No access to this agent', 'No access to this agent')],
     ['a lost connection', new ApiError(0, 'Network request failed', new TypeError('failed'))],
     ['a plain error', new Error('boom')],
   ])('keeps the plain failure line when the response gives no reason (%s)', async (_name, error) => {
@@ -282,14 +283,15 @@ describe('v3 canvas version that stays shut', () => {
     ['workspace_version_unavailable', 503, 'missing'], ['workspace_file_version_unavailable', 409, 'missing'],
     ['version_not_found', 404, 'missing'],
     ['workspace_resource_changed', 409, 'unknown'], ['workspace_storage_unavailable', 503, 'unknown'],
-    ['workspace_resource_forbidden', 403, 'unknown'], ['rate_limited', 429, 'unknown'],
+    ['workspace_resource_forbidden', 403, 'access'], // v3 w3 round 3: a refusal about access has its own family (was unknown)
+    ['rate_limited', 429, 'unknown'],
   ])('maps %s (%i) to the %s family', (code, status, family) => {
     expect(versionFailure(refusal(status, code, serverEnglish))).toBe(family);
   });
 
   it('maps a bare 404, a refusal with no code and a lost connection', () => {
     expect(versionFailure(new ApiError(404, 'File version not found', 'File version not found'))).toBe('missing');
-    expect(versionFailure(new ApiError(403, 'No access', 'No access'))).toBe('unknown');
+    expect(versionFailure(new ApiError(403, 'No access', 'No access'))).toBe('access'); // v3 w3 round 3: was unknown
     expect(versionFailure(new ApiError(0, 'Network request failed', new TypeError('failed')))).toBe('unknown');
     expect(versionFailure(new Error('boom'))).toBe('unknown');
   });
@@ -382,6 +384,7 @@ describe('v3 canvas version that stays shut', () => {
   it.each([
     ['a source refusal', refusal(403, 'content_source_access_denied', serverEnglish), 'was removed, withdrawn or changed'],
     ['a deleted file', refusal(404, 'workspace_resource_not_found', serverEnglish), 'This file is no longer there'],
+    ['an access refusal', refusal(403, 'workspace_resource_forbidden', serverEnglish), 'You no longer have access to this file'],
     ['an unlisted server error', refusal(500, 'something_new_failed', serverEnglish), 'This version could not be opened.'],
     ['a plain error', new Error(serverEnglish), 'This version could not be opened.'],
   ])('words a failed version download in plain words for %s, never the server message', async (_name, error, words) => {
@@ -441,5 +444,24 @@ describe('v3 canvas version that stays shut', () => {
     await waitFor(() => expect(screen.getByText('NEW BODY').closest('[hidden]')).toBeNull());
     expect(screen.queryByTestId('canvas-preview-failed')).toBeNull();
     expect((screen.getByRole('combobox', { name: 'Version' }) as HTMLSelectElement).value).toBe('');
+  });
+
+  it.each([
+    ['a refusal about access (workspace_resource_forbidden)', refusal(403, 'workspace_resource_forbidden', serverEnglish)],
+    ['a 403 with no reason', new ApiError(403, 'No access to this agent', 'No access to this agent')],
+  ])('says you no longer have access for %s, and offers only the way back to the delivery', async (_name, error) => {
+    const { select, failed } = await pickOlderVersion(error, report, 'NEW BODY', {},
+      { continuation: { sessionId: 'original-work', send: vi.fn() } });
+    expect(failed.textContent).toContain('You no longer have access to this file, so this version cannot be opened.');
+    expect(canvasText()).not.toContain(serverEnglish);
+    expect(canvasText()).not.toContain('No access to this agent');
+    // Reading the current file would fail the same way, and so would continuing from it.
+    expect(screen.queryAllByRole('button', { name: 'Open current file' })).toHaveLength(0);
+    expect(screen.queryByText('Continue with this file')).toBeNull();
+    fireEvent.click(within(failed).getByRole('button', { name: 'Back to delivery' }));
+    await waitFor(() => expect(screen.queryByTestId('canvas-preview-failed')).toBeNull());
+    expect(select.value).toBe('');
+    expect(screen.getAllByRole('button', { name: 'Open current file' })).toHaveLength(1);
+    expect(screen.getByText('Continue with this file')).toBeTruthy();
   });
 });

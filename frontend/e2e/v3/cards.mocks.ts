@@ -133,7 +133,9 @@ export function nativeToolCall(sequence: number, toolName: string, outcome: 'suc
     nativeEvent(sequence + 1, {
       item_id: callItem, item_kind: 'tool_call', kind: 'tool_call.completed', lifecycle: 'completed', invocation_id: invocation,
       payload_schema: 'hive.session.payload.tool_call.completed.v2',
-      payload: { invocation_id: invocation, outcome, retryable: false },
+      // The backend mirrors the typed exit code on both the settled call and its result.
+      payload: { invocation_id: invocation, outcome, retryable: false,
+        ...(extra.code_execution_result ? { code_execution_result: extra.code_execution_result } : {}) },
     }),
     nativeEvent(sequence + 2, {
       item_id: `00000000-0000-4000-d000-${String(sequence).padStart(12, '0')}`, item_kind: 'tool_result', kind: 'tool_result.completed',
@@ -155,6 +157,42 @@ export const nativeRuntimeFailure = (sequence: number): Json => nativeEvent(sequ
   payload: { status: 'failed', terminal_reason: 'timeout', failure_code: 'timeout', delivery_state: 'unknown', retryable: false,
     requires_user_decision: true },
   display: { title: 'Run failed' },
+});
+
+// The post the member is asked to approve (run 50, step 5: it appeared at 18:12 and was approved at 18:14).
+export const POST_TEXT = '本周销售周报已经发到销售群，大家有问题直接找我。\n\n数字口径和上周一致，有出入的地方我都标在文件里了。';
+export const APPROVAL_ASKED_AT = '2026-11-29T10:12:37Z';
+export const APPROVAL_DECIDED_AT = '2026-11-29T10:14:07Z';
+
+/**
+ * The permission card as a real run stores it (Session V2): the card waits at one time and the member decides at
+ * another, both on one item. Returns the waiting event, plus the decision when `decision` is given.
+ */
+export function nativePermission(sequence: number, decision?: 'allow_once' | 'deny'): Json[] {
+  const item = 'permission-native-1';
+  const waiting = nativeEvent(sequence, {
+    item_id: item, item_kind: 'tool_permission', kind: 'tool_permission.waiting', lifecycle: 'waiting',
+    payload_schema: 'hive.session.payload.tool_permission.waiting.v2', actor: { type: 'runtime' },
+    occurred_at: APPROVAL_ASKED_AT, persisted_at: APPROVAL_ASKED_AT,
+    payload: { permission_request: {
+      permission_request_id: 'perm-plaza-1', requested_by_user_id: USER_ID, session_id: SESSION_ID, tool_name: 'plaza_create_post',
+      tool_display_name: 'plaza_create_post', arguments: { content: POST_TEXT }, allow_session_allowed: true, destructive: false,
+      expires_at: '2026-12-30T10:23:00Z',
+    } },
+  });
+  if (!decision) return [waiting];
+  const lifecycle = decision === 'deny' ? 'denied' : 'completed';
+  return [waiting, nativeEvent(sequence + 1, {
+    item_id: item, item_kind: 'tool_permission', kind: `tool_permission.${lifecycle}`, lifecycle,
+    payload_schema: `hive.session.payload.tool_permission.${lifecycle}.v2`, actor: { type: 'user', id: USER_ID },
+    occurred_at: APPROVAL_DECIDED_AT, persisted_at: APPROVAL_DECIDED_AT, payload: { decision },
+  })];
+}
+
+/** The run ends (backend run.completed). */
+export const nativeRunCompleted = (sequence: number): Json => nativeEvent(sequence, {
+  item_id: `run-${sequence}`, item_kind: 'run', kind: 'run.completed', lifecycle: 'completed', scope: RUN_SCOPE,
+  actor: { type: 'runtime' }, payload_schema: 'hive.session.payload.run.completed.v2', payload: { status: 'completed' },
 });
 
 export const permissionRequest = (sequence: number): Json => ({
@@ -238,7 +276,8 @@ const WEEKLY_V4 = WEEKLY_V5.replace('8,750', '7,500').replace('45.8%', '36.4%');
 
 export type ScenarioName =
   | 'report' | 'weekly' | 'weekly-delegating' | 'approve-waiting' | 'approve-done' | 'approve-denied'
-  | 'fail' | 'hire-draft' | 'hire-done' | 'hire-first' | 'long-task';
+  | 'fail' | 'hire-draft' | 'hire-done' | 'hire-first' | 'long-task'
+  | 'hire-long' | 'hire-long-done' | 'approve-native-waiting' | 'approve-native-done' | 'report-commands';
 
 export interface Scenario {
   transcript: Json[];
@@ -260,6 +299,27 @@ const reportSteps = [
 const POST_ASK = '在公司广场发个帖子：本周销售周报已经发到销售群，大家有问题直接找我';
 // A request belongs to a run that did something first; the timeline only keeps a run cell that has a step.
 const plazaLook = (sequence: number) => toolStep(sequence, 'plaza_list_posts', { query: '最近的帖子' }, { durationMs: 8000 });
+
+// Run 50, hire-s1: the blueprint's role_description (sent as summary.mission) is the whole generated duty text,
+// and the name starts with a [E2E] tag.
+export const LONG_NAME = '[E2E] 第五十轮助手';
+export const LONG_DUTY_FIRST = '你是「[E2E] 第五十轮助手」，面向销售团队的每周销售数据整理数字员工。';
+const LONG_DUTY = `${LONG_DUTY_FIRST}职责范围：在用户已授权的数据源与数据范围内，收集、清洗并汇总每周销售数据，识别本周主线，归并同类事项，把碎片化的任务、进展、问题、数据整理成逻辑连贯的中文周报草稿与结构化汇总表。工作方式：以可回溯的事实为先，所有结论都能指回原始数据；对统计口径一致且基期数据齐全的核心指标说明同比与环比变化；发现口径不一致、数据缺失或异常波动时先向你说明，不擅自填补。边界：只处理你已授权的文件与数据，不对外发送内容，改动共享文件前先问你。`;
+const longPreview = () => toolStep(3, 'preview_agent_blueprint', {}, { durationMs: 800, result: JSON.stringify({
+  status: 'preview', blueprint_id: DRAFT_ID, blueprint_version: 1, blueprint_hash: 'sha256:draft', draft_status: 'awaiting_confirmation',
+  blueprint: {
+    name: LONG_NAME, primary_users: ['test123'],
+    core_outputs: ['可逐项回溯到原始记录的结构化汇总表', '逻辑连贯、可直接提交的中文周报草稿', '口径不一致与缺数据的清单'],
+    boundaries: '仅在用户已授权的数据源与数据范围内工作，不自行扩大采集范围，不对外发送内容。', permission_scope: 'self', first_task_autostart: false,
+  },
+  summary: { mission: LONG_DUTY, first_mission: '请用一句话介绍你能做什么。' },
+  risk_class: 'standard', missing_gates: [],
+}) });
+const longHireTranscript = () => [
+  user(1, '帮我建一个同事，名字叫「[E2E] 第五十轮助手」，每周一整理销售数据'),
+  assistant(2, '好。我替它拟了一张名片，你看看：'),
+  longPreview(),
+];
 
 export const SCENARIOS: Record<ScenarioName, Scenario> = {
   report: {
@@ -357,6 +417,29 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
       }) }),
     ],
     draft: 'completed',
+  },
+  'hire-long': { transcript: longHireTranscript(), draft: 'awaiting_confirmation' },
+  'hire-long-done': { transcript: longHireTranscript(), draft: 'completed' },
+  // Native Session V2, as run 50 stored it: the card waited at 18:12 and the member decided at 18:14.
+  'approve-native-waiting': {
+    transcript: [nativeUser(1, '在公司广场发个帖子：本周销售周报已经发到销售群'), ...nativeToolCall(2, 'plaza_list_posts', 'success'),
+      ...nativePermission(5)],
+  },
+  'approve-native-done': {
+    transcript: [nativeUser(1, '在公司广场发个帖子：本周销售周报已经发到销售群'), ...nativeToolCall(2, 'plaza_list_posts', 'success'),
+      ...nativePermission(5, 'allow_once'), nativeRunCompleted(7)],
+  },
+  // Command steps as a real run stores them (Session V2: the member view carries no arguments, only the tool and
+  // its outcome), so the sentence has to come from the tool name: a script, a command, one that ran through.
+  'report-commands': {
+    transcript: [
+      nativeUser(1, '读这个文件，写一份简短的销售分析报告给我'),
+      ...nativeToolCall(2, 'read_file', 'success', { kind: 'file_read', filename: 'sales.csv' }),
+      ...nativeToolCall(5, 'execute_code', 'success', undefined, { code_execution_result: { exit_code: 0, timed_out: false } }),
+      ...nativeToolCall(8, 'run_command', 'success', undefined, { code_execution_result: { exit_code: 0, timed_out: false } }),
+      ...nativeToolCall(11, 'run_command', 'failed', undefined, { code_execution_result: { exit_code: 1, timed_out: false } }),
+      nativeRunCompleted(14),
+    ],
   },
   'hire-first': {
     transcript: [

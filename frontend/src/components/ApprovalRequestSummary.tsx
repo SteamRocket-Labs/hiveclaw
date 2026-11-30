@@ -30,8 +30,12 @@ export default function ApprovalRequestSummary({
           )}
         </div>
       ) : null}
-      {showDetails && presentation.description ? (
-        <div className="approval-request-description">{presentation.description}</div>
+      {showDetails && (presentation.reason || presentation.description) ? (
+        <div className="approval-request-description">
+          {presentation.reason
+            ? t(`approvalRequest.reasons.${presentation.reason.key}`, presentation.reason.fallback)
+            : presentation.description}
+        </div>
       ) : null}
       {showDetails && presentation.fields.length > 0 ? (
         <dl className="approval-request-fields">

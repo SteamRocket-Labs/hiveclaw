@@ -21,6 +21,7 @@ interface WorkspaceApproval extends ApprovalRequestLike {
   agent_name?: string | null;
   created_at: string;
   status: 'pending' | 'approved' | 'rejected';
+  expired?: boolean;
   tool_name?: string | null;
   execution_status?: string | null;
   execution_receipt?: { continuation_status?: string | null } | null;
@@ -67,6 +68,8 @@ export default function WorkspaceApprovalsSection({
         const presentation = approvalExecutionPresentation(approval);
         const continuation = approvalContinuationPresentation(approval);
         const label = t(`approvalExecution.${presentation.key}`, presentation.label);
+        // An expired row stays listed as history; it gets no 确认 / 拒绝, so the buttons match the nav number.
+        const waiting = approval.status === 'pending' && !approval.expired;
         return <div
           key={approval.id}
           className="card"
@@ -75,7 +78,7 @@ export default function WorkspaceApprovalsSection({
           <div>
             <ApprovalRequestSummary
               approval={approval}
-              showDetails={approval.status === 'pending'}
+              showDetails={waiting}
             />
             <div style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>
               {approval.agent_name || `Agent ${approval.agent_id.slice(0, 8)}`} · {new Date(approval.created_at).toLocaleString()}
@@ -85,9 +88,9 @@ export default function WorkspaceApprovalsSection({
                 {t(`approvalContinuation.${continuation.reasonKey || continuation.status}`, continuation.label)}
               </div>
             ) : null}
-            <ApprovalReviewerControls approval={approval} onChanged={() => { void list.refetch(); }} />
+            {waiting ? <ApprovalReviewerControls approval={approval} onChanged={() => { void list.refetch(); }} /> : null}
           </div>
-          {approval.status === 'pending' ? (
+          {waiting ? (
             <div style={{ display: 'flex', gap: '8px' }}>
               <Button
                 variant="primary"

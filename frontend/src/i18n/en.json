@@ -954,6 +954,7 @@
     "failed": "Failed",
     "needs_reconciliation": "Needs admin attention",
     "needs_reapproval": "Needs reapproval",
+    "expired": "Expired",
     "unknown": "Status unavailable",
     "queued": "Queued"
   },
@@ -973,6 +974,9 @@
       "path": "File",
       "command": "Command",
       "attachments": "Attachments"
+    },
+    "reasons": {
+      "localAgentOwnerApproval": "This work will go to a paired computer. It starts only after you confirm."
     }
   },
   "approvalContinuation": {

@@ -542,6 +542,8 @@ class ApprovalRequestOut(BaseModel):
     execution_result: str | None = None
     execution_receipt: dict | None = None
     team_reviewers: list[dict] | None = None
+    # Set by GET /enterprise/approvals: a pending row nobody can decide any more (past its deadline or the age cap).
+    expired: bool = False
 
     model_config = {"from_attributes": True}
 

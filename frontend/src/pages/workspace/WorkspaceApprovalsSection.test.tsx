@@ -86,3 +86,18 @@ it('v3 fix: uses non-danger secondary v3 Button for Reject and invalidates admin
   expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['admin-pending-counts'] });
   client.clear();
 });
+
+it('v3 w3: a pending row the server flags expired stays listed as history with no Confirm or Reject', async () => {
+  // GET /enterprise/approvals returns `expired: true` for a pending row past its deadline or the age cap; the nav number does not count it.
+  list.mockResolvedValue([pending, { ...pending, id: 'stale', details: { path: 'old.md' }, expired: true }]);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}>
+    <WorkspaceApprovalsSection selectedTenantId="company" />
+  </QueryClientProvider>);
+  expect(await screen.findByText('report.md')).toBeTruthy();
+  expect(screen.getAllByRole('button', { name: 'Confirm' })).toHaveLength(1);
+  expect(screen.getAllByRole('button', { name: 'Reject' })).toHaveLength(1);
+  expect(screen.getByText('Expired')).toBeTruthy();
+  expect(screen.queryByText('old.md')).toBeNull();
+  client.clear();
+});

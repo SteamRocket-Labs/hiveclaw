@@ -14,6 +14,8 @@ export type ApprovalRequestPresentation = {
   actionKey: 'commandEscalation' | 'localAgentDispatch' | 'planAuthorization' | 'employeeAction' | 'writeFile';
   actionFallback: string;
   description: string | null;
+  /** Set when details.reason_code names a sentence the page writes itself; it replaces `description`. */
+  reason?: { key: 'localAgentOwnerApproval'; fallback: string };
   fields: ApprovalRequestField[];
 };
 
@@ -35,6 +37,14 @@ const ACTION_PRESENTATIONS: Record<
   },
 };
 
+// details.reason is the audit text in English; a code the backend stamps next to it picks the sentence a person reads.
+const REASON_PRESENTATIONS: Record<string, NonNullable<ApprovalRequestPresentation['reason']>> = {
+  local_agent_owner_approval: {
+    key: 'localAgentOwnerApproval',
+    fallback: 'This work will go to a paired computer. It starts only after you confirm.',
+  },
+};
+
 const FALLBACK_ACTION: Pick<ApprovalRequestPresentation, 'actionKey' | 'actionFallback'> = {
   actionKey: 'employeeAction',
   actionFallback: 'Review an employee action',
@@ -46,7 +56,7 @@ function asRecord(value: unknown): Record<string, unknown> {
     : {};
 }
 
-function readText(details: Record<string, unknown>, key: 'reason' | 'summary' | 'command' | 'path'): string | null {
+function readText(details: Record<string, unknown>, key: 'reason' | 'reason_code' | 'summary' | 'command' | 'path'): string | null {
   const value = details[key];
   return typeof value === 'string' && value.trim() ? value.trim() : null;
 }
@@ -89,9 +99,13 @@ export function approvalRequestPresentation(
     }
   }
 
+  const reasonCode = readText(details, 'reason_code');
+  const reason = reasonCode && Object.hasOwn(REASON_PRESENTATIONS, reasonCode) ? REASON_PRESENTATIONS[reasonCode] : null;
+
   return {
     ...action,
     description,
+    ...(reason ? { reason } : {}),
     fields,
   };
 }

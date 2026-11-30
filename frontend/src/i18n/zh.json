@@ -930,6 +930,7 @@
     "failed": "执行失败",
     "needs_reconciliation": "需要管理员处理",
     "needs_reapproval": "需要重新审批",
+    "expired": "已过期",
     "unknown": "状态不可用"
   },
   "approvalRequest": {
@@ -948,6 +949,9 @@
       "path": "文件",
       "command": "命令",
       "attachments": "附件数"
+    },
+    "reasons": {
+      "localAgentOwnerApproval": "这项工作会交给一台已配对的电脑去做，确认后才会开始。"
     }
   },
   "approvalContinuation": {

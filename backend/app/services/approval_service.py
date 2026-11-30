@@ -31,6 +31,23 @@ from app.services.approval_ticket import (
 MAX_APPROVAL_AGE = timedelta(days=7)
 
 
+def approval_is_waiting(approval, *, now: datetime | None = None) -> bool:
+    """Whether a decision on this approval can still be made.
+
+    The row-level twin of the `rules` count in GET /admin/pending-counts: pending, not consumed, younger than
+    MAX_APPROVAL_AGE and inside its own deadline. Nothing moves a row past these limits out of "pending", and
+    resolve_approval rejects such a row whichever button is pressed, so a surface offers 确认 / 拒绝 only while this holds.
+    """
+    now = now or datetime.now(timezone.utc)
+    return (
+        approval.status == "pending"
+        and approval.consumed_at is None
+        and approval.created_at is not None
+        and approval.created_at >= now - MAX_APPROVAL_AGE
+        and (approval.expires_at is None or approval.expires_at > now)
+    )
+
+
 def _same_uuid(left: object, right: object) -> bool:
     if left is None or right is None:
         return False

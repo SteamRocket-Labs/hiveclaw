@@ -116,13 +116,40 @@ describe('a joined colleague reads in ink with a small check', () => {
     expect(document.querySelector('.hr-blueprint-status svg')).toBeNull();
   });
 
-  it('colours the joined pill and band with ink tokens only, never the accent or a literal colour', () => {
+  it('colours the joined pill with the ink token only, never the accent or a literal colour', () => {
     const pill = rule('.v3c-idc .hr-blueprint-status.is-joined');
-    const band = rule('.hr-blueprint-card.v3c-idc.is-joined .v3c-idc-band');
     expect(pill).toMatch(/color:\s*var\(--ink\)/);
-    expect(band).toMatch(/var\(--ink\)/);
-    for (const block of [pill, band]) {
-      expect(block).not.toMatch(/accent|blue|#[0-9a-f]{3,8}\b|rgb/i);
-    }
+    expect(pill).not.toMatch(/accent|blue|#[0-9a-f]{3,8}\b|rgb/i);
+  });
+
+  // v3 w2 (round 3): this used to assert an ink band. The prototype (hire-s2) keeps the band in the colleague's own
+  // tone after joining and only the pill says 已加入; an ink band also read near-white in dark theme (--ink is the
+  // light text colour there). So no rule recolours the band when joined.
+  it('leaves the band in the colleague\'s own tone once joined: no joined rule recolours it', () => {
+    expect(css).not.toMatch(/is-joined[^{}]*\.v3c-idc-band/);
+    expect(css).toMatch(/\.v3c-idc-band \{[^}]*linear-gradient\(120deg, var\(--av-from\), var\(--av-to\)\)/);
+  });
+});
+
+describe('the full-setup fold appears only when it has something to show', () => {
+  // The first-task chip is hidden when the member gave an explicit first task, so that alone is not content.
+  const bare = { explicitFirstTask: 'Introduce yourself in one sentence.', firstTaskAutostart: false, primaryUsers: [],
+    coreOutputs: [], boundaries: '', permissionScope: null } as unknown as Partial<HrPreviewToolResult>;
+
+  it('has no fold when only the hidden first-task chip would be in it', async () => {
+    mount('awaiting_confirmation', bare);
+    await screen.findByRole('button', { name: /Looks good, create it/ });
+    expect(document.querySelector('details.hr-blueprint-more')).toBeNull();
+  });
+
+  it('has the fold, without an empty chip row, when only boundaries are in it', async () => {
+    mount('awaiting_confirmation', { ...bare, boundaries: 'Ask before sending anything outside.' });
+    await screen.findByRole('button', { name: /Looks good, create it/ });
+    expect(document.querySelector('details.hr-blueprint-more')).toBeTruthy();
+    expect(document.querySelector('details.hr-blueprint-more .hr-blueprint-facts')).toBeNull();
+  });
+
+  it('keeps one rule for the nested configuration details, not a copy of it', () => {
+    expect(css.match(/\.v3c-idc[^{}]*technical-details \{/g)).toHaveLength(1);
   });
 });

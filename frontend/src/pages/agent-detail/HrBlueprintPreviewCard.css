@@ -284,17 +284,13 @@
   color: var(--honey) !important;
 }
 
-/* Joined is a done state: ink with a small check, and the band goes ink too (§6: only honey is a colour; the
-   colleague's own avatar keeps its tone). */
+/* Joined is a done state: the pill reads in ink with a small check (§6: only honey is a colour). The band keeps the
+   colleague's own tone, as the prototype's hire-s2 does; only the pill says 已加入. */
 .v3c-idc .hr-blueprint-status.is-joined {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   color: var(--ink) !important;
-}
-
-.hr-blueprint-card.v3c-idc.is-joined .v3c-idc-band {
-  background: linear-gradient(120deg, var(--ink), var(--ink-2));
 }
 
 .v3c-idc .hr-blueprint-mission {
@@ -317,12 +313,6 @@
 .v3c-idc .hr-blueprint-more > div {
   display: grid;
   gap: 10px;
-}
-
-.v3c-idc .hr-blueprint-more .hr-blueprint-technical-details {
-  padding: 0;
-  border: 0;
-  background: none;
 }
 
 .v3c-idc .hr-blueprint-facts span {

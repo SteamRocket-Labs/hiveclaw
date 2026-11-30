@@ -177,7 +177,10 @@ export function HrBlueprintPreviewCard({ agentId, preview, onSendMessage }: HrBl
     || canonicalPreview.willInstall.length > 0
     || canonicalPreview.deferredCapabilities.length > 0
     || canonicalPreview.knowledgeDebt.length > 0;
-  const foldHasContent = Boolean(scopeLabel) || canonicalPreview.firstTaskAutostart !== null
+  // The first-task chip is hidden when the member gave an explicit first task, so it only counts as content otherwise.
+  const showAutostart = canonicalPreview.firstTaskAutostart !== null && !canonicalPreview.explicitFirstTask;
+  const showFacts = Boolean(scopeLabel) || showAutostart;
+  const foldHasContent = showFacts
     || canonicalPreview.primaryUsers.length > 0 || canonicalPreview.coreOutputs.length > 0
     || Boolean(canonicalPreview.boundaries) || hasConfigurationDetails;
   const firstTask = draft?.provisioning?.first_task as { status?: string; session_id?: string; error?: string; message?: string } | undefined;
@@ -336,13 +339,13 @@ export function HrBlueprintPreviewCard({ agentId, preview, onSendMessage }: HrBl
         <details className="hr-blueprint-more">
           <summary>{t('v3Cards.hire.fullSetup', 'Full setup')}</summary>
           <div>
-            <div className="hr-blueprint-facts">
+            {showFacts && <div className="hr-blueprint-facts">
               {/* v3: the permission scope is who may use the colleague, so the label says that. The risk class is
                   only the label the drafting model declared (its one effect is that boundaries become required),
                   so there is nothing true to tell the member about it and the row is gone. */}
               {/* "First thing" is the first mission (above the fold, as in the design); this chip is only whether work starts on its own. */}
               {scopeLabel && <span>{t('v3Cards.hire.fieldWho', 'Who can use it')}: {scopeLabel}</span>}
-              {canonicalPreview.firstTaskAutostart !== null && !canonicalPreview.explicitFirstTask && (
+              {showAutostart && (
                 <span>
                   {t('v3Cards.hire.fieldAfter', 'Once it joins')}:{' '}
                   {canonicalPreview.firstTaskAutostart
@@ -350,7 +353,7 @@ export function HrBlueprintPreviewCard({ agentId, preview, onSendMessage }: HrBl
                     : t('v3Cards.hire.firstWaits', 'nothing yet, it waits for you')}
                 </span>
               )}
-            </div>
+            </div>}
             <PreviewList label={t('v3Cards.hire.fieldFor', 'Helps')} items={canonicalPreview.primaryUsers} />
             <PreviewList label={t('v3Cards.hire.fieldDelivers', 'Hands in')} items={canonicalPreview.coreOutputs} />
             {canonicalPreview.boundaries && (

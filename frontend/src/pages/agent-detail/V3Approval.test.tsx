@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ThreadItemRenderer } from '../session-workbench/ThreadItemRenderer';
 import type { ThreadItem } from '../../api/domains/threadItems.generated';
+import { useAuthStore } from '../../stores';
 import InlineApprovalCard from './InlineApprovalCard';
 import SessionPermissionActions from './SessionPermissionActions';
 import type { SessionPermissionRequest } from './chatRuntime';
@@ -18,7 +19,7 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: translate, i18n: {
 const api = vi.hoisted(() => ({ getApproval: vi.fn(), resolveApproval: vi.fn() }));
 vi.mock('../../api/domains/chat', () => ({ chatApi: api }));
 
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => { cleanup(); vi.clearAllMocks(); useAuthStore.setState({ user: null }); });
 
 const decision = (action: string, extra: Record<string, unknown> = {}) => ({
   id: 'd1', sequence: 3, item_type: 'approval_decision', event_type: 'permission_resolved', item_status: 'succeeded',
@@ -33,7 +34,9 @@ describe('v3 permission receipt', () => {
     expect(receipt).toBeTruthy();
     expect(receipt.open).toBe(false);
     expect(receipt.querySelector('summary')?.textContent).toContain('Allowed · this time');
-    expect(receipt.querySelector('summary')?.textContent).toContain('You approved at 14:02');
+    // v3 fix: the backend clears approver_id in the member's view, so nobody is named when the approver is unknown.
+    expect(receipt.querySelector('summary')?.textContent).toContain('Approved at 14:02');
+    expect(receipt.querySelector('summary')?.textContent).not.toContain('You approved');
     expect(receipt.querySelector('.v3c-receipt-body')?.textContent).toContain('Allowed once');
     expect(receipt.classList.contains('is-no')).toBe(false);
   });
@@ -42,7 +45,9 @@ describe('v3 permission receipt', () => {
     render(<ThreadItemRenderer item={decision('deny')} />);
     const receipt = document.querySelector('details.v3c-receipt-fold') as HTMLElement;
     expect(receipt.classList.contains('is-no')).toBe(true);
-    expect(receipt.textContent).toContain('You declined at 14:02');
+    // v3 fix: nobody is named when the decider is unknown.
+    expect(receipt.textContent).toContain('Declined at 14:02');
+    expect(receipt.textContent).not.toContain('You declined');
     expect(receipt.textContent).toContain('Nothing was changed');
   });
 
@@ -52,6 +57,34 @@ describe('v3 permission receipt', () => {
     render(<ThreadItemRenderer item={withoutTime} />);
     expect(document.querySelector('summary')?.textContent).toContain('Allowed · for this session');
     expect(document.querySelector('summary')?.textContent).not.toContain(' at ');
+  });
+});
+
+describe('v3 permission receipt says you only for the viewer', () => {
+  const summary = () => document.querySelector('details.v3c-receipt-fold summary')?.textContent || '';
+
+  it('writes you when the approver is the viewer', () => {
+    useAuthStore.setState({ user: { id: 'viewer-1' } as never });
+    render(<ThreadItemRenderer item={decision('allow_once', { approver_id: 'viewer-1' })} />);
+    expect(summary()).toContain('You approved at 14:02');
+  });
+
+  it('names nobody when the approver is someone else, or is not in the view', () => {
+    useAuthStore.setState({ user: { id: 'viewer-1' } as never });
+    const { unmount } = render(<ThreadItemRenderer item={decision('allow_once', { approver_id: 'someone-else' })} />);
+    expect(summary()).toContain('Approved at 14:02');
+    expect(summary()).not.toContain('You approved');
+    unmount();
+    // The member's view has no approver_id at all (backend thread_items clears it): the viewer is not assumed.
+    render(<ThreadItemRenderer item={decision('deny')} />);
+    expect(summary()).toContain('Declined at 14:02');
+    expect(summary()).not.toContain('You declined');
+  });
+
+  it('keeps you for a decline the viewer made', () => {
+    useAuthStore.setState({ user: { id: 'viewer-1' } as never });
+    render(<ThreadItemRenderer item={decision('deny', { approver_id: 'viewer-1' })} />);
+    expect(summary()).toContain('You declined at 14:02');
   });
 });
 
@@ -94,9 +127,27 @@ describe('v3 company approval card', () => {
     expect(await screen.findByText('Succeeded')).toBeTruthy();
     const receipt = document.querySelector('details.v3c-receipt-fold') as HTMLDetailsElement;
     expect(receipt.open).toBe(false);
-    expect(receipt.querySelector('summary')?.textContent).toContain('You approved at 14:02');
+    // v3 fix: resolved_by is missing here, so the receipt does not claim the viewer decided.
+    expect(receipt.querySelector('summary')?.textContent).toContain('Approved at 14:02');
+    expect(receipt.querySelector('summary')?.textContent).not.toContain('You approved');
     expect(receipt.querySelector('.v3c-receipt-body')?.textContent).toContain('Company approval');
     expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
+  });
+
+  it('writes you only when the decider is the viewer', async () => {
+    useAuthStore.setState({ user: { id: 'viewer-1' } as never });
+    api.getApproval.mockResolvedValue({ id: 'x', status: 'approved', execution_status: 'succeeded', tool_name: 'send_email', can_resolve: false,
+      resolved_at: '2026-11-29T14:02:00', resolved_by: 'viewer-1', details: { reason: 'Send the first task' } });
+    const { unmount } = renderCard();
+    await screen.findByText('Succeeded');
+    expect(document.querySelector('details.v3c-receipt-fold summary')?.textContent).toContain('You approved at 14:02');
+    unmount();
+    api.getApproval.mockResolvedValue({ id: 'x', status: 'approved', execution_status: 'succeeded', tool_name: 'send_email', can_resolve: false,
+      resolved_at: '2026-11-29T14:02:00', resolved_by: 'someone-else', details: { reason: 'Send the first task' } });
+    renderCard();
+    await screen.findByText('Succeeded');
+    expect(document.querySelector('details.v3c-receipt-fold summary')?.textContent).toContain('Approved at 14:02');
+    expect(document.querySelector('details.v3c-receipt-fold summary')?.textContent).not.toContain('You approved');
   });
 
   it('opens by itself when the execution failed, because it needs a look', async () => {

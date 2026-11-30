@@ -69,10 +69,11 @@ export default function InlineApprovalCard({ agentId, sessionId, approvalId, aut
   const inFlight = data.status === 'pending' || ['queued', 'executing'].includes(data.execution_status || '');
   const decided = data as DecidedApproval;
   const clock = formatClock(decided.resolved_at, i18n?.language || 'en');
-  const byOther = Boolean(decided.resolved_by && viewerId && decided.resolved_by !== viewerId);
+  // "You" is written only when the decider is known to be the viewer; an unknown decider reads without a name.
+  const byYou = Boolean(decided.resolved_by && viewerId && decided.resolved_by === viewerId);
   const when = clock ? (rejected
-    ? t(byOther ? 'v3Cards.approval.declinedAt' : 'v3Cards.approval.youDeclinedAt', byOther ? 'Declined at {{time}}' : 'You declined at {{time}}', { time: clock })
-    : t(byOther ? 'v3Cards.approval.approvedAt' : 'v3Cards.approval.youApprovedAt', byOther ? 'Approved at {{time}}' : 'You approved at {{time}}', { time: clock })) : '';
+    ? t(byYou ? 'v3Cards.approval.youDeclinedAt' : 'v3Cards.approval.declinedAt', byYou ? 'You declined at {{time}}' : 'Declined at {{time}}', { time: clock })
+    : t(byYou ? 'v3Cards.approval.youApprovedAt' : 'v3Cards.approval.approvedAt', byYou ? 'You approved at {{time}}' : 'Approved at {{time}}', { time: clock })) : '';
   const details = <>
     <strong>{t('agent.chat.approval.title', 'Company approval')}</strong>
     <ApprovalRequestSummary approval={data} showDetails />

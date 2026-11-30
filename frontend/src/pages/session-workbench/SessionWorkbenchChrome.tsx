@@ -1,5 +1,6 @@
 import { runtimeStatusKey, runtimeStatusLabel } from '../agent-detail/runtimeStatus';
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link, useInRouterContext, useNavigate } from 'react-router-dom';
 import {
@@ -10,6 +11,7 @@ import {
 } from '@tabler/icons-react';
 
 import { Avatar } from '../../components/ui';
+import { useAuthStore } from '../../stores';
 import RosterOpener from '../layout/RosterOpener';
 import type { SessionWorkbenchHeaderModel } from './timelineModel';
 import { sessionTitleForUser } from './sessionTitlePresentation';
@@ -183,7 +185,27 @@ export function SessionWorkbenchHeader({ model, history, manageHref }: {
   // the colleague's settings. The conversation's own title lives in 历史; the model label moved to the composer.
   // Only the five user-visible states are shown (product definition P3); a conversation with no run yet
   // (idle) shows none. 在办 and 等你决定 are the loud ones (chip); finished states stay quiet text.
-  const status = model.status;
+  const agentId = identity?.id ?? history?.agentId ?? null;
+  // A hire card that waits for this member outranks a finished, failed or stopped run: 等你决定, in honey, until they answer
+  // it. It never outranks a run that is going (running, streaming, queued): then the colleague is working, not waiting.
+  // The card owns its status (it loads the draft under ['hr-creation-draft', agent, draft, viewer]); the header reads that
+  // same cached answer, so the two never disagree and no request is made. Without a query client there is nothing to read.
+  const client = useContext(QueryClientContext);
+  const viewerId = useAuthStore((state) => state.user?.id);
+  const hireDraftIds = agentId && model.hireDraftIds?.length ? model.hireDraftIds : null;
+  const hasHireCards = hireDraftIds !== null;
+  // Stable between renders: it only changes with the client or with whether the conversation has a hire card at all.
+  const subscribeDrafts = useCallback((onChange: () => void) => (
+    client && hasHireCards ? client.getQueryCache().subscribe(onChange) : () => undefined
+  ), [client, hasHireCards]);
+  const cardWaiting = useSyncExternalStore(
+    subscribeDrafts,
+    () => Boolean(client && hireDraftIds?.some((draftId) => (client.getQueryData(
+      ['hr-creation-draft', agentId, draftId, viewerId]) as { draft_status?: string } | undefined)?.draft_status === 'awaiting_confirmation')),
+    () => false,
+  );
+  const runIsGoing = model.status === 'running' || model.status === 'streaming' || model.phase === 'queued';
+  const status = cardWaiting && !runIsGoing ? 'waiting' : model.status;
   const showRunStatus = status !== 'idle';
   const working = (status === 'running' || status === 'streaming') && model.phase !== 'queued';
   const waiting = status === 'waiting';
@@ -193,7 +215,6 @@ export function SessionWorkbenchHeader({ model, history, manageHref }: {
   // A failed run keeps the guidance its recorded blocker supplied (B6); the generic "review the request" line is gone.
   const guidance = model.guidance || null;
   const managementHref = manageHref ?? history?.manageHref ?? null;
-  const agentId = identity?.id ?? history?.agentId ?? null;
   // The settings page is the colleague's settings in v3 (/agents/:id/settings); without an identity (bare mounts) keep what was passed.
   const settingsHref = managementHref && identity && agentId ? `/agents/${encodeURIComponent(agentId)}/settings` : managementHref;
   const name = identity?.name || model.title || t('agent.chat.newSessionTitle', 'New conversation');

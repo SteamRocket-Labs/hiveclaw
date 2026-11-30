@@ -9,11 +9,12 @@ import { buildRunTimelineFromMessages } from './chatDisclosureReducer';
 import type { AgentChatMessage } from './chatRuntime';
 import RunDisclosureBlock from './RunDisclosureBlock';
 import { openRun } from './runDisclosureTestHelpers';
+import { saveShowProcessDetail } from '../../utils/processDetailPreference';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({
   t: (key: string, fallback?: string, values?: Record<string, unknown>) => translateFromCatalog(zh, key, fallback, values),
 }) }));
-afterEach(cleanup);
+afterEach(() => { cleanup(); saveShowProcessDetail(false); });
 
 function expand(container: HTMLElement) {
   // v3: the run's line opens one flat row per step; there is no tool group or per-step toggle.
@@ -43,7 +44,8 @@ it.each([
 });
 
 it.each([
-  ['write_file', { path: 'workspace/sales-report-sales-run8.md' }, '✅ Written to workspace/sales-report-sales-run8.md (3123 chars)', '已写入文件「sales-report-sales-run8.md」'],
+  // v3 w2: a finished write is one grouped row ("写了 <file>") in the default opened list, not a per-call sentence.
+  ['write_file', { path: 'workspace/sales-report-sales-run8.md' }, '✅ Written to workspace/sales-report-sales-run8.md (3123 chars)', '写了 sales-report-sales-run8.md'],
   // Controller ruling X3b r3 item 1: no structural success signal survives both paths.
   ['save_memory', { content: '用户的 E2E 测试代号是 白鹭-8。' }, 'Saved memory [user] (user): 用户的 E2E 测试代号是 白鹭-8。', '保存记忆。已返回结果'],
 ] as const)('shows a non-command %s sentence without mutating the model payload (X3b item 2)', (toolName, toolArgs, toolResult, sentence) => {
@@ -73,7 +75,8 @@ it.each([
   const { container } = render(<RunDisclosureBlock timeline={timeline} />);
   expand(container);
   // Controller ruling X3b r3 item 1: typed memory arguments alone cannot prove success.
-  expect(container.querySelector('p')?.textContent).toBe(toolName === 'write_file' ? text : '保存记忆。已返回结果');
+  // v3 w2: the finished write reads as the grouped row "写了 <file>"; the receipt text still never shows.
+  expect(container.querySelector('p')?.textContent).toBe(toolName === 'write_file' ? '写了 run8-count.md' : '保存记忆。已返回结果');
   // v3: the step row still states no success; the backend's own receipt is the separate quiet
   // "已记住" line under the run, which is the only place the word appears.
   if (toolName === 'save_memory') {
@@ -88,7 +91,8 @@ it.each([
 // R13c round 2 owner decision: only structured numeric exits without errors
 // confirm legacy command outcomes; raw text and error envelopes stay unconfirmed.
 it.each([
-  ['run_command', { exit_code: 0, output: 'PRIVATE_STDOUT', stderr: 'PRIVATE_STDERR' }, '成功'],
+  // v3 w2: a command that exited 0 is a grouped past-tense row; the redundant 成功 is gone (the group already says it ran).
+  ['run_command', { exit_code: 0, output: 'PRIVATE_STDOUT', stderr: 'PRIVATE_STDERR' }, '跑了 1 条命令'],
   ['execute_code', { exit_code: 7, output: 'PRIVATE_STDOUT' }, '失败'],
   ['run_skill_tool', { exit_code: 0, error: 'PRIVATE_ERROR' }, '结果尚未确认。'],
   ['run_command', { ok: false, error: 'PRIVATE_ERROR' }, '结果尚未确认。'],
@@ -161,7 +165,8 @@ it('keeps dates, ratios and URLs in raw results internal (X3b item 2)', () => {
   ])} />);
   expand(container);
   // X3b item 2 does not classify prose to decide whether it is safe to show.
-  expect(container.querySelector('p')?.textContent).toBe('读取了文件');
+  // v3 w2: a finished read with no usable file name is the grouped row "看了 1 份文件".
+  expect(container.querySelector('p')?.textContent).toBe('看了 1 份文件');
   expect(container.textContent).not.toContain(toolResult);
   expect(container.textContent).not.toContain('https://');
 });
@@ -184,6 +189,8 @@ it.each(['assistant_commentary', 'report_progress'])('renders bold in the %s pro
   const message: AgentChatMessage = channel === 'report_progress'
     ? { role: 'tool_call', content: '', toolName: channel, toolArgs: { message: content }, toolStatus: 'done' }
     : { role: 'assistant', eventType: channel, content };
+  // v3 w2: a finished run's default list no longer lists narration (it is the live line's); the detailed-process view still does.
+  saveShowProcessDetail(true);
   const { container } = render(<RunDisclosureBlock timeline={buildRunTimelineFromMessages([message])} />);
   expand(container);
   expect(container.querySelector('strong')?.textContent).toBe('核心结论：');
@@ -212,6 +219,8 @@ it('uses chat history in the recovery banner', () => {
 
 it('keeps model-authored words intact even when they contain technical vocabulary', () => {
   const content = "I'll check Personal KB access. A2A execute_code run_command pick() 落盘 退出码";
+  // v3 w2: narration is listed only in the detailed-process view of a finished run.
+  saveShowProcessDetail(true);
   const { container } = render(<RunDisclosureBlock timeline={buildRunTimelineFromMessages([
     { role: 'assistant', eventType: 'assistant_commentary', content },
   ])} />);
@@ -261,7 +270,8 @@ it('shows the typed recall error notice without raw conversation lines (X3b item
 });
 
 it.each([
-  ['command', undefined, 0, '成功'],
+  // v3 w2: a typed successful command is the grouped row "跑了 1 条命令" (no 成功).
+  ['command', undefined, 0, '跑了 1 条命令'],
   ['tool', 'run_command', 0, '成功'],
   ['tool', 'execute_code', 0, '成功'],
   ['tool', 'run_skill_tool', 0, '成功'],

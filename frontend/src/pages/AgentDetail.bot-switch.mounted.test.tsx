@@ -62,9 +62,12 @@ const SESSION_QUERY_PREFIXES = new Set([
 ]);
 const executedQueryFetches = new Set<string>();
 
-vi.mock('@tanstack/react-query', async () => {
+// v3 w2: the conversation header reads the query client's context (to follow a hire card's draft), so this stub passes
+// the real exports through and only replaces the hooks; no assertion in this file changed.
+vi.mock('@tanstack/react-query', async (importOriginal) => {
   const { useEffect } = await vi.importActual<typeof import('react')>('react');
   return {
+    ...(await importOriginal<typeof import('@tanstack/react-query')>()),
     useQuery: (options: { queryKey: unknown[]; enabled?: boolean; queryFn?: () => unknown }) => {
       const [prefix, agentId, sessionId] = options.queryKey as unknown[];
       // Both bots' records are already cached, exactly like production where the

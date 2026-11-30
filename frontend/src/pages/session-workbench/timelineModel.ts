@@ -68,6 +68,9 @@ export interface SessionWorkbenchHeaderModel {
   phase?: 'queued';
   modelLabel: string | null;
   guidance?: string;
+  /** The hire cards (名片) shown in this conversation, by draft id. The card reads its live status from the server;
+   * the header reads the same cached answer to say 等你决定 while one still waits for the member to confirm. */
+  hireDraftIds?: string[];
 }export interface ThreadTimelineModel {
   cells: ThreadTimelineCell[];
   header: SessionWorkbenchHeaderModel;
@@ -2629,6 +2632,8 @@ export function buildThreadTimeline(input: BuildThreadTimelineInput): ThreadTime
         && cell.timeline.steps.some(stepDelegationStillInProgress))
         ? { ...cell, timeline: { ...cell.timeline, delegationInFlight: true, durationIsFinal: false } }
         : cell);
+  const hireDraftIds = [...new Set(input.messages.flatMap(message => (
+    message.toolMeta?.kind === 'hr_preview' && message.toolMeta.blueprintId ? [message.toolMeta.blueprintId] : [])))];
   const lastUserCell = settledCells.map(cell => cell.kind === 'user_turn' ? 1 : 0).lastIndexOf(1);
   const latestTurnHandoffInFlight = delegationReceiptExpected && headerStatus === 'complete'
     && settledCells.slice(lastUserCell + 1).some(cell => cell.kind === 'active_run'
@@ -2656,6 +2661,7 @@ export function buildThreadTimeline(input: BuildThreadTimelineInput): ThreadTime
       ...(pendingSendState === 'queued' ? { phase: 'queued' } : {}),
       modelLabel: runtimeSummary?.model?.label || runtimeSummary?.model?.name || null,
       ...(guidance ? { guidance } : {}),
+      ...(hireDraftIds.length > 0 ? { hireDraftIds } : {}),
     },
   };
 }

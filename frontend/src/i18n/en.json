@@ -7211,6 +7211,7 @@
         "zoneAsk": "Ask every time",
         "zoneDirect": "Do directly",
         "zoneNever": "Never do",
+        "actionPolicyLoadFailed": "Could not read these settings. Try again later.",
         "editAskPolicy": "Adjust boundaries",
         "pendingApprovals": "Pending approvals",
         "companyRulesTitle": "Company rules",

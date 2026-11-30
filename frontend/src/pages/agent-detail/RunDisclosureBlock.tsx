@@ -471,7 +471,10 @@ function narrationLine(step: RunStepSnapshot): string {
 
 function firstLine(text: string): string {
   // A leading mark is a heading, a quote or a bullet only when a space follows it: `*.csv` and `-5 度` are words.
-  const line = text.split('\n').map((part) => plainLine(part).replace(/^(?:(?:#{1,6}|>|[*\-•])\s+)+/, '').trim()).find(Boolean) || '';
+  // Indentation goes first so an indented mark goes too; a line that is only marks (`---`, a bare `>`) says nothing.
+  const line = text.split('\n')
+    .map((part) => plainLine(part).trim().replace(/^(?:(?:#{1,6}|>|[*\-•])\s+)+/, '').trim())
+    .find((part) => part && !/^[#>*\-•_=\s]+$/.test(part)) || '';
   return line.length > 80 ? `${line.slice(0, 79)}…` : line;
 }
 

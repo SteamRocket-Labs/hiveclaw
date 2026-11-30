@@ -46,6 +46,15 @@ it('the live status line drops a heading mark and a list bullet and keeps the wo
   }
 });
 
+it('an indented heading, quote or bullet loses its mark too, and a line that is only a mark is skipped', () => {
+  for (const [raw, plain] of [['好的\n  - **第二步** 核对数字', '好的'], ['---\n  - **第二步** 核对数字', '第二步 核对数字'],
+    ['---\n  ## 标题', '标题'], ['>\n  > 引用内容', '引用内容'], ['---\n正在整理明细', '正在整理明细'], ['>\n> 正在整理明细', '正在整理明细']]) {
+    const { container, unmount } = view(runningWith(raw));
+    expect(container.querySelector('[data-testid="run-live-line"] .v3-live-text')?.textContent).toBe(plain);
+    unmount();
+  }
+});
+
 it('a plain status and a snake_case name are left as they are', () => {
   const { container } = view(runningWith('正在读取 sales_run_51.csv，共 5 * 3 项'));
   expect(container.querySelector('[data-testid="run-live-line"] .v3-live-text')?.textContent).toBe('正在读取 sales_run_51.csv，共 5 * 3 项');

@@ -1,5 +1,5 @@
 import { runtimeStatusKey, runtimeStatusLabel } from '../agent-detail/runtimeStatus';
-import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { QueryClientContext } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link, useInRouterContext, useNavigate } from 'react-router-dom';
@@ -11,6 +11,7 @@ import {
 } from '@tabler/icons-react';
 
 import { Avatar } from '../../components/ui';
+import { useAuthStore } from '../../stores';
 import RosterOpener from '../layout/RosterOpener';
 import type { SessionWorkbenchHeaderModel } from './timelineModel';
 import { sessionTitleForUser } from './sessionTitlePresentation';
@@ -169,26 +170,6 @@ function SessionHistoryMenu({ agentId, sessions, loading, activeSessionId, curre
   );
 }
 
-/** Renders nothing. Tells the header whether a hire card in this conversation still waits for the member to confirm.
- * The card owns its status (it loads the draft from the server under ['hr-creation-draft', agent, draft, viewer]); this
- * reads the same cached answer, so the two never disagree and no extra request is made. It is mounted only when the
- * conversation has a hire card, and without a query client there is nothing to read. */
-function HireCardWatch({ agentId, draftIds, onWaiting }: { agentId: string; draftIds: string[]; onWaiting: (waiting: boolean) => void }) {
-  const client = useContext(QueryClientContext);
-  const waiting = useSyncExternalStore(
-    (onChange) => (client ? client.getQueryCache().subscribe(onChange) : () => undefined),
-    () => Boolean(client && draftIds.some((draftId) => client.getQueryCache()
-      .findAll({ queryKey: ['hr-creation-draft', agentId, draftId] })
-      .some((query) => (query.state.data as { draft_status?: string } | undefined)?.draft_status === 'awaiting_confirmation'))),
-    () => false,
-  );
-  useEffect(() => {
-    onWaiting(waiting);
-    return () => onWaiting(false);
-  }, [waiting, onWaiting]);
-  return null;
-}
-
 export function SessionWorkbenchHeader({ model, history, manageHref }: {
   model: SessionWorkbenchHeaderModel;
   /** When provided, the header offers this bot's conversations and a fresh one. */
@@ -205,10 +186,26 @@ export function SessionWorkbenchHeader({ model, history, manageHref }: {
   // Only the five user-visible states are shown (product definition P3); a conversation with no run yet
   // (idle) shows none. 在办 and 等你决定 are the loud ones (chip); finished states stay quiet text.
   const agentId = identity?.id ?? history?.agentId ?? null;
-  // A card that waits for this member outranks the run's own state: 等你决定, in honey, until they answer it.
-  const [cardWaiting, setCardWaiting] = useState(false);
+  // A hire card that waits for this member outranks a finished, failed or stopped run: 等你决定, in honey, until they answer
+  // it. It never outranks a run that is going (running, streaming, queued): then the colleague is working, not waiting.
+  // The card owns its status (it loads the draft under ['hr-creation-draft', agent, draft, viewer]); the header reads that
+  // same cached answer, so the two never disagree and no request is made. Without a query client there is nothing to read.
+  const client = useContext(QueryClientContext);
+  const viewerId = useAuthStore((state) => state.user?.id);
   const hireDraftIds = agentId && model.hireDraftIds?.length ? model.hireDraftIds : null;
-  const status = hireDraftIds && cardWaiting ? 'waiting' : model.status;
+  const hasHireCards = hireDraftIds !== null;
+  // Stable between renders: it only changes with the client or with whether the conversation has a hire card at all.
+  const subscribeDrafts = useCallback((onChange: () => void) => (
+    client && hasHireCards ? client.getQueryCache().subscribe(onChange) : () => undefined
+  ), [client, hasHireCards]);
+  const cardWaiting = useSyncExternalStore(
+    subscribeDrafts,
+    () => Boolean(client && hireDraftIds?.some((draftId) => (client.getQueryData(
+      ['hr-creation-draft', agentId, draftId, viewerId]) as { draft_status?: string } | undefined)?.draft_status === 'awaiting_confirmation')),
+    () => false,
+  );
+  const runIsGoing = model.status === 'running' || model.status === 'streaming' || model.phase === 'queued';
+  const status = cardWaiting && !runIsGoing ? 'waiting' : model.status;
   const showRunStatus = status !== 'idle';
   const working = (status === 'running' || status === 'streaming') && model.phase !== 'queued';
   const waiting = status === 'waiting';
@@ -223,7 +220,6 @@ export function SessionWorkbenchHeader({ model, history, manageHref }: {
   const name = identity?.name || model.title || t('agent.chat.newSessionTitle', 'New conversation');
   return (
     <div data-testid="session-workbench-header" className="swb-header">
-      {agentId && hireDraftIds && <HireCardWatch agentId={agentId} draftIds={hireDraftIds} onWaiting={setCardWaiting} />}
       <div className="swb-header-title-row">
         <RosterOpener className="swb-header-back" />
         {identity && agentId && (

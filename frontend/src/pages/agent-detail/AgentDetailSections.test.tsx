@@ -439,7 +439,10 @@ vi.stubGlobal('localStorage', {
   length: 0,
 } as unknown as Storage);
 
-vi.mock('@tanstack/react-query', () => ({
+// v3 w2: the conversation header reads the query client's context (to follow a hire card's draft), so this stub passes
+// the real exports through and only replaces the hooks; no assertion in this file changed.
+vi.mock('@tanstack/react-query', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tanstack/react-query')>()),
   useQuery: ({ queryKey, enabled }: { queryKey: unknown[]; enabled?: boolean }) => {
     queryKeyCalls.push(queryKey);
     queryOptionCalls.push({ queryKey, enabled });

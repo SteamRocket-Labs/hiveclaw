@@ -164,7 +164,8 @@
         "emptySearchSummaryFailed": "已停止继续搜索，但没能整理出答复。你可以让我根据目前的结果直接作答。",
         "refusedResult": "这份结果这次没法安全读取，我没能继续。你可以让我重新安排这项工作。",
         "terminalTaskRead": "同事那边的任务已经结束且没有成功，我没有再重复查询。你可以让我重新安排这项工作。",
-        "runningTaskRead": "同事正在处理，结果回来后会在这里继续。"
+        "runningTaskRead": "同事正在处理，结果回来后会在这里继续。",
+        "resultNotChecked": "这次任务的结果还没有核对完。"
       },
       "permissionNeeded": "需要你确认：{{tool}}。",
       "thisTool": "该工具",

@@ -1,6 +1,20 @@
 // Frontend matches backend/app/services/runtime_display_status.py byte for byte.
 export const EMPTY_SEARCH_MATERIAL_FOUND_MESSAGE = '已停止继续搜索，但没能整理出答复。你可以让我根据目前的结果直接作答。';
 
+// Frozen backend sentences (runtime_display_status.py: _FAILURE_MESSAGES["task_needs_reconciliation"] and
+// TERMINAL_TASK_READ_PREFIX). They are stored and compared byte for byte, so they are never reworded there; a failed
+// delegation's card prints the stored message, and the tone contract bans 待确认 in what a member reads.
+export const TASK_NEEDS_RECONCILIATION_MESSAGE = '这次任务的结果待确认。';
+const TERMINAL_TASK_READ_PREFIX = '任务结果未变化，已停止本次处理：';
+
+/** The stored failure sentence a member reads: the bare or prefixed needs-reconciliation sentence in plain words, any other text as stored. */
+export function storedFailureSentenceForMember(message: string, t: (key: string, fallback: string) => string): string {
+  const plain = () => t('sessionWorkbench.threadItem.failure.resultNotChecked', 'The result of this task has not been checked yet.');
+  if (message === TASK_NEEDS_RECONCILIATION_MESSAGE) return plain();
+  if (message === TERMINAL_TASK_READ_PREFIX + TASK_NEEDS_RECONCILIATION_MESSAGE) return TERMINAL_TASK_READ_PREFIX + plain();
+  return message;
+}
+
 export type RuntimeFailurePresentation = {
   kind: 'model_missing' | 'quota_exhausted' | 'rate_limited' | 'auth_or_permission' | 'retryable' | 'unavailable' | 'delivery_unknown' | 'persistence_error' | 'timeout' | 'empty_search' | 'empty_search_summary_failed' | 'refused_result' | 'terminal_task_read' | 'running_task_read';
   fallback: string;

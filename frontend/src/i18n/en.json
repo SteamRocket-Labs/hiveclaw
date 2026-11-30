@@ -164,7 +164,8 @@
         "emptySearchSummaryFailed": "I've stopped searching, but I couldn't put together a reply. You can ask me to answer directly using the results so far.",
         "refusedResult": "This result couldn't be read safely this time, so I couldn't continue. You can ask me to arrange this work again.",
         "terminalTaskRead": "The colleague’s task ended without success, so I stopped checking it. You can ask me to arrange it again.",
-        "runningTaskRead": "The colleague is still working. This conversation will continue when the result arrives."
+        "runningTaskRead": "The colleague is still working. This conversation will continue when the result arrives.",
+        "resultNotChecked": "The result of this task has not been checked yet."
       },
       "permissionNeeded": "This needs your approval: {{tool}}.",
       "thisTool": "this tool",

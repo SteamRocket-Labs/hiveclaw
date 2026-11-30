@@ -74,8 +74,9 @@ it.each(['done', 'idle'])('omits empty completed follow-up disclosures after cre
     terminal('card-followup', 'completed', 'card-turn')], phase);
   expect(runs(model).filter(cell => cell.timeline.status === 'done' && cell.timeline.steps.length === 0)).toEqual([]);
   expect(model.cells.some(cell => cell.kind === 'assistant_final' && cell.id === 'followup-answer')).toBe(true);
-  // v3: the follow-up run holds only a contentless runtime event, which is not a row, so it draws no block (an
-  // empty "完成" line would add nothing); the creation run keeps its one block.
+  // v3 fix: the creation run holds only the hr_preview card step (presentation "external"), which is not a row, so it
+  // draws no block (an empty "完成" line would add nothing); the one block is the follow-up run's, whose runtime
+  // event carries "The first task is done." and is a row. (The earlier v3 comment had the two runs the wrong way round.)
   expect(mount(model).getAllByTestId('run-disclosure-block')).toHaveLength(1);
 });
 

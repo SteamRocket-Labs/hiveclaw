@@ -79,7 +79,7 @@ export function formatMessageTime(timestamp?: string): string {
   const date = new Date(timestamp);
   if (Number.isNaN(date.getTime())) return '';
   const now = new Date();
-  const clock = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const clock = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
   if (date.toDateString() === now.toDateString()) return clock;
   if (now.getTime() - date.getTime() < 7 * 86400000) {
     return `${date.toLocaleDateString([], { weekday: 'short' })} ${clock}`;

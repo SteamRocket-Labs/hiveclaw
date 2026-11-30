@@ -16,7 +16,7 @@ export function isDelegationCardMessage(message: AgentChatMessage): boolean {
 /** The colleagues one reply handed work to, one row each under the reply. */
 export function DelegationCards({ source, onRetry }: { source: AgentChatMessage[]; onRetry?: (name: string) => void }) {
   return <>{source.filter(isDelegationCardMessage).map((entry, position) => (
-    <div key={`dele-${entry.transcriptEventId || entry.id || position}`} className="session-tui-render-cell" style={{ paddingInlineStart: '36px', marginBottom: '8px' }}>
+    <div key={`dele-${entry.transcriptEventId || entry.id || position}`} className="session-tui-render-cell" style={{ marginBottom: '8px' }}>
       <DelegationCard message={entry} onRetry={onRetry} />
     </div>
   ))}</>;

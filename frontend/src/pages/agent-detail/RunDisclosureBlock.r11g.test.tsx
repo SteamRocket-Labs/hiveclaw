@@ -65,7 +65,9 @@ it.each([
 ] as const)('shows the member receipt of %s and preserves its model envelope', (toolName, toolArgs, text, model_visible_text) => {
   const envelope = { text, model_visible_text };
   const message: AgentChatMessage = { role: 'tool_call', content: '', toolName, toolArgs,
-    toolResult: envelope.text, toolRawResult: JSON.stringify(envelope), toolStatus: 'done' };
+    toolResult: envelope.text, toolRawResult: JSON.stringify(envelope), toolStatus: 'done',
+    // v3 fix: the "已记住" line reads the backend's typed `remembered` field, not the receipt's words.
+    ...(toolName === 'save_memory' ? { toolRemembered: { text: '用户的 E2E 测试代号是 白鹭-8。' } } : {}) };
   const before = JSON.stringify(message);
   const timeline = buildRunTimelineFromMessages([message]);
   const { container } = render(<RunDisclosureBlock timeline={timeline} />);

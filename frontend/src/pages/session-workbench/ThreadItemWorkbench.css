@@ -343,6 +343,14 @@
   display: none;
 }
 
+/* The run cell holds the process line and the cards that belong to it (approval, name card, delegation):
+   one column with the turn's own gap between them, so a card never touches the line above it. */
+.v3-run-cell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
 .v3-turn-head {
   display: flex;
   align-items: baseline;
@@ -516,15 +524,6 @@ button.v3-act-line:hover {
 .v3-act-st.is-bad { color: var(--bad); }
 .v3-act-st.is-stop { color: var(--stop); }
 
-.v3-act-st .sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-
 .v3-act-tail {
   display: inline-flex;
   align-items: center;
@@ -553,6 +552,24 @@ button.v3-act-line:hover {
   list-style: none;
   color: var(--ink-2);
   font-size: var(--fs-ui);
+}
+
+.v3-step-record {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 4px 0 0 20px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.v3-step-record:hover {
+  color: var(--ink);
 }
 
 .v3-step {
@@ -715,11 +732,6 @@ button.v3-act-line:hover {
   min-width: 0;
   color: var(--ink);
   font-weight: 500;
-}
-
-.v3-stuck-head .v3-time {
-  flex: none;
-  white-space: nowrap;
 }
 
 .v3-stuck-sub {

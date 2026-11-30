@@ -112,7 +112,7 @@ function wireItem(day: string, seq: number, at: string, itemType: string, eventT
   };
 }
 
-function toolEvent(day: string, seq: number, at: string, eventType: 'tool_call' | 'tool_result', payload: { name: string; args: Record<string, unknown>; status: 'running' | 'done'; result?: string }) {
+function toolEvent(day: string, seq: number, at: string, eventType: 'tool_call' | 'tool_result', payload: { name: string; args: Record<string, unknown>; status: 'running' | 'done'; result?: string; duration_ms?: number }) {
   const callId = `call-${seq}`;
   return wireItem(day, seq, at, eventType, eventType, {
     content: JSON.stringify({ ...payload, tool_call_id: callId }),
@@ -122,9 +122,59 @@ function toolEvent(day: string, seq: number, at: string, eventType: 'tool_call' 
   });
 }
 
-/** A tool call that has finished and returned a result. */
-function toolDone(day: string, seq: number, at: string, name: string, args: Record<string, unknown>, result: string) {
-  return [toolEvent(day, seq, at, 'tool_result', { name, args, status: 'done', result })];
+/** A tool call that has finished and returned a result; `durationMs` is the `duration_ms` the persisted envelope carries. */
+function toolDone(day: string, seq: number, at: string, name: string, args: Record<string, unknown>, result: string, durationMs?: number) {
+  return [toolEvent(day, seq, at, 'tool_result', { name, args, status: 'done', result, ...(durationMs != null ? { duration_ms: durationMs } : {}) })];
+}
+
+/**
+ * Native Session V2 events (hive.session_event), the shape GET /transcript?schema_version=2 sends and the app
+ * reads. A native transcript is drawn from these alone, with contiguous sequences from 1 (the store holds an
+ * event back until the ones before it arrived). The typed `remembered` field of a successful save_memory
+ * exists only here, and a step's duration comes from the call/result clock difference.
+ */
+function nativeEvent(day: string, seq: number, at: string, f: Record<string, unknown>) {
+  const stamp = `${day}T${at}Z`;
+  return {
+    schema: 'hive.session_event', schema_version: 2, event_id: `00000000-0000-4000-8000-${String(seq).padStart(12, '0')}`,
+    sequence: seq, ordinal: seq - 1, tenant_id: 'tenant-1', actor: { type: 'runtime' }, visibility: { audience: 'direct_user' },
+    payload: {}, occurred_at: stamp, persisted_at: stamp, ...f,
+  };
+}
+
+const nativeSession = { level: 'session', thread_id: SESSION_ID, session_id: SESSION_ID };
+const nativeRun = { level: 'run', run_id: RUN_ID, turn_id: 'turn-1', thread_id: SESSION_ID, session_id: SESSION_ID };
+const nativeRound = { ...nativeRun, level: 'round', round_id: `${RUN_ID}:round:1` };
+
+function nativeUser(day: string, seq: number, at: string, text: string) {
+  return nativeEvent(day, seq, at, { scope: nativeSession, item_id: `native-input-${seq}`, item_kind: 'human_input',
+    kind: 'human_input.accepted', lifecycle: 'accepted', payload_schema: 'hive.session.payload.human_input.accepted.v2',
+    actor: { type: 'user' }, payload: { intent: 'start_turn', input_id: `native-input-${seq}`, content_parts: [{ type: 'text', text, display_content: text }] } });
+}
+
+function nativeRunEvent(day: string, seq: number, at: string, lifecycle: 'queued' | 'completed') {
+  return nativeEvent(day, seq, at, { scope: nativeRun, item_id: RUN_ID, run_id: RUN_ID, item_kind: 'run', kind: `run.${lifecycle}`,
+    lifecycle, payload_schema: `hive.session.payload.run.${lifecycle}.v2` });
+}
+
+/** One finished tool call: the call item at `at`, its result item one event later at `resultAt`. */
+function nativeToolPair(day: string, seq: number, at: string, resultAt: string, name: string, args: Record<string, unknown>, resultPayload: Record<string, unknown>) {
+  const invocation = `00000000-0000-4000-9000-${String(seq).padStart(12, '0')}`;
+  const tool = { scope: nativeRound, actor: { type: 'tool' }, invocation_id: invocation };
+  return [
+    nativeEvent(day, seq, at, { ...tool, item_id: `native-call-${seq}`, item_kind: 'tool_call', kind: 'tool_call.completed',
+      lifecycle: 'completed', payload_schema: 'hive.session.payload.tool_call.completed.v2',
+      payload: { tool_name: name, args, invocation_id: invocation, outcome: 'success' } }),
+    nativeEvent(day, seq + 1, resultAt, { ...tool, item_id: `native-result-${seq}`, item_kind: 'tool_result', kind: 'tool_result.completed',
+      lifecycle: 'completed', payload_schema: 'hive.session.payload.tool_result.completed.v2',
+      payload: { tool_name: name, invocation_id: invocation, outcome: 'success', content: '', ...resultPayload } }),
+  ];
+}
+
+function nativeAnswer(day: string, seq: number, at: string, content: string, parts: unknown[]) {
+  return nativeEvent(day, seq, at, { scope: nativeRound, item_id: `native-final-${seq}`, item_kind: 'assistant_final',
+    kind: 'assistant_final.completed', lifecycle: 'completed', payload_schema: 'hive.session.payload.assistant_final.completed.v2',
+    actor: { type: 'assistant' }, payload: { content, parts, render_owner_id: `native-final-${seq}` } });
 }
 
 /** A tool call that has started and not returned. */
@@ -153,10 +203,10 @@ const ASK_SALES = '读这个文件，写一份简短的销售分析报告给我'
 function reportDone() {
   return [
     item(DAY, { sequence: 1, at: '01:18:00', type: 'user_message', content: ASK_SALES }),
-    ...toolDone(DAY, 2, '01:18:05', 'read_file', { path: 'workspace/uploads/sales.csv' }, '订单 20 行，7 天，4 个区域，3 条产品线'),
-    ...toolDone(DAY, 4, '01:18:20', 'read_file', { path: 'workspace/uploads/产品价目表.csv' }, '3 条产品线的单价'),
-    ...toolDone(DAY, 6, '01:18:30', 'read_file', { path: 'workspace/uploads/区域对照.csv' }, '4 个区域'),
-    ...toolDone(DAY, 8, '01:18:45', 'write_file', { path: 'workspace/reports/销售分析报告.md' }, 'ok'),
+    ...toolDone(DAY, 2, '01:18:05', 'read_file', { path: 'workspace/uploads/sales.csv' }, '订单 20 行，7 天，4 个区域，3 条产品线', 1200),
+    ...toolDone(DAY, 4, '01:18:20', 'read_file', { path: 'workspace/uploads/产品价目表.csv' }, '3 条产品线的单价', 800),
+    ...toolDone(DAY, 6, '01:18:30', 'read_file', { path: 'workspace/uploads/区域对照.csv' }, '4 个区域', 900),
+    ...toolDone(DAY, 8, '01:18:45', 'write_file', { path: 'workspace/reports/销售分析报告.md' }, 'ok', 1400),
     item(DAY, {
       sequence: 10, at: '01:19:05', type: 'agent_message',
       content: '报告写好了：20 单，总营收 261,290 元。\n\n最值得注意的一点：企业版只有 4 单，却贡献了 37.7% 的营收。',
@@ -220,15 +270,18 @@ export function messageState(state: MessageState): StateData {
     case 'memory-s1':
       return {
         transcript: [
-          item(DAY, { sequence: 1, at: '02:02:00', type: 'user_message', content: '我们部门报销老出错，你把报销流程整理一份，以后新人照着做' }),
-          ...toolDone(DAY, 2, '02:02:10', 'read_file', { path: 'workspace/uploads/报销制度2026.pdf' }, '报销制度共 12 页'),
-          ...toolDone(DAY, 4, '02:02:40', 'save_memory', { content: '你在市场部，报销走部门预算' }, '已记住：你在市场部，报销走部门预算'),
-          ...toolDone(DAY, 6, '02:03:30', 'write_file', { path: 'workspace/reports/报销流程（市场部）.md' }, 'ok'),
-          item(DAY, {
-            sequence: 8, at: '02:04:05', type: 'agent_message',
-            content: '整理好了：市场部报销分 4 步，最常出错的是发票抬头和预算科目。',
-            parts: [{ ...REPORT_ARTIFACT, id: 'artifact-flow', artifact_id: 'artifact-flow', name: '报销流程（市场部）.md', filename: '报销流程（市场部）.md', path: 'workspace/reports/报销流程（市场部）.md', size: 3072 }],
+          nativeUser(DAY, 1, '02:02:00', '我们部门报销老出错，你把报销流程整理一份，以后新人照着做'),
+          nativeRunEvent(DAY, 2, '02:02:01', 'queued'),
+          ...nativeToolPair(DAY, 3, '02:02:10', '02:02:12', 'read_file', { path: 'workspace/uploads/报销制度2026.pdf' }, { content: '报销制度共 12 页' }),
+          // The memory line comes from the typed `remembered` field of the save_memory result.
+          ...nativeToolPair(DAY, 5, '02:02:40', '02:02:41', 'save_memory', { content: '你在市场部，报销走部门预算' }, {
+            content: 'Saved memory [user] (user): 你在市场部，报销走部门预算',
+            remembered: { memory_id: 'memory-market', text: '你在市场部，报销走部门预算', agent_id: AGENT_ID },
           }),
+          ...nativeToolPair(DAY, 7, '02:03:30', '02:03:31', 'write_file', { path: 'workspace/reports/报销流程（市场部）.md' }, { content: 'ok' }),
+          nativeAnswer(DAY, 9, '02:04:05', '整理好了：市场部报销分 4 步，最常出错的是发票抬头和预算科目。',
+            [{ ...REPORT_ARTIFACT, id: 'artifact-flow', artifact_id: 'artifact-flow', name: '报销流程（市场部）.md', filename: '报销流程（市场部）.md', path: 'workspace/reports/报销流程（市场部）.md', size: 3072 }]),
+          nativeRunEvent(DAY, 10, '02:04:06', 'completed'),
         ],
         active: false,
         now: `${DAY}T02:05:00Z`,

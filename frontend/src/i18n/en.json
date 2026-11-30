@@ -7347,13 +7347,15 @@
       "tool": "Tool",
       "arguments": "Arguments",
       "duration": "Duration",
-      "stepSeconds": "{{seconds}} s"
+      "stepSeconds": "{{seconds}} s",
+      "record": "Detailed record"
     },
     "stuck": {
       "title": "Still {{what}}; no progress for {{elapsed}}",
       "sub": "You can keep waiting or stop here. What is already done stays.",
       "wait": "Keep waiting",
-      "stop": "Stop for now"
+      "stop": "Stop for now",
+      "steps": "What is done so far"
     }
   },
   "v3Cards": {

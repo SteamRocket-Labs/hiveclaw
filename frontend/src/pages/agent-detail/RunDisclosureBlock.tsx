@@ -11,6 +11,7 @@ import {
   IconCircleCheck,
   IconCircleX,
   IconClock,
+  IconExternalLink,
   IconPlayerStop,
   IconAlertCircle,
   IconBookmark,
@@ -28,6 +29,7 @@ import { toolStepLabel as localizedToolName } from './toolStepLabel';
 import { fileReadFailureForDisplay, toolFailureForDisplay, toolOutputForDisplay } from './toolFailurePresentation';
 import { memberFilename, memberToolSummaryFromRecord, memberToolSummarySentence, memberSummaryWithArgs } from './memberToolSummary';
 import { commandExecutionOutcome, stepDelegationStillInProgress } from './chatDisclosureReducer';
+import { openDetailedRecord } from './DetailedRecordDrawer';
 import { useAuthStore } from '../../stores';
 import { useShowProcessDetail } from '../../utils/processDetailPreference';
 import { PastedCredentialText } from '../session-workbench/PastedCredentialNotice';
@@ -482,17 +484,14 @@ function stepNarration(step: RunStepSnapshot): string {
   return step.kind === 'reasoning' ? proseText(step) : '';
 }
 
-/** A saved memory the member can see: the typed save_memory call whose result is
- * the backend's own success receipt ("已记住：<what was saved>"). A rejected, held,
- * skipped or failed save returns a bracketed notice instead and is not one; the
- * step's arguments alone never prove a save (X3b ruling). */
+/** A saved memory the member can see: a finished step whose result carries the backend's typed
+ * `remembered` field (only a successful save_memory result does). A rejected, held, skipped or
+ * failed save has none; the step's arguments and the receipt's words never prove a save (X3b ruling). */
 function savedMemoryText(step: RunStepSnapshot): string | null {
-  if (toolNameOf(step) !== 'save_memory' || step.status !== 'done') return null;
-  const result = (step.details as { result?: unknown } | null)?.result;
-  if (typeof result !== 'string') return null;
-  const receipt = /^已记住[：:]\s*([\s\S]+)$/.exec(result.trim());
-  if (!receipt) return null;
-  const text = receipt[1].trim().replace(/\s+/g, ' ');
+  const remembered = (step.details as { remembered?: { text?: unknown } } | null)?.remembered;
+  if (step.status !== 'done' || typeof remembered?.text !== 'string') return null;
+  const text = remembered.text.trim().replace(/\s+/g, ' ');
+  if (!text) return null;
   return text.length > 120 ? `${text.slice(0, 119)}…` : text;
 }
 
@@ -544,15 +543,25 @@ function firstLine(text: string): string {
   return line.length > 80 ? `${line.slice(0, 79)}…` : line;
 }
 
+/** The typed one-line detail of a step (a query, a host, a file name). A pasted credential never shows,
+ * on a row, on the live line or on the stuck card. */
+function stepDetailText(step: RunStepSnapshot): string {
+  return step.summary && !step.summary.includes('[REDACTED_SECRET]') ? step.summary : '';
+}
+
+/** What a tool step is, as words: its title, then its detail. */
+function stepWhat(step: RunStepSnapshot, t: TFunction): string {
+  const title = localizedToolTitle(step, t);
+  const detail = stepDetailText(step);
+  return detail ? `${title} ${detail}` : title;
+}
+
 /** What the step is doing, in the present tense, for the live line. */
 function liveStepText(step: RunStepSnapshot, t: TFunction): string {
   if (isNarration(step)) {
     return narrationLine(step) || t('v3Messages.live.thinking', 'Thinking…');
   }
-  const title = localizedToolTitle(step, t);
-  return t('v3Messages.live.doing', 'Working on: {{what}}', {
-    what: step.summary ? `${title} ${step.summary}` : title,
-  });
+  return t('v3Messages.live.doing', 'Working on: {{what}}', { what: stepWhat(step, t) });
 }
 
 /** One plain sentence per step row. A step that is not a tool call reads as its
@@ -564,9 +573,8 @@ function stepRowLabel(step: RunStepSnapshot, t: TFunction, resultPreview: boolea
     if (sentence) {
       // Calls of one kind stay distinguishable: the typed, already-sanitized summary
       // (a query, a host, a file name) follows the sentence unless it already says it.
-      const detail = step.summary && !step.summary.includes('[REDACTED_SECRET]') && !sentence.includes(step.summary)
-        ? step.summary : '';
-      return detail ? `${sentence} · ${detail}` : sentence;
+      const detail = stepDetailText(step);
+      return detail && !sentence.includes(detail) ? `${sentence} · ${detail}` : sentence;
     }
   }
   if (isNarration(step)) return narrationLine(step);
@@ -651,15 +659,22 @@ function ProcessSteps({ steps, detail, resultPreview = false, viewerOwnsSession 
   const { t } = useTranslation();
   if (steps.length === 0) return null;
   return (
-    <ul className="v3-steps" aria-label={t('v3Messages.process.stepsLabel', 'What I did')}>
-      {steps.map((step) => (
-        step.kind === 'compaction'
-          ? <li key={step.id} className="v3-step"><span className="v3-step-main"><RunCompactionBoundary step={step} /></span></li>
-          : step.kind === 'commentary' || step.kind === 'prose'
-            ? <li key={step.id} className="v3-step v3-step-prose" data-status={step.status}><RunProse step={step} /></li>
-            : <ProcessRow key={step.id} step={step} detail={detail} resultPreview={resultPreview} viewerOwnsSession={viewerOwnsSession} />
-      ))}
-    </ul>
+    <>
+      <ul className="v3-steps" aria-label={t('v3Messages.process.stepsLabel', 'What I did')}>
+        {steps.map((step) => (
+          step.kind === 'compaction'
+            ? <li key={step.id} className="v3-step"><span className="v3-step-main"><RunCompactionBoundary step={step} /></span></li>
+            : step.kind === 'commentary' || step.kind === 'prose'
+              ? <li key={step.id} className="v3-step v3-step-prose" data-status={step.status}><RunProse step={step} /></li>
+              : <ProcessRow key={step.id} step={step} detail={detail} resultPreview={resultPreview} viewerOwnsSession={viewerOwnsSession} />
+        ))}
+      </ul>
+      {/* The only way into the record from a run that went well: the engineer's view of every call. */}
+      <button type="button" className="v3-step-record" data-testid="run-open-record" onClick={openDetailedRecord}>
+        {t('v3Messages.process.record', 'Detailed record')}
+        <IconExternalLink size={13} stroke={1.9} aria-hidden="true" />
+      </button>
+    </>
   );
 }
 
@@ -699,7 +714,7 @@ function ActivityLine({
     <>
       <span className={`v3-act-st is-${tone}`}>
         <Icon size={15} stroke={1.75} aria-hidden="true" />
-        <span className={tone === 'honey' ? 'run-disclosure-title sr-only' : 'run-disclosure-title'}>{label}</span>
+        <span className="run-disclosure-title">{label}</span>
       </span>
       {parts.length > 0 && (
         <span className="v3-act-parts">{parts.map((part, index) => (
@@ -734,19 +749,31 @@ function LiveLine({ text, duration, expanded, onToggle }: { text: string; durati
 }
 
 /** A step with no result for a long time asks the member: wait, or stop. */
-function StuckCard({ what, elapsed, onWait, onStop }: { what: string; elapsed: string; onWait: () => void; onStop?: () => void }) {
+function StuckCard({ what, elapsed, onWait, onStop, stepsOpen, onToggleSteps }: {
+  what: string;
+  elapsed: string;
+  onWait: () => void;
+  onStop?: () => void;
+  /** The steps done so far stay reachable while the card stands in for the live line. */
+  stepsOpen: boolean;
+  onToggleSteps?: () => void;
+}) {
   const { t } = useTranslation();
   return (
     <div className="v3-stuck" role="alert" data-testid="run-stuck">
       <div className="v3-stuck-head">
         <i className="v3-dot is-honey" aria-hidden="true" />
         <b>{t('v3Messages.stuck.title', 'Still {{what}}; no progress for {{elapsed}}', { what, elapsed })}</b>
-        {elapsed && <span className="v3-time">{elapsed}</span>}
       </div>
       <p className="v3-stuck-sub">{t('v3Messages.stuck.sub', 'You can keep waiting or stop here. What is already done stays.')}</p>
       <div className="v3-row">
         <button type="button" className="btn btn-secondary btn-sm" onClick={onWait}>{t('v3Messages.stuck.wait', 'Keep waiting')}</button>
         {onStop && <button type="button" className="btn btn-secondary btn-sm" onClick={onStop}>{t('v3Messages.stuck.stop', 'Stop for now')}</button>}
+        {onToggleSteps && (
+          <button type="button" className="btn btn-ghost btn-sm" aria-expanded={stepsOpen} onClick={onToggleSteps}>
+            {t('v3Messages.stuck.steps', 'What is done so far')}
+          </button>
+        )}
       </div>
     </div>
   );
@@ -949,10 +976,12 @@ function RunDisclosureBlockInner({
       <>
         {stuckStep ? (
           <StuckCard
-            what={`${localizedToolTitle(stuckStep, t)}${stuckStep.summary ? ` ${stuckStep.summary}` : ''}`}
+            what={stepWhat(stuckStep, t)}
             elapsed={formatDuration(now - Date.parse(stuckStep.startedAt as string))}
             onWait={() => setSnoozedUntil(Date.now() + STUCK_AFTER_MS)}
             onStop={onStop}
+            stepsOpen={showRows}
+            onToggleSteps={visibleSteps.length > 1 ? toggle : undefined}
           />
         ) : <LiveLine text={text} duration={duration} expanded={showRows} onToggle={visibleSteps.length > 0 ? toggle : undefined} />}
         {showRows && <ProcessSteps steps={visibleSteps} detail={detail} viewerOwnsSession={viewerOwnsSession} />}

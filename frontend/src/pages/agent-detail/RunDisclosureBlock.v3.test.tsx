@@ -233,8 +233,15 @@ function saveMemory(result: string, status: RunStepSnapshot['status'] = 'done', 
   return tool('mem', 'save_memory', { content }, { kind: 'tool', title: 'Save memory', status, details: { toolName: 'save_memory', args: { content }, result } });
 }
 
+// v3 fix: the memory line is read from the backend's typed `remembered` field, not from the Chinese words
+// of the receipt, so a saved memory is a step whose details carry that field.
+function savedMemory(text = '每周一早上先看销售日报', status: RunStepSnapshot['status'] = 'done'): RunStepSnapshot {
+  const step = saveMemory(`已记住：${text}`, status, text);
+  return { ...step, details: { ...(step.details as object), remembered: { text } } };
+}
+
 it('a saved memory is one quiet line with an edit link to the colleague rules', () => {
-  const { container } = view(run([saveMemory('已记住：每周一早上先看销售日报')]), { agentId: 'agent-7' });
+  const { container } = view(run([savedMemory()]), { agentId: 'agent-7' });
   const notes = container.querySelectorAll('[data-testid="run-memory-note"]');
   expect(notes).toHaveLength(1);
   expect(notes[0].textContent).toContain('已记住：每周一早上先看销售日报');
@@ -251,12 +258,13 @@ it('claims no memory unless the backend returned its own receipt', () => {
     expect(container.querySelector('[data-testid="run-memory-note"]')).toBeNull();
     unmount();
   }
-  const failed = view(run([saveMemory('已记住：x', 'failed')]), { agentId: 'agent-7' });
+  // v3 fix: the failed save now carries the typed field too, so this still proves a failed step adds no line.
+  const failed = view(run([savedMemory('x', 'failed')]), { agentId: 'agent-7' });
   expect(failed.container.querySelector('[data-testid="run-memory-note"]')).toBeNull();
 });
 
 it('without a colleague to link to, the memory line has no edit link', () => {
-  const { container } = view(run([saveMemory('已记住：每周一早上先看销售日报')]));
+  const { container } = view(run([savedMemory()]));
   expect(container.querySelector('[data-testid="run-memory-note"]')).not.toBeNull();
   expect(container.querySelector('[data-testid="run-memory-note"] a')).toBeNull();
 });
@@ -274,7 +282,8 @@ it('groups what one colleague said under one name and one time', () => {
 it('formats a message time as the clock today, the weekday this week, the date before', () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date(2026, 10, 29, 12, 0, 0));
-  const clock = new Date(2026, 10, 29, 9, 19).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  // v3 fix: the message time is always 24-hour (like the receipt times), so the expected clock is 24-hour too.
+  const clock = new Date(2026, 10, 29, 9, 19).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
   expect(formatMessageTime(new Date(2026, 10, 29, 9, 19).toISOString())).toBe(clock);
   expect(formatMessageTime(new Date(2026, 10, 27, 9, 19).toISOString())).toContain(clock);
   expect(formatMessageTime(new Date(2026, 10, 27, 9, 19).toISOString())).not.toBe(clock);

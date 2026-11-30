@@ -28,7 +28,7 @@ import { assistantReplyForDisplay } from './CanonicalCardAssistantSupplement';
 import { toolStepLabel as localizedToolName } from './toolStepLabel';
 import { fileReadFailureForDisplay, toolFailureForDisplay, toolOutputForDisplay } from './toolFailurePresentation';
 import { memberFilename, memberToolSummaryFromRecord, memberToolSummarySentence, memberSummaryWithArgs } from './memberToolSummary';
-import { getRunStepPresentation, isBetweenActions, isInternalStep, isNarration, isNarrationStep, toolNameOf } from './runStepKinds';
+import { getRunStepPresentation, isInternalStep, isNarration, isNarrationStep, toolNameOf } from './runStepKinds';
 import { commandOutcome, groupFinishedSteps, groupTotals, stepDelegationStillInProgress, stepFinishedWell, stepIsUnconfirmed, type GroupIntent, type ListItem, type StepGroup } from './chatDisclosureReducer';
 import { openDetailedRecord } from './DetailedRecordDrawer';
 import { useAuthStore } from '../../stores';
@@ -691,7 +691,7 @@ function activityParts(items: ListItem[], t: TFunction): string[] {
  * line empty, so it says this number instead. Words between calls, compaction notes and a colleague's own calls are not
  * steps of this run's list. */
 function finishedStepCount(steps: RunStepSnapshot[]): number {
-  return steps.filter((step) => stepFinishedWell(step) && !isBetweenActions(step) && !isNarration(step) && step.kind !== 'compaction').length;
+  return steps.filter((step) => stepFinishedWell(step) && !isNarration(step) && step.kind !== 'compaction').length;
 }
 
 type ActivityTone = 'ok' | 'honey' | 'bad' | 'stop';
@@ -1012,9 +1012,11 @@ function RunDisclosureBlockInner({
   const grouped = !detail;
   const listSteps = grouped ? visibleSteps.filter((step) => !isNarrationStep(step)) : visibleSteps;
   const hasRows = listSteps.length > 0;
-  // The line counts the same rows the list shows, taken before dedupeSteps: dedupe only drops a repeat attempt of one call
-  // (the last attempt wins, so a refused retry can hide a read that did happen), and the line still says what was done.
-  const countedSteps = processedSteps.filter((step) => stepShownAsRow(step, detail) && !isNarrationStep(step));
+  // The line counts the rows the grouped list shows, whatever the view: a compaction note or a failed thought that only
+  // the detailed view lists must not split a group and change the line. Taken before dedupeSteps: dedupe only drops a
+  // repeat attempt of one call (the last attempt wins, so a refused retry can hide a read that did happen), and the line
+  // still says what was done. Words between calls are skipped by the grouping itself.
+  const countedSteps = processedSteps.filter((step) => stepShownAsRow(step, false));
   const groupParts = activityParts(groupFinishedSteps(countedSteps), t);
   // Rows but no group words: say how many steps were done (nothing when none finished well). Group words stand alone.
   const stepsDone = groupParts.length === 0 ? finishedStepCount(listSteps) : 0;

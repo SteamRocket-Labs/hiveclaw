@@ -68,6 +68,28 @@ it('the line says the same with the detailed process on (the engineer view keeps
   expect(countsOf(container)).toBe('跑了 2 条命令 · 写了 1 份文件 · 核对了 1 份文件');
 });
 
+// Round 3 (review F4): the line is the same whether or not 显示详细过程 is on.
+describe.each([false, true])('the line with the detailed process %s', (detail) => {
+  const read = (id: string, offset: number): RunStepSnapshot => ({
+    id, kind: 'file', title: 'Read file', status: 'done', visibility: 'collapsed',
+    details: { toolName: 'read_file', args: { path: 'workspace/a.md', offset }, memberSummary: { kind: 'file_read', state: 'done', filename: 'a.md' } },
+  });
+
+  it('does not split two reads of one file around a compaction', () => {
+    saveShowProcessDetail(detail);
+    const compaction: RunStepSnapshot = { id: 'c', kind: 'compaction', title: 'Compaction', status: 'done', visibility: 'collapsed', presentation: 'process' };
+    const { container } = view({ id: 'run', status: 'done', steps: [read('r1', 0), compaction, read('r2', 100)] });
+    expect(countsOf(container)).toBe('看了 1 份文件');
+  });
+
+  it('does not split two reads of one file around a failed thought', () => {
+    saveShowProcessDetail(detail);
+    const thought: RunStepSnapshot = { id: 't', kind: 'reasoning', title: 'Thinking', status: 'failed', visibility: 'collapsed', details: '再想一下' };
+    const { container } = view({ id: 'run', status: 'done', steps: [read('r1', 0), thought, read('r2', 100)] });
+    expect(countsOf(container)).toBe('看了 1 份文件');
+  });
+});
+
 // ---- 4. repeats are one row with a count ----
 
 it('two writes to one path are one row with the count and one file in the line', () => {

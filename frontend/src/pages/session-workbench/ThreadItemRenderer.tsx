@@ -68,7 +68,8 @@ function approvalPreviewText(item: ThreadItem, approvalArguments: unknown): stri
     if (!APPROVAL_PREVIEW_LABELS.has(label)) continue;
     const text = (Array.isArray(argKey) ? argKey : [argKey]).map((key) => args[key])
       .find((value) => typeof value === 'string' && value.trim());
-    if (typeof text === 'string') return text.trim();
+    // A glance, not the full text (that is in 详情): blank lines go, or the clamp ends on an empty line with only its ellipsis.
+    if (typeof text === 'string') return text.trim().replace(/\n\s*\n+/g, '\n');
   }
   return '';
 }

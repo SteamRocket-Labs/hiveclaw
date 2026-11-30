@@ -655,11 +655,18 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 4px 6px;
   width: fit-content;
   max-width: 100%;
   list-style: none;
   cursor: pointer;
+}
+
+.v3c-receipt-tail {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
 }
 
 .v3c-receipt-fold > summary::-webkit-details-marker {

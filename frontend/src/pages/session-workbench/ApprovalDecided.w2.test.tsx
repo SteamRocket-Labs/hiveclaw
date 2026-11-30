@@ -99,6 +99,15 @@ it.each(['live', 'reload'] as const)('%s: the record says 你 when the viewer de
   expect(summary()).toContain(`You approved at ${formatClock(DECIDED_AT, 'en')}`);
 });
 
+it('keeps the time and the chevron in one group so a phone never leaves the chevron alone on a line', () => {
+  useAuthStore.setState({ user: { id: viewer } as never });
+  const [record] = resolved(wire('completed', { type: 'user', id: viewer }, 'allow_once'), 'reload');
+  render(<ThreadItemRenderer item={itemFor(record)} />);
+  const tail = document.querySelector('details.v3c-receipt-fold summary .v3c-receipt-tail');
+  expect(tail?.textContent).toContain('You approved');
+  expect(tail?.querySelector('svg.v3c-receipt-chev')).toBeTruthy();
+});
+
 it('a declined record says you declined, at the decision time', () => {
   useAuthStore.setState({ user: { id: viewer } as never });
   const [record] = resolved(wire('denied', { type: 'user', id: viewer }, 'deny'), 'reload');
@@ -140,6 +149,12 @@ it('quotes the post text on the waiting card itself, outside the fold', () => {
   const preview = screen.getByTestId('approval-preview');
   expect(preview.textContent).toBe(content);
   expect(preview.closest('details')).toBeNull();
+});
+
+it('drops blank lines in the quote so the four-line clamp never ends on an empty line', () => {
+  render(<ThreadItemRenderer item={requestItem('plaza_create_post')} approvalActions={actions}
+    approvalArguments={{ content: 'First paragraph.\n\n\nSecond paragraph.' }} />);
+  expect(screen.getByTestId('approval-preview').textContent).toBe('First paragraph.\nSecond paragraph.');
 });
 
 it('quotes a comment too, but never a command, and leaves an email behind the fold (B2 r3)', () => {

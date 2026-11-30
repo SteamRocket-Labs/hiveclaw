@@ -1,3 +1,4 @@
+import { ApiError } from '../../api/core';
 import type { ChatArtifactPart } from './chatRuntime';
 
 function stringValue(value: unknown): string {
@@ -93,4 +94,19 @@ export function artifactContributorLabel(artifact: ChatArtifactPart, fallbackAge
     return stringValue(fallbackAgent?.name).trim() || shortArtifactAgentId(contributorId);
   }
   return shortArtifactAgentId(contributorId);
+}
+
+// What the version routes say when a stored version cannot be opened: its recorded source is no longer usable for this
+// reader (403/503 source codes), or its own saved copy is missing or incomplete (404, 409, 503). Anything else stays generic.
+const VERSION_SOURCE_CODES = new Set(['original_source_access_denied', 'original_source_changed',
+  'content_source_access_denied', 'content_source_changed']);
+const VERSION_MISSING_CODES = new Set(['workspace_version_unavailable', 'workspace_file_version_unavailable']);
+export type VersionFailure = 'source' | 'missing' | 'unknown';
+
+export function versionFailure(error: unknown): VersionFailure {
+  if (!(error instanceof ApiError)) return 'unknown';
+  const code = error.data && typeof error.data === 'object' ? (error.data as { code?: unknown }).code : undefined;
+  if (typeof code === 'string' && VERSION_SOURCE_CODES.has(code)) return 'source';
+  if (error.status === 404 || (typeof code === 'string' && VERSION_MISSING_CODES.has(code))) return 'missing';
+  return 'unknown';
 }

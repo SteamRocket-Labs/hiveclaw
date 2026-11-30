@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs';
 import React from 'react';
-import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ApiError } from '../../api/core';
 import { fileApi } from '../../api/domains/files';
 import { ArtifactCards, ArtifactPreviewPanel } from './ArtifactSurface';
 import { latestResultArtifact, rememberCanvasClosed, useAutoOpenResult } from './useAutoOpenResult';
@@ -186,5 +187,81 @@ describe('v3 canvas versions', () => {
     render(<ArtifactPreviewPanel preview={{ artifact: report, content: 'BODY' }} agentId="bot" onClose={vi.fn()} t={translate as never} />);
     await act(async () => { await Promise.resolve(); });
     expect(screen.queryByRole('combobox', { name: 'Version' })).toBeNull();
+  });
+});
+
+// v3 w3: run 51 (golden task 2b) showed a bare "This version could not be opened." for an older version. When the response
+// says why, the canvas says it in plain words and offers the next step instead.
+describe('v3 canvas version that stays shut', () => {
+  const twoVersions = {
+    path: report.path, total: 2, offset: 0, limit: 20, has_more: false, coverage_complete: true,
+    current: { exists: true, content_hash: 'h2', size: 5120 } as never,
+    versions: [
+      { version_id: 'v2', created_at: '2026-11-29T09:33:00Z', state: 'available' as const, size: 5120, content_hash: 'h2', restorable: true },
+      { version_id: 'v1', created_at: '2026-11-17T09:00:00Z', state: 'available' as const, size: 4000, content_hash: 'h1', restorable: true },
+    ],
+  };
+  async function pickOlderVersion(error: unknown, artifact: ChatArtifactPart = report, content = 'NEW BODY') {
+    vi.spyOn(fileApi, 'versions').mockResolvedValue(twoVersions);
+    vi.spyOn(fileApi, 'readVersion').mockRejectedValue(error);
+    render(<ArtifactPreviewPanel preview={{ artifact, content, usingSnapshot: true }} agentId="bot" onClose={vi.fn()} t={translate as never} />);
+    const select = await screen.findByRole('combobox', { name: 'Version' }) as HTMLSelectElement;
+    fireEvent.change(select, { target: { value: 'v1' } });
+    return { select, failed: await screen.findByTestId('canvas-preview-failed') };
+  }
+  const refusal = (status: number, code: string, message: string) => new ApiError(status, message, { code, message, retryable: false });
+
+  it.each([
+    ['the original was withdrawn', refusal(403, 'original_source_access_denied', 'The original source is no longer accessible.')],
+    ['a source was revoked', refusal(403, 'content_source_access_denied', 'A required source is no longer authorized for this reader.')],
+    ['a source changed', refusal(403, 'content_source_changed', 'A source is missing or has changed. Regenerate from current authorized inputs.')],
+  ])('says the source is gone when %s, in words and not the server message', async (_name, error) => {
+    const { failed } = await pickOlderVersion(error);
+    expect(failed.textContent).toContain('was removed, withdrawn or changed, or you no longer have access to it');
+    expect(failed.textContent).not.toContain('could not be opened');
+    expect(failed.textContent).not.toMatch(/no longer accessible|no longer authorized|Regenerate/);
+  });
+
+  it.each([
+    ['its saved copy is incomplete', refusal(503, 'workspace_version_unavailable', 'The saved version is unavailable.')],
+    ['its restore point is unavailable', refusal(409, 'workspace_file_version_unavailable', 'This checkpoint is incomplete or no longer verifiable.')],
+    ['the version is not found', new ApiError(404, 'File version not found', 'File version not found')],
+  ])('says the saved copy is missing when %s', async (_name, error) => {
+    const { failed } = await pickOlderVersion(error);
+    expect(failed.textContent).toContain('saved copy is missing or no longer complete');
+    expect(failed.textContent).not.toContain('The saved version is unavailable');
+  });
+
+  it.each([
+    ['a refusal with no reason', new ApiError(403, 'No access to this agent', 'No access to this agent')],
+    ['a lost connection', new ApiError(0, 'Network request failed', new TypeError('failed'))],
+    ['a plain error', new Error('boom')],
+  ])('keeps the plain failure line when the response gives no reason (%s)', async (_name, error) => {
+    const { failed } = await pickOlderVersion(error);
+    expect(within(failed).getByText('This version could not be opened.')).toBeTruthy();
+    expect(within(failed).getByRole('button', { name: 'Open current file' })).toBeTruthy();
+  });
+
+  it('offers the current file as the next step and opens it', async () => {
+    const read = vi.spyOn(fileApi, 'read').mockResolvedValue({ path: report.path, content: 'CURRENT BODY', content_hash: 'h2' });
+    const { failed } = await pickOlderVersion(refusal(403, 'original_source_access_denied', 'The original source is no longer accessible.'));
+    fireEvent.click(within(failed).getByRole('button', { name: 'Open current file' }));
+    await waitFor(() => expect(read).toHaveBeenCalledWith('bot', report.path, undefined));
+    await screen.findByText('CURRENT BODY');
+    expect(failed.closest('[hidden]')).not.toBeNull();
+  });
+
+  it('goes back to the delivery when the current file cannot be opened here', async () => {
+    const html = { ...report, name: 'report.html', path: 'workspace/report.html', previewKind: 'html' } as ChatArtifactPart;
+    vi.spyOn(fileApi, 'versions').mockResolvedValue({ ...twoVersions, path: html.path });
+    vi.spyOn(fileApi, 'readVersion').mockRejectedValue(refusal(403, 'original_source_access_denied', 'The original source is no longer accessible.'));
+    render(<ArtifactPreviewPanel preview={{ artifact: html, content: '<p>NEW BODY</p>', usingSnapshot: true }} agentId="bot" onClose={vi.fn()} t={translate as never} />);
+    const select = await screen.findByRole('combobox', { name: 'Version' }) as HTMLSelectElement;
+    fireEvent.change(select, { target: { value: 'v1' } });
+    const failed = await screen.findByTestId('canvas-preview-failed');
+    expect(within(failed).queryByRole('button', { name: 'Open current file' })).toBeNull();
+    fireEvent.click(within(failed).getByRole('button', { name: 'Back to delivery' }));
+    await waitFor(() => expect(screen.queryByTestId('canvas-preview-failed')).toBeNull());
+    expect(select.value).toBe('');
   });
 });

@@ -1126,7 +1126,17 @@ def fingerprint_rls_bypass_scopes(app_root: Path) -> str:
 # loaded snapshot, with no database call). The other changed hashes are module
 # sources and functions of content_input_receipts.py and source_read_queries.py
 # (projected model request reads). No new bypass scope or write.
-RLS_BYPASS_SCOPES_SHA256 = "eae73b521790a3c95cc24a2fbcb5dc5bf0d1d0c8f5ad025a5b4cacf179e15210"
+# UI v3 (p1-ui-v3) versus land64: 124 callsites (+1); 819 entries (+4). Added:
+# app/ops/runtime_retention.py (module source, and run_retention twice: the one
+# operator retention command opens one bypass session, reason "operator runtime
+# retention", to delete published session_event_outbox copies past the cutoff;
+# dry-run by default) and PersonalKnowledgeService._record_unsupported_import (the
+# worker's unsupported-type record, now also written when the file is received).
+# The other changed hashes are module sources and functions of admin.py,
+# tenants.py (join_company), personal_knowledge_service.py (ingest_source_bytes),
+# session_permission_runtime.py and session_tool_runtime.py
+# (complete_tool_invocation). No other new bypass scope or write.
+RLS_BYPASS_SCOPES_SHA256 = "21b2c5fe49013969af34031771acba505f453842908c818de43a6b5b8305176f"
 
 
 def scan_rls_bypass_callsites(app_root: Path) -> list[RLSBypassCallsite]:

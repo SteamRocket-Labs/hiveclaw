@@ -105,7 +105,8 @@ export default function WorkspaceApprovalsSection({
                 {t(`approvalContinuation.${continuation.reasonKey || continuation.status}`, continuation.label)}
               </div>
             ) : null}
-            {waiting ? <ApprovalReviewerControls approval={approval} onChanged={() => { void list.refetch(); }} /> : null}
+            {/* grant_approval_reviewer refuses a row already past its deadline, so the control would only ever fail there. */}
+            {waiting && !askAgain ? <ApprovalReviewerControls approval={approval} onChanged={() => { void list.refetch(); }} /> : null}
           </div>
           {waiting ? (
             <div style={{ display: 'flex', gap: '8px' }}>

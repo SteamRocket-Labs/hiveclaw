@@ -88,10 +88,13 @@ class TestFieldRequirements:
 
 class TestFewShotExamples:
     def test_blueprint_prompt_avoids_audit_phrases(self, prompt_text: str) -> None:
-        # v3 w3: only the <plain_words> ban may name the words; the examples and rules around it still carry none.
+        # v3 w3: only the one <plain_words> ban may name the four words, so there must be exactly one such block (a second
+        # one would exempt more text); the examples and rules around it still carry none. 交付前自检 is scanned against the
+        # full text, the ban included: nothing may name it.
+        assert len(PLAIN_WORDS_BLOCK.findall(prompt_text)) == 1
         outside_the_ban = PLAIN_WORDS_BLOCK.sub("", prompt_text)
-        audit_phrases = (*AUDIT_WORDS, "交付前自检")
-        assert not [phrase for phrase in audit_phrases if phrase in outside_the_ban]
+        assert not [word for word in AUDIT_WORDS if word in outside_the_ban]
+        assert "交付前自检" not in prompt_text
 
     def test_hr_source_has_none_of_the_audit_words(self) -> None:
         # v3 w2: the old examples taught the audit voice; the previous prompt text lives with the receipt binding.
@@ -100,8 +103,10 @@ class TestFewShotExamples:
 
         from app.tools.handlers import hr
 
-        source = PLAIN_WORDS_BLOCK.sub("", Path(hr.__file__).read_text(encoding="utf-8"))
-        assert [word for word in AUDIT_WORDS if word in source] == []
+        text = Path(hr.__file__).read_text(encoding="utf-8")
+        assert len(PLAIN_WORDS_BLOCK.findall(text)) == 1
+        assert [word for word in AUDIT_WORDS if word in PLAIN_WORDS_BLOCK.sub("", text)] == []
+        assert "交付前自检" not in text
 
     def test_has_two_full_examples(self, prompt_text: str) -> None:
         assert "Example 1" in prompt_text
@@ -149,9 +154,14 @@ class TestPlainWords:
     def test_the_replacements_do_not_use_the_banned_words(self, prompt_text: str) -> None:
         block = PLAIN_WORDS_BLOCK.search(prompt_text)
         assert block is not None
-        pairs = [line for line in block.group(0).splitlines() if line.startswith("- BAD:") and "/ GOOD:" in line]
+        # v3 w3: the four words may appear only in the ban sentence before the first BAD: and in BAD: text. Everything after
+        # a GOOD: marker, up to the next BAD: marker or the end of the block and on any line, is what a member would say.
+        intro, *pairs = block.group(0).split("BAD:")
         assert len(pairs) >= len(AUDIT_WORDS)
-        assert not [w for line in pairs for w in AUDIT_WORDS if w in line.split("/ GOOD:", 1)[1]]
+        assert "GOOD:" not in intro
+        assert all("GOOD:" in pair for pair in pairs)
+        good_texts = [pair.split("GOOD:", 1)[1] for pair in pairs]
+        assert not [word for text in good_texts for word in AUDIT_WORDS if word in text]
 
     def test_hard_rules_point_at_the_ban(self, prompt_text: str) -> None:
         rules = prompt_text.split("<hard_rules>", 1)[1]

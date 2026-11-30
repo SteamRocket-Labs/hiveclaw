@@ -54,7 +54,8 @@ async function open(page: Page, viewport: (typeof viewports)[number], sections: 
     preview: '在公司广场发一条帖子：本周销售周报已经发到销售群', state: 'waiting',
   }] }));
   await page.goto(mock.paths.conversation);
-  await expect(page.getByRole('button', { name: '本次允许' })).toBeVisible();
+  // v3 w3: the ask slice names the plaza-post approval buttons by the action (发出 / 先别发), so the card is ready when 发出 shows.
+  await expect(page.getByRole('button', { name: '发出', exact: true })).toBeVisible();
   await page.waitForLoadState('networkidle', { timeout: 4000 }).catch(() => undefined);
   return mock;
 }

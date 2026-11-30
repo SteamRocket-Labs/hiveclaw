@@ -2361,8 +2361,7 @@ function AgentChatSection({
           t={t}
         />
       )}
-      {/* v3-cards canvas end */}
-      {/* v3-cards: 详细记录 drawer, opened by openDetailedRecord() from the message list or the failure card */}
+      {/* v3-cards canvas end; 详细记录 drawer below, opened by openDetailedRecord() from the message list or the failure card */}
       <DetailedRecordDrawer messages={visibleTimeline} sessionId={activeSessionId} live={sessionWorkLedgerLive} />
       {activeSession && operatorReadEnabled && showRuntimePanel ? (
         <SessionRuntimePanel

@@ -32,6 +32,7 @@ from app.models.mcp_server import (
 )
 from app.models.installed_plugin import AgentPluginAssignment, TenantInstalledPlugin
 from app.models.tool import AgentTool, Tool
+from app.models.user import User
 from app.services.mcp_backfill import (
     AgentToolState,
     McpToolRow,
@@ -134,8 +135,10 @@ async def list_tenant_servers(db: AsyncSession, tenant_id: uuid.UUID) -> list[di
             AgentMCPServerAssignment.enabled,
             Agent.id,
             Agent.name,
+            User.display_name,
         )
         .join(Agent, Agent.id == AgentMCPServerAssignment.agent_id)
+        .outerjoin(User, User.id == func.coalesce(Agent.owner_user_id, Agent.creator_id))
         .where(
             AgentMCPServerAssignment.tenant_id == tenant_id,
             Agent.agent_type != "local_agent",
@@ -143,9 +146,9 @@ async def list_tenant_servers(db: AsyncSession, tenant_id: uuid.UUID) -> list[di
     )
     agents_by_server: dict[uuid.UUID, list[dict]] = {}
     enabled_counts: dict[uuid.UUID, int] = {}
-    for server_id, enabled, agent_id, agent_name in assignment_result.all():
+    for server_id, enabled, agent_id, agent_name, owner_name in assignment_result.all():
         agents_by_server.setdefault(server_id, []).append(
-            {"id": str(agent_id), "name": agent_name, "enabled": bool(enabled)}
+            {"id": str(agent_id), "name": agent_name, "enabled": bool(enabled), "owner_name": owner_name or None}
         )
         if enabled:
             enabled_counts[server_id] = enabled_counts.get(server_id, 0) + 1
@@ -1303,20 +1306,38 @@ async def get_mcp_oauth_status(db: AsyncSession, tenant_id: uuid.UUID, server_id
         attempt = {"id": pending.get("id"), "outcome": outcome, "expires_at": pending.get("expires_at")}
     if attempt:
         attempt = {key: attempt.get(key) for key in ("id", "outcome", "expires_at", "code")}
-    granted = (await db.execute(select(Agent.id, Agent.name).join(AgentMCPServerAssignment, AgentMCPServerAssignment.agent_id == Agent.id)
-        .where(AgentMCPServerAssignment.tenant_id == tenant_id, AgentMCPServerAssignment.mcp_server_id == server_id,
-               AgentMCPServerAssignment.enabled.is_(True), Agent.deleted_at.is_(None),
-               Agent.agent_type != "local_agent").order_by(Agent.name, Agent.id))).all()
+    granted = (await db.execute(
+        select(Agent.id, Agent.name, User.display_name)
+        .join(AgentMCPServerAssignment, AgentMCPServerAssignment.agent_id == Agent.id)
+        .outerjoin(User, User.id == func.coalesce(Agent.owner_user_id, Agent.creator_id))
+        .where(
+            AgentMCPServerAssignment.tenant_id == tenant_id,
+            AgentMCPServerAssignment.mcp_server_id == server_id,
+            AgentMCPServerAssignment.enabled.is_(True),
+            Agent.deleted_at.is_(None),
+            Agent.agent_type != "local_agent",
+        )
+        .order_by(Agent.name, Agent.id)
+    )).all()
     registration = pending or oauth
     if server.owner_user_id is not None:
         from app.models.mcp_server import MCPAccountGrant
         parent = await db.get(MCPServer, server.parent_server_id) if server.parent_server_id else None
         registered = ((parent.config_json or {}).get("oauth") or {}) if parent else {}
         registration = registered.get("pending") or registered
-        granted = (await db.execute(select(Agent.id, Agent.name).distinct().join(MCPAccountGrant, MCPAccountGrant.agent_id == Agent.id)
-            .where(MCPAccountGrant.account_id == server.id, MCPAccountGrant.enabled.is_(True), Agent.deleted_at.is_(None),
-                   Agent.agent_type != "local_agent")
-            .order_by(Agent.name, Agent.id))).all()
+        granted = (await db.execute(
+            select(Agent.id, Agent.name, User.display_name)
+            .distinct()
+            .join(MCPAccountGrant, MCPAccountGrant.agent_id == Agent.id)
+            .outerjoin(User, User.id == func.coalesce(Agent.owner_user_id, Agent.creator_id))
+            .where(
+                MCPAccountGrant.account_id == server.id,
+                MCPAccountGrant.enabled.is_(True),
+                Agent.deleted_at.is_(None),
+                Agent.agent_type != "local_agent",
+            )
+            .order_by(Agent.name, Agent.id)
+        )).all()
     return {
         "server_id": str(server.id),
         "auth_status": server.auth_status,
@@ -1324,7 +1345,10 @@ async def get_mcp_oauth_status(db: AsyncSession, tenant_id: uuid.UUID, server_id
         "refresh_outcome": (oauth.get("refresh") or {}).get("status"),
         "registration": {key: registration.get(key) for key in ("authorization_endpoint", "token_endpoint", "client_id", "redirect_uri", "scope")},
         "client_secret_configured": bool(registration.get("client_secret")),
-        "authorized_agents": [{"id": str(agent_id), "name": name} for agent_id, name in granted],
+        "authorized_agents": [
+            {"id": str(agent_id), "name": name, "owner_name": owner_name or None}
+            for agent_id, name, owner_name in granted
+        ],
     }
 
 

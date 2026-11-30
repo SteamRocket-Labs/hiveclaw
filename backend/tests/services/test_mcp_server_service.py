@@ -72,6 +72,9 @@ class _SpyDB:
     async def commit(self):
         self.committed = True
 
+    async def get(self, _model, _pk):
+        return None
+
 
 def _server(name="GitHub", key="github", status="connected", auth="configured", transport="sse", config_json=None):
     # G4b: list_tenant_servers exposes the derived oauth_configured fact, so the
@@ -135,7 +138,8 @@ async def test_list_tenant_servers_dto_is_server_first_without_pack():
         [
             _Result(scalars=[server, oauth_server]),  # MCPServer rows
             _Result(rows=[(server.id, 3), (oauth_server.id, 1)]),  # tool counts
-            _Result(rows=[(server.id, True, agent_id, "Engineer")]),  # assignment join Agent
+            # v3 w4 r2: assignment query joins User.display_name so chips have one source of truth.
+            _Result(rows=[(server.id, True, agent_id, "Engineer", "Alice")]),  # assignment join Agent + User
         ]
     )
 
@@ -156,7 +160,8 @@ async def test_list_tenant_servers_dto_is_server_first_without_pack():
         "transport": "sse",
         "tool_count": 3,
         "agent_count": 1,
-        "agents": [{"id": str(agent_id), "name": "Engineer", "enabled": True}],
+        # v3 w4 r2: each listed agent carries owner_name from the User join.
+        "agents": [{"id": str(agent_id), "name": "Engineer", "enabled": True, "owner_name": "Alice"}],
     }
     assert not (_NO_PACK_KEYS & dto.keys())
 
@@ -176,14 +181,61 @@ async def test_list_tenant_servers_excludes_local_agent_from_employee_assignment
         [
             _Result(scalars=[server]),
             _Result(rows=[(server.id, 3)]),
-            _Result(rows=[(server.id, True, agent_id, "Engineer")]),
+            # v3 w4 r2: assignment query also outer-joins User to carry owner_name.
+            _Result(rows=[(server.id, True, agent_id, "My Assistant", "张三")]),
         ]
     )
 
-    await mcp_server_service.list_tenant_servers(db, tenant_id)
+    result = await mcp_server_service.list_tenant_servers(db, tenant_id)
 
     assignment_sql = str(db.statements[2].compile(compile_kwargs={"literal_binds": True}))
     assert "agents.agent_type != 'local_agent'" in assignment_sql
+    assert "LEFT OUTER JOIN users" in assignment_sql
+    assert result[0]["agents"] == [{"id": str(agent_id), "name": "My Assistant", "enabled": True, "owner_name": "张三"}]
+
+
+@pytest.mark.asyncio
+async def test_get_mcp_oauth_status_company_returns_owner_name_and_excludes_local_agent():
+    tenant_id = uuid4()
+    server = _server(name="Docs", key="docs", config_json={"oauth": {"client_id": "cid"}})
+    server.owner_user_id = None
+    agent_id = uuid4()
+    db = _SpyDB(
+        [
+            _Result(scalar=server),
+            _Result(rows=[(agent_id, "My Assistant", "李四")]),
+        ]
+    )
+
+    status = await mcp_server_service.get_mcp_oauth_status(db, tenant_id, server.id)
+
+    granted_sql = str(db.statements[1].compile(compile_kwargs={"literal_binds": True}))
+    assert "agents.agent_type != 'local_agent'" in granted_sql
+    assert "LEFT OUTER JOIN users" in granted_sql
+    assert status["authorized_agents"] == [{"id": str(agent_id), "name": "My Assistant", "owner_name": "李四"}]
+
+
+@pytest.mark.asyncio
+async def test_get_mcp_oauth_status_personal_returns_owner_name_and_excludes_local_agent():
+    tenant_id = uuid4()
+    server = _server(name="Personal Docs", key="pdocs", config_json={})
+    server.owner_user_id = uuid4()
+    server.parent_server_id = None
+    agent_id = uuid4()
+    db = _SpyDB(
+        [
+            _Result(scalar=server),
+            _Result(rows=[]),
+            _Result(rows=[(agent_id, "My Assistant", "王五")]),
+        ]
+    )
+
+    status = await mcp_server_service.get_mcp_oauth_status(db, tenant_id, server.id)
+
+    personal_sql = str(db.statements[2].compile(compile_kwargs={"literal_binds": True}))
+    assert "agents.agent_type != 'local_agent'" in personal_sql
+    assert "LEFT OUTER JOIN users" in personal_sql
+    assert status["authorized_agents"] == [{"id": str(agent_id), "name": "My Assistant", "owner_name": "王五"}]
 
 
 @pytest.mark.asyncio

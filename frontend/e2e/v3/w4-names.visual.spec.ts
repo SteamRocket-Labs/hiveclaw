@@ -14,7 +14,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
-import { COLLEAGUES, mockMemberApp, SESSION_ID, TENANT_ID, USER_ID } from './mockApi';
+import { COLLEAGUES, mockMemberApp, SESSION_ID } from './mockApi';
 import { installAdminMocks } from './admin.mocks';
 import { installSettingsMocks } from './settings.mocks';
 
@@ -88,19 +88,7 @@ for (const viewport of viewports) {
     const ownId = COLLEAGUES[0].id;
     const otherId = '00000000-0000-4000-8000-0000000000d2';
     const orphanId = '00000000-0000-4000-8000-0000000000d3';
-    const macId = '00000000-0000-4000-8000-0000000000d4';
 
-    await page.route(/\/api\/agents\/?(\?.*)?$/, (route) => {
-      if (route.request().method() !== 'GET') return route.fallback();
-      return route.fulfill({
-        json: [
-          { ...COLLEAGUES[0], id: ownId, name: 'My Assistant', agent_type: 'native', owner_user_id: USER_ID, creator_id: USER_ID, tenant_id: TENANT_ID },
-          { ...COLLEAGUES[1], id: otherId, name: 'My Assistant', agent_type: 'native', owner_user_id: 'u-li', creator_id: 'u-li', tenant_id: TENANT_ID },
-          { ...COLLEAGUES[2], id: orphanId, name: 'My Assistant', agent_type: 'native', owner_user_id: 'u-unknown', creator_id: 'u-unknown', tenant_id: TENANT_ID },
-          { ...COLLEAGUES[3], id: macId, name: 'rocky243deMacBook-Pro.local', agent_type: 'local_agent', owner_user_id: USER_ID, creator_id: USER_ID, tenant_id: TENANT_ID },
-        ],
-      });
-    });
     await page.route(/\/api\/enterprise\/mcp-servers(\?.*)?$/, (route) =>
       route.fulfill({
         json: [
@@ -113,12 +101,11 @@ for (const viewport of viewports) {
             oauth_configured: false,
             transport: 'sse',
             tool_count: 3,
-            agent_count: 4,
+            agent_count: 3,
             agents: [
-              { id: ownId, name: 'My Assistant', enabled: true },
-              { id: otherId, name: 'My Assistant', enabled: true },
-              { id: orphanId, name: 'My Assistant', enabled: true },
-              { id: macId, name: 'rocky243deMacBook-Pro.local', enabled: true },
+              { id: ownId, name: 'My Assistant', enabled: true, owner_name: '王敏' },
+              { id: otherId, name: 'My Assistant', enabled: true, owner_name: '李想' },
+              { id: orphanId, name: 'My Assistant', enabled: true, owner_name: null },
             ],
           },
         ],

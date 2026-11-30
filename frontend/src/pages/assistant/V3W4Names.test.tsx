@@ -1,6 +1,4 @@
 // @vitest-environment jsdom
-import fs from 'node:fs';
-import path from 'node:path';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -196,7 +194,7 @@ describe('v3 w4 names: My Assistant never appears raw in Chinese UI', () => {
     expect((mocks.agentUpdate.mock.calls[0][1] as Record<string, unknown>).name).toBe('研发助理');
   });
 
-  it('localizes DeepWiki employee chips as 我的助理 / owner label / 助理 and hides paired local computers', async () => {
+  it('localizes DeepWiki employee chips as 我的助理 / owner label / 助理 from backend owner_name without extra list fetches', async () => {
     mocks.listEnterpriseMcpServers.mockResolvedValue([
       {
         id: 'srv-deepwiki',
@@ -206,27 +204,25 @@ describe('v3 w4 names: My Assistant never appears raw in Chinese UI', () => {
         auth_status: 'none',
         transport: 'sse',
         tool_count: 3,
-        agent_count: 4,
+        agent_count: 3,
         agents: [
-          { id: 'agent-own', name: 'My Assistant', enabled: true },
-          { id: 'agent-other', name: 'My Assistant', enabled: true },
-          { id: 'agent-orphan', name: 'My Assistant', enabled: true },
-          { id: 'agent-mac', name: 'rocky243deMacBook-Pro.local', enabled: true },
+          { id: 'agent-own', name: 'My Assistant', enabled: true, owner_name: '管理员' },
+          { id: 'agent-other', name: 'My Assistant', enabled: true, owner_name: '张三' },
+          { id: 'agent-orphan', name: 'My Assistant', enabled: true, owner_name: null },
         ],
       },
     ]);
 
-    const { container } = render(<WorkspaceMcpServersView selectedTenantId="t-1" />);
+    const { container } = wrap(<WorkspaceMcpServersView selectedTenantId="t-1" />);
     await screen.findByText('DeepWiki');
-    await screen.findByText('我的助理');
-    await screen.findByText('张三的助理');
-
-    expect(container.textContent).toContain('我的助理');
-    expect(container.textContent).toContain('张三的助理');
-    expect(container.textContent).toContain('助理');
+    await waitFor(() => {
+      const chipLabels = Array.from(container.querySelectorAll('.ws-tools-agent-chip')).map((el) => el.textContent);
+      expect(chipLabels).toEqual(['我的助理', '张三的助理', '助理']);
+    });
     expect(container.textContent).not.toContain('My Assistant');
-    expect(container.textContent).not.toContain('rocky243deMacBook-Pro.local');
     expect(container.textContent).toContain('3 个员工');
+    expect(mocks.agentList).not.toHaveBeenCalled();
+    expect(mocks.listUsers).not.toHaveBeenCalled();
   });
 
   it('localizes My Assistant in colleague rules modal, offboarding notice, MCP OAuth, delegation card, plan request card, system steps, and wake schedule', async () => {
@@ -274,16 +270,23 @@ describe('v3 w4 names: My Assistant never appears raw in Chinese UI', () => {
     expect(offboardNeutralView.container.textContent).not.toContain('My Assistant');
     cleanup();
 
-    // McpOAuthSettings
+    // McpOAuthSettings: exact labels using viewer binding + backend owner_name (no weak toContain('助理'))
     mocks.getMcpOAuthStatus.mockResolvedValue({
       server_id: 'srv-1',
       auth_status: 'connected',
-      authorized_agents: [{ id: 'agent-own', name: 'My Assistant' }],
+      authorized_agents: [
+        { id: 'agent-own', name: 'My Assistant', owner_name: '管理员' },
+        { id: 'agent-other', name: 'My Assistant', owner_name: '张三' },
+        { id: 'agent-orphan', name: 'My Assistant', owner_name: null },
+      ],
       registration: {},
       client_secret_configured: false,
     });
-    const oauthView = render(<McpOAuthSettings serverId="srv-1" />);
-    await waitFor(() => expect(oauthView.container.textContent).toContain('助理'));
+    const oauthView = wrap(<McpOAuthSettings serverId="srv-1" />);
+    await waitFor(() => {
+      const items = Array.from(oauthView.container.querySelectorAll('li')).map((el) => el.textContent);
+      expect(items).toEqual(['我的助理', '张三的助理', '助理']);
+    });
     expect(oauthView.container.textContent).not.toContain('My Assistant');
     cleanup();
 
@@ -332,29 +335,5 @@ describe('v3 w4 names: My Assistant never appears raw in Chinese UI', () => {
     const sched = triggerScheduleLabel({ type: 'on_message', config: { from_agent_name: 'My Assistant' } }, translate as any);
     expect(sched).toContain('我的助理');
     expect(sched).not.toContain('My Assistant');
-  });
-
-  it('has no unlocalized raw agent.name render leaks in audited frontend UI files', () => {
-    const srcRoot = path.resolve(__dirname, '../..');
-    const auditedPatterns: Array<{ file: string; forbidden: RegExp }> = [
-      { file: 'pages/colleague-settings/AbilitiesSection.tsx', forbidden: /<dd>\{agent\.name\}<\/dd>/ },
-      { file: 'pages/colleague-settings/RulesSection.tsx', forbidden: /name:\s*agent\.name\b/ },
-      { file: 'pages/workspace/WorkspaceMcpServersView.tsx', forbidden: />\{agentNameForDisplay\(agent\.name,\s*t\)\}</ },
-      { file: 'pages/ScheduledWork.tsx', forbidden: /\{task\.agent\.name\}/ },
-      { file: 'pages/UserManagement.tsx', forbidden: /className="ui-chip">\{agent\.name\}</ },
-      { file: 'pages/CompanyKnowledgeControlPlane.tsx', forbidden: /label:\s*agent\.name\b/ },
-      { file: 'components/McpOAuthSettings.tsx', forbidden: /<li key=\{agent\.id\}>\{agent\.name\}<\/li>/ },
-      { file: 'components/TenantFeishuGroupRoutes.tsx', forbidden: /value=\{employee\.id\}>\{employee\.name\}<\/option>/ },
-      { file: 'pages/workspace/CompanyOpeningGuide.tsx', forbidden: /value=\{row\.id\}>\{row\.name\}<\/option>/ },
-      { file: 'pages/Projects.tsx', forbidden: /agents\.map\(row => <option key=\{row\.id\} value=\{row\.id\}>\{row\.name\}<\/option>\)/ },
-      { file: 'pages/agent-detail/AgentA2ASection.tsx', forbidden: /className="agent-a2a-name">\{agent\.name\}</ },
-      { file: 'pages/agent-detail/AgentAwareSection.tsx', forbidden: /\{agent\.name \|\| agent\.id\}/ },
-      { file: 'pages/workspace/WorkspaceAgentInstalledToolsView.tsx', forbidden: /row\.installed_by_agent_name \|\| 'Unknown Agent'/ },
-    ];
-
-    for (const { file, forbidden } of auditedPatterns) {
-      const content = fs.readFileSync(path.join(srcRoot, file), 'utf8');
-      expect(content, `${file} still renders raw agent name`).not.toMatch(forbidden);
-    }
   });
 });

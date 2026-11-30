@@ -2,11 +2,12 @@ import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { extensionsApi, type McpOAuthRegistration, type McpOAuthStatus } from '../api/domains/extensions';
 import { ApiError } from '../api/core';
-import { assistantNameForDisplay, assistantNameForSharedDisplay } from '../pages/assistant/assistantScope';
+import { assistantNameForDisplay, useSharedAssistantName } from '../pages/assistant/assistantScope';
 import './McpOAuthSettings.css';
 
 export default function McpOAuthSettings({ serverId, personal = false, inline = false, disabled = false, onReviewed, onBusyChange }: { serverId: string; personal?: boolean; inline?: boolean; disabled?: boolean; onReviewed?: () => void; onBusyChange?: (busy: boolean) => void }) {
   const { t } = useTranslation();
+  const sharedAssistantName = useSharedAssistantName();
   const formId = useId();
   const [status, setStatus] = useState<McpOAuthStatus | null>(null);
   const [draft, setDraft] = useState<McpOAuthRegistration>({ authorization_endpoint: '', token_endpoint: '', client_id: '',
@@ -50,7 +51,7 @@ export default function McpOAuthSettings({ serverId, personal = false, inline = 
         <li key={agent.id}>
           {personal
             ? assistantNameForDisplay(agent.name, t('assistant.title', 'My Assistant'))
-            : assistantNameForSharedDisplay({ name: agent.name, isAgent: true, authorAgentId: agent.id, t })}
+            : sharedAssistantName(agent.name, agent.id, agent.owner_name ?? null)}
         </li>
       ))}</ul>
     </details> : <p>{t('agent.mcpOAuth.noAuthorizedAgents')}</p>)}

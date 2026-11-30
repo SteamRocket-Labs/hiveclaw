@@ -1,21 +1,30 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useAuthStore } from '../../stores';
+import { agentNameForDisplay } from '../../utils/agentNameForDisplay';
 import { localizeMcpAuthStatus, localizeMcpServerStatus } from '../../utils/builtinCatalogDisplay';
 
 import { extensionsApi, type EnterpriseMcpMetadataTool, type McpServerRecord } from '../../api/domains/extensions';
+import { useSharedAssistantName } from '../assistant/assistantScope';
 import { McpMetadataReviewPanel } from './WorkspaceMcpMetadataReview';
-import { loadMcpEmployeeLookup, MCP_STATUS_COLORS, visibleMcpServerEmployees, type McpEmployeeLookup } from './workspaceMcpServerEmployees';
 import type { WorkspaceToolsViewProps } from './workspaceToolsModel';
 
 const McpOAuthSettings = lazy(() => import('../../components/McpOAuthSettings'));
 
+const MCP_STATUS_COLORS: Record<string, string> = {
+  connected: 'var(--success)',
+  pending_review: 'var(--warning)',
+  needs_auth: 'var(--warning)',
+  expired: 'var(--warning)',
+  failed: 'var(--error)',
+  error: 'var(--error)',
+  disabled: 'var(--text-tertiary)',
+};
+
 export default function WorkspaceMcpServersView({ selectedTenantId }: WorkspaceToolsViewProps) {
   const { t } = useTranslation();
-  const user = useAuthStore((state) => state.user);
+  const assistantName = useSharedAssistantName(selectedTenantId || undefined);
   const [oauthServerId, setOauthServerId] = useState<string | null>(null);
   const [servers, setServers] = useState<McpServerRecord[]>([]);
-  const [employeeLookup, setEmployeeLookup] = useState<McpEmployeeLookup>(() => ({ metaById: new Map(), viewerAssistantId: null }));
   const [loaded, setLoaded] = useState(false);
   const [openServerId, setOpenServerId] = useState<string | null>(null);
   const [metadataTools, setMetadataTools] = useState<EnterpriseMcpMetadataTool[]>([]);
@@ -28,24 +37,21 @@ export default function WorkspaceMcpServersView({ selectedTenantId }: WorkspaceT
   const load = useCallback(async () => {
     const version = ++requestVersion.current;
     try {
-      const [data, lookup] = await Promise.all([
-        extensionsApi.listEnterpriseMcpServers(),
-        loadMcpEmployeeLookup(selectedTenantId || user?.tenant_id || undefined, user?.id),
-      ]);
-      if (version === requestVersion.current) { setEmployeeLookup(lookup); setServers(data); }
+      const data = await extensionsApi.listEnterpriseMcpServers();
+      if (version === requestVersion.current) setServers(data);
     } catch {
       if (version === requestVersion.current) setServers([]);
     } finally {
       if (version === requestVersion.current) setLoaded(true);
     }
-  }, [selectedTenantId, user?.id, user?.tenant_id]);
+  }, []);
 
   useEffect(() => {
     setOauthServerId(null);
     setLoaded(false);
     void load();
     return () => { requestVersion.current += 1; metadataVersion.current += 1; };
-  }, [load]);
+  }, [load, selectedTenantId]);
 
   const toggleMetadata = useCallback(async (serverId: string) => {
     if (openServerId === serverId) {
@@ -103,9 +109,7 @@ export default function WorkspaceMcpServersView({ selectedTenantId }: WorkspaceT
         <div className="ws-tools-empty">{t('enterprise.tools.noMcpServers', 'No connected services yet. Add one from Available connections.')}</div>
       ) : (
         <div className="ws-tools-list">
-          {servers.map((server) => {
-            const { chips, count } = visibleMcpServerEmployees(server, employeeLookup, t);
-            return (
+          {servers.map((server) => (
             <div key={server.id} className="card ws-tools-card-pad">
               <div className="ws-tools-row-between">
                 <div className="ws-tools-row-10-min">
@@ -126,12 +130,14 @@ export default function WorkspaceMcpServersView({ selectedTenantId }: WorkspaceT
                     </div>
                   </div>
                 </div>
-                <span className="ws-tools-meta-shrink">{t('enterprise.tools.usedByAgents', { count, defaultValue: '{{count}} agents' })}</span>
+                <span className="ws-tools-meta-shrink">{t('enterprise.tools.usedByAgents', { count: server.agent_count, defaultValue: '{{count}} agents' })}</span>
               </div>
-              {chips.length > 0 ? (
+              {server.agents.length > 0 ? (
                 <div className="ws-tools-agent-wrap">
-                  {chips.map((agent) => (
-                    <span key={agent.id} className={`ws-tools-agent-chip ${agent.enabled ? 'enabled' : 'disabled'}`}>{agent.label}</span>
+                  {server.agents.map((agent) => (
+                    <span key={agent.id} className={`ws-tools-agent-chip ${agent.enabled ? 'enabled' : 'disabled'}`}>
+                      {assistantName(agentNameForDisplay(agent.name, t), agent.id, agent.owner_name ?? null)}
+                    </span>
                   ))}
                 </div>
               ) : null}
@@ -162,8 +168,7 @@ export default function WorkspaceMcpServersView({ selectedTenantId }: WorkspaceT
                 )
               ) : null}
             </div>
-            );
-          })}
+          ))}
         </div>
       )}
     </div>

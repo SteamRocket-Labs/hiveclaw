@@ -7,14 +7,15 @@ import { useOpenConversationWaitingStore } from '../../stores/openConversationWa
 import type { RuntimePhase } from './chatRuntime';
 import { useSidebarConversationRefresh } from './useSidebarConversationRefresh';
 
-const session = { id: 'session-1', agent_id: 'agent-1', audience_kind: 'direct', operator_view: false } as never;
+// v3 w3 (round 3): a real session says whose it is (SessionOut.user_id); the fact is only published for the member's own.
+const ownSession = { id: 'session-1', agent_id: 'agent-1', user_id: 'member', audience_kind: 'direct', operator_view: false } as never;
 const waiting = () => useOpenConversationWaitingStore.getState().waiting;
 const props = (userId: string | undefined, phase: RuntimePhase) => ({ userId, phase });
 
-function mount(initial: { userId: string | undefined; phase: RuntimePhase }) {
+function mount(initial: { userId: string | undefined; phase: RuntimePhase }, session: unknown = ownSession) {
   const invalidateQueries = vi.fn().mockResolvedValue(undefined);
   const queryClient = { invalidateQueries } as unknown as QueryClient;
-  const view = renderHook(({ userId, phase }) => useSidebarConversationRefresh(queryClient, userId, session, undefined, phase), { initialProps: initial });
+  const view = renderHook(({ userId, phase }) => useSidebarConversationRefresh(queryClient, userId, session as never, undefined, phase), { initialProps: initial });
   return { ...view, invalidateQueries };
 }
 
@@ -50,7 +51,9 @@ it('leaves a newer conversation\'s fact alone when an older one clears', () => {
 
 it('does not lose a wait that starts before the user is known (finding 7)', () => {
   const { rerender } = mount(props(undefined, 'awaiting_approval'));
-  expect(waiting()).toEqual({ agentId: 'agent-1', sessionId: 'session-1' });
+  // v3 w3 (round 3): the fact now says whose conversation it is, so it needs the user. Until then nothing is published, and it
+  // is published as soon as the user is known: the wait is not lost (it was published at once before this round).
+  expect(waiting()).toBeNull();
   rerender(props('member', 'awaiting_approval'));
   expect(waiting()).toEqual({ agentId: 'agent-1', sessionId: 'session-1' });
 });
@@ -60,4 +63,32 @@ it('does not lose a run\'s end that is reached before the user is known: the rea
   expect(invalidateQueries).not.toHaveBeenCalled();
   rerender(props('member', 'done'));
   expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['sidebar-conversations', 'member'] });
+});
+
+// v3 w3 (round 3): the fact is for the member's own conversation only.
+const waitingSession = { id: 'session-7', agent_id: 'agent-1', audience_kind: 'direct', operator_view: false };
+
+it('publishes nothing for another member\'s waiting session that an admin opened (new finding 2)', () => {
+  // SessionOut for a scoped business admin looking at someone else's conversation: not operator_view, not the admin's own.
+  const { rerender } = mount(props('admin', 'awaiting_approval'), { ...waitingSession, user_id: 'other-member', is_current_user_session: false });
+  expect(waiting()).toBeNull();
+  rerender(props('admin', 'thinking'));
+  rerender(props('admin', 'awaiting_approval'));
+  expect(waiting()).toBeNull();
+});
+
+it('publishes nothing for a placeholder session that names no owner, whatever colleague it is stamped with (new finding 1)', () => {
+  // The placeholders AgentDetail builds from a requested session id before the session is fetched (AgentDetail.tsx:1660, :1695).
+  mount(props('member', 'awaiting_approval'), { id: 'session-8', agent_id: 'parent-agent', title: 'Session', source_channel: 'unknown',
+    listed_surface: 'chat', read_only: true, is_pending_session_lookup: true });
+  expect(waiting()).toBeNull();
+});
+
+it('publishes for the member\'s own session, named by user_id or, when user_id is absent, by is_current_user_session', () => {
+  const byUser = mount(props('member', 'awaiting_approval'), { ...waitingSession, user_id: 'member' });
+  expect(waiting()).toEqual({ agentId: 'agent-1', sessionId: 'session-7' });
+  byUser.unmount();
+  expect(waiting()).toBeNull();
+  mount(props('member', 'awaiting_approval'), { ...waitingSession, is_current_user_session: true });
+  expect(waiting()).toEqual({ agentId: 'agent-1', sessionId: 'session-7' });
 });

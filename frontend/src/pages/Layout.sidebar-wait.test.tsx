@@ -33,6 +33,8 @@ vi.mock('../components/TenantCompanyIdentity', () => ({ default: () => null }));
 
 const member = { id: 'member', tenant_id: 'company', role: 'member', username: 'Member', display_name: 'Member' } as User;
 const SESSION = '6d560b02-69d6-541a-88a6-74784826cb32';
+// v3 w3 (round 3): whose conversation is open. The member's own by default; a test sets another member's (an admin looking at it).
+const open = { owner: 'member' as string };
 const row = (state: string | null) => ({ agent_id: 'bot', session_id: SESSION, state, preview: '[E2E] 在公司广场发一条帖子',
   last_message_at: '2026-11-30T07:19:07.000Z' });
 
@@ -44,7 +46,7 @@ function Conversation() {
   const navigate = useNavigate();
   const location = useLocation();
   const [phase, setPhase] = useState<RuntimePhase>('thinking');
-  useSidebarConversationRefresh(queryClient, member.id, { id: SESSION, agent_id: 'bot', audience_kind: 'direct', operator_view: false } as never, undefined, phase);
+  useSidebarConversationRefresh(queryClient, member.id, { id: SESSION, agent_id: 'bot', user_id: open.owner, audience_kind: 'direct', operator_view: false } as never, undefined, phase);
   return (
     <div>
       <button type="button" onClick={() => setPhase('awaiting_approval')}>card arrives</button>
@@ -89,6 +91,7 @@ async function mount() {
 }
 
 beforeEach(() => {
+  open.owner = member.id;
   server.reads = 0;
   server.hold = false;
   server.held = [];
@@ -237,6 +240,17 @@ it('clears the wait in the same render in which the phase leaves it', async () =
   server.hold = true;
   fireEvent.click(screen.getByRole('button', { name: 'member decides' }));
   // No await: the read is held, and the mark is already gone in the render the click caused.
+  expect(rosterState(container)?.dataset.state).toBe('running');
+  expect(screen.getByRole('button', { name: /在办 1/ }).textContent).not.toContain('等你');
+  expect(screen.queryByRole('button', { name: /等你 1/ })).toBeNull();
+});
+
+it('leaves the viewer\'s own sidebar row alone while the open conversation is another member\'s that waits (new finding 2)', async () => {
+  open.owner = 'someone-else';
+  server.rows = [row('running')];
+  const { container } = await mount();
+  fireEvent.click(screen.getByRole('button', { name: 'card arrives' }));
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
   expect(rosterState(container)?.dataset.state).toBe('running');
   expect(screen.getByRole('button', { name: /在办 1/ }).textContent).not.toContain('等你');
   expect(screen.queryByRole('button', { name: /等你 1/ })).toBeNull();

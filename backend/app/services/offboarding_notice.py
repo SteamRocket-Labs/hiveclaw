@@ -249,8 +249,9 @@ async def transfer_knowledge_and_notify(db, *, target_user, successor, agents, h
     triggers = (await db.scalars(select(AgentTrigger).where(AgentTrigger.tenant_id == target_user.tenant_id,
         AgentTrigger.agent_id.in_(agent_ids), AgentTrigger.id.in_(trigger_ids)))).all()
     if agents or documents or work or triggers:
-        payload = {"agents": [{"id": str(agent.id), "name": agent.name} for agent in agents], "knowledge": documents,
-            "tools_needing_credentials": tools_needing_credentials,
+        from_user_name = (getattr(target_user, "display_name", None) or getattr(target_user, "username", None) or "").strip() or None
+        payload = {"from_user_name": from_user_name, "agents": [{"id": str(agent.id), "name": agent.name} for agent in agents],
+            "knowledge": documents, "tools_needing_credentials": tools_needing_credentials,
             "work": work, "triggers": [{"id": str(trigger.id), "agent_id": str(trigger.agent_id), "name": trigger.name}
                 for trigger in triggers]}
         db.add(Notification(user_id=successor.id, type="offboarding_handover", title="工作交接",

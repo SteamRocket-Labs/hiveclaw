@@ -244,17 +244,34 @@ describe('v3 w4 names: My Assistant never appears raw in Chinese UI', () => {
     expect(rulesView.container.textContent).not.toContain('My Assistant');
     cleanup();
 
-    // OffboardingNotice
-    const handoverBody = JSON.stringify({
-      agents: [{ id: 'agent-own', name: 'My Assistant' }],
+    // OffboardingNotice: v3 w4 r2: notice goes to the successor, so departing member's assistant is never 我的助理
+    const handoverWithOwner = JSON.stringify({
+      from_user_name: '张三',
+      agents: [{ id: 'agent-other', name: 'My Assistant' }],
       knowledge: [],
       work: [],
       triggers: [],
-      tools_needing_credentials: [{ agent_id: 'agent-own', agent_name: 'My Assistant', name: 'GitHub' }],
+      tools_needing_credentials: [{ agent_id: 'agent-other', agent_name: 'My Assistant', name: 'GitHub' }],
     });
-    const offboardView = wrap(<OffboardingNotice body={handoverBody} onNavigate={vi.fn()} />);
-    expect(offboardView.container.textContent).toContain('我的助理');
-    expect(offboardView.container.textContent).not.toContain('My Assistant');
+    const offboardOwnerView = wrap(<OffboardingNotice body={handoverWithOwner} onNavigate={vi.fn()} />);
+    expect(screen.getByRole('link', { name: '张三的助理' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: '张三的助理 · GitHub' })).toBeTruthy();
+    expect(offboardOwnerView.container.textContent).not.toContain('我的助理');
+    expect(offboardOwnerView.container.textContent).not.toContain('My Assistant');
+    cleanup();
+
+    const handoverWithoutOwner = JSON.stringify({
+      agents: [{ id: 'agent-other', name: 'My Assistant' }],
+      knowledge: [],
+      work: [],
+      triggers: [],
+      tools_needing_credentials: [{ agent_id: 'agent-other', agent_name: 'My Assistant', name: 'GitHub' }],
+    });
+    const offboardNeutralView = wrap(<OffboardingNotice body={handoverWithoutOwner} onNavigate={vi.fn()} />);
+    expect(screen.getByRole('link', { name: '助理' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: '助理 · GitHub' })).toBeTruthy();
+    expect(offboardNeutralView.container.textContent).not.toContain('我的助理');
+    expect(offboardNeutralView.container.textContent).not.toContain('My Assistant');
     cleanup();
 
     // McpOAuthSettings

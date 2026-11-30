@@ -117,6 +117,7 @@ import {
 import { useArtifactPreview } from './useArtifactPreview';
 import { rememberCanvasClosed, useAutoOpenResult } from './useAutoOpenResult';
 import DetailedRecordDrawer from './DetailedRecordDrawer';
+import MemberWaiterLines from './MemberWaiterLines';
 import FailureFollowUp, { isFailureCard, stepsDoneBefore, turnSteps } from './FailureFollowUp';
 import { DelegationCards } from './DelegationCard';
 import type { SessionMessageOptions } from './ArtifactContinuation';
@@ -980,6 +981,7 @@ function AgentChatSection({
   const normalizedOperatorReason = operatorReason.trim();
   const operatorReadEnabled = !operatorView || Boolean(isAdmin && normalizedOperatorReason);
   const showRuntimePanel = useShowProcessDetail() || operatorView; // v3 w2: members see the rail only with 显示详细过程 on
+  const runtimePanelMounted = Boolean(activeSession && operatorReadEnabled && showRuntimePanel);
   const sessionAuthorityMode = operatorView ? 'operator' : 'owner';
   const operatorReasonQueryKey = operatorView ? [normalizedOperatorReason] : [];
   const sessionOperatorOptions = operatorSessionRequestOptions(operatorView, normalizedOperatorReason);
@@ -1573,7 +1575,7 @@ function AgentChatSection({
     queryFn: () => guardOperatorRead(
       chatApi.listSessionDecisions(effectiveAgentId!, activeSessionId!, sessionOperatorOptions),
     ),
-    enabled: Boolean(effectiveAgentId && activeSessionId && !isDraftSession && !transcriptOnlySession && operatorReadEnabled),
+    enabled: Boolean(effectiveAgentId && activeSessionId && !isDraftSession && !transcriptOnlySession && runtimePanelMounted), // v3 w2: only the rail reads decisions
     staleTime: 30_000,
     refetchOnWindowFocus: false,
   });
@@ -2247,6 +2249,10 @@ function AgentChatSection({
                   </span>
                 </div>
               )}
+              {!runtimePanelMounted && activeSession?.id && !isDraftSession ? (
+                <MemberWaiterLines messages={visibleTimeline} sessionWorkbench={sessionWorkbench} activeSession={activeSession as Record<string, unknown>}
+                  activeRunStatus={activeRunStatus} activeRunId={activeRunId} presentationStatus={threadTimelineModel.header.status} onSelectSession={onSelectBranchSession} />
+              ) : null}
               {operatorReadEnabled && effectiveAgentId && activeSession?.id && !isDraftSession && (
                 <ChatWorkLedgerDock
                   agentId={effectiveAgentId}
@@ -2350,7 +2356,7 @@ function AgentChatSection({
       )}
       {/* v3-cards canvas end; 详细记录 drawer below, opened by openDetailedRecord() from the message list or the failure card */}
       <DetailedRecordDrawer messages={visibleTimeline} sessionId={activeSessionId} live={sessionWorkLedgerLive} activeRunId={activeRunId} />
-      {activeSession && operatorReadEnabled && showRuntimePanel ? (
+      {runtimePanelMounted ? (
         <SessionRuntimePanel
           messages={visibleTimeline}
           sessionWorkbench={sessionWorkbench}

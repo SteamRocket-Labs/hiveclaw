@@ -711,6 +711,33 @@ test('the detailed record drawer does not move when reduced motion is asked for'
   expect(mock.unmocked).toEqual([]);
 });
 
+// v3 w2 (round 3): with 显示详细过程 off the runtime rail is not mounted, and a delegated colleague's conversation that waits for
+// the member lost its only entry. It has its own honey line above the composer now, and the rail stays off.
+for (const viewport of viewports) {
+  test(`a colleague waiting for the member has its own line while the rail is off ${viewport.name}`, async ({ page }) => {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+    const mock = await mockMemberApp(page, { theme: 'light' });
+    await mockMessageState(page, 'report-s3');
+    await page.route(/\/api\/agents\/[^/]+\/sessions\/[^/]+\/workbench$/, (route) => route.fulfill({ json: {
+      schema: 'hive.ccplus.session_workbench.v1', audience: 'user', operator_details_available: false, agent_id: COLLEAGUES[0].id,
+      session: { id: SESSION_ID }, active_run: null, runtime_tasks: [], goals: [], teams: [], controls: {},
+      runtime_sections: { runs: [{ id: 'child-run', label: '周报助手', status: 'waiting', child_session_id: 'child-session-1', enterable: true,
+        user_blocker: { status: 'waiting', title: '等你决定', reason: '确认发送。' } }] },
+      turn: { truth_source: 'chat_transcript_events', event_count: 0, checkpoint_count: 0 },
+    } }));
+    await page.goto(mock.paths.conversation);
+    await page.getByTestId('session-workbench').waitFor({ timeout: 90_000 });
+    const line = page.getByTestId('member-waiter');
+    await expect(line).toHaveText('周报助手 在等你');
+    await expect(page.getByTestId('session-runtime-panel')).toHaveCount(0);
+    const box = await line.boundingBox();
+    expect(box && box.x >= 0 && box.x + box.width <= viewport.width, 'the line fits the screen').toBe(true);
+    await page.screenshot({ path: `${W2_DIR}/member-waiter-${viewport.name}.png` });
+    expect(mock.unmocked).toEqual([]);
+  });
+}
+
 // v3 w2 (item 8): weekly-s1 on a phone. A long live status shared its row with the timer and the chevron, which left it a
 // column of about six characters, eight lines deep (run 50). The status takes the row and the timer sits at its end. The
 // status text is put into the real live line, so the markup and the CSS are the app's own.

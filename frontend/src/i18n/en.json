@@ -7391,6 +7391,10 @@
       "empty": "This conversation has no recorded steps yet.",
       "emptyRun": "This run has no recorded steps."
     },
+    "waiter": {
+      "line": "{{name}} is waiting for you",
+      "someone": "A colleague"
+    },
     "failure": {
       "title": "This did not finish",
       "done": "{{count}} steps were finished; the rest was not done.",

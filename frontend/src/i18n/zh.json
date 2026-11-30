@@ -7391,6 +7391,10 @@
       "empty": "这次对话还没有步骤记录。",
       "emptyRun": "这一轮没有步骤记录。"
     },
+    "waiter": {
+      "line": "{{name}} 在等你",
+      "someone": "一位同事"
+    },
     "failure": {
       "title": "这次没做完",
       "done": "已完成 {{count}} 步，其余没有做。",

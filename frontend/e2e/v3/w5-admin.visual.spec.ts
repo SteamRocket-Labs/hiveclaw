@@ -336,6 +336,9 @@ for (const viewport of viewports) {
       });
       expect(lineCount, `chip "${expectedText}" wrapped at ${viewport.width}px`).toBe(1);
     }
+    // v3 w5 review: nothing on the page scrolls sideways.
+    const sideways = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(sideways, `page scrolls sideways at ${viewport.width}px`).toBeLessThanOrEqual(0);
 
     await page.waitForLoadState('networkidle');
     await page.screenshot({ path: `${OUT_DIR}/admin-s8-${viewport.name}.png` });

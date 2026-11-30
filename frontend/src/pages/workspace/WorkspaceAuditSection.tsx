@@ -6,7 +6,7 @@ import { IconDownload } from '@tabler/icons-react';
 import { agentApi } from '../../api/domains/agents';
 import { enterpriseApi, type AuditLog } from '../../api/domains/enterprise';
 import { usersApi } from '../../api/domains/users';
-import { agentNameForDisplay, pairedComputerDisplayName } from '../../utils/agentNameForDisplay';
+import { agentNameForDisplay, pairedComputerDisplayName, pairedComputerShortName } from '../../utils/agentNameForDisplay';
 import { useSharedAssistantName } from '../assistant/assistantScope';
 
 interface WorkspaceAuditSectionProps {
@@ -95,7 +95,6 @@ export default function WorkspaceAuditSection({ selectedTenantId }: WorkspaceAud
   const { data: agents = [] } = useQuery({
     queryKey: ['agents', selectedTenantId, 'admin-management'],
     queryFn: () => agentApi.list(selectedTenantId || undefined, { includeDeactivated: true }),
-    retry: false,
   });
 
   const assistantName = useSharedAssistantName(selectedTenantId || undefined);
@@ -108,7 +107,9 @@ export default function WorkspaceAuditSection({ selectedTenantId }: WorkspaceAud
     if (agentId && localAgentIds.has(String(agentId))) {
       return pairedComputerDisplayName(name, t);
     }
-    return assistantName(agentNameForDisplay(name, t), agentId);
+    // Before the agent list arrives, if it fails, or for a computer the list leaves out (its owner is inactive), a host
+    // name still never shows its .local suffix (v3 w5 review).
+    return assistantName(agentNameForDisplay(pairedComputerShortName(name), t), agentId);
   };
 
   const userName = (id: unknown) => users.find((user) => user.id === id)?.display_name

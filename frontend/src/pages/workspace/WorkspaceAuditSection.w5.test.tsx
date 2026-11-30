@@ -102,4 +102,38 @@ describe('WorkspaceAuditSection display names (v3 w5 item 2)', () => {
     expect(container.textContent).not.toContain('My Assistant');
     client.clear();
   });
+
+  // v3 w5 review: the rows render before the agent list; a host name must not show .local while it loads or if it fails.
+  const macRow = {
+    id: 'mac-row', user_id: null, agent_id: 'local-mac', agent_name: 'rocky243deMacBook-Pro.local',
+    action: 'heartbeat_fire', created_at: '2026-11-30T08:17:56Z', details: {},
+  };
+  const renderWithAgents = (agents: () => Promise<unknown>) => {
+    useAuthStore.setState({ user: { id: 'admin', tenant_id: 'company', role: 'org_admin' } as never });
+    mocks.users.mockResolvedValue([{ id: 'admin', display_name: 'test123admin' }]);
+    mocks.assistantGet.mockResolvedValue({ state: 'active', agent: { id: 'own-assistant' } });
+    mocks.agents.mockImplementation(agents);
+    mocks.logs.mockResolvedValue([macRow]);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = render(
+      <QueryClientProvider client={client}>
+        <WorkspaceAuditSection selectedTenantId="company" />
+      </QueryClientProvider>,
+    );
+    return { ...view, client };
+  };
+
+  it('while the agent list has not arrived, the computer shows its short name, never .local', async () => {
+    const { container, client } = renderWithAgents(() => new Promise(() => {}));
+    expect(await screen.findByText('rocky243deMacBook-Pro')).toBeTruthy();
+    expect(container.textContent).not.toContain('.local');
+    client.clear();
+  });
+
+  it('when the agent list fails, the computer still shows its short name, never .local', async () => {
+    const { container, client } = renderWithAgents(() => Promise.reject(new Error('down')));
+    expect(await screen.findByText('rocky243deMacBook-Pro')).toBeTruthy();
+    expect(container.textContent).not.toContain('.local');
+    client.clear();
+  });
 });

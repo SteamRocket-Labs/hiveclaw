@@ -6,12 +6,10 @@ import ApprovalRequestSummary from '../../components/ApprovalRequestSummary';
 import { Button } from '../../components/ui';
 import { approvalContinuationPresentation, approvalExecutionPresentation } from '../../utils/approvalExecution';
 import type { ApprovalRequestLike } from '../../utils/approvalRequestPresentation';
-import { pairedComputerDisplayName, pairedComputerShortName } from '../../utils/agentNameForDisplay';
+import { pairedComputerDisplayName } from '../../utils/agentNameForDisplay';
 import { useAuthStore } from '../../stores';
 import ApprovalReviewerControls from '../../components/ApprovalReviewerControls';
 import { useSharedAssistantName } from '../assistant/assistantScope';
-
-export { pairedComputerShortName };
 
 interface WorkspaceApprovalsSectionProps {
   selectedTenantId: string;

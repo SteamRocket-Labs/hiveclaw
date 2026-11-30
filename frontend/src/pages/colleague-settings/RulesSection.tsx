@@ -64,7 +64,6 @@ export default function RulesSection({
     queryKey: ['owner-action-policy', agent.id],
     queryFn: () => autonomyApi.getActionPolicy(agent.id),
     enabled: Boolean(agent.id),
-    retry: false,
   });
 
   const companyRulesQuery = useQuery({

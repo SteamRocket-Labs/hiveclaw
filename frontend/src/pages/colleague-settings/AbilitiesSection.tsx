@@ -29,9 +29,10 @@ function serviceMark(name: string): string {
 interface AbilitiesSectionProps {
   agent: Agent;
   canManage: boolean;
+  canChangeModel?: boolean;
 }
 
-export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionProps) {
+export default function AbilitiesSection({ agent, canManage, canChangeModel = false }: AbilitiesSectionProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
 
@@ -124,7 +125,7 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
   };
 
   const handleSaveModel = async () => {
-    if (!canManage || savingModel) return;
+    if (!canChangeModel || savingModel) return;
     setSavingModel(true);
     setModelError(null);
     try {
@@ -232,13 +233,13 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
             <span className="v3-li-main">
               <b>{modelLabel}</b>
               <span>
-                {canManage
+                {canChangeModel
                   ? t('v3Settings.colleague.abilities.modelManageDesc', 'Choose from enabled company models, or follow the company default.')
-                  : t('v3Settings.colleague.abilities.modelReadonlyDesc', 'Requires manage permission for this colleague to change.')}
+                  : t('v3Settings.colleague.abilities.modelReadonlyDesc', 'Chosen by your company admin. Ask an admin if you want to switch.')}
               </span>
             </span>
             <span className="v3-li-end">
-              {canManage ? (
+              {canChangeModel ? (
                 <button
                   type="button"
                   className="btn btn-sm btn-secondary"
@@ -531,7 +532,7 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
 
       {/* Admin model modal */}
       <Modal
-        open={showModelModal}
+        open={canChangeModel && showModelModal}
         onClose={() => !savingModel && setShowModelModal(false)}
         title={t('v3Settings.colleague.abilities.changeModel', 'Change model')}
         ariaLabel={t('v3Settings.colleague.abilities.changeModel', 'Change model')}

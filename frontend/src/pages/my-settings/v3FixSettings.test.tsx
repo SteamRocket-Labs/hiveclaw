@@ -353,7 +353,8 @@ describe('v3-fix-set regressions', () => {
   });
 
   it('#4 sends primary_model_id: null for company default and keeps model modal open with error on failure', async () => {
-    renderRoute('/agents/agent-weekly/settings/abilities', memberUser);
+    // v3 w3: only company admins change a colleague's model; members see the lock
+    renderRoute('/agents/agent-weekly/settings/abilities', { ...memberUser, role: 'org_admin' });
     await screen.findByText('MiniMax M3');
 
     fireEvent.click(screen.getByRole('button', { name: '更换模型' }));
@@ -594,13 +595,19 @@ describe('v3-fix-set regressions', () => {
     expect(screen.queryByText('登录方式')).toBeNull();
     expect(screen.queryByText('账号密码')).toBeNull();
 
-    // Abilities: model control visible to any manager (non-admin owner), lock only for non-managers, no false 公司管理员给它选的
+    // v3 w3: contract §9 and design.html:2051 restrict model changes to company admins; members (even owners) see 管理员设 lock + hint
     cleanup();
     renderRoute('/agents/agent-weekly/settings/abilities', memberUser);
     await screen.findByText('MiniMax M3');
+    expect(screen.queryByRole('button', { name: '更换模型' })).toBeNull();
+    expect(screen.getByText('管理员设')).toBeTruthy();
+    expect(screen.getByText('公司管理员给它选的。想换，跟管理员说一声。')).toBeTruthy();
+
+    cleanup();
+    renderRoute('/agents/agent-weekly/settings/abilities', { ...memberUser, role: 'org_admin' });
+    await screen.findByText('MiniMax M3');
     expect(screen.getByRole('button', { name: '更换模型' })).toBeTruthy();
     expect(screen.queryByText('管理员设')).toBeNull();
-    expect(screen.queryByText(/公司管理员给它选的/)).toBeNull();
   });
 
   it('#10 removes dead token cap code and uses assistantScope helper instead of name === 我的助理', async () => {
@@ -786,7 +793,8 @@ describe('v3-fix-set regressions', () => {
     });
     renderRoute('/agents/agent-weekly/settings/abilities', memberUser);
     await screen.findByText('MiniMax M3');
-    expect(screen.getByText('需要这位同事的管理权限才能换。')).toBeTruthy();
+    // v3 w3: contract §9 and design.html:2051 show the admin-chosen hint for every non-admin viewer
+    expect(screen.getByText('公司管理员给它选的。想换，跟管理员说一声。')).toBeTruthy();
     expect(screen.queryByText(/暂不支持在此修改/)).toBeNull();
   });
 });

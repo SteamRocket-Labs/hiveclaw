@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { agentApi } from '../../api/domains/agents';
 import Avatar from '../../components/ui/Avatar';
+import { isAdministratorRole } from '../../roles';
 import { useAuthStore } from '../../stores';
 import { assistantNameForDisplay, useAssistantAgentId } from '../assistant/assistantScope';
 import SettingsPlaceShell, { type PlaceNavEntry } from '../my-settings/SettingsPlaceShell';
@@ -44,14 +45,16 @@ export default function ColleagueSettings() {
   const agent = agentQuery.data;
   const permissions = permissionsQuery.data;
 
+  const isAdmin = isAdministratorRole(user?.role);
   const canManage = Boolean(
     agent?.action_capabilities?.can_manage
-    ?? (agent?.access_level === 'manage' || agent?.is_owner || user?.role === 'org_admin' || user?.role === 'platform_admin'),
+    ?? (agent?.access_level === 'manage' || agent?.is_owner || isAdmin),
   );
+  const canChangeModel = isAdmin && canManage;
   const canManagePermissions = Boolean(
     agent?.action_capabilities?.can_manage_permissions
     ?? permissions?.can_manage_permissions
-    ?? (user?.role === 'org_admin' || user?.role === 'platform_admin'),
+    ?? isAdmin,
   );
 
   const isAssistant = Boolean(agent && assistantAgentId && String(agent.id) === String(assistantAgentId));
@@ -151,7 +154,9 @@ export default function ColleagueSettings() {
         </div>
       ) : (
         <>
-          {activeSection === 'abilities' && <AbilitiesSection agent={agent} canManage={canManage} />}
+          {activeSection === 'abilities' && (
+            <AbilitiesSection agent={agent} canManage={canManage} canChangeModel={canChangeModel} />
+          )}
           {activeSection === 'history' && <HistorySection agent={agent} />}
           {activeSection === 'rules' && (
             <RulesSection

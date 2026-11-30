@@ -116,6 +116,20 @@ const states: StateSpec[] = [
     ready: async (page) => {
       await expect(page.getByRole('heading', { name: '它能用什么' })).toBeVisible();
       await expect(page.getByText('读销售台账')).toBeVisible();
+      // v3 w3: members see the model name with the admin lock and hint, and no 更换模型 control
+      await expect(page.getByText('管理员设', { exact: true })).toBeVisible();
+      await expect(page.getByText('公司管理员给它选的。想换，跟管理员说一声。')).toBeVisible();
+      await expect(page.getByRole('button', { name: '更换模型' })).toHaveCount(0);
+    },
+  },
+  {
+    id: 'colleague-s1-admin',
+    path: `/agents/${WEEKLY_ID}/settings/abilities`,
+    admin: true,
+    ready: async (page) => {
+      await expect(page.getByRole('heading', { name: '它能用什么' })).toBeVisible();
+      await expect(page.getByRole('button', { name: '更换模型' })).toBeVisible();
+      await expect(page.getByText('管理员设', { exact: true })).toHaveCount(0);
     },
   },
   {

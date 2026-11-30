@@ -282,7 +282,8 @@ it('groups what one colleague said under one name and one time', () => {
 it('formats a message time as the clock today, the weekday this week, the date before', () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date(2026, 10, 29, 12, 0, 0));
-  const clock = new Date(2026, 10, 29, 9, 19).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  // v3 fix: the message time is always 24-hour (like the receipt times), so the expected clock is 24-hour too.
+  const clock = new Date(2026, 10, 29, 9, 19).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
   expect(formatMessageTime(new Date(2026, 10, 29, 9, 19).toISOString())).toBe(clock);
   expect(formatMessageTime(new Date(2026, 10, 27, 9, 19).toISOString())).toContain(clock);
   expect(formatMessageTime(new Date(2026, 10, 27, 9, 19).toISOString())).not.toBe(clock);

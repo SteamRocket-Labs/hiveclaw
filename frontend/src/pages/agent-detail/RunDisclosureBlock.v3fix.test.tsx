@@ -10,6 +10,7 @@ import zh from '../../i18n/zh.json';
 import { translateFromCatalog } from '../../test/i18nMock';
 import { saveShowProcessDetail } from '../../utils/processDetailPreference';
 import rows from '../../test/fixtures/x3dRun19Rows.json';
+import { formatMessageTime } from './ConversationTurn';
 import { buildRunTimelineFromMessages } from './chatDisclosureReducer';
 import type { RunTimelineSnapshot } from './chatDisclosureReducer';
 import type { ChatTranscriptEventPayload } from './chatRuntime';
@@ -165,4 +166,16 @@ it('a pasted credential never shows on the live line or on the stuck card', () =
   const card = container.querySelector('[data-testid="run-stuck"]');
   expect(card).not.toBeNull();
   expect(card?.textContent).not.toContain('REDACTED_SECRET');
+});
+
+// ---- item 10 (3.5, one part): message time is 24-hour ------------------------------------------
+
+it('writes the message time in 24-hour form, never with AM or PM', () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(2026, 10, 29, 18, 0, 0));
+  for (const stamp of [new Date(2026, 10, 29, 14, 30), new Date(2026, 10, 27, 14, 30), new Date(2026, 9, 3, 14, 30)]) {
+    const text = formatMessageTime(stamp.toISOString());
+    expect(text).toContain('14:30');
+    expect(text).not.toMatch(/AM|PM|上午|下午/i);
+  }
 });

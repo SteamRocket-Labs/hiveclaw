@@ -122,8 +122,7 @@ it.each(['zh', 'en'])('shows a completed command status without stdout or clippi
   // v3: the run's line opens its flat rows; there is no per-step or tool-group toggle.
   openRun(container);
   // R11g: structured exit_code: 0 confirms completion without showing command stdout.
-  // v3 w2: a command that ran through says what it did and no longer repeats 成功 (the check says it); "print-report" names no script.
-  expect(container.querySelector('.v3-step-text')?.textContent).toBe(language === 'zh' ? '运行了一条命令' : 'Ran a command');
+  expect(container.querySelector('.v3-step-text')?.textContent).toBe(language === 'zh' ? '运行命令。成功' : 'Run command. Succeeded');
   // R11g: member step details never show command stdout.
   expect(container.textContent).not.toMatch(/Output: member stdout|line-1|📤 Output:|56 lines|省略 56 行/);
   // R11g: hiding command stdout must preserve the original result bytes.

@@ -88,8 +88,7 @@ it.each([
 // R13c round 2 owner decision: only structured numeric exits without errors
 // confirm legacy command outcomes; raw text and error envelopes stay unconfirmed.
 it.each([
-  // v3 w2: a command that ran through reads "ran a command" (no 成功); failure and unconfirmed keep their words.
-  ['run_command', { exit_code: 0, output: 'PRIVATE_STDOUT', stderr: 'PRIVATE_STDERR' }, '运行了一条命令'],
+  ['run_command', { exit_code: 0, output: 'PRIVATE_STDOUT', stderr: 'PRIVATE_STDERR' }, '成功'],
   ['execute_code', { exit_code: 7, output: 'PRIVATE_STDOUT' }, '失败'],
   ['run_skill_tool', { exit_code: 0, error: 'PRIVATE_ERROR' }, '结果尚未确认。'],
   ['run_command', { ok: false, error: 'PRIVATE_ERROR' }, '结果尚未确认。'],
@@ -262,11 +261,10 @@ it('shows the typed recall error notice without raw conversation lines (X3b item
 });
 
 it.each([
-  // v3 w2: a command that ran through reads "ran a command / a short script" (no 成功); failure and unconfirmed keep their words.
-  ['command', undefined, 0, '运行了一条命令'],
-  ['tool', 'run_command', 0, '运行了一条命令'],
-  ['tool', 'execute_code', 0, '运行了一段脚本'],
-  ['tool', 'run_skill_tool', 0, '运行了一条命令'],
+  ['command', undefined, 0, '成功'],
+  ['tool', 'run_command', 0, '成功'],
+  ['tool', 'execute_code', 0, '成功'],
+  ['tool', 'run_skill_tool', 0, '成功'],
   ['tool', 'run_command', 7, '失败'],
   ['tool', 'execute_code', undefined, '结果尚未确认。'],
 ] as const)('uses only command execution facts for %s / %s beside an envelope (exit %s)', (kind, toolName, exit_code, status) => {

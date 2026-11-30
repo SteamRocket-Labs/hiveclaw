@@ -1,6 +1,7 @@
 /**
  * Wave 3, steps: a finished run's one line counts what the opened list shows (run 51 report-s4), the plaza reads
- * as the plaza (approve-s2), and the live status line is plain words (continue-long-status). Each state at
+ * as the plaza (approve-s2), a block with rows but no group words says how many steps were done (memory-s1), and the
+ * live status line is plain words (continue-long-status). Each state at
  * 1440x900 and 390x844; screenshots go to /Users/rocky243/hiveclaw-evidence/p1/ui-v3/w3-steps/ for comparison with
  * the prototype shots in .../proto/ and the run-51 lab shots in .../e2e-run51/shots/.
  *
@@ -76,6 +77,26 @@ for (const viewport of viewports) {
     await expect(page.locator('[data-testid="run-disclosure-step"] .v3-step-text')).toHaveText(['看了广场的帖子', '发了 1 条帖子']);
     await page.waitForLoadState('networkidle');
     await page.screenshot({ path: `${OUT_DIR}/approve-s2-${viewport.name}.png` });
+  });
+
+  // Run 51 hire-s2 / memory-s1 / deepwiki: a finished block whose successful calls fall in no group read only
+  // 完成 16 秒. The line now says how many steps were done; the opened rows are the same as before.
+  test(`memory-s1 a block with rows but no words says how many steps were done ${viewport.name}`, async ({ page }) => {
+    const mock = await open(page, viewport);
+    await mockCards(page, { transcript: [
+      user(1, '记住：每周一先看日报。现在几点了？'),
+      toolStep(2, 'save_memory', { content: '每周一先看日报' }, { durationMs: 400 }),
+      toolStep(3, 'get_current_time', {}, { durationMs: 20 }),
+      assistant(4, '记住了。现在是上午 9 点。'),
+    ] });
+    await page.goto(mock.paths.conversation);
+    await page.getByTestId('session-workbench').waitFor({ timeout: 90_000 });
+    const line = page.locator('[data-testid="run-disclosure-block"] .v3-act-line');
+    await expect(line.locator('.v3-act-parts')).toHaveText('做了 2 步');
+    await line.click();
+    await expect(page.locator('[data-testid="run-disclosure-step"] .v3-step-text')).toHaveText(['保存记忆。已返回结果', '查看时间。已返回结果']);
+    await page.waitForLoadState('networkidle');
+    await page.screenshot({ path: `${OUT_DIR}/memory-s1-steps-done-${viewport.name}.png` });
   });
 
   // continue-long-status: while a long table was being built the live line showed ** as text. The run is live (the

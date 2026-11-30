@@ -72,6 +72,7 @@ import { ccParityApi } from '../api/domains/ccParity';
 import { ApiError } from '../api/core';
 import { useSidebarConversationRefresh } from './agent-detail/useSidebarConversationRefresh';
 import { useChatAttachments } from './agent-detail/useChatAttachments';
+import { useChatAutoFollow } from './useChatAutoFollow';
 import { useAuthStore } from '../stores';
 import { useOriginalDraftRemoval } from './agent-detail/useOriginalDraftRemoval';
 import EmployeeReadinessControls from '../components/EmployeeReadinessControls';
@@ -1837,6 +1838,7 @@ function AgentDetailInner() {
             chatEndRef.current.scrollIntoView({ behavior: 'instant' as ScrollBehavior });
         }
     }, [chatMessages]);
+    useChatAutoFollow(chatContainerRef, isNearBottom, `${activeTab}:${activeSession?.id ?? ''}:${chatMessages.length > 0 ? 1 : 0}`);
 
     // Auto-focus input when switching sessions
     useEffect(() => {

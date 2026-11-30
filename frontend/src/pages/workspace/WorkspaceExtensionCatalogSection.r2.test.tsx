@@ -444,3 +444,93 @@ describe('V3W3-TIDY Round 2 Item D: all moved and pending actions call their bac
     qc.clear();
   });
 });
+
+describe('V3W3-TIDY Round 2 Item E: CSS scoping, en wording/plurals, dedicated collapse key, and dedup', () => {
+  it('keeps single-line ellipsis on .workspace-extension-catalog-sub for Factor Intake', () => {
+    const css = readFileSync(resolve(__dirname, 'WorkspaceExtensionCatalogSection.css'), 'utf8');
+    const match = css.match(/\.workspace-extension-catalog-sub\s*\{[^}]*\}/);
+    expect(match?.[0]).toContain('white-space: nowrap');
+    expect(match?.[0]).toContain('text-overflow: ellipsis');
+    expect(match?.[0]).toContain('overflow: hidden');
+  });
+
+  it('uses descriptive en legacyMigrationDetails, dedicated collapse key, and proper English plurals', async () => {
+    expect(en.enterprise.extensions.legacyMigrationDetails).not.toBe('Details');
+    expect((en.enterprise.extensions as Record<string, unknown>).collapse).toBe('Collapse');
+    expect((zh.enterprise.extensions as Record<string, unknown>).collapse).toBe('收起');
+
+    langState.current = 'en';
+    extensionsMocks.listExternalCapabilityReviews.mockResolvedValue([
+      {
+        id: 'r-en',
+        source_format: 'cc_plugin',
+        source_uri: 'https://github.com/org/finance-pack',
+        normalized_name: 'Finance Pack',
+        status: 'review_required',
+        normalized_manifest: {
+          components: [
+            { component_type: 'skill', local_name: 'a' },
+            { component_type: 'skill', local_name: 'b' },
+            { component_type: 'hook', local_name: 'h1' },
+          ],
+        },
+      },
+    ]);
+
+    const { container, qc } = renderCatalog('pending');
+    expect(await screen.findByText('Finance Pack')).toBeTruthy();
+    expect(container.textContent).toContain('2 Skills');
+    expect(container.textContent).toContain('1 Automatic check');
+    qc.clear();
+  });
+
+  it('omits repeated single-service component count and shows one status on submitted entries', async () => {
+    extensionsMocks.listExternalCapabilityReviews.mockResolvedValue([
+      {
+        id: 'r-mcp',
+        source_format: 'mcp_server',
+        source_uri: 'https://mcp.notion.so/sse',
+        normalized_name: 'Notion',
+        status: 'review_required',
+        normalized_manifest: {
+          components: [{ component_type: 'mcp_server', local_name: 'notion' }],
+        },
+      },
+    ]);
+
+    const pending = renderCatalog('pending');
+    expect(await screen.findByText('Notion')).toBeTruthy();
+    expect(pending.container.textContent).toContain('外部服务连接');
+    expect(pending.container.textContent).not.toContain('1 个外部服务连接');
+    pending.qc.clear();
+    cleanup();
+
+    extensionsMocks.listExternalExtensionCatalog.mockResolvedValue([]);
+    extensionsMocks.listMarketplaceSources.mockResolvedValue([]);
+    extensionsMocks.listMarketplaceEntries.mockResolvedValue([
+      {
+        id: 'ent-1',
+        source_id: 'src-1',
+        external_key: 'wrc-context7',
+        display_name: 'WRC Context7',
+        source_format: 'mcp_server',
+        source_uri: 'https://mcp.context7.com/mcp',
+        status: 'review_required',
+        review_id: 'rev-1',
+      },
+    ]);
+    extensionsMocks.dryRunLegacyPackMigration.mockResolvedValue({
+      migration_only: true,
+      blocks_new_entrypoint: true,
+      runtime_writes: [],
+      counts: { plugins: 0, assignments: 0, enabled_assignments: 0 },
+    });
+
+    const sources = renderCatalog('sources');
+    expect(await screen.findByText('WRC Context7')).toBeTruthy();
+    const row = sources.container.querySelector('.workspace-extension-catalog-row') as HTMLElement;
+    expect(row.textContent).toContain('待审核');
+    expect(row.textContent).not.toContain('已提交审核');
+    sources.qc.clear();
+  });
+});

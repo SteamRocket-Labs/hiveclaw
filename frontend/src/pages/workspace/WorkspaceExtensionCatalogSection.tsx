@@ -146,6 +146,36 @@ function reviewComponentCounts(review: ExternalCapabilityReviewSummary): Record<
   return counts;
 }
 
+function formatComponentCount(kind: string, count: number, t: TFunction): string {
+  const one = count === 1;
+  switch (kind) {
+    case 'skill':
+      return one
+        ? t('enterprise.extensions.componentCounts.skillOne', { defaultValue: '{{count}} Skill', count })
+        : t('enterprise.extensions.componentCounts.skillOther', { defaultValue: '{{count}} Skills', count });
+    case 'hook':
+      return one
+        ? t('enterprise.extensions.componentCounts.hookOne', { defaultValue: '{{count}} Automatic check', count })
+        : t('enterprise.extensions.componentCounts.hookOther', { defaultValue: '{{count}} Automatic checks', count });
+    case 'mcp_server':
+      return one
+        ? t('enterprise.extensions.componentCounts.mcpServerOne', { defaultValue: '{{count}} Service connection', count })
+        : t('enterprise.extensions.componentCounts.mcpServerOther', { defaultValue: '{{count}} Service connections', count });
+    case 'slash_command':
+      return one
+        ? t('enterprise.extensions.componentCounts.slashCommandOne', { defaultValue: '{{count}} Slash command', count })
+        : t('enterprise.extensions.componentCounts.slashCommandOther', { defaultValue: '{{count}} Slash commands', count });
+    case 'subagent':
+      return one
+        ? t('enterprise.extensions.componentCounts.subagentOne', { defaultValue: '{{count}} Helper', count })
+        : t('enterprise.extensions.componentCounts.subagentOther', { defaultValue: '{{count}} Helpers', count });
+    default:
+      return one
+        ? t('enterprise.extensions.componentCounts.otherOne', { defaultValue: '{{count}} Extension', count })
+        : t('enterprise.extensions.componentCounts.otherOther', { defaultValue: '{{count}} Extensions', count });
+  }
+}
+
 function summarizeReviewCapabilities(
   review: ExternalCapabilityReviewSummary,
   t: TFunction,
@@ -154,13 +184,10 @@ function summarizeReviewCapabilities(
   const entries = Object.entries(counts).filter(([, count]) => count > 0);
   if (entries.length === 0) return { summary: null, hasHook: false };
   const hasHook = (counts.hook ?? 0) > 0;
-  const parts = entries.map(([kind, count]) =>
-    t('enterprise.extensions.reviewComponentCountItem', {
-      defaultValue: '{{count}} {{kind}}',
-      count,
-      kind: localizeExtensionFormat(kind, t),
-    }),
-  );
+  if (entries.length === 1 && entries[0]![0] === review.source_format && entries[0]![1] === 1) {
+    return { summary: null, hasHook };
+  }
+  const parts = entries.map(([kind, count]) => formatComponentCount(kind, count, t));
   return { summary: parts.join(' · '), hasHook };
 }
 
@@ -281,8 +308,8 @@ export function LegacyPackMigrationPanel({ report, running, onDryRun }: LegacyPa
               onClick={() => setExpanded((open) => !open)}
             >
               {expanded
-                ? t('v3Admin.models.collapse', 'Collapse')
-                : t('enterprise.extensions.legacyMigrationDetails', 'Details')}
+                ? t('enterprise.extensions.collapse', 'Collapse')
+                : t('enterprise.extensions.legacyMigrationDetails', 'View check & actions')}
             </button>
           </div>
           {expanded && detailCard}
@@ -556,7 +583,7 @@ export default function WorkspaceExtensionCatalogSection({
                 >
                   <div className="workspace-extension-catalog-main">
                     <div className="workspace-extension-catalog-name">{review.normalized_name}</div>
-                    <div className="workspace-extension-catalog-sub">
+                    <div className="workspace-extension-catalog-sub workspace-extension-catalog-sub--wrap">
                       <span>{localizeExtensionFormat(review.source_format, t)}</span>
                       {review.source_uri && (
                         <>
@@ -628,7 +655,7 @@ export default function WorkspaceExtensionCatalogSection({
             onClick={() => setShowAddSource((open) => !open)}
           >
             {showAddSource
-              ? t('v3Admin.models.collapse', 'Collapse')
+              ? t('enterprise.extensions.collapse', 'Collapse')
               : t('enterprise.extensions.addSource', 'Add source')}
           </button>
         </div>
@@ -678,7 +705,7 @@ export default function WorkspaceExtensionCatalogSection({
               <div key={source.id} className="card workspace-extension-catalog-row">
                 <div className="workspace-extension-catalog-main">
                   <div className="workspace-extension-catalog-name">{source.name}</div>
-                  <div className="workspace-extension-catalog-sub">
+                  <div className="workspace-extension-catalog-sub workspace-extension-catalog-sub--wrap">
                     <ExternalAddressLabel uri={source.source_uri} />
                   </div>
                 </div>
@@ -717,14 +744,17 @@ export default function WorkspaceExtensionCatalogSection({
               <div key={entry.id} className="card workspace-extension-catalog-row">
                 <div className="workspace-extension-catalog-main">
                   <div className="workspace-extension-catalog-name">{entry.display_name}</div>
-                  <div className="workspace-extension-catalog-sub">
+                  <div className="workspace-extension-catalog-sub workspace-extension-catalog-sub--wrap">
                     <ExternalAddressLabel uri={entry.source_uri} />
                   </div>
                 </div>
                 <div className="workspace-extension-catalog-tags">
                   <span>{localizeExtensionFormat(entry.source_format, t)}</span>
-                  <span>{localizeExtensionStatus(entry.status, t)}</span>
-                  {entry.review_id && <span>{t('enterprise.extensions.reviewLinked', 'Submitted for review')}</span>}
+                  <span>
+                    {entry.status !== 'review_required' && entry.review_id
+                      ? t('enterprise.extensions.reviewLinked', 'Submitted for review')
+                      : localizeExtensionStatus(entry.status, t)}
+                  </span>
                 </div>
                 <button
                   type="button"

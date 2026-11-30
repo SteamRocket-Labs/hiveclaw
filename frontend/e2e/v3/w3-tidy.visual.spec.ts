@@ -178,6 +178,43 @@ const STATES: StateSpec[] = [
     },
   },
   {
+    id: 'admin-connections-more-factors',
+    path: '/enterprise/extensions?view=factors',
+    admin: true,
+    setupMocks: async (page) => {
+      await installConnectionsRun51Mocks(page);
+      await page.route(/^.*\/api\/enterprise\/capability-factors(\?.*)?$/, (route) =>
+        route.fulfill({
+          json: [
+            {
+              id: 'fac-1',
+              factor_kind: 'skill',
+              display_name: '季度销售复盘汇总流程',
+              summary:
+                '这是一段刻意拉长的因子摘要说明，用于验证更多页签下的因子接入卡片依然保持单行省略显示而不会被新加的换行样式意外撑开成多行排布。',
+              status: 'captured',
+              suggested_scope: 'workspace',
+            },
+          ],
+        }),
+      );
+      await page.route(/^.*\/api\/enterprise\/capability-promotion-proposals(\?.*)?$/, (route) =>
+        route.fulfill({ json: [] }),
+      );
+    },
+    ready: async (page) => {
+      await expect(page.getByRole('heading', { name: '公司连接' })).toBeVisible();
+      await expect(page.getByText('季度销售复盘汇总流程')).toBeVisible();
+      const sub = page.locator('[data-testid="workspace-capability-factors-section"] .workspace-extension-catalog-sub').first();
+      await expect(sub).toBeVisible();
+      const styles = await sub.evaluate((el) => {
+        const s = getComputedStyle(el);
+        return { whiteSpace: s.whiteSpace, textOverflow: s.textOverflow, overflow: s.overflow };
+      });
+      expect(styles).toEqual({ whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' });
+    },
+  },
+  {
     id: 'colleague-handoff-owner',
     path: `/agents/${WEEKLY_ID}/settings/abilities`,
     setupMocks: async (page) => {

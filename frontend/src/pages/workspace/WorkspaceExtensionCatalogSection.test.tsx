@@ -60,7 +60,8 @@ describe('LegacyPackMigrationPanel', () => {
     );
 
     expect(html).toContain('No legacy plugins to migrate; new entries are closed.');
-    expect(html).toContain('Details');
+    // v3 w3: en legacyMigrationDetails matches zh 查看检查与操作.
+    expect(html).toContain('View check &amp; actions');
     expect(html).not.toContain('Run check');
   });
 });

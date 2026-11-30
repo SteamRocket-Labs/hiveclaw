@@ -140,10 +140,19 @@
 }
 
 .workspace-extension-catalog-sub {
+  overflow: hidden;
   margin-top: 3px;
   color: var(--text-secondary);
   font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-extension-catalog-sub--wrap {
+  overflow: visible;
   line-height: 1.5;
+  text-overflow: clip;
+  white-space: normal;
 }
 
 .workspace-extension-catalog-desc {

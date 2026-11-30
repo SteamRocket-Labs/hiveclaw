@@ -627,8 +627,7 @@
   white-space: nowrap;
 }
 
-/* Keep short status chips single-line at 390px without touching shared primitives.css. */
-.v3a-shell .ui-chip,
+/* Keep the approval status chips single-line at 390px without touching shared primitives.css. */
 .ws-approval-status {
   white-space: nowrap;
   flex-shrink: 0;

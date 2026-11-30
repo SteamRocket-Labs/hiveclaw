@@ -51,6 +51,14 @@ describe('localizeBuiltinSkill', () => {
     // A person renamed the shipped skill inside skills/email-guide/ (source 'workspace', same folder).
     expect(localizeBuiltinSkill({ name: 'Quarterly Mail Playbook', folder_name: 'email-guide', source: 'workspace', description: 'Mine' }, t))
       .toEqual({ name: 'Quarterly Mail Playbook', description: 'Mine' });
+    // v3 w2 (repair check): a rename that keeps the shipped English and adds Chinese or punctuation is still the person's.
+    for (const name of ['Email Guide 财务版', 'Email Guide（市场部）', 'Email Guide v2']) {
+      expect(localizeBuiltinSkill({ name, folder_name: 'email-guide', source: 'workspace', description: 'Mine' }, t))
+        .toEqual({ name, description: 'Mine' });
+    }
+    // The shipped name in either spelling still maps.
+    expect(localizeBuiltinSkill({ name: 'skill-creator', folder_name: 'skill-creator', source: 'workspace' }, t).name).not.toBe('skill-creator');
+    expect(localizeBuiltinSkill({ name: 'create_employee', folder_name: 'create-employee', source: 'workspace' }, t).name).not.toBe('create_employee');
     // A third-party / ClawHub install whose normalized key happens to be a shipped id: no folder, not a workspace skill.
     expect(localizeBuiltinSkill({ name: 'skill-creator', source: 'clawhub' }, t).name).toBe('skill-creator');
     expect(localizeBuiltinSkill({ name: 'skill-creator', folder_name: 'skill-creator', source: 'url' }, t).name).toBe('skill-creator');

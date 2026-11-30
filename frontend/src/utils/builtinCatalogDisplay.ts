@@ -17,7 +17,8 @@ const SHIPPED_SKILLS: Record<string, [key: string, original: string]> = {
 };
 const HELPERS: Record<string, string> = { critic: 'critic', explorer: 'explorer', 'general-purpose': 'generalPurpose' };
 
-const slug = (value: unknown) => String(value ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+// Only case, spaces, '-' and '_' are ignored ("Skill Creator" = "skill-creator"); any other text a person added keeps it theirs.
+const slug = (value: unknown) => String(value ?? '').trim().toLowerCase().replace(/[\s_-]+/g, '');
 const norm = (value: unknown) => String(value ?? '').trim().toLowerCase();
 const own = <T,>(table: Record<string, T>, key: string): T | undefined => (Object.hasOwn(table, key) ? table[key] : undefined);
 const pick = (value: unknown, known: readonly string[]) => (known.includes(norm(value)) ? norm(value) : 'other');

@@ -560,6 +560,11 @@
 .ui-avatar-sm { width: 24px; height: 24px; font-size: 12px; }
 .ui-avatar-lg { width: 52px; height: 52px; font-size: 22px; }
 
+/* The shape (prototype .av svg: 19px in 32px, 14px in 24px, 28px in 52px). Sized as a share of the disc so the
+   places that resize the avatar (roster, header, turns) keep it in proportion. Solid shapes set their own fill. */
+.ui-avatar svg { width: 58%; height: auto; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.ui-avatar-lg svg { width: 54%; }
+
 .ui-avatar-ink { --av-from: var(--ink-from); --av-to: var(--ink-to); --av-bg: var(--sunken); --av-fg: var(--ink); }
 .ui-avatar-t1 { --av-from: var(--t1-from); --av-to: var(--t1-to); --av-bg: var(--t1-tint); --av-fg: var(--t1-fg); }
 .ui-avatar-t2 { --av-from: var(--t2-from); --av-to: var(--t2-to); --av-bg: var(--t2-tint); --av-fg: var(--t2-fg); }

@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom';
 import { agentApi } from '../../api/domains/agents';
 import { AGENT_TAB_LABELS, AGENT_WORKBENCH_AREAS, isLocalAgentRuntimeType, type AgentDetailTab } from './agentDetailPolicy';
 import EmployeeRoleEditor from '../../components/EmployeeRoleEditor';
+import { Avatar } from '../../components/ui';
 import { useAuthStore } from '../../stores';
 import { assistantNameForDisplay, assistantRoleForDisplay, useAssistantAgentId } from '../assistant/assistantScope';
 import { AgentIdentityContext } from '../session-workbench/SessionWorkbenchChrome';
@@ -125,9 +126,7 @@ export default function AgentDetailHeader({
     <>
     <div className="page-header">
       <div className="agent-detail-header-main">
-        <div className="agent-detail-avatar">
-          {(Array.from(name || 'A')[0] as string || 'A').toUpperCase()}
-        </div>
+        <Avatar id={agentId} name={name} size="lg" tone={agentId === assistantAgentId ? 'ink' : undefined} />
         <div className="agent-detail-header-text">
           {canManage && editingName ? (
             <input

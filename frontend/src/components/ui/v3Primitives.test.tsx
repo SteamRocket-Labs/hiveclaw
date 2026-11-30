@@ -23,7 +23,9 @@ describe('Avatar', () => {
         const { container, rerender } = render(<Avatar id="x" name="我的助理" tone="ink" size="lg" />);
         const el = container.firstElementChild!;
         expect(el.className).toBe('ui-avatar ui-avatar-lg ui-avatar-ink');
-        expect(el.textContent).toBe('我');
+        // v3 w2: the ink avatar is the solid hexagon, not the first character of the name.
+        expect(el.textContent).toBe('');
+        expect(el.getAttribute('data-glyph')).toBe('hex');
         expect(el.getAttribute('aria-hidden')).toBe('true');
         rerender(<Avatar id="x" name="周报助手" aria-label="周报助手" />);
         expect(screen.getByRole('img', { name: '周报助手' }).className).toBe(`ui-avatar ui-avatar-t${avatarToneIndex('x')}`);

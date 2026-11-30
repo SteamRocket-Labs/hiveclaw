@@ -35,7 +35,9 @@ describe('v3 name card', () => {
     expect(card.classList.contains('v3c-idc')).toBe(true);
     expect(card.classList.contains(`tone-${avatarToneIndex('draft-1')}`)).toBe(true);
     expect(card.querySelector('.v3c-idc-band')).toBeTruthy();
-    expect(card.querySelector('.ui-avatar')?.textContent).toBe('W');
+    // v3 w2: a colleague's avatar is a shape chosen from its id, never the first letter of its name.
+    expect(card.querySelector('.ui-avatar')?.getAttribute('data-glyph')).toBeTruthy();
+    expect(card.querySelector('.ui-avatar')?.textContent).toBe('');
     expect(screen.getByText('Weekly Reporter')).toBeTruthy();
     await waitFor(() => expect(screen.getByRole('button', { name: /Looks good, create it/ })).toBeTruthy()); // v3 fix: the confirm button has the member's words now.
   });

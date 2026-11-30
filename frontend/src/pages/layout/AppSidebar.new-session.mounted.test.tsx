@@ -43,6 +43,7 @@ vi.mock('../../api/domains/assistant', () => ({
 }));
 
 import AppSidebar from './AppSidebar';
+import { avatarGlyph } from '../../components/ui/Avatar';
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false } },
@@ -93,14 +94,24 @@ describe('AppSidebar bot-list authority (B3: the bot is the way in)', () => {
   afterEach(() => cleanup());
 
   it.each([
-    ['[E2E] 白鹭-8 助手', '白'], ['[QA] [E2E] 周报助手', '周'],
-    ['🤖 AI算力研究员', 'A'], ['  周报助手', '周'], ['[]', '?'],
-  ])('uses the first real character of %s as its avatar', async (name, character) => {
+    '[E2E] 白鹭-8 助手', '[QA] [E2E] 周报助手', '🤖 AI算力研究员', '  周报助手', '[]',
+  ])('draws %s as a shape from its id, never a character of its name', async (name) => {
     const { container } = renderSidebar(<AppSidebar {...baseProps} user={{ id: 'user', role: 'member' }}
       agents={[{ id: 'avatar-test', name, is_owner: true }]} />);
     // v3: the row avatar is the shared Avatar primitive (.ui-avatar, was .agent-avatar)
-    await waitFor(() => expect(container.querySelector('.ui-avatar')?.textContent).toBe(character));
+    // v3 w2: it used to show the first real character of the name (「第」 for every [E2E] colleague); a colleague is a
+    // shape chosen from its id now, the same shape the header and the hire card draw (Avatar.test.tsx).
+    await waitFor(() => expect(container.querySelector('.ui-avatar')?.getAttribute('data-glyph')).toBe(avatarGlyph('avatar-test')));
+    expect(container.querySelector('.ui-avatar')?.textContent).toBe('');
     expect(screen.getByTitle(name.trim()).textContent).toContain(name.trim());
+  });
+
+  it('draws the assistant row as the ink hexagon, not the first character of its name', async () => {
+    const { container } = renderSidebar(<AppSidebar {...baseProps} user={{ id: 'user', role: 'member' }}
+      agents={[{ id: 'agent-assistant', name: 'My Assistant', is_owner: true }]} />);
+    await waitFor(() => expect(container.querySelector('.ui-avatar-ink')).toBeTruthy());
+    expect(container.querySelector('.ui-avatar-ink')?.getAttribute('data-glyph')).toBe('hex');
+    expect(container.querySelector('.ui-avatar-ink')?.textContent).toBe('');
   });
 
   it('does not provision an HR bot to render a creation entry', async () => {

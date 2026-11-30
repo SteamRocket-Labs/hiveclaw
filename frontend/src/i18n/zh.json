@@ -7476,7 +7476,10 @@
       "plazaRead": "看了广场的帖子",
       "plazaPosts": "发了 {{count}} 条帖子",
       "plazaPosts_one": "发了 {{count}} 条帖子",
-      "plazaPosts_other": "发了 {{count}} 条帖子"
+      "plazaPosts_other": "发了 {{count}} 条帖子",
+      "steps": "做了 {{count}} 步",
+      "steps_one": "做了 {{count}} 步",
+      "steps_other": "做了 {{count}} 步"
     },
     "live": {
       "doing": "正在{{what}}",

@@ -942,11 +942,16 @@ function ranScript(step: RunStepSnapshot): string | undefined {
   return memberFilename(script);
 }
 
+/** A step that finished and said so: not failed, refused, stopped or unconfirmed. */
+export function stepFinishedWell(step: RunStepSnapshot): boolean {
+  return step.status === 'done' && !stepIsUnconfirmed(step)
+    && (step.details as { memberSummary?: { state?: string } } | null)?.memberSummary?.state !== 'not_done';
+}
+
 /** What a finished step was for, or null when it keeps its own row (failed, unconfirmed, or no plain name for it).
  * Reading back a file this run wrote is a check, not another look. */
 function groupIntent(step: RunStepSnapshot, written: Set<string>): GroupIntent | null {
-  if (step.status !== 'done' || stepIsUnconfirmed(step) || step.presentation === 'external') return null;
-  if ((step.details as { memberSummary?: { state?: string } } | null)?.memberSummary?.state === 'not_done') return null;
+  if (!stepFinishedWell(step) || step.presentation === 'external') return null;
   const action = stepFileAction(step);
   if (action === 'file_read') {
     const file = stepFile(step);

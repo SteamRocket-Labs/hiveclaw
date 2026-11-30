@@ -28,8 +28,8 @@ import { assistantReplyForDisplay } from './CanonicalCardAssistantSupplement';
 import { toolStepLabel as localizedToolName } from './toolStepLabel';
 import { fileReadFailureForDisplay, toolFailureForDisplay, toolOutputForDisplay } from './toolFailurePresentation';
 import { memberFilename, memberToolSummaryFromRecord, memberToolSummarySentence, memberSummaryWithArgs } from './memberToolSummary';
-import { getRunStepPresentation, isInternalStep, isNarration, isNarrationStep, toolNameOf } from './runStepKinds';
-import { commandOutcome, groupFinishedSteps, groupTotals, stepDelegationStillInProgress, stepIsUnconfirmed, type GroupIntent, type ListItem, type StepGroup } from './chatDisclosureReducer';
+import { getRunStepPresentation, isBetweenActions, isInternalStep, isNarration, isNarrationStep, toolNameOf } from './runStepKinds';
+import { commandOutcome, groupFinishedSteps, groupTotals, stepDelegationStillInProgress, stepFinishedWell, stepIsUnconfirmed, type GroupIntent, type ListItem, type StepGroup } from './chatDisclosureReducer';
 import { openDetailedRecord } from './DetailedRecordDrawer';
 import { useAuthStore } from '../../stores';
 import { useShowProcessDetail } from '../../utils/processDetailPreference';
@@ -687,6 +687,13 @@ function activityParts(items: ListItem[], t: TFunction): string[] {
   return groupTotals(items).map(({ intent, count }) => intentCount(intent, count, t));
 }
 
+/** How many listed rows finished well. Rows no group can word (a saved memory, the time, a created colleague) leave the
+ * line empty, so it says this number instead. Words between calls, compaction notes and a colleague's own calls are not
+ * steps of this run's list. */
+function finishedStepCount(steps: RunStepSnapshot[]): number {
+  return steps.filter((step) => stepFinishedWell(step) && !isBetweenActions(step) && !isNarration(step) && step.kind !== 'compaction').length;
+}
+
 type ActivityTone = 'ok' | 'honey' | 'bad' | 'stop';
 
 function ActivityLine({
@@ -1008,7 +1015,10 @@ function RunDisclosureBlockInner({
   // The line counts the same rows the list shows, taken before dedupeSteps: dedupe only drops a repeat attempt of one call
   // (the last attempt wins, so a refused retry can hide a read that did happen), and the line still says what was done.
   const countedSteps = processedSteps.filter((step) => stepShownAsRow(step, detail) && !isNarrationStep(step));
-  const parts = activityParts(groupFinishedSteps(countedSteps), t);
+  const groupParts = activityParts(groupFinishedSteps(countedSteps), t);
+  // Rows but no group words: say how many steps were done (nothing when none finished well). Group words stand alone.
+  const stepsDone = groupParts.length === 0 ? finishedStepCount(listSteps) : 0;
+  const parts = stepsDone > 0 ? [t('v3Messages.activity.steps', 'Did {{count}} steps', { count: stepsDone })] : groupParts;
   // A finished run with nothing to open or summarize adds no empty "done" line.
   if (timeline.status === 'idle') return null;
   if (timeline.status === 'done' && !hasRows && parts.length === 0 && !resultsKept) {

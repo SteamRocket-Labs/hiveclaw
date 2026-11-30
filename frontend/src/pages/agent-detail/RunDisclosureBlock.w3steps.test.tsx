@@ -4,7 +4,7 @@
 // toolStatus, toolRawResult).
 import { cleanup, render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import en from '../../i18n/en.json';
 import zh from '../../i18n/zh.json';
@@ -134,4 +134,68 @@ it('the plaza words exist in English too, with 1 post and 2 posts', () => {
   expect(translateFromCatalog(en, 'v3Messages.activity.plazaPosts', 'x', { count: 1 })).toBe('Posted 1 post');
   expect(translateFromCatalog(en, 'v3Messages.activity.plazaPosts', 'x', { count: 2 })).toBe('Posted 2 posts');
   expect(translateFromCatalog(en, 'v3Messages.process.group.times', 'x', { what: 'Wrote a.md', times: 2 })).toBe('Wrote a.md (2 times)');
+});
+
+// ---- 5. a finished line with rows but no words (run 51: hire-s2, memory-s1, deepwiki read only 「完成 16 秒」) ----
+
+describe('a finished line with rows but no words', () => {
+  const memory = (id: string, second: number) => call(id, 'save_memory', { content: '每周一先看日报' }, second);
+  const clock = (id: string, second: number, extra: Partial<AgentChatMessage> = {}) => call(id, 'get_current_time', {}, second, extra);
+
+  it('says how many steps were done when no group has words', () => {
+    const { container } = view(finished([memory('m1', 1), clock('t1', 2)]));
+    expect(countsOf(container)).toBe('做了 2 步');
+    // The opened list is what it was: one row per step, no row is hidden or reworded.
+    openRun(container);
+    expect(stepSentences(container)).toEqual(['保存记忆。已返回结果', '查看时间。已返回结果']);
+  });
+
+  it('says the same with the detailed process on, and the colleague\'s words are not steps', () => {
+    saveShowProcessDetail(true);
+    const tool = (id: string, toolName: string, args: Record<string, unknown>): RunStepSnapshot =>
+      ({ id, kind: 'tool', title: toolName, status: 'done', visibility: 'collapsed', details: { toolName, args, result: 'ok' } });
+    const { container } = view({ id: 'run', status: 'done', durationMs: 16_000, steps: [
+      { id: 'n1', kind: 'commentary', title: 'Note', status: 'done', visibility: 'visible', details: '我先记一下。' },
+      tool('m1', 'save_memory', { content: '每周一先看日报' }), tool('t1', 'get_current_time', {}),
+    ] });
+    expect(countsOf(container)).toBe('做了 2 步');
+    // The words are a row of the opened list (so the count had one more row to take), yet not a step done.
+    openRun(container);
+    expect(container.querySelectorAll('.v3-step-prose')).toHaveLength(1);
+    expect(container.querySelectorAll('[data-testid="run-disclosure-step"]')).toHaveLength(2);
+  });
+
+  it('adds nothing next to words the groups give', () => {
+    const { container } = view(finished([call('r1', 'read_file', { path: 'workspace/uploads/sales.csv' }, 1), memory('m1', 2)]));
+    expect(countsOf(container)).toBe('看了 1 份文件');
+    expect(container.textContent).not.toContain('做了');
+  });
+
+  it('does not count a failed, refused, unconfirmed or stopped row', () => {
+    const { container } = view(finished([
+      memory('m1', 1),
+      clock('t1', 2, { eventStatus: 'failed', toolResult: 'boom' }),
+      clock('t2', 3, { toolMemberSummary: { kind: 'time', state: 'unknown' } } as Partial<AgentChatMessage>),
+      clock('t3', 4, { toolMemberSummary: { kind: 'time', state: 'not_done' } } as Partial<AgentChatMessage>),
+      clock('t4', 5, { eventStatus: 'cancelled' }),
+    ]));
+    expect(countsOf(container)).toBe('做了 1 步');
+  });
+
+  it('adds nothing when the only row is a refused read', () => {
+    const { container } = view(finished([
+      call('r1', 'read_file', { path: 'workspace/uploads/sales.csv' }, 1,
+        { toolResult: 'The file changed.', toolMemberSummary: { kind: 'file_read', state: 'not_done' } } as Partial<AgentChatMessage>),
+    ]));
+    expect(container.textContent).not.toContain('做了');
+    expect(countsOf(container)).toBe('');
+    openRun(container);
+    expect(stepRows(container)).toHaveLength(1);
+  });
+
+  it('has its English words, with 1 step and 2 steps', () => {
+    expect(translateFromCatalog(en, 'v3Messages.activity.steps', 'x', { count: 1 })).toBe('Did 1 step');
+    expect(translateFromCatalog(en, 'v3Messages.activity.steps', 'x', { count: 2 })).toBe('Did 2 steps');
+    expect(translateFromCatalog(zh, 'v3Messages.activity.steps', 'x', { count: 2 })).toBe('做了 2 步');
+  });
 });

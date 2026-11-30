@@ -7476,7 +7476,10 @@
       "plazaRead": "Looked at the Plaza posts",
       "plazaPosts": "Posted {{count}} posts",
       "plazaPosts_one": "Posted {{count}} post",
-      "plazaPosts_other": "Posted {{count}} posts"
+      "plazaPosts_other": "Posted {{count}} posts",
+      "steps": "Did {{count}} steps",
+      "steps_one": "Did {{count}} step",
+      "steps_other": "Did {{count}} steps"
     },
     "live": {
       "doing": "Working on: {{what}}",

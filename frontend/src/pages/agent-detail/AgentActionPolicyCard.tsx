@@ -8,6 +8,7 @@ import {
   type OwnerActionPolicyActions,
   type OwnerActionZone,
 } from '../../api/domains/autonomy';
+import './AgentSettingsSection.css';
 
 const DEFAULT_ACTIONS: OwnerActionPolicyActions = {
   'tool.external_effect': 'confirm_first',
@@ -17,33 +18,42 @@ const DEFAULT_ACTIONS: OwnerActionPolicyActions = {
 
 const ACTION_ROWS: Array<{
   id: OwnerActionId;
-  title: string;
-  description: string;
+  titleKey: string;
+  titleFallback: string;
+  descKey: string;
+  descFallback: string;
 }> = [
   {
     id: 'tool.external_effect',
-    title: 'External actions',
-    description: 'Messages, posts, deployments, purchases, and other actions visible outside this employee.',
+    titleKey: 'agent.settings.actionPolicy.actions.externalEffect.title',
+    titleFallback: 'External actions',
+    descKey: 'agent.settings.actionPolicy.actions.externalEffect.description',
+    descFallback: 'Messages, posts, deployments, purchases, and other actions visible outside this employee.',
   },
   {
     id: 'tool.local_read',
-    title: 'Internal read-only work',
-    description: 'Read, search, inspect, and summarize authorized internal information.',
+    titleKey: 'agent.settings.actionPolicy.actions.localRead.title',
+    titleFallback: 'Internal read-only work',
+    descKey: 'agent.settings.actionPolicy.actions.localRead.description',
+    descFallback: 'Read, search, inspect, and summarize authorized internal information.',
   },
   {
     id: 'tool.local_write',
-    title: 'Internal changes',
-    description: 'Create or update files and other authorized internal working state.',
+    titleKey: 'agent.settings.actionPolicy.actions.localWrite.title',
+    titleFallback: 'Internal changes',
+    descKey: 'agent.settings.actionPolicy.actions.localWrite.description',
+    descFallback: 'Create or update files and other authorized internal working state.',
   },
 ];
 
 const ZONE_OPTIONS: Array<{
   value: OwnerActionZone;
-  label: string;
+  labelKey: string;
+  labelFallback: string;
 }> = [
-  { value: 'full_authority', label: 'Do directly' },
-  { value: 'confirm_first', label: 'Ask first' },
-  { value: 'never_do', label: 'Never do' },
+  { value: 'full_authority', labelKey: 'agent.settings.actionPolicy.zones.fullAuthority', labelFallback: 'Do directly' },
+  { value: 'confirm_first', labelKey: 'agent.settings.actionPolicy.zones.confirmFirst', labelFallback: 'Ask first' },
+  { value: 'never_do', labelKey: 'agent.settings.actionPolicy.zones.neverDo', labelFallback: 'Never do' },
 ];
 
 const normalizeActions = (
@@ -204,18 +214,22 @@ export default function AgentActionPolicyCard({
             </div>
           )}
           <div className="agent-action-policy-rows">
-            {ACTION_ROWS.map((row) => (
+            {ACTION_ROWS.map((row) => {
+              const rowTitle = t(row.titleKey, row.titleFallback);
+              const rowDesc = t(row.descKey, row.descFallback);
+              const matchedZone = ZONE_OPTIONS.find((option) => option.value === draft[row.id]);
+              return (
               <div className="agent-action-policy-row" key={row.id}>
                 <div className="agent-action-policy-copy">
-                  <strong>{t(`agent.settings.actionPolicy.actions.${row.id}.title`, row.title)}</strong>
-                  <span>{t(`agent.settings.actionPolicy.actions.${row.id}.description`, row.description)}</span>
+                  <strong>{rowTitle}</strong>
+                  <span>{rowDesc}</span>
                 </div>
                 {editable ? (
                   <select
                     className="input agent-action-policy-select"
                     name={`owner-action-policy-${row.id}`}
-                    aria-label={row.title}
-                    value={draft[row.id]}
+                    aria-label={rowTitle}
+                    value={matchedZone ? draft[row.id] : 'confirm_first'}
                     disabled={saving}
                     onChange={(event) => {
                       const zone = event.target.value as OwnerActionZone;
@@ -226,20 +240,20 @@ export default function AgentActionPolicyCard({
                   >
                     {ZONE_OPTIONS.map((option) => (
                       <option key={option.value} value={option.value}>
-                        {t(`agent.settings.actionPolicy.zones.${option.value}`, option.label)}
+                        {t(option.labelKey, option.labelFallback)}
                       </option>
                     ))}
                   </select>
                 ) : (
                   <span className={`agent-action-policy-value is-${draft[row.id]}`}>
-                    {t(
-                      `agent.settings.actionPolicy.zones.${draft[row.id]}`,
-                      ZONE_OPTIONS.find((option) => option.value === draft[row.id])?.label || 'Ask first',
-                    )}
+                    {matchedZone
+                      ? t(matchedZone.labelKey, matchedZone.labelFallback)
+                      : t('agent.settings.actionPolicy.zones.confirmFirst', 'Ask first')}
                   </span>
                 )}
               </div>
-            ))}
+              );
+            })}
           </div>
           {saveError && <div className="agent-settings-msg is-error">{saveError}</div>}
           {editable && (

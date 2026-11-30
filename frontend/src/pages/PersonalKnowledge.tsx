@@ -1500,6 +1500,8 @@ export default function PersonalKnowledge() {
               documents={companyDocsToRender}
               isLoading={companyActiveQuery.isLoading}
               error={companyActiveQuery.isError ? companyActiveQuery.error : null}
+              hasSearch={Boolean(debouncedSearch.trim() || searchInput.trim())}
+              searchQuery={searchInput.trim() || debouncedSearch.trim()}
               onRetry={() => void companyActiveQuery.refetch()}
             />
           )}

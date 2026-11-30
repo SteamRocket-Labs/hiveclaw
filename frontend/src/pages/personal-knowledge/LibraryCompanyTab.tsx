@@ -27,11 +27,15 @@ export default function LibraryCompanyTab({
   documents,
   isLoading,
   error,
+  hasSearch = false,
+  searchQuery = '',
   onRetry,
 }: {
   documents: CompanyItem[];
   isLoading: boolean;
   error: unknown;
+  hasSearch?: boolean;
+  searchQuery?: string;
   onRetry: () => void;
 }) {
   const { t } = useTranslation();
@@ -80,11 +84,16 @@ export default function LibraryCompanyTab({
       ) : documents.length === 0 ? (
         <section className="v3-lib-state-card">
           <h3>
-            {t('companyKnowledge.safeEmptyTitle', 'No Company Knowledge is available to your account')}
+            {hasSearch
+              ? t('v3Library.company.emptySearchTitle', 'No matching company knowledge')
+              : t('companyKnowledge.safeEmptyTitle', 'No Company Knowledge is available to your account')}
           </h3>
           <p>
-            {t('companyKnowledge.safeEmptyDescription', 'Your access may be limited, or no current publication matched this search.',
-            )}
+            {hasSearch
+              ? t('v3Library.company.emptySearchDescription', 'No published company knowledge matched "{{query}}". Try different words.', {
+                query: searchQuery,
+              })
+              : t('v3Library.company.emptyNoSearchDescription', 'No company knowledge has been published to your access scope yet.')}
           </p>
         </section>
       ) : (

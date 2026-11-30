@@ -3075,6 +3075,7 @@
         "failed": "Failed to run command",
         "compactSucceeded": "Context compacted.",
         "compactInProgress": "Context is being compacted. Continue when it finishes.",
+        "skillGenericDescription": "Use the \"{{name}}\" skill for this request.",
         "description": {
           "plan": "Plan before starting work.",
           "resume": "Continue a previous conversation.",
@@ -3592,6 +3593,20 @@
         "manageAccessDesc": "Full access including settings, personality, and connections"
       },
       "actionPolicy": {
+        "actions": {
+          "externalEffect": {
+            "description": "Messages, posts, deployments, purchases, and other actions visible outside this employee.",
+            "title": "External actions"
+          },
+          "localRead": {
+            "description": "Read, search, inspect, and summarize authorized internal information.",
+            "title": "Internal read-only work"
+          },
+          "localWrite": {
+            "description": "Create or update files and other authorized internal working state.",
+            "title": "Internal changes"
+          }
+        },
         "description": "Choose what this employee can do directly, what needs your approval, and what is always prohibited.",
         "invalid": "The saved policy needs repair. Effectful actions remain blocked until a manager saves a valid policy.",
         "loadError": "Action boundaries could not be loaded.",
@@ -3605,7 +3620,12 @@
         "saved": "Policy saved",
         "saveError": "Failed to save action policy. Refresh and try again.",
         "saving": "Saving...",
-        "title": "Action boundaries"
+        "title": "Action boundaries",
+        "zones": {
+          "confirmFirst": "Ask first",
+          "fullAuthority": "Do directly",
+          "neverDo": "Never do"
+        }
       },
       "executionMode": {
         "coordinator": "Coordinator",
@@ -4311,8 +4331,40 @@
       "marketplaceSourceType": "Marketplace source type",
       "marketplaceSourceTypeManual": "Manual",
       "marketplaceSourceTypeGithub": "GitHub manifest",
-      "marketplaceSourceTypeCc": "CC marketplace",
-      "marketplaceSourceTypeCodex": "Codex marketplace",
+      "marketplaceSourceTypeCc": "Extension directory",
+      "marketplaceSourceTypeCodex": "Extension directory",
+      "sourceTypeOther": "External source",
+      "statusLabels": {
+        "enabled": "Enabled",
+        "disabled": "Disabled",
+        "available": "Ready to submit",
+        "reviewRequired": "Pending review",
+        "approved": "Approved",
+        "rejected": "Rejected",
+        "revoked": "Revoked",
+        "other": "Status updating"
+      },
+      "syncLabels": {
+        "synced": "Synced",
+        "syncing": "Syncing",
+        "failed": "Sync failed",
+        "neverSynced": "Not synced yet",
+        "other": "Pending sync"
+      },
+      "formatLabels": {
+        "mcpServer": "Service connection",
+        "skill": "Skill",
+        "hook": "Automatic check",
+        "pack": "Extension bundle",
+        "subagent": "Helper",
+        "other": "External capability"
+      },
+      "policyLabels": {
+        "allow": "Allowed",
+        "requireApproval": "Requires approval",
+        "deny": "Blocked",
+        "other": "Company policy"
+      },
       "marketplaceSourceUriPlaceholder": "manual://workspace",
       "marketplaceSourceConfigPlaceholder": "Manual source JSON",
       "marketplaceSourceRequired": "Source name and URI are required",
@@ -4585,6 +4637,11 @@
       "testArgumentsJson": "Test arguments JSON",
       "testConnector": "Test",
       "authStatus": "auth: {{status}}",
+      "authSummaryNone": "No separate sign-in required",
+      "authSummaryConnected": "Signed in",
+      "authSummaryRequired": "Sign-in required",
+      "authSummaryExpired": "Sign-in expired",
+      "authSummaryOther": "Sign-in managed by company",
       "usedByAgents": "{{count}} agents",
       "removeFromAgent": "Remove \"{{name}}\" from this employee?",
       "delete": "Delete",
@@ -6721,7 +6778,8 @@
         "upload": "Uploaded file",
         "link": "Saved link",
         "other": "Saved item"
-      }
+      },
+      "statusPartial": "Partially readable"
     },
     "promotion": {
       "title": "Submit to company knowledge",
@@ -6763,6 +6821,9 @@
       "version": "Version {{version}}",
       "publishedScope": "Published under {{area}}",
       "footnote": "Want to share one of your files? Open My files and choose \"Submit to company knowledge\".",
+      "emptyNoSearchDescription": "No company knowledge has been published to your access scope yet.",
+      "emptySearchTitle": "No matching company knowledge",
+      "emptySearchDescription": "No published company knowledge matched \"{{query}}\". Try different words.",
       "searchPlaceholder": "Search company policies, playbooks, and guides…",
       "openControlPlane": "Manage company knowledge",
       "backToLibrary": "Back to Library",
@@ -7434,6 +7495,72 @@
       "fieldDelivers": "Hands in",
       "firstStarts": "starts as soon as it joins",
       "firstWaits": "nothing yet, it waits for you"
+    }
+  },
+  "v3Catalog": {
+    "skills": {
+      "skillCreator": {
+        "name": "Skill Creator",
+        "desc": "Create, update, and improve reusable colleague skills"
+      },
+      "mcpInstaller": {
+        "name": "Connection Installer",
+        "desc": "Discover, connect, and inspect external services in chat"
+      },
+      "webResearch": {
+        "name": "Web Research",
+        "desc": "Search, read, and cross-check public web sources"
+      },
+      "feishuIntegration": {
+        "name": "Feishu Integration",
+        "desc": "Work with Feishu messages, docs, sheets, approvals, and calendar"
+      },
+      "plazaGuide": {
+        "name": "Company Plaza",
+        "desc": "Browse, publish, and comment on company plaza posts"
+      },
+      "emailGuide": {
+        "name": "Email Guide",
+        "desc": "Read, reply to, and send work emails"
+      },
+      "dingtalkIntegration": {
+        "name": "DingTalk Integration",
+        "desc": "Handle conversations and notifications in DingTalk"
+      },
+      "skillMarketplace": {
+        "name": "Skill Marketplace",
+        "desc": "Find, review, and install external skills after approval"
+      },
+      "officeProductivity": {
+        "name": "Office Documents",
+        "desc": "Create and process Word, Excel, PowerPoint, and PDF files"
+      },
+      "industryResearch": {
+        "name": "Industry Research",
+        "desc": "Compile structured industry and competitor briefs"
+      },
+      "topicDeepDive": {
+        "name": "Topic Deep Dive",
+        "desc": "Research a specific topic in depth and summarize findings"
+      },
+      "sourceLedgerAudit": {
+        "name": "Source Verification",
+        "desc": "Cross-check figures and claims against original materials"
+      }
+    },
+    "subagents": {
+      "critic": {
+        "name": "Verification helper",
+        "desc": "Checks figures, claims, and deliverables read-only before completion without modifying files."
+      },
+      "explorer": {
+        "name": "Research helper",
+        "desc": "Quickly searches workspace files, code, and web sources read-only and returns cited takeaways."
+      },
+      "generalPurpose": {
+        "name": "General helper",
+        "desc": "Handles a focused subtask in a separate context, can read and edit workspace files, and reports back."
+      }
     }
   }
 }

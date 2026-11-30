@@ -10,6 +10,7 @@ import Avatar from '../../components/ui/Avatar';
 import Modal from '../../components/ui/Modal';
 import Switch from '../../components/ui/Switch';
 import type { Agent } from '../../types';
+import { localizeBuiltinSkill, localizeBuiltinSubagent } from '../../utils/builtinCatalogDisplay';
 import { SettingsIcon } from '../my-settings/settingsIcons';
 
 const AgentSkillsSection = lazy(() => import('../agent-detail/AgentSkillsSection'));
@@ -282,17 +283,20 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
           ) : skills.length === 0 ? (
             <p className="v3-li-empty">{t('v3Settings.colleague.abilities.noSkills', 'No additional skills installed yet.')}</p>
           ) : (
-            skills.map((skill) => (
+            skills.map((skill) => {
+              const display = localizeBuiltinSkill(skill, t);
+              return (
               <div className="v3-li" key={skill.id || skill.name}>
                 <span className="v3-li-ic" aria-hidden="true">
                   <SettingsIcon name="zap" />
                 </span>
                 <span className="v3-li-main">
-                  <b>{skill.name}</b>
-                  <span>{skillSourceLabel(skill.source)}</span>
+                  <b>{display.name}</b>
+                  <span>{display.description || skillSourceLabel(skill.source)}</span>
                 </span>
               </div>
-            ))
+              );
+            })
           )}
         </div>
         {expandedPanel === 'skills' && canManage && (
@@ -398,15 +402,18 @@ export default function AbilitiesSection({ agent, canManage }: AbilitiesSectionP
           ) : subagents.length === 0 ? (
             <p className="v3-li-empty">{t('v3Settings.colleague.abilities.noHandoff', 'No sub-agents configured.')}</p>
           ) : (
-            subagents.map((row) => (
+            subagents.map((row) => {
+              const display = localizeBuiltinSubagent(row, t);
+              return (
               <div className="v3-li" key={`${row.scope}:${row.name}`}>
-                <Avatar id={`${agent.id}:${row.name}`} name={row.name} size="sm" />
+                <Avatar id={`${agent.id}:${row.name}`} name={display.name} size="sm" />
                 <span className="v3-li-main">
-                  <b>{row.name}</b>
-                  {row.description && <span>{row.description}</span>}
+                  <b>{display.name}</b>
+                  {display.description && <span>{display.description}</span>}
                 </span>
               </div>
-            ))
+              );
+            })
           )}
         </div>
         {expandedPanel === 'subagents' && canManage && (

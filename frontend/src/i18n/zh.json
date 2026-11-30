@@ -3075,6 +3075,7 @@
         "failed": "命令执行失败",
         "compactSucceeded": "上下文已压缩。",
         "compactInProgress": "正在压缩上下文，完成后再继续。",
+        "skillGenericDescription": "在本次请求中使用「{{name}}」技能。",
         "description": {
           "plan": "先制定计划，再开始执行。",
           "resume": "继续之前的对话。",
@@ -3619,8 +3620,22 @@
         "uploading": "上传中..."
       },
       "actionPolicy": {
-        "description": "选择这位员工可直接执行、需要你批准以及始终禁止的动作。",
-        "invalid": "已保存策略需要修复；管理员保存有效策略前，效果型动作会保持阻断。",
+        "actions": {
+          "externalEffect": {
+            "description": "发消息、发帖、发布或产生外部影响的操作。",
+            "title": "对外发送与外部操作"
+          },
+          "localRead": {
+            "description": "读取、搜索、查看和整理已授权的内部信息。",
+            "title": "查看内部资料"
+          },
+          "localWrite": {
+            "description": "新建或修改工作区文件与其他内部工作内容。",
+            "title": "改动工作区与内部状态"
+          }
+        },
+        "description": "选择这位同事可直接执行、需要你批准以及始终禁止的动作。",
+        "invalid": "已保存策略需要修复；管理员保存有效策略前，外部与改动类操作会保持拦截。",
         "loadError": "无法加载动作边界。",
         "loading": "正在加载动作边界…",
         "restore": "恢复",
@@ -3632,7 +3647,12 @@
         "saved": "策略已保存",
         "saveError": "保存动作策略失败，请刷新后重试。",
         "saving": "正在保存…",
-        "title": "动作边界"
+        "title": "动作边界",
+        "zones": {
+          "confirmFirst": "每次问你",
+          "fullAuthority": "直接做",
+          "neverDo": "始终禁止"
+        }
       },
       "executionMode": {
         "coordinator": "协调者",
@@ -4339,9 +4359,41 @@
       "marketplaceSourceNamePlaceholder": "源名称",
       "marketplaceSourceType": "市场源类型",
       "marketplaceSourceTypeManual": "手动",
-      "marketplaceSourceTypeGithub": "GitHub Manifest",
-      "marketplaceSourceTypeCc": "CC 市场",
-      "marketplaceSourceTypeCodex": "Codex 市场",
+      "marketplaceSourceTypeGithub": "GitHub 清单",
+      "marketplaceSourceTypeCc": "扩展目录",
+      "marketplaceSourceTypeCodex": "扩展目录",
+      "sourceTypeOther": "外部来源",
+      "statusLabels": {
+        "enabled": "已启用",
+        "disabled": "已停用",
+        "available": "可提交审核",
+        "reviewRequired": "待审核",
+        "approved": "已批准",
+        "rejected": "已拒绝",
+        "revoked": "已撤销",
+        "other": "状态更新中"
+      },
+      "syncLabels": {
+        "synced": "已同步",
+        "syncing": "同步中",
+        "failed": "同步失败",
+        "neverSynced": "尚未同步",
+        "other": "待同步"
+      },
+      "formatLabels": {
+        "mcpServer": "外部服务连接",
+        "skill": "技能",
+        "hook": "自动检查",
+        "pack": "能力包",
+        "subagent": "协作者",
+        "other": "外部能力"
+      },
+      "policyLabels": {
+        "allow": "已放行",
+        "requireApproval": "需审核",
+        "deny": "已禁止",
+        "other": "公司策略"
+      },
       "marketplaceSourceUriPlaceholder": "manual://workspace",
       "marketplaceSourceConfigPlaceholder": "手动源 JSON",
       "marketplaceSourceRequired": "源名称和 URI 不能为空",
@@ -4585,6 +4637,11 @@
       "testArgumentsJson": "测试参数 JSON",
       "testConnector": "测试",
       "authStatus": "授权：{{status}}",
+      "authSummaryNone": "无需单独登录",
+      "authSummaryConnected": "已登录授权",
+      "authSummaryRequired": "需要登录授权",
+      "authSummaryExpired": "授权已过期",
+      "authSummaryOther": "由公司统一管理授权",
       "usedByAgents": "{{count}} 个员工",
       "removeFromAgent": "从此员工中移除「{{name}}」？",
       "delete": "删除",
@@ -6721,7 +6778,8 @@
         "upload": "你上传的文件",
         "link": "保存的网页",
         "other": "我的资料"
-      }
+      },
+      "statusPartial": "部分内容可查"
     },
     "promotion": {
       "title": "提交到公司知识库",
@@ -6763,6 +6821,9 @@
       "version": "第 {{version}} 版",
       "publishedScope": "{{area}}发布",
       "footnote": "想把自己的资料放进来？在「我的资料」里点「提交到公司知识库」，管理员审核后发布。",
+      "emptyNoSearchDescription": "还没有向你开放的公司知识；管理员发布到你所在范围后会出现在这里。",
+      "emptySearchTitle": "没有找到匹配的公司知识",
+      "emptySearchDescription": "没有找到与“{{query}}”匹配的公司知识，换个关键词试试。",
       "searchPlaceholder": "搜公司制度、手册和流程…",
       "openControlPlane": "管理公司知识",
       "backToLibrary": "回到资料",
@@ -7434,6 +7495,72 @@
       "fieldDelivers": "交出什么",
       "firstStarts": "一加入就开始",
       "firstWaits": "先不做，等你吩咐"
+    }
+  },
+  "v3Catalog": {
+    "skills": {
+      "skillCreator": {
+        "name": "技能创建助手",
+        "desc": "创建、修改和优化同事可复用的技能做法"
+      },
+      "mcpInstaller": {
+        "name": "连接安装助手",
+        "desc": "在对话中发现、连接并查看外部服务能力"
+      },
+      "webResearch": {
+        "name": "深度网页检索",
+        "desc": "跨来源搜索、阅读并核查公开网页信息"
+      },
+      "feishuIntegration": {
+        "name": "飞书协作",
+        "desc": "在飞书里发消息、读文档表格、查审批与日程"
+      },
+      "plazaGuide": {
+        "name": "广场发布",
+        "desc": "浏览、发帖和评论公司广场动态"
+      },
+      "emailGuide": {
+        "name": "邮件收发",
+        "desc": "读取、回复和发送工作邮件"
+      },
+      "dingtalkIntegration": {
+        "name": "钉钉协作",
+        "desc": "处理钉钉里的对话和消息通知"
+      },
+      "skillMarketplace": {
+        "name": "技能甄选安装",
+        "desc": "查找、评估并在批准后安装外部技能"
+      },
+      "officeProductivity": {
+        "name": "办公文档处理",
+        "desc": "制作和处理 Word、Excel、演示文稿与 PDF 文件"
+      },
+      "industryResearch": {
+        "name": "行业研究",
+        "desc": "整理结构化的行业与竞品分析材料"
+      },
+      "topicDeepDive": {
+        "name": "专题深研",
+        "desc": "围绕单一主题深入查证并输出结论摘要"
+      },
+      "sourceLedgerAudit": {
+        "name": "来源核对",
+        "desc": "对照原始材料逐项核查数据与说法"
+      }
+    },
+    "subagents": {
+      "critic": {
+        "name": "核查助手",
+        "desc": "在交稿前只读核对数据和结论，指出缺漏或不一致之处，不会改动文件。"
+      },
+      "explorer": {
+        "name": "资料检索助手",
+        "desc": "快速只读检索工作区文件、代码与网页资料，整理要点并给出出处。"
+      },
+      "generalPurpose": {
+        "name": "通用协作助手",
+        "desc": "在独立上下文里分担一项明确的子任务，可读写工作区文件并返回结果摘要。"
+      }
     }
   }
 }

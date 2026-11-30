@@ -29,7 +29,7 @@ import { toolStepLabel as localizedToolName } from './toolStepLabel';
 import { fileReadFailureForDisplay, toolFailureForDisplay, toolOutputForDisplay } from './toolFailurePresentation';
 import { memberFilename, memberToolSummaryFromRecord, memberToolSummarySentence, memberSummaryWithArgs } from './memberToolSummary';
 import { getRunStepPresentation, isInternalStep, isNarration, isNarrationStep, toolNameOf } from './runStepKinds';
-import { commandOutcome, groupFinishedSteps, groupTotals, rememberedText, repairedFailureIds, stepDelegationStillInProgress, stepFinishedWell, stepIsUnconfirmed, type GroupIntent, type ListItem, type StepGroup } from './chatDisclosureReducer';
+import { commandOutcome, groupFinishedSteps, groupTotals, rememberedText, repairedFailureIds, stepDelegationStillInProgress, stepFinishedWell, stepFullPath, stepIsUnconfirmed, type GroupIntent, type ListItem, type StepGroup } from './chatDisclosureReducer';
 import { openDetailedRecord } from './DetailedRecordDrawer';
 import { useAuthStore } from '../../stores';
 import { isChineseLanguage } from '../../i18n/language';
@@ -430,7 +430,8 @@ function savedMemoryText(step: RunStepSnapshot): string | null {
 }
 
 /** The same call with the same arguments is one step: the latest attempt wins,
- * so a retry that worked leaves no failed twin behind. */
+ * so a retry that worked leaves no failed twin behind. When the latest attempt failed too, the earlier failed ones stay,
+ * so that they are counted (v3 w4: four identical failures read （4 次）, not one). */
 export function dedupeSteps(steps: RunStepSnapshot[]): RunStepSnapshot[] {
   const latest = new Map<string, number>();
   const keyOf = (step: RunStepSnapshot): string | null => {
@@ -449,7 +450,7 @@ export function dedupeSteps(steps: RunStepSnapshot[]): RunStepSnapshot[] {
   });
   return steps.filter((step, index) => {
     const key = keyOf(step);
-    return !key || latest.get(key) === index;
+    return !key || latest.get(key) === index || (step.status === 'failed' && steps[latest.get(key)!].status === 'failed');
   });
 }
 
@@ -477,26 +478,27 @@ function firstLine(text: string): string {
   return line.length > 80 ? `${line.slice(0, 79)}…` : line;
 }
 
-/** Only unambiguous markdown is removed, the words kept: a link, a bare link, paired backticks, **bold** and ~~strike~~.
- * A star or an underscore pair is also a product (单价*数量*折扣), a glob (*.csv), a power (2**10) or a file name
- * (__init__.py), so those stay as written. A `**` that opens bold and never closes is a pair the stream or a
- * truncation cut in half: it goes too, with a closing star cut in half, when no `**` follows it (v3 w4). */
+/** Markdown marks off the words of a narration or a notice: a link (whole or cut) keeps its text, and every `**`, `__`,
+ * `~~` and backtick goes, paired or not, because a stream or a truncation cuts pairs in half (v3 w4). A `*` cut off the
+ * end of a bold stays out too. A single star or a glob like *.csv or 单价*数量 is left alone; a literal 2**10 or a `**`
+ * path glob loses its marks, which is accepted on a line that is read, not copied. */
 function plainLine(text: string): string {
-  return text
+  const bold = text.includes('**');
+  const plain = text
     .replace(/!?\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, '$1')
+    .replace(/!?\[([^\]]*)\]\(\S*$/, '$1')
     .replace(/<(https?:[^>\s]+)>/g, '$1')
-    .replace(/`+([^`]*)`+/g, '$1')
-    .replace(/\*\*([^\s*](?:[^*]*[^\s*])?)\*\*/g, '$1')
-    .replace(/(^|[\s\p{P}])\*\*(?=[\p{L}\p{N}])((?:(?!\*\*)[\s\S])*?)\*?$/u, '$1$2')
-    .replace(/(^|[\s\p{P}])\*\*$/u, '$1')
-    .replace(/~~(.+?)~~/g, '$1');
+    .replace(/\*\*|__|~~|`/g, '');
+  return bold ? plain.replace(/\*(?=(?:\.{3}|…)?$)/, '') : plain;
 }
 
 /** The typed one-line detail of a step (a query, a host, a file name). A pasted credential never shows,
  * on a row, on the live line or on the stuck card. */
 function stepDetailText(step: RunStepSnapshot): string {
-  // Plain words like every other line (v3 w4): a summary can carry the marks of the notice it was cut from.
-  return step.summary && !step.summary.includes('[REDACTED_SECRET]') ? plainLine(step.summary).trim() : '';
+  if (!step.summary || step.summary.includes('[REDACTED_SECRET]')) return '';
+  // Plain words like every other line (v3 w4): a notice's summary can carry the marks of the text it was cut from. A tool
+  // step's detail is typed (a file name such as __init__.py, a query) and is shown as it is.
+  return (isToolStep(step) ? step.summary : plainLine(step.summary)).trim();
 }
 
 /** What a tool step is, as words: its title, then its detail. */
@@ -506,12 +508,17 @@ function stepWhat(step: RunStepSnapshot, t: TFunction): string {
   return detail ? `${title} ${detail}` : title;
 }
 
-/** What a narration says to this member: its first line, or nothing when the line is in a language they do not read.
- * A Chinese interface shows no line without a Chinese character in it; the step's own words say what is going on
- * instead (v3 w4: the model's English "I'll start by reading the uploaded CSV…" on a Chinese member's live line). */
+/** What a narration says to this member: its first line, or nothing when the line is not in the language they read.
+ * A Chinese interface takes a line as Chinese only when its Chinese characters outnumber its English words; the step's
+ * own words say what is going on instead (v3 w4: the model's English "I'll start by reading the uploaded CSV…" on a
+ * Chinese member's live line, also when a file or a colleague's Chinese name sits in it). A wrong guess only falls back
+ * to the step's label, which is harmless. */
 function narrationForMember(step: RunStepSnapshot): string {
   const line = narrationLine(step);
-  return line && isChineseLanguage(i18n.language) && !/[\u3400-\u9fff]/.test(line) ? '' : line;
+  if (!line || !isChineseLanguage(i18n.language)) return line;
+  const chinese = (line.match(/[\u3400-\u9fff]/g) || []).length;
+  const english = (line.match(/[A-Za-z]+/g) || []).length;
+  return chinese > english ? line : '';
 }
 
 /** What the step is doing, in the present tense, for the live line. */
@@ -675,11 +682,12 @@ function keptFileNames(steps: RunStepSnapshot[]): string[] {
   return [...new Set(names)];
 }
 
-/** Failed calls that read the same (the same tool, the same target, the same sentence) next to each other are one row
- * with a count: four tries at one file are not four problems (v3 w4). */
+/** Failed calls that read the same (the same tool, the same full path when the step has one, the same sentence) next to
+ * each other are one row with a count: four tries at one file are not four problems (v3 w4). Two folders holding a file of
+ * one name are two problems. */
 function mergeIdenticalFailures(items: ListItem[], t: TFunction): ListItem[] {
   const signature = (step: RunStepSnapshot) => step.status === 'failed' && isToolStep(step)
-    ? JSON.stringify([toolNameOf(step), toolStepSentence(step, t), stepDetailText(step)]) : null;
+    ? JSON.stringify([toolNameOf(step), toolStepSentence(step, t), stepDetailText(step), stepFullPath(step)]) : null;
   const merged: ListItem[] = [];
   let lastSignature: string | null = null;
   for (const item of items) {

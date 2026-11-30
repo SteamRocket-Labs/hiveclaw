@@ -128,6 +128,37 @@ describe('a failed step that a later step fixed', () => {
     expect(container.querySelectorAll('.v3-step.is-bad')).toHaveLength(0);
   });
 
+  // v3 w4 round 3 (review M2): the same file spelled differently, or a name the member view hides, is still the same file.
+  const failedAt = (id: string, path: string, second: number, filename?: string) =>
+    call(id, 'edit_file', { path, new_string: id }, second,
+      { eventStatus: 'denied', toolResult: 'refused', toolMemberSummary: { kind: 'file_edit', state: 'not_done', ...(filename ? { filename } : {}) } } as Partial<AgentChatMessage>);
+  const wroteAt = (id: string, path: string, second: number, filename?: string) =>
+    call(id, 'fs_write', { path, content: 'z', mode: 'overwrite' }, second,
+      { toolMemberSummary: { kind: 'file_write', state: 'done', ...(filename ? { filename } : {}) } } as Partial<AgentChatMessage>);
+
+  it.each([
+    ['./workspace/report.md', 'workspace/report.md'],
+    ['/workspace/report.md', 'workspace/report.md'],
+    ['workspace//report.md', 'workspace/report.md'],
+    ['workspace/report.md', './workspace//report.md'],
+  ])('the same file spelled %s and %s: the failure is fixed', (failedPath, fixedPath) => {
+    const { container } = view(finished([failedAt('e1', failedPath, 1, 'report.md'), wroteAt('w1', fixedPath, 2, 'report.md')]));
+    openRun(container);
+    expect(stepRows(container)).toHaveLength(1);
+    expect(container.querySelectorAll('.v3-step.is-bad')).toHaveLength(0);
+  });
+
+  it('a file whose name the member view hides is matched by its full path', () => {
+    const hidden = 'workspace/quarterlysalesreport20261130abcdef.md';
+    const fixed = view(finished([failedAt('e1', hidden, 1), wroteAt('w1', hidden, 2)]));
+    openRun(fixed.container);
+    expect(fixed.container.querySelectorAll('.v3-step.is-bad')).toHaveLength(0);
+    fixed.unmount();
+    const other = view(finished([failedAt('e1', hidden, 1), wroteAt('w1', 'workspace/other/quarterlysalesreport20261130abcdef.md', 2)]));
+    openRun(other.container);
+    expect(other.container.querySelectorAll('.v3-step.is-bad')).toHaveLength(1);
+  });
+
   it('a failure that came after the last good change stays red', () => {
     const { container } = view(finished([editDone('e1', 1), refusedEdit('e2', 2)]));
     openRun(container);
@@ -152,6 +183,31 @@ describe('a failure nothing fixed', () => {
     expect(stepSentences(container)[0]).toMatch(/（4 次）$/);
   });
 
+  // v3 w4 round 3 (review S4): the count includes every attempt, and two files of one name are two problems.
+  it('four identical failed attempts (the same arguments) are one red row with （4 次）', () => {
+    const { container } = view(finished([refusedEdit('e1', 1), refusedEdit('e2', 2), refusedEdit('e3', 3), refusedEdit('e4', 4)]));
+    openRun(container);
+    expect(stepRows(container)).toHaveLength(1);
+    expect(container.querySelectorAll('.v3-step.is-bad')).toHaveLength(1);
+    expect(stepSentences(container)[0]).toMatch(/（4 次）$/);
+  });
+
+  it('failed attempts and then the same call that worked leave no failed row', () => {
+    const worked = call('e3', 'edit_file', { path: REPORT, new_string: 'x' }, 3, { toolMemberSummary: { kind: 'file_edit', state: 'done', filename: FILE } } as Partial<AgentChatMessage>);
+    const { container } = view(finished([refusedEdit('e1', 1), refusedEdit('e2', 2), worked]));
+    openRun(container);
+    expect(container.querySelectorAll('.v3-step.is-bad')).toHaveLength(0);
+  });
+
+  it('failed edits of two files of one name in two folders are two rows, not （2 次）', () => {
+    const failed = (id: string, path: string, second: number) => call(id, 'edit_file', { path, new_string: id }, second,
+      { eventStatus: 'denied', toolResult: 'refused', toolMemberSummary: { kind: 'file_edit', state: 'not_done', filename: 'notes.md' } } as Partial<AgentChatMessage>);
+    const { container } = view(finished([failed('e1', 'workspace/a/notes.md', 1), failed('e2', 'workspace/b/notes.md', 2)]));
+    openRun(container);
+    expect(stepRows(container)).toHaveLength(2);
+    expect(stepSentences(container).join('')).not.toContain('次）');
+  });
+
   it('failures that read differently are not merged', () => {
     const other = call('e2', 'edit_file', { path: 'workspace/other.md', new_string: 'b' }, 2,
       { eventStatus: 'denied', toolResult: 'refused', toolMemberSummary: { kind: 'file_edit', state: 'not_done', filename: 'other.md' } } as Partial<AgentChatMessage>);
@@ -174,6 +230,15 @@ describe('the live line of a delegation', () => {
     const { container } = view({ id: 'run', status: 'running', steps: [delegation('running', 'Delegated to [E2E] 第五十二轮助手; running in the background.')] });
     expect(liveOf(container)).toBe('已委派给 [E2E] 第五十二轮助手，后台执行中。');
     expect(container.textContent).not.toContain('运行状态');
+  });
+
+  // v3 w4 round 3 (review M4.2): a delegation that is pending, queued or in progress is under way too; it read as the raw
+  // English summary or a reason code. (The wording stays the one the opened rows use: x3d:311 and :430 assert it.)
+  it.each(['running', 'pending', 'queued', 'in_progress'])('a %s delegation reads as the same plain sentence, no English and no code', (status) => {
+    const step: RunStepSnapshot = { ...delegation('running', 'Delegated to [E2E] 第五十二轮助手; running in the background.'),
+      systemEvent: { type: 'runtime_action_started', metadata: { action_kind: 'a2a_delegation', runtime_task_id: 'task-1', status, target_agent_name: '[E2E] 第五十二轮助手' } } };
+    const { container } = view({ id: 'run', status: 'running', steps: [{ ...step, summary: status === 'running' ? step.summary : 'delegation_started' }] });
+    expect(liveOf(container)).toBe('已委派给 [E2E] 第五十二轮助手，后台执行中。');
   });
 
   it('a notice with no sentence of its own reads as thinking, never as its label', () => {
@@ -214,6 +279,20 @@ describe('narration in another language on the live line', () => {
     expect(liveOf(container)).toBe('先读一下上传的 CSV，再做分析。');
   });
 
+  // v3 w4 round 3 (review S3): the language of the line is the language of most of it, not of one word in it.
+  it.each([
+    "I'll start by reading 销售要点.md to get the exact data.",
+    "I'll delegate this to 白鹭助手.",
+  ])('English narration with a Chinese name in it still gives way to the step: %s', (text) => {
+    const { container } = view({ id: 'run', status: 'running', steps: [readingCsv, narration(text, 2)] });
+    expect(liveOf(container)).toBe('正在读取文件 sales-run52.csv');
+  });
+
+  it('Chinese narration with a file name in it is shown as it is', () => {
+    const { container } = view({ id: 'run', status: 'running', steps: [readingCsv, narration('正在读 sales-run52.csv 的数据', 2)] });
+    expect(liveOf(container)).toBe('正在读 sales-run52.csv 的数据');
+  });
+
   it('an English interface still shows English narration', () => {
     Object.assign(i18n, { language: 'en' });
     const { container } = view({ id: 'run', status: 'running', steps: [readingCsv, narration("I'll start by reading the uploaded CSV.", 2)] });
@@ -247,10 +326,41 @@ describe('a pair of marks cut in half', () => {
   });
 
   it.each([
-    '计算 2**10 = 1024', '扫描 **/*.ts', '**加粗 ** 不是加粗，** 也不是', '营收=单价*销量，毛利=营收*毛利率',
-  ])('words that only look like marks stay as written: %s', (words) => {
+    '营收=单价*销量，毛利=营收*毛利率', '查找 *.csv 和 *.md',
+  ])('a single star stays as written: %s', (words) => {
     const { container } = view(runningWith(words));
     expect(liveOf(container)).toBe(words);
+  });
+
+  // v3 w4 round 3: the pairs the first strip did not recognise (review S2). One strip removes every `**`, `__`, `~~` and
+  // backtick, and a link whole or cut keeps its text; a `*` cut off the end of a bold goes too.
+  it.each([
+    ['正在生成**本周销售周报（11/', '正在生成本周销售周报（11/'],
+    ['周报已出稿：**《本周销售周报（11/', '周报已出稿：《本周销售周报（11/'],
+    ['结论：**「本周业绩', '结论：「本周业绩'],
+    ['先看一下 **...', '先看一下 ...'],
+    ['结论：**加粗的内容*...', '结论：加粗的内容...'],
+    ['结论：**加粗的内容*…', '结论：加粗的内容…'],
+    ['正在读 `sales-run52.csv 的数据', '正在读 sales-run52.csv 的数据'],
+    ['~~旧版周报', '旧版周报'],
+    ['参考 [销售规范](https://example.com/do', '参考 销售规范'],
+    ['参考 [销售规范](', '参考 销售规范'],
+    ['计算 2**10 = 1024', '计算 210 = 1024'],
+    ['扫描 **/*.ts', '扫描 /*.ts'],
+  ])('the live line shows no mark for %s', (raw, plain) => {
+    const { container } = view(runningWith(raw));
+    expect(liveOf(container)).toBe(plain);
+  });
+
+  // A notice's summary is not narration, so no language test sits between it and the strip.
+  it.each([
+    ['已拉取 **16 条是占位帖*...', '已拉取 16 条是占位帖...'],
+    ['正在读 `sales-run52.csv', '正在读 sales-run52.csv'],
+  ])('a notice\'s summary cut in half shows no mark either: %s', (summary, plain) => {
+    const notice: RunStepSnapshot = { id: 'n', kind: 'event', title: 'Runtime event', status: 'running', visibility: 'visible', startedAt: now(),
+      summary, systemEvent: { type: 'runtime_action_progress', metadata: {} } };
+    const { container } = view({ id: 'run', status: 'running', steps: [notice] });
+    expect(liveOf(container)).toBe(plain);
   });
 });
 

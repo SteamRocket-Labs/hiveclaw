@@ -958,22 +958,30 @@ export function stepFinishedWell(step: RunStepSnapshot): boolean {
   return state === 'done' || !reportsToolFailure(step.details, step.status);
 }
 
-/** What a write or an edit changed: the full path when the step's arguments name one, and always the base name the
- * member can see. A settled member row keeps only the base name (the member view carries no arguments), so a path is
- * compared with a path and everything else by base name. */
-function changedTarget(step: RunStepSnapshot): { path?: string; name: string } | undefined {
-  const action = stepFileAction(step);
-  if (action !== 'file_write' && action !== 'file_edit') return undefined;
-  const details = step.details as { args?: Record<string, unknown> } | null;
-  const path = [details?.args?.path, details?.args?.file_path]
-    .find((value): value is string => typeof value === 'string' && value.trim() !== '')?.trim();
-  const name = memberFilename(stepFile(step));
-  return name ? { ...(path ? { path } : {}), name } : undefined;
+/** The full path a step's arguments name, spelled one way: a leading `./` or `/` and doubled slashes do not make another
+ * file. A settled member row carries no arguments, so most steps have none. */
+export function stepFullPath(step: RunStepSnapshot): string | undefined {
+  const args = (step.details as { args?: Record<string, unknown> } | null)?.args;
+  const raw = [args?.path, args?.file_path].find((value): value is string => typeof value === 'string' && value.trim() !== '');
+  return raw?.trim().replace(/\/{2,}/g, '/').replace(/^(?:\.?\/)+/, '') || undefined;
 }
 
-/** The same file: by full path when both steps know it (two folders can hold a file of one name), else by base name. */
-function sameTarget(a: { path?: string; name: string }, b: { path?: string; name: string }): boolean {
-  return a.path && b.path ? a.path === b.path : a.name === b.name;
+type ChangedTarget = { path?: string; name?: string };
+
+/** What a write or an edit changed: the full path when the step's arguments name one, and the base name the member can
+ * see (none for a name the member view hides, such as a UUID). */
+function changedTarget(step: RunStepSnapshot): ChangedTarget | undefined {
+  const action = stepFileAction(step);
+  if (action !== 'file_write' && action !== 'file_edit') return undefined;
+  const path = stepFullPath(step);
+  const name = memberFilename(stepFile(step));
+  return path || name ? { path, name } : undefined;
+}
+
+/** The same file: by full path when both steps know it (two folders can hold a file of one name, and a hidden name still
+ * has its path), else by base name. */
+function sameTarget(a: ChangedTarget, b: ChangedTarget): boolean {
+  return a.path && b.path ? a.path === b.path : Boolean(a.name) && a.name === b.name;
 }
 
 /** The failed steps a later step of the same run made good: a write or an edit of a file that did not go through,
@@ -981,7 +989,7 @@ function sameTarget(a: { path?: string; name: string }, b: { path?: string; name
  * §6: red only for what was really not done; §8: a successful retry is not shown). Failures nothing fixed stay out. */
 export function repairedFailureIds(steps: RunStepSnapshot[]): Set<string> {
   const repaired = new Set<string>();
-  const changedLater: Array<{ path?: string; name: string }> = [];
+  const changedLater: ChangedTarget[] = [];
   for (let index = steps.length - 1; index >= 0; index -= 1) {
     const step = steps[index];
     const target = changedTarget(step);

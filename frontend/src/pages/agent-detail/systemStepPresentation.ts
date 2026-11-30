@@ -68,8 +68,9 @@ export function presentSystemStep(step: RunStepSnapshot, t: TFunction): RunStepS
     return event.type === 'child_session' ? { ...step, summary: sentence, details: sentence }
       : display(t('agent.chat.disclosure.toolTitle.delegateWork', 'Delegate work'), sentence);
   }
+  // A delegation that is under way (running, or still pending, queued or in progress) reads as one plain sentence (v3 w4).
   if (event.type === 'runtime_action_started' && metadata.action_kind === 'a2a_delegation'
-    && metadata.status === 'running' && typeof metadata.target_agent_name === 'string') {
+    && ['running', 'pending', 'queued', 'in_progress'].includes(String(metadata.status)) && typeof metadata.target_agent_name === 'string') {
     const sentence = t('agent.chat.disclosure.system.delegationStarted', 'Delegated to {{name}}; running in the background.',
       { name: metadata.target_agent_name });
     return { ...step, summary: sentence, details: sentence };

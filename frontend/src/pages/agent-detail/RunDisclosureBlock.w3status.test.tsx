@@ -32,8 +32,9 @@ function runningWith(text: string): RunTimelineSnapshot {
 it('the live status line shows bold, code and a link as plain words', () => {
   const { container } = view(runningWith('已拉取广场最新 20 条：**16 条是 E2E 测试占位帖**，见 [详情页](https://example.com/p) 和 `plaza.json`，全部 __0 赞__。'));
   const text = container.querySelector('[data-testid="run-live-line"] .v3-live-text')?.textContent;
-  // v3 w3: round 3 strips only unambiguous marks; __x__ is also how a file or a name is written (__init__.py), so it stays.
-  expect(text).toBe('已拉取广场最新 20 条：16 条是 E2E 测试占位帖，见 详情页 和 plaza.json，全部 __0 赞__。');
+  // v3 w4 round 3: every `__` goes with the other marks (a half-cut pair cannot be told from a whole one), so `__0 赞__` is
+  // `0 赞` (it stayed as written in w3, round 3 of that wave).
+  expect(text).toBe('已拉取广场最新 20 条：16 条是 E2E 测试占位帖，见 详情页 和 plaza.json，全部 0 赞。');
 });
 
 it('the live status line drops a heading mark and a list bullet and keeps the words', () => {
@@ -67,14 +68,8 @@ const SAFE_WORDS = [
   '营收=单价*销量，毛利=营收*毛利率',
   '计算 (a+b)*(c+d)*(e+f)',
   '共 10 *（3+2）* 5',
-  '计算 2**10 = 1024',
   '查找 *.csv、*.md 文件',
   '*.csv、*.md',
-  '扫描 **/*.ts',
-  '**/*.ts',
-  '正在读取 __init__.py',
-  '__init__.py',
-  '正在读取 report-__v2__.md',
   '-5 度以下的行',
 ];
 
@@ -83,12 +78,28 @@ it.each(SAFE_WORDS)('the live status line leaves %s as it is', (words) => {
   expect(container.querySelector('[data-testid="run-live-line"] .v3-live-text')?.textContent).toBe(words);
 });
 
+// v3 w4 round 3: these were left as written in w3. A `**` or `__` that is half of a pair cut by the stream cannot be told
+// from a whole pair, so the live line drops every one of them; a literal 2**10, a ** glob or __init__.py loses its marks
+// there (accepted: the line is read, not copied; a tool step's own file name is still shown as it is, tested below).
+it.each([
+  ['计算 2**10 = 1024', '计算 210 = 1024'],
+  ['扫描 **/*.ts', '扫描 /*.ts'],
+  ['**/*.ts', '/*.ts'],
+  ['正在读取 __init__.py', '正在读取 init.py'],
+  ['__init__.py', 'init.py'],
+  ['正在读取 report-__v2__.md', '正在读取 report-v2.md'],
+])('the live status line drops the marks of %s', (words, plain) => {
+  const { container } = view(runningWith(words));
+  expect(container.querySelector('[data-testid="run-live-line"] .v3-live-text')?.textContent).toBe(plain);
+});
+
 it('the live status line strips a link, a link with parentheses in its address, and a pasted bare link', () => {
   for (const [raw, plain] of [
     ['已拉取广场最新 20 条：**16 条是 E2E 测试占位帖**，见 [详情页](https://x/y)', '已拉取广场最新 20 条：16 条是 E2E 测试占位帖，见 详情页'],
     ['见 [Python](https://en.wikipedia.org/wiki/Python_(programming_language)) 词条', '见 Python 词条'],
     ['打开 <https://example.com/a> 看看', '打开 https://example.com/a 看看'],
-    ['**加粗 ** 不是加粗，** 也不是', '**加粗 ** 不是加粗，** 也不是'],
+    // v3 w4 round 3: it stayed as written in w3; now every `**` goes.
+    ['**加粗 ** 不是加粗，** 也不是', '加粗  不是加粗， 也不是'],
   ]) {
     const { container, unmount } = view(runningWith(raw));
     expect(container.querySelector('[data-testid="run-live-line"] .v3-live-text')?.textContent).toBe(plain);

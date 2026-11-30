@@ -84,10 +84,10 @@ export default function WorkspaceApprovalsSection({
           && Date.parse(approval.expires_at as string) <= Date.now();
         return <div
           key={approval.id}
-          className="card"
+          className="card ws-approval-card"
           style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}
         >
-          <div>
+          <div className="ws-approval-main">
             <ApprovalRequestSummary
               approval={approval}
               showDetails={waiting}
@@ -113,7 +113,7 @@ export default function WorkspaceApprovalsSection({
             {waiting && !askAgain ? <ApprovalReviewerControls approval={approval} onChanged={() => { void list.refetch(); }} /> : null}
           </div>
           {waiting ? (
-            <div style={{ display: 'flex', gap: '8px' }}>
+            <div className="ws-approval-actions" style={{ display: 'flex', gap: '8px' }}>
               <Button
                 variant="primary"
                 size="sm"
@@ -132,7 +132,7 @@ export default function WorkspaceApprovalsSection({
               </Button>
             </div>
           ) : (
-            <span className={`badge badge-${presentation.tone}`}>
+            <span className={`badge badge-${presentation.tone} ws-approval-status`}>
               {label}
             </span>
           )}

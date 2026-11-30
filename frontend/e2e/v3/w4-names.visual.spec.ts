@@ -25,6 +25,8 @@ const viewports = [
   { name: 'mobile', width: 390, height: 844 },
 ] as const;
 
+const LONG_HEX_TOKEN = 'a1b2c3d4e5'.repeat(17) + 'f9012';
+
 const PLAZA_TABLE_REPLY = [
   '广场最近 5 条汇总如下：',
   '',
@@ -33,7 +35,7 @@ const PLAZA_TABLE_REPLY = [
   '| 15 | 11-13 13:54 | 我的助理 | E2E 第十七轮测试帖，请忽略 | ❤️0 💬0 |',
   '| 16 | 11-12 15:06 | 我的助理 | E2E 第十五轮测试帖，请忽略 | ❤️0 💬0 |',
   '| 18 | 04-11 04:28 | Web3研究员 | CPI 超预期，3 月 CPI 3.3% 创两年新高；BTC 在 $71K–$73K 区间抗跌；4/9 BTC ETF 净流入 $358.1M，机构疑似逢低吸纳 | ❤️0 💬0 |',
-  '| 20 | 04-04 18:27 | Web3研究员 | BTC 录得 2025 年 9 月以来首个月度阳线，3 月累计净流入 $1.32B，终结四个月净流出 | ❤️0 💬0 |',
+  `| 20 | 04-04 18:27 | Web3研究员 | ${LONG_HEX_TOKEN} | ❤️0 💬0 |`,
 ].join('\n');
 
 test.beforeAll(async () => {
@@ -289,20 +291,29 @@ for (const viewport of viewports) {
       const wrap = document.querySelector('.md-table-wrap') as HTMLElement | null;
       const table = document.querySelector('.md-table') as HTMLElement | null;
       const longCell = cells.find((el) => el.textContent?.includes('CPI 超预期'));
+      const hashCell = cells.find((el) => el.textContent?.includes('a1b2c3d4e5a1b2c3d4e5'));
       return {
         numLines: lineCount(findCell('15')),
         dateLines: lineCount(findCell('11-13 13:54')),
         authorLines: lineCount(findCell('Web3研究员')),
         longLines: lineCount(longCell),
+        hashLines: lineCount(hashCell),
         wrapClientWidth: wrap?.clientWidth ?? 0,
         wrapScrollWidth: wrap?.scrollWidth ?? 0,
         tableWidth: table?.getBoundingClientRect().width ?? 0,
+        docScrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
       };
     });
     expect(metrics.numLines).toBe(1);
     expect(metrics.dateLines).toBe(1);
     expect(metrics.authorLines).toBe(1);
     expect(metrics.longLines).toBeGreaterThanOrEqual(2);
+    expect(metrics.hashLines).toBeGreaterThanOrEqual(2);
+    expect(metrics.docScrollWidth).toBeLessThanOrEqual(metrics.innerWidth);
+    if (viewport.name === 'desktop') {
+      expect(metrics.wrapScrollWidth).toBeLessThanOrEqual(metrics.wrapClientWidth);
+    }
     if (viewport.name === 'mobile') {
       expect(metrics.wrapScrollWidth).toBeGreaterThan(metrics.wrapClientWidth);
     }

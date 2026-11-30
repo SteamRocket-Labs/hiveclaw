@@ -25,6 +25,8 @@
   white-space: nowrap;
 }
 
+.md-content .md-table th.md-cell-wrap,
 .md-content .md-table td.md-cell-wrap {
   min-width: 12rem;
+  overflow-wrap: anywhere;
 }

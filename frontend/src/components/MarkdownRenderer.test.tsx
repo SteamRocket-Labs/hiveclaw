@@ -114,4 +114,5 @@ it('v3 w4: wraps reply tables in a scroll box and prevents narrow numeric/date c
   expect(css).toMatch(/word-break:\s*normal/);
   expect(css).toMatch(/overflow-wrap:\s*break-word/);
   expect(css).toMatch(/\.md-cell-compact[\s\S]*white-space:\s*nowrap/);
+  expect(css).toMatch(/\.md-cell-wrap[\s\S]*overflow-wrap:\s*anywhere/);
 });

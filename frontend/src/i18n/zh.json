@@ -5394,6 +5394,7 @@
     "serviceUnavailable": "服务暂时没有响应，请稍后再试。",
     "networkFailed": "网络连接失败，请检查网络后重试。",
     "requestFailed": "操作未能完成，请稍后重试。",
+    "serverUnreachable": "连不上服务器",
     "create": "创建",
     "save": "保存",
     "saving": "保存中...",

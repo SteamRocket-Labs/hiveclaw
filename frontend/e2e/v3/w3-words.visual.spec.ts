@@ -5,6 +5,8 @@
  *             behind 详情, and a paired computer's work with a Chinese reason) each with 确认/拒绝, two expired rows
  *             kept as history with no buttons, and the nav number equal to what the page waits on. The stored name
  *             "My Assistant" reads 我的助理.
+ *   words-s3  the 规则 page: a command escalation (a tool row) past its 30 minutes but inside 7 days. A decision on it is
+ *             still honoured, so it keeps 确认 / 拒绝 and says in one line that confirming now makes the assistant ask again.
  * Both at 1440×900 and 390×844. Mock data uses the field names and values the backend returns (command_registry.py
  * index_entry; ApprovalRequestOut and _request_message_approval details).
  *
@@ -117,6 +119,18 @@ const APPROVALS = [
   }),
 ];
 
+// run_command is the tool a command escalation carries (command_escalation_service.py); the row is 45 minutes old, past the
+// 30-minute deadline request_approval gives, so resolve_approval would still take either decision.
+const LATE_COMMAND = approvalRow({
+  id: 'a-late-command',
+  action_type: 'workspace.command.escalation',
+  tool_name: 'run_command',
+  status: 'pending',
+  created_at: '2026-11-30T09:00:00Z',
+  expires_at: '2026-11-30T09:30:00Z',
+  details: { reason: '整理报告前先统计行数。', command: COMMAND, tool: 'run_command', escalation: true },
+});
+
 test.beforeAll(async () => {
   await mkdir(OUT_DIR, { recursive: true });
 });
@@ -189,5 +203,29 @@ for (const viewport of viewports) {
     await expect(page.getByText('execute_code')).toBeVisible();
     await page.screenshot({ path: `${OUT_DIR}/words-s2-fold-${viewport.name}.png` });
     expect(mock.unmocked, 'unmocked APIs on words-s2').toEqual([]);
+  });
+
+  test(`words-s3 a late command still waits ${viewport.name}`, async ({ page }) => {
+    await sizePage(page, viewport);
+    const mock = await mockMemberApp(page, { theme: 'light', admin: true, lang: 'zh' });
+    await installAdminMocks(page);
+    await page.route(/\/api\/enterprise\/approvals(\?.*)?$/, (route) => route.fulfill({ json: [LATE_COMMAND] }));
+    await page.route(/\/api\/admin\/pending-counts(\?.*)?$/, (route) =>
+      route.fulfill({ json: { members: 1, digital_employees: 1, connections: 2, knowledge: 2, rules: 2 } }),
+    );
+    await page.goto('/enterprise/approvals');
+    await expect(page.getByRole('heading', { name: '规则' })).toBeVisible();
+    const late = page.locator('.card').filter({ hasText: '运行一次工作区命令' });
+    await expect(late).toHaveCount(1);
+    // Still decidable: both buttons, no 已过期 badge, and one plain line that confirming now makes the assistant ask again.
+    await expect(late.getByRole('button', { name: '确认', exact: true })).toBeVisible();
+    await expect(late.getByRole('button', { name: '拒绝', exact: true })).toBeVisible();
+    await expect(late).toContainText('这条已过确认时限。现在确认不会马上执行，我的助理会再来请你确认一次。');
+    await expect(page.getByText('已过期')).toHaveCount(0);
+    await expect(page.getByText('My Assistant')).toHaveCount(0);
+    await page.waitForLoadState('networkidle');
+    if (viewport.name === 'mobile') await late.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    await page.screenshot({ path: `${OUT_DIR}/words-s3-${viewport.name}.png` });
+    expect(mock.unmocked, 'unmocked APIs on words-s3').toEqual([]);
   });
 }

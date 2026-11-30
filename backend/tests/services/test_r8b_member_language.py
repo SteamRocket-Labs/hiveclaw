@@ -112,7 +112,9 @@ def test_first_progress_line_is_asked_for_in_the_members_language_not_the_prompt
 
     behavior = build_behavior_contract_section()
     assert "A Chinese message gets Chinese updates" in behavior
-    assert "我先看一下文件，再开始写。" in behavior
+    # Review: a single literal example sentence gets copied by weak models; describe the line instead.
+    assert "one short line on what you will do next" in behavior
+    assert "我先看一下文件" not in behavior
     assert "even when the prompt, files and tool results are English" in behavior
     meta = get_all_registered_tools()["report_progress"][0]
     assert "Write the message in the member's language, even if tool results are English" in meta.description

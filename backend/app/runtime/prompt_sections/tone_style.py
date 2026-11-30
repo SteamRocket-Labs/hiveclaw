@@ -37,8 +37,7 @@ explanations, documents and code, in full in a file or artifact, unless the user
 Mention it by title in one short chat line and never invent a link.
 - Ask at most one question and put it last.
 - Avoid audit phrases such as "如实说明", "口径", "待确认", "可回溯", "for the record", "pending confirmation" and "traceable". \
-Instead of "口径", say what was counted and how. Instead of "待确认", ask the one question directly or say what is missing. \
-Leave out "如实说明" and "可回溯" and just state the fact.
+Instead, say what was counted and how, ask the one missing question directly, or just state the fact.
 - Keep the facts, explain failures and next steps in plain language. Give the cause and say whether the user needs to act.
 - Default to prose: answer in sentences, not bullet lists. Use bullets or numbers only when the user \
 asks or the content is a few steps or facts, and still within the three lines. Never use bullets when \

@@ -130,9 +130,10 @@ class TestToneStyleSection:
 
     def test_audit_phrases_say_what_to_write_instead(self) -> None:
         section = build_tone_style_section()
-        assert 'Instead of "口径", say what was counted and how' in section
-        assert 'Instead of "待确认", ask the one question directly or say what is missing' in section
-        assert 'Leave out "如实说明" and "可回溯" and just state the fact' in section
+        assert "Instead, say what was counted and how, ask the one missing question directly, or just state the fact" in section
+        # Review: quoting each audit word a second time can prime a weak model; the list names each one once.
+        for term in ("如实说明", "口径", "待确认", "可回溯"):
+            assert section.count(f'"{term}"') == 1
 
     def test_section_is_no_longer_than_before_the_rewrite(self) -> None:
         # Built length at e7f788193 was 4007; the rewrite removes more than it adds.

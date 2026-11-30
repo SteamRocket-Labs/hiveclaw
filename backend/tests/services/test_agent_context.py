@@ -176,7 +176,7 @@ async def test_reply_style_rules_come_after_role_text_and_say_they_govern_it(mon
     start = prompt.index("## Tone and Style\n\n" + precedence)
     assert start > prompt.index(soul) + len(soul)
     assert start < prompt.index("at most three short lines")
-    assert 'Instead of "口径", say what was counted and how' in prompt[start:]
+    assert "Instead, say what was counted and how" in prompt[start:]
 
 
 @pytest.mark.parametrize("suffix, expected_suffix", [

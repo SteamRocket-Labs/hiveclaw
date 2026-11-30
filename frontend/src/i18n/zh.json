@@ -7290,8 +7290,6 @@
       "attach": "添加文件",
       "upload": "上传",
       "uploadDesc": "把文件或截图加到这一条消息里",
-      "fromLibrary": "从资料里选",
-      "fromLibraryDesc": "在下一条消息里引用资料里的文件",
       "plan": "先给我看计划",
       "planDesc": "先说打算怎么做，你点头再动手",
       "planOnDesc": "下一条消息会先给你看计划",

@@ -6239,7 +6239,7 @@ describe('AgentDetail extracted sections', () => {
     expect(composerIndex).toBeGreaterThanOrEqual(0);
     expect(shellIndex).toBeGreaterThan(composerIndex);
     expect(menuIndex).toBeGreaterThan(shellIndex);
-    // v3: the "+" menu is relabeled (Upload, Pick from Library, Show me the plan first, Keep going until done, How to work this time) and no longer offers a scheduled task.
+    // v3: the "+" menu is relabeled (Upload, Project files, Show me the plan first, Keep going until done, How to work this time) and no longer offers a scheduled task.
     expect(markup).toContain('Show me the plan first');
     expect(markup).toContain('Keep going until done');
     expect(markup).not.toContain('Scheduled task');
@@ -6249,7 +6249,7 @@ describe('AgentDetail extracted sections', () => {
     expect(markup).not.toContain('data-testid="session-composer-action-schedule-switch"');
     expect(markup).toContain('role="switch"');
     expect(markup).toContain('aria-checked="false"');
-    expect(markup).toContain('Pick from Library'); // v3: was "Project files"
+    expect(markup).toContain('Project files'); // v3 fix: the original assertion is back; the v3 label "Pick from Library" opened the project picker, not the Library
     expect(markup).toContain('Approve for me');
     expect(markup).toContain('Ask first');
     expect(markup).toContain('Full access');

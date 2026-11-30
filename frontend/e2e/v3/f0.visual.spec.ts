@@ -95,9 +95,8 @@ for (const scheme of themes) {
   });
 }
 
-// The brand menu's Theme button flips the theme that is showing and stores that explicit
-// choice; the choice then survives a reload even if the system disagrees. (v3: the shell slice
-// moved the account entries from the old settings row into the brand menu.)
+// Choosing a theme stores that explicit choice; the choice then survives a reload even if the system
+// disagrees. (v3: the shell slice moved the account entries into the brand menu; the shell fix moved Theme on to 设置 › 显示.)
 test('Theme button stores an explicit choice that beats the system on reload', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ colorScheme: 'dark' });
@@ -106,12 +105,15 @@ test('Theme button stores an explicit choice that beats the system on reload', a
   await expect(page.getByText('周报已经写好了').first()).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBeNull();
 
-  await page.getByRole('button', { name: /HiveClaw/ }).click();
-  await page.getByRole('button', { name: 'Theme' }).click();
+  // v3 fix: the brand menu no longer carries Theme (设置 › 显示 does), so the choice is made on /settings/display.
+  // The system is dark, so choosing Light is the same flip the Theme button made; the stored choice is checked as before.
+  await page.goto('/settings/display');
+  await page.getByLabel('Appearance').selectOption('light');
   await expect.poll(() => page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe('light');
   expect(await page.evaluate(() => localStorage.getItem('theme'))).toBe('light');
 
   // mockMemberApp seeds `theme` only when asked, so a reload keeps what the app stored.
+  await page.goto(mock.paths.conversation);
   await page.reload();
   await expect(page.getByText('周报已经写好了').first()).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe('light');

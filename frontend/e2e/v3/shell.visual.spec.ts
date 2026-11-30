@@ -1,6 +1,6 @@
 /**
  * Shell slice visual pass: colleague list, conversation header, composer, in-flight bar, login.
- * Screenshots go to /Users/rocky243/hiveclaw-evidence/p1/ui-v3/shell/<state>-<desktop|mobile>.png and are
+ * Screenshots go to /Users/rocky243/hiveclaw-evidence/p1/ui-v3/shell-fix/<state>-<desktop|mobile>.png (the first pass is in shell/) and are
  * compared by eye with /Users/rocky243/hiveclaw-evidence/p1/ui-v3/proto/<state>-<desktop|mobile>.png.
  *
  *   V3_PORT=3102 npx playwright test -c playwright.v3.config.ts e2e/v3/shell.visual.spec.ts
@@ -15,7 +15,7 @@ import { mkdir } from 'node:fs/promises';
 import { COLLEAGUES, mockMemberApp } from './mockApi';
 import { emptyConversation, inflightWork, soloColleague } from './shell.mocks';
 
-const OUT_DIR = '/Users/rocky243/hiveclaw-evidence/p1/ui-v3/shell';
+const OUT_DIR = '/Users/rocky243/hiveclaw-evidence/p1/ui-v3/shell-fix';
 
 const viewports = [
   { name: 'desktop', width: 1440, height: 900 },
@@ -46,17 +46,14 @@ for (const viewport of viewports) {
     });
 
     // hello-s1: one colleague, an empty conversation. No sidebar; the colleague greets and offers examples.
+    // Shell fix: this is now the real empty conversation (it used the default one, which has messages), and it checks
+    // what the first pass missed: the greeting avatar and the chips are whole, the composer sits right under the
+    // greeting, and the composer shows its resting ring (not the dark focus ring) while it is empty.
     test('hello-s1', async ({ page }) => {
       const mock = await mockMemberApp(page, { theme: 'light' });
       await soloColleague(page);
       await emptyConversation(page);
       await page.goto(mock.paths.conversation);
-
-      const hello = page.getByTestId('hello-greeting');
-      await expect(hello).toBeVisible();
-      await expect(hello).toContainText('你好，我是你的助理');
-      await expect(hello.getByRole('button')).toHaveCount(3);
-      // One colleague: the list is not on the page.
       await expect(page.locator('.v3-roster:visible')).toHaveCount(0);
       // Default conversation: the composer shows the input, attach, "+", the model label and a send button; no usage percentage.
       await expect(page.getByTestId('session-composer-input')).toBeVisible();
@@ -70,6 +67,28 @@ for (const viewport of viewports) {
       await expect(header).toContainText('你的总助理');
       await expect(header.locator('.ui-avatar')).toBeVisible();
       await expect(header.locator('a.swb-header-settings')).toHaveAttribute('href', `/agents/${COLLEAGUES[0].id}/settings`);
+      await expect(page.locator('.v3-hello')).toBeVisible();
+
+      const box = async (selector: string) => {
+        const b = await page.locator(selector).first().boundingBox();
+        if (!b) throw new Error(`no box for ${selector}`);
+        return b;
+      };
+      const column = await box('.session-tui-history-content');
+      const avatar = await box('.v3-hello .ui-avatar');
+      expect(avatar.x, 'the greeting avatar is not clipped on the left').toBeGreaterThanOrEqual(column.x - 0.5);
+      expect(avatar.x).toBeGreaterThanOrEqual(0);
+      const chips = page.locator('.v3-chip-btn');
+      await expect(chips).toHaveCount(3);
+      const lastChip = (await chips.last().boundingBox())!;
+      expect(lastChip.y + lastChip.height + 1, 'the last chip is whole: its ring is not cut by the column').toBeLessThanOrEqual(column.y + column.height);
+      const composer = await box('[data-testid="session-composer-shell"]');
+      expect(composer.y - (lastChip.y + lastChip.height), 'the composer sits right under the greeting').toBeLessThanOrEqual(48);
+      if (!phone) {
+        expect(Math.abs((await box('.v3-hello')).x - composer.x), 'greeting and composer share the same column').toBeLessThanOrEqual(1);
+      }
+      const ring = await page.getByTestId('session-composer-shell').evaluate((el) => getComputedStyle(el).boxShadow);
+      expect(ring, 'an empty composer shows the resting ring, not the dark focus ring').not.toContain('1.5px');
       await shoot(page, 'hello-s1', viewport.name);
       await noHorizontalScroll(page);
       expect(mock.unmocked, 'every /api request of this state should be mocked').toEqual([]);
@@ -161,7 +180,17 @@ for (const viewport of viewports) {
         await expect(page.locator('.v3-roster-row')).toHaveCount(COLLEAGUES.length);
         await shoot(page, 'frame-list', viewport.name);
         await noHorizontalScroll(page);
-        // Choosing a colleague goes to the conversation and the list closes.
+        // Shell fix: the list is a modal dialog; Escape closes it and focus goes back to the control that opened it.
+        await expect(page.getByRole('dialog', { name: '同事' })).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(page.locator('.v3-roster:visible')).toHaveCount(0);
+        await expect(page.getByRole('button', { name: '返回同事列表' })).toBeFocused();
+        // Choosing the colleague you are already on closes the list too (it used to close only when the page changed).
+        await page.getByRole('button', { name: '返回同事列表' }).click();
+        await page.locator('.v3-roster-row.on').click();
+        await expect(page.locator('.v3-roster:visible')).toHaveCount(0);
+        // Choosing another colleague goes to the conversation and the list closes.
+        await page.getByRole('button', { name: '返回同事列表' }).click();
         await page.locator('.v3-roster-row').nth(1).click();
         await expect(page.locator('.v3-roster:visible')).toHaveCount(0);
         expect(mock.unmocked).toEqual([]);
@@ -186,8 +215,8 @@ for (const viewport of viewports) {
   });
 }
 
-// The HiveClaw brand row opens the account menu (account settings, notifications, language, theme, logout).
-// Theme stays here until 我的设置 › 显示 offers it; the old sidebar Settings row it used to live under is gone.
+// The HiveClaw brand row opens the account menu (account settings, notifications, logout; the company console for admins).
+// v3 fix: theme and language left the menu; 设置 › 显示 offers them (f0.visual.spec.ts changes the theme there).
 test('frame-account-menu desktop', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
@@ -199,8 +228,9 @@ test('frame-account-menu desktop', async ({ page }) => {
   await expect(menu).toBeVisible();
   await expect(menu.getByRole('button', { name: '退出登录' })).toBeVisible();
   await shoot(page, 'frame-account-menu', 'desktop');
-  await menu.getByRole('button', { name: '主题' }).click();
-  await expect.poll(() => page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe('dark');
+  // v3 fix: was a click on 主题 that switched to dark; the menu no longer repeats what 设置 hosts.
+  await expect(menu.getByRole('button', { name: '主题' })).toHaveCount(0);
+  await expect(menu.getByRole('link')).toHaveCount(0);
   expect(mock.unmocked).toEqual([]);
 });
 
@@ -252,6 +282,97 @@ test('inflight-s1 dark', async ({ page }) => {
   await expect(page.getByRole('dialog', { name: '在办清单' })).toBeVisible();
   await shoot(page, 'inflight-s1', 'desktop', '-dark');
   expect(mock.unmocked).toEqual([]);
+});
+
+// Shell fix (B2): a page outside the conversation has its own opener for the list on phones, and with one colleague on a desktop.
+test('opener on /settings: phone list and solo panel', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mock = await mockMemberApp(page, { theme: 'light' });
+  await page.goto('/settings/display');
+  await expect(page.getByRole('heading', { name: '显示' })).toBeVisible();
+  const opener = page.getByRole('button', { name: '返回同事列表' });
+  await expect(opener).toBeVisible();
+  await shoot(page, 'opener-settings', 'mobile');
+  await opener.click();
+  await expect(page.getByRole('dialog', { name: '同事' })).toBeVisible();
+  await expect(page.locator('.v3-roster-row')).toHaveCount(COLLEAGUES.length);
+  await shoot(page, 'list-open-from-settings', 'mobile');
+  await page.keyboard.press('Escape');
+  await expect(opener).toBeFocused();
+  await noHorizontalScroll(page);
+  expect(mock.unmocked).toEqual([]);
+
+  // One colleague, desktop: the panel opens from the page and offers 资料, 新同事, 设置 and the account menu.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await soloColleague(page);
+  await page.goto('/settings/display');
+  await page.getByRole('button', { name: '打开侧栏' }).click();
+  const dialog = page.getByRole('dialog', { name: '同事' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('.v3-roster-foot-item')).toHaveText(['资料', '新同事', '设置']);
+  await dialog.getByRole('button', { name: /HiveClaw/ }).click();
+  await expect(page.locator('.v3-roster-menu').getByRole('button', { name: '退出登录' })).toBeVisible();
+  await shoot(page, 'solo-panel-from-settings', 'desktop');
+});
+
+// Shell fix (S3): at 390px the composer controls stay inside the composer with the permission badge showing and with a
+// file uploading (they used to run ~65px past the right edge). The upload never answers, so it stays in progress.
+test('composer controls fit at 390px with the permission badge and an upload', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mock = await mockMemberApp(page, { theme: 'light' });
+  await page.route(/\/api\/chat\/upload/, () => { /* no answer */ });
+  await page.goto(mock.paths.conversation);
+  await expect(page.getByText('周报已经写好了').first()).toBeVisible();
+  await page.getByRole('button', { name: '打开输入区操作' }).click();
+  await page.getByRole('menuitem', { name: /先给我看计划/ }).click(); // plan mode on: the permission badge shows
+  await expect(page.getByTestId('session-composer-permission-badge')).toBeVisible();
+  await page.locator('input[type="file"]').first().setInputFiles({ name: 'sales.csv', mimeType: 'text/csv', buffer: Buffer.from('a,b\n1,2\n') });
+  await expect(page.locator('.session-composer-upload')).toBeVisible();
+  const overflow = await page.evaluate(() => {
+    const shell = document.querySelector('[data-testid="session-composer-shell"]')!.getBoundingClientRect();
+    const controls = document.querySelector('.session-composer-controls') as HTMLElement;
+    const items = [...controls.children, document.querySelector('.session-composer-upload')!]
+      .map((el) => el.getBoundingClientRect())
+      .filter((r) => r.width > 0);
+    return {
+      past: Math.max(...items.map((r) => Math.round(r.right - shell.right))),
+      before: Math.min(...items.map((r) => Math.round(r.left - shell.left))),
+      scroll: controls.scrollWidth - controls.clientWidth,
+    };
+  });
+  expect(overflow.past, 'nothing runs past the right edge of the composer').toBeLessThanOrEqual(0);
+  expect(overflow.before, 'nothing starts left of the composer').toBeGreaterThanOrEqual(0);
+  expect(overflow.scroll, 'the control row does not scroll sideways').toBeLessThanOrEqual(0);
+  // The hanging upload keeps the network busy, so no networkidle wait here.
+  await page.screenshot({ path: `${OUT_DIR}/composer-controls-mobile.png` });
+  await noHorizontalScroll(page);
+  expect(mock.unmocked).toEqual([]);
+});
+
+// Shell fix (S5): a long 在办 · 等你 list scrolls inside its own popover and stays on screen.
+// A short window stands in for a long list (the mock has only four colleagues).
+test('inflight list scrolls inside the popover on a short window', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 1440, height: 380 });
+  const mock = await mockMemberApp(page, { theme: 'light' });
+  await inflightWork(page);
+  await page.goto(mock.paths.conversation);
+  await page.locator('.v3-inflight').click();
+  const pop = page.getByRole('dialog', { name: '在办清单' });
+  await expect(pop).toBeVisible();
+  const m = await pop.evaluate((el) => ({
+    overflowY: getComputedStyle(el).overflowY,
+    scrollable: el.scrollHeight > el.clientHeight,
+    top: el.getBoundingClientRect().top,
+  }));
+  expect(m.overflowY).toBe('auto');
+  expect(m.scrollable, 'the list is taller than the popover and scrolls inside it').toBe(true);
+  expect(m.top, 'the popover stays inside the window').toBeGreaterThanOrEqual(0);
+  await page.keyboard.press('Escape');
+  await expect(pop).toHaveCount(0);
+  await expect(page.locator('.v3-inflight')).toBeFocused();
 });
 
 // Login: no prototype state; calm card on the page colour with the HiveClaw lockup.

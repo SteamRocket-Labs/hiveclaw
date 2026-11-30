@@ -287,9 +287,8 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  flex: 0 1 150px;
-  min-width: 84px;
-  margin-inline: 6px;
+  min-width: 0;
+  padding: 0 18px 2px;
   color: var(--muted);
   font-size: var(--fs-meta);
 }
@@ -377,11 +376,18 @@
     display: none;
   }
 
+  /* The buttons, the permission label and the model label share one row and shrink to fit (an upload in progress has its
+     own row above). Before, the row could not shrink and ran ~65px past the composer at 390px when the permission badge
+     showed or a file was uploading. */
   .session-composer-permission-button {
+    flex: 0 1 auto;
+    min-width: 40px;
     max-width: 120px;
     overflow: hidden;
     text-overflow: ellipsis;
   }
+
+  .session-composer-spacer { min-width: 0; }
 
   .session-composer-model { max-width: 110px; }
 

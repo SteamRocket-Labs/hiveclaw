@@ -169,3 +169,20 @@
 @media (max-width: 760px) {
   .v3-roster-scrim { display: none; }
 }
+
+/* The opener above a page (list on phones; side panel with one colleague or none). A conversation has
+   its own in the header; its page is the one with a session workbench (index.css .agent-detail-session-only). */
+.main-content > .ui-icon-btn.v3-shell-opener {
+  display: inline-flex;
+  margin: -6px 0 6px -8px;
+}
+.main-content > .ui-icon-btn.v3-shell-opener.is-list {
+  width: auto;
+  gap: 2px;
+  padding-inline: 6px 10px;
+  color: var(--ink-2);
+  font-size: var(--fs-ui);
+}
+.app-layout .main-content:has(.agent-detail-session-only) > .v3-shell-opener {
+  display: none;
+}

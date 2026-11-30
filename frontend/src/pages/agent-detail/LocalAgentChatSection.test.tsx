@@ -27,7 +27,7 @@ describe('LocalAgentChatSection local-channel projection', () => {
         message_id: 'message-1',
         direction: 'hive_to_local',
         type: 'message',
-        payload: { content: '证明你是本地 agent，并Upload proof md' },
+        payload: { content: '证明你是本地 agent，并上传 proof md' },
         created_at: '2026-06-25T01:00:00Z',
       },
       {
@@ -38,7 +38,7 @@ describe('LocalAgentChatSection local-channel projection', () => {
         direction: 'local_to_hive',
         type: 'result',
         payload: {
-          output: '我是本地 Codex agent，文件已Upload。',
+          output: '我是本地 Codex agent，文件已上传。',
           artifacts: [
             {
               path: 'workspace/uploads/hive-local-agent-proof.md',
@@ -72,12 +72,12 @@ describe('LocalAgentChatSection local-channel projection', () => {
       {
         id: 'event-user-1',
         role: 'user',
-        content: '证明你是本地 agent，并Upload proof md',
+        content: '证明你是本地 agent，并上传 proof md',
       },
       {
         id: 'event-local-1',
         role: 'assistant',
-        content: '我是本地 Codex agent，文件已Upload。',
+        content: '我是本地 Codex agent，文件已上传。',
         artifacts: [
           {
             name: 'hive-local-agent-proof.md',

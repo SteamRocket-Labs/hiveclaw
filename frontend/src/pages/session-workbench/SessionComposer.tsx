@@ -46,7 +46,6 @@ export interface SessionComposerProps {
   permissionModeVisible?: boolean;
   permissionOptions: SessionPermissionOption[];
   projectContextAvailable?: boolean;
-  projectContextSelected?: boolean;
   remoteWorkAvailable?: boolean;
   remoteWorkOpen?: boolean;
   modelLabel: string;
@@ -84,7 +83,6 @@ export function SessionComposer({
   permissionModeVisible = true,
   permissionOptions,
   projectContextAvailable = false,
-  projectContextSelected = false,
   remoteWorkAvailable = false,
   remoteWorkOpen = false,
   modelLabel,
@@ -112,8 +110,9 @@ export function SessionComposer({
   const [composerMenuOpen, setComposerMenuOpen] = React.useState(false);
   const [permissionMenuOpen, setPermissionMenuOpen] = React.useState(false);
   const canSend = !disabled && !sendDisabled && !uploading && (Boolean(value.trim()) || attachments.length > 0);
-  // v3 "+" menu (design.html 功能地图): 上传, 从资料里选, 先给我看计划, 一直做到完成, 这次怎么办事.
+  // v3 "+" menu (design.html 功能地图): 上传, 项目文件, 先给我看计划, 一直做到完成, 这次怎么办事.
   // Each is an existing capability: upload, project files, Plan Mode, Goal mode, session permissions.
+  // Project files is an action that opens the project picker (no switch; the picker panel shows the chosen project with its remove control).
   // Remote tasks stay reachable here while they exist (the 在办清单 is not the place that can reply to or recover them yet).
   const actions = [
     {
@@ -125,10 +124,9 @@ export function SessionComposer({
     },
     {
       key: 'project' as const,
-      label: t('v3Shell.composer.fromLibrary', 'Pick from Library'),
-      description: t('v3Shell.composer.fromLibraryDesc', 'Refer to files from your library in the next message'),
+      label: t('agent.chat.composer.projectContext', 'Project files'),
+      description: t('agent.chat.composer.projectContextDesc', 'Reference files from a project in the next message'),
       icon: <IconFolder size={16} />,
-      selected: projectContextSelected,
       disabled: disabled,
     },
     {

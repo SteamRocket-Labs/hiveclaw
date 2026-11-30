@@ -23,14 +23,19 @@ function InflightBarInner({ running, waiting, items }: { running: number; waitin
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement | null>(null);
+  const barRef = useRef<HTMLButtonElement | null>(null);
 
+  // The list is a dialog: focus goes into it when it opens (the first row), and Escape closes it and gives focus back to the bar.
   useEffect(() => {
     if (!open) return;
+    wrapRef.current?.querySelector<HTMLElement>('.v3-inflight-row')?.focus();
     const onMouseDown = (event: MouseEvent) => {
       if (wrapRef.current && !wrapRef.current.contains(event.target as Node)) setOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
+      if (event.key !== 'Escape') return;
+      setOpen(false);
+      barRef.current?.focus();
     };
     document.addEventListener('mousedown', onMouseDown);
     document.addEventListener('keydown', onKeyDown);
@@ -70,6 +75,7 @@ function InflightBarInner({ running, waiting, items }: { running: number; waitin
       <button
         type="button"
         className="v3-inflight"
+        ref={barRef}
         aria-expanded={open}
         aria-haspopup="dialog"
         onClick={() => setOpen((value) => !value)}

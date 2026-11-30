@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useState, useEffect, useMemo, useRef } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -8,26 +8,19 @@ import { authApi, feishuConflictMessage } from '../api/domains/auth';
 import { notificationsApi } from '../api/domains/notifications';
 import { systemApi } from '../api/domains/system';
 import { adminApi } from '../api/domains/admin';
-import { isChineseLanguage, nextInterfaceLanguage } from '../i18n/language';
+import { isChineseLanguage } from '../i18n/language';
 import AppSidebar, {
     COMPACT_SIDEBAR_MAX_WIDTH,
     isCompactSidebarViewport,
     visibleSidebarAgents,
 } from './layout/AppSidebar';
 import NotificationCenter from './layout/NotificationCenter';
+import RosterOpener from './layout/RosterOpener';
 import { ShellContext, type InflightItem, type ShellContextValue } from './layout/shellContext';
 import { useSidebarConversations } from './layout/useSidebarConversations';
 import { assistantNameForDisplay, useAssistantAgentId } from './assistant/assistantScope';
 import { TenantFeishuIdentity } from '../components/TenantFeishuSettings';
 import TenantCompanyIdentity from '../components/TenantCompanyIdentity';
-import {
-    applyThemePreference,
-    onSystemThemeChange,
-    readThemePreference,
-    resolveTheme,
-    saveThemePreference,
-    type ThemePreference,
-} from '../utils/themeMode';
 import './Layout.css';
 
 /* ────── Account Settings Modal ────── */
@@ -243,23 +236,6 @@ export default function Layout() {
         setShowNotifications(false);
     };
 
-    // Theme: follows the system until the user picks one (utils/themeMode.ts).
-    const [themePreference, setThemePreference] = useState<ThemePreference>(readThemePreference);
-    const [, setSystemThemeTick] = useState(0);
-
-    useEffect(() => {
-        applyThemePreference(themePreference);
-    }, [themePreference]);
-
-    useEffect(() => onSystemThemeChange(() => setSystemThemeTick(n => n + 1)), []);
-
-    const theme = resolveTheme(themePreference);
-    const toggleTheme = () => {
-        const next = theme === 'dark' ? 'light' : 'dark';
-        saveThemePreference(next);
-        setThemePreference(next);
-    };
-
     // The colleague list (v3). Desktop with two or more colleagues: a fixed 248px column.
     // One colleague: no sidebar; its content (资料, 新同事, 设置) opens as a panel from the header.
     // Phones: the list is its own full-screen view, reached by the header's back control.
@@ -268,6 +244,15 @@ export default function Layout() {
         typeof window !== 'undefined' && isCompactSidebarViewport(window.innerWidth)
     ));
     const [isPanelOpen, setIsPanelOpen] = useState(false);
+    // The control that opened the panel; focus goes back to it when the panel is dismissed.
+    const panelOpenerRef = useRef<HTMLElement | null>(null);
+    const returnFocusRef = useRef(false);
+    const openPanel = useCallback((opener?: HTMLElement | null) => {
+        panelOpenerRef.current = opener ?? null;
+        returnFocusRef.current = true;
+        setIsPanelOpen(true);
+    }, []);
+    const closePanel = useCallback(() => setIsPanelOpen(false), []);
 
     useEffect(() => {
         const media = window.matchMedia(`(max-width: ${COMPACT_SIDEBAR_MAX_WIDTH}px)`);
@@ -281,10 +266,20 @@ export default function Layout() {
         return () => media.removeEventListener('change', handleChange);
     }, []);
 
-    // Choosing something in the panel (a colleague, 资料, 设置…) closes it.
+    // Choosing something in the panel (a colleague, 资料, 设置…) closes it. Going somewhere else leaves
+    // focus to the new page; a dismissal (Escape, close, a click that stays on this page) gives it back.
     useEffect(() => {
+        returnFocusRef.current = false;
         setIsPanelOpen(false);
     }, [location.pathname, location.search, location.hash]);
+
+    useEffect(() => {
+        if (isPanelOpen || !returnFocusRef.current) return;
+        returnFocusRef.current = false;
+        const opener = panelOpenerRef.current;
+        panelOpenerRef.current = null;
+        if (opener?.isConnected) opener.focus();
+    }, [isPanelOpen]);
 
     // Tenant switching (platform_admin)
     const isPlatformAdmin = user?.role === 'platform_admin';
@@ -386,17 +381,13 @@ export default function Layout() {
     }, [sidebarConversations, visibleAgentIds, visibleAgents, assistantAgentId, t]);
     const shell = useMemo<ShellContextValue>(() => ({
         rosterEntry: isCompactSidebar ? (hasRoster ? 'list' : 'menu') : (hasRoster ? null : 'menu'),
-        openRoster: () => setIsPanelOpen(true),
+        openRoster: openPanel,
         inflight,
-    }), [isCompactSidebar, hasRoster, inflight]);
+    }), [isCompactSidebar, hasRoster, inflight, openPanel]);
 
     const handleLogout = () => {
         logout();
         navigate('/login');
-    };
-
-    const toggleLang = () => {
-        i18n.changeLanguage(nextInterfaceLanguage(i18n.language));
     };
 
     useEffect(() => {
@@ -413,13 +404,12 @@ export default function Layout() {
         <ShellContext.Provider value={shell}>
         <div className={`app-layout v3-shell${hasRoster ? '' : ' no-roster'}`}>
             {!isPanelCollapsed && panelIsOverlay && (
-                <div className="v3-roster-scrim" onClick={() => setIsPanelOpen(false)} aria-hidden="true" />
+                <div className="v3-roster-scrim" onClick={closePanel} aria-hidden="true" />
             )}
             <AppSidebar
                 user={user}
-                theme={theme}
                 isSidebarCollapsed={isPanelCollapsed}
-                onToggleSidebar={() => setIsPanelOpen(false)}
+                onToggleSidebar={closePanel}
                 overlay={panelIsOverlay}
                 agents={agents}
                 agentsLoading={agentsPending}
@@ -428,7 +418,6 @@ export default function Layout() {
                 currentTenant={currentTenant}
                 onSwitchTenant={switchTenant}
                 isChinese={!!isChinese}
-                onToggleTheme={toggleTheme}
                 onOpenNotifications={() => {
                     setShowNotifications(v => !v);
                     if (!showNotifications) refetchNotifications();
@@ -438,10 +427,6 @@ export default function Layout() {
                 showAccountMenu={showAccountMenu}
                 onToggleAccountMenu={() => setShowAccountMenu(v => !v)}
                 onCloseAccountMenu={() => setShowAccountMenu(false)}
-                onToggleLang={() => {
-                    toggleLang();
-                    setShowAccountMenu(false);
-                }}
                 onOpenAccountSettings={() => {
                     setShowAccountSettings(true);
                     setShowAccountMenu(false);
@@ -466,7 +451,10 @@ export default function Layout() {
                 onCloseDetail={() => setSelectedNotification(null)}
             />
 
-            <main className="main-content">
+            {/* While the panel is a dialog, the page behind it cannot be reached by Tab. */}
+            <main className="main-content" inert={!isPanelCollapsed && panelIsOverlay}>
+                {/* Pages other than a conversation have no header of their own to open the list from. */}
+                <RosterOpener className="v3-shell-opener" showLabel />
                 <Outlet />
             </main>
 

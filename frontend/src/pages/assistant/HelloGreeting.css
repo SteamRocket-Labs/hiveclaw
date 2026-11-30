@@ -7,10 +7,8 @@
   width: 100%;
   max-width: 44rem;
   margin-inline: auto;
-  /* The history frame (index.css .session-tui-history-frame) keeps a 30px + 10px gutter on the left for the
-     session rail; centre on the whole column so the greeting lines up with the composer below it. */
-  position: relative;
-  left: -20px;
+  /* Room under the chips: the history column clips its paint (index.css contain: paint), which cut the chips' ring and lift. */
+  padding-bottom: 8px;
   text-align: left;
   color: var(--ink);
 }
@@ -56,3 +54,17 @@
 .session-tui-center:has(.v3-hello) > .swb-header { margin-bottom: auto; }
 .session-tui-center:has(.v3-hello) .session-tui-history { flex: 0 1 auto; }
 .session-tui-center:has(.v3-hello) > .session-tui-composer { margin-bottom: auto; padding-bottom: 48px; }
+
+/* The session rail (index.css .session-gitline, 30px column + 10px gap, 40vh tall) has nothing to show before the first
+   message, yet it held the history 360px tall and pushed the composer far below the greeting, and the greeting had to be
+   shifted left into the gutter (which the paint containment then clipped on phones). Without the rail the greeting is
+   simply centred on the same column as the composer. */
+.session-tui-history-frame:has(.v3-hello) { grid-template-columns: minmax(0, 1fr); gap: 0; min-height: 0; }
+.session-tui-history-frame:has(.v3-hello) > .session-gitline { display: none; }
+.session-tui-history:has(.v3-hello) { padding-inline: calc(14px + clamp(16px, 3.4vw, 44px)); }
+
+/* The input is focused as soon as the page opens, so its dark focus ring would sit there permanently (design.html shows
+   the resting ring). Keep the resting ring while it is empty; the dark ring returns once something is typed. */
+.session-tui-center:has(.v3-hello) .session-composer-shell:focus-within:has(.chat-input:placeholder-shown) {
+  box-shadow: 0 0 0 1px var(--rule-strong), var(--shadow-md);
+}

@@ -51,20 +51,17 @@ function cssBlock(css: string, selector: string) {
 }
 
 const baseProps = {
-  theme: 'light' as const,
   isSidebarCollapsed: false,
   onToggleSidebar: vi.fn(),
   tenants: [{ id: 'tenant-1', name: 'Company A' }],
   currentTenant: 'tenant-1',
   onSwitchTenant: vi.fn(),
   isChinese: false,
-  onToggleTheme: vi.fn(),
   onOpenNotifications: vi.fn(),
   unreadCount: 0,
   accountMenuRef: React.createRef<HTMLDivElement>(),
   showAccountMenu: false,
   onToggleAccountMenu: vi.fn(),
-  onToggleLang: vi.fn(),
   onOpenAccountSettings: vi.fn(),
   onLogout: vi.fn(),
   versionDisplay: null,
@@ -157,7 +154,8 @@ describe('Layout extracted sections', () => {
 
     expect(markup).toContain('Settings');
     expect(markup).toContain('href="/knowledge"');
-    expect(markup).toContain('href="/local-agents"');
+    // v3 fix: 本机连接 is hosted by 设置 (/settings/local) now, so the menu no longer links /local-agents.
+    expect(markup).not.toContain('href="/local-agents"');
     // The company admin entry lands on Members & Login, not the dashboard.
     expect(markup).toContain('href="/enterprise/users"');
     expect(markup).not.toContain('href="/enterprise/dashboard"');
@@ -255,7 +253,8 @@ describe('Layout extracted sections', () => {
     expect(markup).not.toContain('No active company available');
   });
 
-  it('labels the language action with its destination when the current locale is Chinese', () => {
+  // v3 fix: the language choice moved to 设置 › 显示 (DisplaySection, a language select), so the menu has no language action to label.
+  it('does not carry a language action in the account menu (设置 › 显示 has it), whatever the locale', () => {
     const markup = renderSidebar(<AppSidebar
         {...baseProps}
         user={{ id: 'user-1', role: 'member', display_name: 'Example Owner' }}
@@ -265,7 +264,7 @@ describe('Layout extracted sections', () => {
       />,
     );
 
-    expect(markup).toContain('English');
+    expect(markup).not.toContain('English');
     expect(markup).not.toContain('>中文<');
   });
 

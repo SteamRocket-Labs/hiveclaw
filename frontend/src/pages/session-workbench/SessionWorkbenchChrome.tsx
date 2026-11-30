@@ -4,15 +4,13 @@ import { useTranslation } from 'react-i18next';
 import { Link, useInRouterContext, useNavigate } from 'react-router-dom';
 import {
   IconAdjustmentsHorizontal,
-  IconChevronLeft,
   IconHistory,
-  IconLayoutSidebar,
   IconPlus,
   IconTrash,
 } from '@tabler/icons-react';
 
 import { Avatar } from '../../components/ui';
-import { useShell } from '../layout/shellContext';
+import RosterOpener from '../layout/RosterOpener';
 import type { SessionWorkbenchHeaderModel } from './timelineModel';
 import { sessionTitleForUser } from './sessionTitlePresentation';
 import { PastedCredentialText } from './PastedCredentialNotice';
@@ -181,7 +179,6 @@ export function SessionWorkbenchHeader({ model, history, manageHref }: {
 }) {
   const { t } = useTranslation();
   const identity = useContext(AgentIdentityContext);
-  const shell = useShell();
   // v3 header: who you are talking to (avatar, name, one line of duty), the live state, then 历史 and
   // the colleague's settings. The conversation's own title lives in 历史; the model label moved to the composer.
   // Only the five user-visible states are shown (product definition P3); a conversation with no run yet
@@ -203,18 +200,7 @@ export function SessionWorkbenchHeader({ model, history, manageHref }: {
   return (
     <div data-testid="session-workbench-header" className="swb-header">
       <div className="swb-header-title-row">
-        {shell?.rosterEntry && (
-          <button
-            type="button"
-            className={`ui-icon-btn swb-header-back is-${shell.rosterEntry}`}
-            onClick={shell.openRoster}
-            aria-label={shell.rosterEntry === 'list' ? t('v3Shell.backToList', 'Back to colleagues') : t('v3Shell.openMenu', 'Open sidebar')}
-          >
-            {shell.rosterEntry === 'list'
-              ? <IconChevronLeft size={19} stroke={1.75} aria-hidden="true" />
-              : <IconLayoutSidebar size={17} stroke={1.75} aria-hidden="true" />}
-          </button>
-        )}
+        <RosterOpener className="swb-header-back" />
         {identity && agentId && (
           <Avatar id={agentId} name={identity.name} tone={identity.isAssistant ? 'ink' : undefined} className="swb-header-avatar" />
         )}

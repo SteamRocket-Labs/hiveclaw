@@ -17,11 +17,11 @@ vi.mock('../../api/domains/assistant', () => ({
 
 const props = {
   user: { id: 'member', tenant_id: 'company', role: 'member' },
-  theme: 'light' as const, isSidebarCollapsed: false, onToggleSidebar: vi.fn(),
+  isSidebarCollapsed: false, onToggleSidebar: vi.fn(),
   tenants: [{ id: 'company', name: 'Company' }], currentTenant: 'company', onSwitchTenant: vi.fn(),
-  isChinese: false, onToggleTheme: vi.fn(), onOpenNotifications: vi.fn(), unreadCount: 0,
+  isChinese: false, onOpenNotifications: vi.fn(), unreadCount: 0,
   accountMenuRef: React.createRef<HTMLDivElement>(), showAccountMenu: false, onToggleAccountMenu: vi.fn(),
-  onToggleLang: vi.fn(), onOpenAccountSettings: vi.fn(), onLogout: vi.fn(), versionDisplay: null,
+  onOpenAccountSettings: vi.fn(), onLogout: vi.fn(), versionDisplay: null,
 };
 const agents = ['Preview', 'Running', 'Waiting', 'Failed', 'Fresh'].map(name => ({
   id: name.toLowerCase(), name: `${name} bot`,

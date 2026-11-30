@@ -92,9 +92,10 @@ for (const viewport of viewports) {
     await page.goto(mock.paths.conversation);
     await page.getByTestId('session-workbench').waitFor({ timeout: 90_000 });
     const line = page.locator('[data-testid="run-disclosure-block"] .v3-act-line');
-    await expect(line.locator('.v3-act-parts')).toHaveText('做了 2 步');
+    // v3 w4: reading the clock is bookkeeping (no row, no count), and a save with no typed proof is only a step done.
+    await expect(line.locator('.v3-act-parts')).toHaveText('做了 1 步');
     await line.click();
-    await expect(page.locator('[data-testid="run-disclosure-step"] .v3-step-text')).toHaveText(['保存记忆。已返回结果', '查看时间。已返回结果']);
+    await expect(page.locator('[data-testid="run-disclosure-step"] .v3-step-text')).toHaveText(['保存记忆。已返回结果']);
     await page.waitForLoadState('networkidle');
     await page.screenshot({ path: `${OUT_DIR}/memory-s1-steps-done-${viewport.name}.png` });
   });

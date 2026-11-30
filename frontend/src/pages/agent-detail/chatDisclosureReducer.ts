@@ -1,5 +1,6 @@
 import { isStreamingAssistantMessage, type AgentChatMessage } from './chatRuntime';
 import { memberFilename, memberHostFromUrl } from './memberToolSummary';
+import { isBetweenActions } from './runStepKinds';
 
 export type RunStepKind =
   | 'reasoning'
@@ -148,7 +149,7 @@ const WEB_FETCH_TOOL_NAMES = new Set([
   'web_fetch', 'advanced_web_fetch', 'anysearch_extract', 'exa_fetch',
   'tavily_extract', 'firecrawl_fetch', 'xcrawl_scrape',
 ]);
-const COMMAND_TOOLS = new Set(['execute_code', 'run_command']);
+const COMMAND_TOOLS = new Set(['execute_code', 'run_command', 'run_skill_tool']);
 const A2A_TOOLS = new Set([
   'cancel_async_task',
   'check_async_task',
@@ -872,10 +873,12 @@ export function isAssistantAnswer(message: AgentChatMessage): boolean {
 }
 
 /** What a finished file tool did to a file: read, wrote or edited it. One rule for the summary line and the grouped list. */
-export function stepFileAction(step: RunStepSnapshot): 'file_read' | 'file_write' | 'file_edit' | undefined {
-  const details = step.details as { toolName?: string; memberSummary?: { kind?: string } } | null;
+function stepFileAction(step: RunStepSnapshot): 'file_read' | 'file_write' | 'file_edit' | undefined {
+  const details = step.details as { toolName?: string; args?: { mode?: unknown }; memberSummary?: { kind?: string } } | null;
   if (['read_file', 'fs_read', 'read_document'].includes(String(details?.toolName))) return 'file_read';
   if (details?.toolName === 'fs_write') {
+    // A frame without the backend's typed summary still has the mode: a delete is not a write.
+    if (!details.memberSummary?.kind && details.args?.mode === 'delete') return undefined;
     const kind = details.memberSummary?.kind ?? 'file_write';
     return kind === 'file_write' || kind === 'file_edit' ? kind : undefined;
   }
@@ -919,7 +922,7 @@ const SCRIPT_FILE = /\.(?:py|js|mjs|cjs|ts|sh|bash|rb|sql)$/i;
 
 /** The file a file step touched, as its base name: the backend's typed summary names it first (settled events carry no
  * arguments), else the path argument. Used only to tell files apart; what is shown goes through `memberFilename`. */
-export function stepFile(step: RunStepSnapshot): string | undefined {
+function stepFile(step: RunStepSnapshot): string | undefined {
   const details = step.details as { memberSummary?: { filename?: unknown }; args?: Record<string, unknown> } | null;
   const raw = [details?.memberSummary?.filename, details?.args?.path, details?.args?.file_path]
     .find((value): value is string => typeof value === 'string' && value.trim() !== '');
@@ -928,7 +931,10 @@ export function stepFile(step: RunStepSnapshot): string | undefined {
 
 /** The script a shell command ran when its arguments name one. The command text itself is never shown. */
 function ranScript(step: RunStepSnapshot): string | undefined {
-  const command = (step.details as { args?: { command?: unknown } } | null)?.args?.command;
+  const args = (step.details as { args?: { command?: unknown; script?: unknown } } | null)?.args;
+  // A skill's script is named outright (run_skill_tool); a shell command names it among its words.
+  if (typeof args?.script === 'string') return memberFilename(args.script);
+  const command = args?.command;
   if (typeof command !== 'string') return undefined;
   const script = command.split(/\s+/).map((part) => part.replace(/^["']+|["']+$/g, '')).find((part) => SCRIPT_FILE.test(part));
   return memberFilename(script);
@@ -957,6 +963,7 @@ export function groupFinishedSteps(steps: RunStepSnapshot[]): ListItem[] {
   const items: ListItem[] = [];
   let seen = new Set<string>();
   for (const step of steps) {
+    if (isBetweenActions(step)) continue;
     const intent = groupIntent(step, written);
     if (!intent) { items.push({ kind: 'step', step }); continue; }
     const file = stepFile(step);

@@ -226,3 +226,54 @@ it('a file the run wrote and then read is not counted as read, and a read before
   ]);
   expect(timeline.summary).toEqual({ files: 1, searches: 0, commands: 0, writes: 1 });
 });
+
+// Repair round: the summary groups the steps the list shows, a skill script is a command, a stop keeps only real writes.
+it('a note, bookkeeping or a colleague\'s own call between two reads of one file splits nothing, in the summary or the list', () => {
+  const timeline = buildRunTimelineFromMessages([
+    call('r1', 'read_file', { path: 'workspace/a.csv' }, 1),
+    said('n1', '正在核对前面的数据。', 2),
+    call('skill', 'load_skill', { name: 'report' }, 3),
+    call('todo', 'task_create', { title: '写周报' }, 4),
+    call('r2', 'read_file', { path: 'workspace/a.csv', offset: 50 }, 5),
+  ]);
+  expect(timeline.summary).toEqual({ files: 1, searches: 0, commands: 0 });
+  const { container } = view({ ...timeline, status: 'done' });
+  expect(countsOf(container)).toBe('看了 1 份文件');
+  openRun(container);
+  expect(stepSentences(container)).toEqual(['看了 a.csv']);
+});
+
+it('a failed step still separates groups, so a read before and after it counts twice (pinned by x3b)', () => {
+  const timeline = buildRunTimelineFromMessages([
+    call('r1', 'read_file', { path: 'workspace/a.csv' }, 1),
+    call('r2', 'read_file', { path: 'workspace/b.csv' }, 2, { eventStatus: 'failed', toolResult: '' }),
+    call('r3', 'read_file', { path: 'workspace/a.csv', offset: 5 }, 3),
+  ]);
+  expect(timeline.summary).toEqual({ files: 2, searches: 0, commands: 0 });
+});
+
+it('a skill script counts and reads as a command: 跑了 <script>, no 成功, no output', () => {
+  const timeline = buildRunTimelineFromMessages([
+    call('s1', 'run_skill_tool', { skill: 'report', script: 'scripts/build.py', args: ['--in', 'a.csv'] }, 1,
+      { toolRawResult: JSON.stringify({ exit_code: 0, output: 'PRIVATE_STDOUT' }), toolResult: '{"exit_code":0}' }),
+  ]);
+  expect(timeline.summary).toEqual({ files: 0, searches: 0, commands: 1 });
+  const { container } = view({ ...timeline, status: 'done' });
+  expect(countsOf(container)).toBe('跑了 1 条命令');
+  openRun(container);
+  expect(stepSentences(container)).toEqual(['跑了 build.py']);
+  expect(container.textContent).not.toMatch(/成功|PRIVATE_STDOUT|--in/);
+});
+
+it('a stop keeps only files the run really wrote: not a deleted one, not one whose result is unconfirmed', () => {
+  const timeline = buildRunTimelineFromMessages([
+    call('w1', 'write_file', { path: 'workspace/reports/draft.md' }, 1),
+    call('d1', 'fs_write', { mode: 'delete', path: 'workspace/reports/old.md' }, 2),
+    call('w2', 'write_file', { path: 'workspace/reports/maybe.md' }, 3,
+      { toolMemberSummary: { kind: 'file_write', state: 'unknown', filename: 'maybe.md' } }),
+    call('r2', 'read_file', { path: 'workspace/uploads/b.csv' }, 4, { toolStatus: 'running', toolResult: '' }),
+  ]);
+  expect(timeline.summary?.writes).toBe(1);
+  const { container } = view({ ...timeline, status: 'cancelled', durationMs: 9_000 });
+  expect(container.querySelector('.v3-stop-note')?.textContent).toBe('留下了 draft.md');
+});

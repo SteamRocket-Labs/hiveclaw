@@ -28,7 +28,8 @@ import { assistantReplyForDisplay } from './CanonicalCardAssistantSupplement';
 import { toolStepLabel as localizedToolName } from './toolStepLabel';
 import { fileReadFailureForDisplay, toolFailureForDisplay, toolOutputForDisplay } from './toolFailurePresentation';
 import { memberFilename, memberToolSummaryFromRecord, memberToolSummarySentence, memberSummaryWithArgs } from './memberToolSummary';
-import { commandOutcome, groupFinishedSteps, stepDelegationStillInProgress, stepFile, stepFileAction, stepIsUnconfirmed, type ListItem, type StepGroup } from './chatDisclosureReducer';
+import { getRunStepPresentation, isInternalStep, isNarration, isNarrationStep, toolNameOf } from './runStepKinds';
+import { commandOutcome, groupFinishedSteps, stepDelegationStillInProgress, stepIsUnconfirmed, type ListItem, type StepGroup } from './chatDisclosureReducer';
 import { openDetailedRecord } from './DetailedRecordDrawer';
 import { useAuthStore } from '../../stores';
 import { useShowProcessDetail } from '../../utils/processDetailPreference';
@@ -42,21 +43,10 @@ import type {
   RunTimelineSnapshot,
 } from './chatDisclosureReducer';
 
+export { getRunStepPresentation, isInternalStep };
+
 // One Session turn owns one process block. Running work shows one live line; a
 // finished turn folds into one activity-summary line (failed work opens itself).
-
-export function getRunStepPresentation(step: RunStepSnapshot): RunStepPresentation {
-  if (step.presentation) return step.presentation;
-  if (step.status === 'failed' || step.status === 'blocked' || step.status === 'cancelled') return 'surface';
-  if (
-    step.kind === 'reasoning'
-    || step.kind === 'commentary'
-    || step.kind === 'prose'
-    || step.kind === 'compaction'
-  ) return 'process';
-  if (step.kind === 'tool' || step.kind === 'search' || step.kind === 'file') return 'tool_history';
-  return 'surface';
-}
 
 function formatDuration(durationMs?: number): string {
   if (!durationMs || durationMs < 1000) return '';
@@ -393,15 +383,6 @@ function RunCompactionBoundary({ step }: { step: RunStepSnapshot }) {
   );
 }
 
-/** The original tool id kept in the step's details (operators' evidence). */
-function toolNameOf(step: RunStepSnapshot): string | null {
-  const details = step.details;
-  if (!details || typeof details !== 'object' || Array.isArray(details)) return null;
-  const toolName = (details as { toolName?: unknown; name?: unknown }).toolName
-    || (details as { name?: unknown }).name;
-  return typeof toolName === 'string' && toolName.trim() ? toolName : null;
-}
-
 function hasStepDetails(step: RunStepSnapshot): boolean {
   return Boolean(toolNameOf(step) || ['tool', 'file', 'search', 'command'].includes(step.kind)
     || (typeof step.details === 'string' && step.details.trim()));
@@ -434,27 +415,6 @@ function localizedToolTitle(step: RunStepSnapshot, t: TFunction): string {
 
 /** A step that has run this long with no result becomes a "stuck" question. */
 const STUCK_AFTER_MS = 120_000;
-
-/** The platform's own bookkeeping: looking up tools, loading skills or memory.
- * Never shown as a step, never counted. */
-const INTERNAL_TOOL_NAMES = new Set([
-  'load_skill',
-  'tool_search',
-  'discover_resources',
-  'search_clawhub',
-  'list_mcp_tools',
-  'inspect_mcp_tool',
-  'mcp_auth_status',
-  'read_ledger',
-  'get_goal',
-]);
-const INTERNAL_TITLES = new Set(['Load skill', 'Loading tools']);
-
-export function isInternalStep(step: RunStepSnapshot): boolean {
-  const name = (toolNameOf(step) || '').toLowerCase();
-  if (name) return INTERNAL_TOOL_NAMES.has(name);
-  return step.kind === 'tool' && INTERNAL_TITLES.has(step.title);
-}
 
 function stepNarration(step: RunStepSnapshot): string {
   return step.kind === 'reasoning' ? proseText(step) : '';
@@ -503,10 +463,6 @@ function stepShownAsRow(step: RunStepSnapshot, detail: boolean): boolean {
   if (step.kind === 'commentary' || step.kind === 'prose') return !step.repeatsAnswer && Boolean(proseText(step));
   if (step.kind === 'compaction') return detail;
   return true;
-}
-
-function isNarration(step: RunStepSnapshot): boolean {
-  return step.kind === 'reasoning' || step.kind === 'commentary' || step.kind === 'prose';
 }
 
 /** The first line of what the colleague said (the platform's deliverable marker never shows). */
@@ -664,20 +620,12 @@ function groupLabel({ intent, count, names }: StepGroup, t: TFunction): string {
   return names.length > 0 ? t('v3Messages.process.group.withNames', '{{what}}: {{names}}', { what: counted, names: joinNames(names, t) }) : counted;
 }
 
-/** A model's words between calls (not a runtime notice): shown on the live line, never as a finished step. */
-function isNarrationStep(step: RunStepSnapshot): boolean {
-  return isNarration(step) && getRunStepPresentation(step) !== 'surface';
-}
-
-/** The files a stopped run had already written or edited: real results the member keeps. */
+/** The files a stopped run had already written or edited: the names of the list's write and edit groups, real results the
+ * member keeps. A step that did not finish, or that deleted a file, is in no such group. */
 function keptFileNames(steps: RunStepSnapshot[]): string[] {
-  const names: string[] = [];
-  for (const step of steps) {
-    const action = step.status === 'done' ? stepFileAction(step) : undefined;
-    const name = action === 'file_write' || action === 'file_edit' ? memberFilename(stepFile(step)) : undefined;
-    if (name && !names.includes(name)) names.push(name);
-  }
-  return names;
+  const names = groupFinishedSteps(steps).flatMap((item) => (
+    item.kind === 'group' && (item.group.intent === 'write' || item.group.intent === 'edit') ? item.group.names : []));
+  return [...new Set(names)];
 }
 
 function ProcessSteps({ steps, detail, resultPreview = false, viewerOwnsSession, grouped = false }: { steps: RunStepSnapshot[]; detail: boolean; resultPreview?: boolean; viewerOwnsSession?: boolean; grouped?: boolean }) {
@@ -1051,7 +999,7 @@ function RunDisclosureBlockInner({
 
   // A stop is not a failure: say where it got to (the folded steps), what it kept, and how to go on.
   const stopped = tone === 'stop';
-  const keptFiles = stopped ? keptFileNames(visibleSteps) : [];
+  const keptFiles = stopped ? keptFileNames(listSteps) : [];
   const stopNote = keptFiles.length > 0 ? t('v3Messages.stop.kept', 'Kept: {{names}}', { names: joinNames(keptFiles, t) })
     : stopped && !visibleSteps.some((step) => step.status === 'done' && !isNarration(step))
       ? t('v3Messages.stop.nothingDone', 'Nothing was finished before it stopped.') : '';

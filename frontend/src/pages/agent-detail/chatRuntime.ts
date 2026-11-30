@@ -1283,6 +1283,24 @@ export function applyTranscriptEvent(
 
   if (eventType === 'session_permission_decision' || eventType === 'permission_resolved') {
     const requestId = permissionDecisionRequestId(event, content);
+    // v3 w3 (ask): legacy canonical approval_decision items omit tool_name; carry it from the matching pending request so
+    // the decided record names the action instead of falling back to neutral.
+    const matchedRequest = requestId
+      ? (pendingSessionPermissions.find((item) => item.sessionPermissionRequest?.permission_request_id === requestId)
+        || state.messages.find((message) => message.sessionPermissionRequest?.permission_request_id === requestId))?.sessionPermissionRequest
+      : undefined;
+    const decisionItem = canonicalThreadItem?.item_type === 'approval_decision'
+      && matchedRequest
+      && !canonicalThreadItem.metadata?.tool_name
+      ? {
+          ...canonicalThreadItem,
+          metadata: {
+            ...canonicalThreadItem.metadata,
+            ...(matchedRequest.tool_name ? { tool_name: matchedRequest.tool_name } : {}),
+            ...(matchedRequest.risk_class ? { risk_class: matchedRequest.risk_class } : {}),
+          },
+        }
+      : canonicalThreadItem;
     const nextPendingSessionPermissions = requestId
       ? resolveSessionPermissionQueue(pendingSessionPermissions, requestId)
       : pendingSessionPermissions;
@@ -1293,8 +1311,8 @@ export function applyTranscriptEvent(
         )
       : state.messages;
     return {
-      messages: canonicalThreadItem?.item_type === 'approval_decision'
-        ? [...resolvedMessages, threadItemToAgentChatMessage(canonicalThreadItem)]
+      messages: decisionItem?.item_type === 'approval_decision'
+        ? [...resolvedMessages, threadItemToAgentChatMessage(decisionItem)]
         : resolvedMessages,
       seenEventIds,
       ui: uiForPhase(nextPhase),

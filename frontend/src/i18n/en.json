@@ -144,11 +144,6 @@
       "evidenceRefs": "Evidence references",
       "details": "Details",
       "approvalActions": "Approval actions",
-      "permissionDecision": {
-        "allowOnce": "Allowed · this time",
-        "allowSession": "Allowed · for this session",
-        "deny": "Declined"
-      },
       "retryTurn": "Retry turn",
       "failure": {
         "deliveryUnknown": "This request did not confirm it finished.",
@@ -7548,8 +7543,68 @@
       "approvedAt": "Approved at {{time}}",
       "declinedAt": "Declined at {{time}}",
       "scopeOnce": "Allowed once; the next one asks again.",
-      "scopeSession": "Allowed for this conversation; the same kind of step will not ask again.",
-      "scopeDeny": "Not done. Nothing was changed."
+      "scopeSession": "Allowed for this conversation; this same step will not ask again.",
+      "scopeDeny": "Not done. Nothing was changed.",
+      "scopeExpired": "No decision came in time. Nothing was changed.",
+      "expired": "Not handled · expired",
+      "youChose": "you chose {{choice}}",
+      "words": {
+        "plazaPost": {
+          "allow": "Post it",
+          "allowSession": "Post it; this conversation will not ask again about this same post",
+          "deny": "Hold off",
+          "done": "Approved to post",
+          "notDone": "Not posted"
+        },
+        "plazaComment": {
+          "allow": "Post the comment",
+          "allowSession": "Post it; this conversation will not ask again about this same comment",
+          "deny": "Hold off",
+          "done": "Approved to post",
+          "notDone": "Not posted"
+        },
+        "email": {
+          "allow": "Send the email",
+          "allowSession": "Send it; this conversation will not ask again about this same email",
+          "deny": "Hold off",
+          "done": "Approved to send",
+          "notDone": "Not sent"
+        },
+        "message": {
+          "allow": "Send the message",
+          "allowSession": "Send it; this conversation will not ask again about this same message",
+          "deny": "Hold off",
+          "done": "Approved to send",
+          "notDone": "Not sent"
+        },
+        "writeFile": {
+          "allow": "Change the file",
+          "allowSession": "Change it; this conversation will not ask again about this same change",
+          "deny": "Hold off",
+          "done": "Approved to change",
+          "notDone": "Not changed"
+        },
+        "runCommand": {
+          "allow": "Run it",
+          "allowSession": "Run it; this conversation will not ask again about this same command",
+          "deny": "Hold off",
+          "done": "Approved to run",
+          "notDone": "Not run"
+        },
+        "delete": {
+          "allow": "Delete",
+          "deny": "Hold off",
+          "done": "Approved to delete",
+          "notDone": "Not deleted"
+        },
+        "neutral": {
+          "allow": "Approve this step",
+          "allowSession": "Approve; this conversation will not ask again about this same step",
+          "deny": "Hold off",
+          "done": "Step approved",
+          "notDone": "Not done"
+        }
+      }
     },
     "record": {
       "title": "Detailed record",

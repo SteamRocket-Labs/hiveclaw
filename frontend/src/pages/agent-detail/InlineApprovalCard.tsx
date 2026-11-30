@@ -73,7 +73,10 @@ export default function InlineApprovalCard({ agentId, sessionId, approvalId, aut
   const clock = formatClock(decided.resolved_at, i18n?.language || 'en');
   // "You" is written only when the decider is known to be the viewer; an unknown decider reads without a name.
   const byYou = Boolean(decided.resolved_by && viewerId && decided.resolved_by === viewerId);
-  const when = clock ? (rejected
+  // v3 w3 (r3): when the label already states the decision (Approved / Rejected), the time part is only the clock;
+  // when the label states execution status (e.g. Succeeded / Executing), keep who approved/declined in the time part.
+  const labelStatesDecision = execution.key === 'approved' || execution.key === 'rejected';
+  const when = clock ? (labelStatesDecision ? clock : rejected
     ? t(byYou ? 'v3Cards.approval.youDeclinedAt' : 'v3Cards.approval.declinedAt', byYou ? 'You declined at {{time}}' : 'Declined at {{time}}', { time: clock })
     : t(byYou ? 'v3Cards.approval.youApprovedAt' : 'v3Cards.approval.approvedAt', byYou ? 'You approved at {{time}}' : 'Approved at {{time}}', { time: clock })) : '';
   const details = <>

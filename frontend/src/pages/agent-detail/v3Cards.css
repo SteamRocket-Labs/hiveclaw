@@ -651,6 +651,13 @@
   gap: 8px;
 }
 
+/* v3 w3 (ask): the conversation-scoped choice can be wider than a 390px card; wrap cleanly inside the card padding. */
+.v3c-ask-actions .btn {
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+}
+
 .v3c-ask-why {
   margin: 0;
   color: var(--muted);

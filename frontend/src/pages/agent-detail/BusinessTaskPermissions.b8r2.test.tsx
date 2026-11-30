@@ -36,7 +36,8 @@ it.each([
   expect(text).toBe(JSON.stringify(permission.request.arguments, null, 2));
   expect(JSON.parse(text)).toEqual(permission.request.arguments);
   if (userId === 'owner' && canResolve) {
-    fireEvent.click(screen.getByRole('button', { name: '本次允许' }));
+    // v3 w3 (ask): a tool with no named action gets the neutral choice 同意这一步 (was 本次允许).
+    fireEvent.click(screen.getByRole('button', { name: '同意这一步' }));
     await waitFor(() => expect(resolve).toHaveBeenCalledExactlyOnceWith('agent', 'session', 'permission', { action: 'allow_once' }));
     await waitFor(() => expect(onResolved).toHaveBeenCalledTimes(1));
   } else {

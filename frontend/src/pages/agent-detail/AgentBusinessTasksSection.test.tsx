@@ -184,14 +184,15 @@ describe('AgentBusinessTasksSection', () => {
     const markup = renderToStaticMarkup(<MemoryRouter initialEntries={['/?task_id=task-1']}>
       <AgentBusinessTasksSection agentId="agent-1" /></MemoryRouter>);
     expect(markup).toContain('workspace/report.md');
-    expect(markup).toContain('Allow once');
-    expect(markup).toContain('Allow for this session');
-    expect(markup).toContain('Deny');
+    // v3 w3 (ask): the choices name the action (this request is fs_write), not the permission (Allow once / Allow for this session / Deny).
+    expect(markup).toContain('Change the file');
+    expect(markup).toContain('Change it; this conversation will not ask again about this same change');
+    expect(markup).toContain('Hold off');
     queryData.detailError = true;
     const unavailable = renderToStaticMarkup(<MemoryRouter initialEntries={['/?task_id=task-1']}>
       <AgentBusinessTasksSection agentId="agent-1" /></MemoryRouter>);
     expect(unavailable).toContain('Permission details could not be refreshed.');
-    expect(unavailable).not.toContain('Allow once');
+    expect(unavailable).not.toContain('Change the file');
     expect(unavailable).not.toContain('workspace/report.md');
   });
 

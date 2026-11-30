@@ -35,6 +35,7 @@ export interface HrCreationDraft {
   manual_steps?: string[];
   confirmed_by_user_id?: string | null;
   confirmed_at?: string | null;
+  planned_agent_id?: string | null;
   created_agent_id?: string | null;
   provisioning_task_id?: string | null;
   provisioning?: Record<string, unknown>;

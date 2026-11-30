@@ -147,18 +147,19 @@ export default function AgentDetailHeader({
               onChange={(event) => setNameInput(event.target.value)}
               onBlur={async () => {
                 setEditingName(false);
-                if (nameInput.trim() && nameInput !== agent.name) {
-                  await agentApi.update(agentId, { name: nameInput.trim() } as any);
+                const trimmed = nameInput.trim();
+                if (trimmed && trimmed !== name && trimmed !== agent.name) {
+                  await agentApi.update(agentId, { name: trimmed } as any);
                   await invalidateAgent();
                 } else {
-                  setNameInput(agent.name);
+                  setNameInput(name);
                 }
               }}
               onKeyDown={(event) => {
                 if (event.key === 'Enter') (event.target as HTMLInputElement).blur();
                 if (event.key === 'Escape') {
                   setEditingName(false);
-                  setNameInput(agent.name);
+                  setNameInput(name);
                 }
               }}
             />
@@ -168,7 +169,7 @@ export default function AgentDetailHeader({
               title={canManage ? t('agent.editName') : undefined}
               onClick={() => {
                 if (!canManage) return;
-                setNameInput(agent.name);
+                setNameInput(name);
                 setEditingName(true);
               }}
             >

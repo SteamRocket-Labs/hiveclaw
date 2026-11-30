@@ -14,6 +14,7 @@ import {
 import { requestAppConfirm, showAppToast } from '../../components/AppDialogs';
 import MachineIdentityControls from '../../components/MachineIdentityControls';
 import RemoteA2AControls from '../../components/RemoteA2AControls';
+import { assistantNameForDisplay } from '../assistant/assistantScope';
 import './AgentA2ASection.css';
 
 type AgentA2ASectionProps = {
@@ -87,11 +88,13 @@ function AgentRow({
   badge: string;
   noDescription: string;
 }) {
+  const { t } = useTranslation();
+  const displayName = assistantNameForDisplay(agent.name || '', t('assistant.title', 'My Assistant'));
   return (
     <div className="agent-a2a-row">
-      <div className="agent-a2a-avatar">{agent.name?.charAt(0) || 'A'}</div>
+      <div className="agent-a2a-avatar">{displayName.charAt(0) || 'A'}</div>
       <div className="agent-a2a-row-body">
-        <div className="agent-a2a-name">{agent.name}</div>
+        <div className="agent-a2a-name">{displayName}</div>
         <div className="agent-a2a-meta">{agent.role_description || noDescription}</div>
       </div>
       <div className="agent-a2a-badge">{badge}</div>

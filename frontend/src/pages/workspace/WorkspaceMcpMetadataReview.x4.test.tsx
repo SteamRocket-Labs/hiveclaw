@@ -186,7 +186,9 @@ describe('MCP admin review presentation (X4)', () => {
     expect(screen.queryByText('__system_hr__')).toBeNull();
     expect(screen.getByText('人事助理')).toBeTruthy();
     expect(screen.getByText('rocky243deMacBook-Pro.local')).toBeTruthy();
-    expect(screen.getByText('My Assistant').className).toContain('disabled');
+    // v3 w4: stored "My Assistant" renders through assistantNameForSharedDisplay so raw English never appears in Chinese UI
+    expect(screen.queryByText('My Assistant')).toBeNull();
+    expect(screen.getByText('助理').className).toContain('disabled');
     expect(screen.getByText('3 个员工')).toBeTruthy();
   });
 

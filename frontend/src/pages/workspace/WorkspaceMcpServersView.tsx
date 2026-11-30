@@ -1,7 +1,13 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { agentApi } from '../../api/domains/agents';
+import { assistantApi } from '../../api/domains/assistant';
+import { usersApi } from '../../api/domains/users';
+import { useAuthStore } from '../../stores';
+import type { Agent } from '../../types';
 import { agentNameForDisplay } from '../../utils/agentNameForDisplay';
 import { localizeMcpAuthStatus, localizeMcpServerStatus } from '../../utils/builtinCatalogDisplay';
+import { assistantNameForSharedDisplay } from '../assistant/assistantScope';
 
 import {
   extensionsApi,
@@ -24,8 +30,11 @@ const MCP_STATUS_COLORS: Record<string, string> = {
 
 export default function WorkspaceMcpServersView({ selectedTenantId }: WorkspaceToolsViewProps) {
   const { t } = useTranslation();
+  const user = useAuthStore((state) => state.user);
   const [oauthServerId, setOauthServerId] = useState<string | null>(null);
   const [servers, setServers] = useState<McpServerRecord[]>([]);
+  const [agentMetaById, setAgentMetaById] = useState<Map<string, { agentType?: string; ownerName?: string | null }>>(() => new Map());
+  const [viewerAssistantId, setViewerAssistantId] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [openServerId, setOpenServerId] = useState<string | null>(null);
   const [metadataTools, setMetadataTools] = useState<EnterpriseMcpMetadataTool[]>([]);
@@ -38,14 +47,42 @@ export default function WorkspaceMcpServersView({ selectedTenantId }: WorkspaceT
   const load = useCallback(async () => {
     const version = ++requestVersion.current;
     try {
-      const data = await extensionsApi.listEnterpriseMcpServers();
-      if (version === requestVersion.current) setServers(data);
+      const tenantScope = selectedTenantId || user?.tenant_id || undefined;
+      const [data, agents, users, binding] = await Promise.all([
+        extensionsApi.listEnterpriseMcpServers(),
+        typeof agentApi?.list === 'function'
+          ? agentApi.list(tenantScope, { includeDeactivated: true }).catch(() => [] as Agent[])
+          : Promise.resolve([] as Agent[]),
+        typeof usersApi?.list === 'function'
+          ? usersApi.list(tenantScope).catch(() => [])
+          : Promise.resolve([]),
+        user?.id && tenantScope && typeof assistantApi?.get === 'function'
+          ? assistantApi.get({ expected_user_id: user.id, expected_tenant_id: tenantScope }).catch(() => null)
+          : Promise.resolve(null),
+      ]);
+      if (version === requestVersion.current) {
+        const userById = new Map<string, { display_name?: string; username?: string; email?: string }>(
+          (Array.isArray(users) ? users : []).map((item: any) => [item.id, item]),
+        );
+        const meta = new Map<string, { agentType?: string; ownerName?: string | null }>();
+        for (const item of Array.isArray(agents) ? agents : []) {
+          const ownerId = item.owner_user_id || item.creator_id;
+          const owner = ownerId ? userById.get(ownerId) : undefined;
+          meta.set(item.id, {
+            agentType: item.agent_type,
+            ownerName: owner?.display_name || owner?.username || owner?.email || null,
+          });
+        }
+        setAgentMetaById(meta);
+        setViewerAssistantId(binding?.agent?.id ?? null);
+        setServers(data);
+      }
     } catch {
       if (version === requestVersion.current) setServers([]);
     } finally {
       if (version === requestVersion.current) setLoaded(true);
     }
-  }, [selectedTenantId]);
+  }, [selectedTenantId, user?.id, user?.tenant_id]);
 
   useEffect(() => {
     setOauthServerId(null);
@@ -113,7 +150,22 @@ export default function WorkspaceMcpServersView({ selectedTenantId }: WorkspaceT
         <div className="ws-tools-empty">{t('enterprise.tools.noMcpServers', 'No connected services yet. Add one from Available connections.')}</div>
       ) : (
         <div className="ws-tools-list">
-          {servers.map((server) => (
+          {servers.map((server) => {
+            const isLocalComputer = (agent: McpServerRecord['agents'][number]) =>
+              (agent as { agent_type?: string }).agent_type === 'local_agent'
+              || agentMetaById.get(agent.id)?.agentType === 'local_agent';
+            const employeeChips = server.agents.filter((agent) => !isLocalComputer(agent));
+            const hiddenEnabledCount = server.agents.filter((agent) => isLocalComputer(agent) && agent.enabled).length;
+            const visibleEmployeeCount = Math.max(0, server.agent_count - hiddenEnabledCount);
+            const chipLabel = (agent: McpServerRecord['agents'][number]) => assistantNameForSharedDisplay({
+              name: agentNameForDisplay(agent.name, t),
+              isAgent: true,
+              authorAgentId: agent.id,
+              viewerAssistantId,
+              ownerName: (agent as { owner_name?: string | null }).owner_name ?? agentMetaById.get(agent.id)?.ownerName ?? null,
+              t,
+            });
+            return (
             <div key={server.id} className="card ws-tools-card-pad">
               <div className="ws-tools-row-between">
                 <div className="ws-tools-row-10-min">
@@ -134,12 +186,12 @@ export default function WorkspaceMcpServersView({ selectedTenantId }: WorkspaceT
                     </div>
                   </div>
                 </div>
-                <span className="ws-tools-meta-shrink">{t('enterprise.tools.usedByAgents', { count: server.agent_count, defaultValue: '{{count}} agents' })}</span>
+                <span className="ws-tools-meta-shrink">{t('enterprise.tools.usedByAgents', { count: visibleEmployeeCount, defaultValue: '{{count}} agents' })}</span>
               </div>
-              {server.agents.length > 0 ? (
+              {employeeChips.length > 0 ? (
                 <div className="ws-tools-agent-wrap">
-                  {server.agents.map((agent) => (
-                    <span key={agent.id} className={`ws-tools-agent-chip ${agent.enabled ? 'enabled' : 'disabled'}`}>{agentNameForDisplay(agent.name, t)}</span>
+                  {employeeChips.map((agent) => (
+                    <span key={agent.id} className={`ws-tools-agent-chip ${agent.enabled ? 'enabled' : 'disabled'}`}>{chipLabel(agent)}</span>
                   ))}
                 </div>
               ) : null}
@@ -170,7 +222,8 @@ export default function WorkspaceMcpServersView({ selectedTenantId }: WorkspaceT
                 )
               ) : null}
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

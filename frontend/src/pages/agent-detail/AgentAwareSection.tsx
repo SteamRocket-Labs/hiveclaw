@@ -8,6 +8,7 @@ import { planApi } from '../../api/domains/plans';
 import { triggerApi } from '../../api/domains/triggers';
 import { autonomyApi } from '../../api/domains/autonomy';
 import { agentApi } from '../../api/domains/agents';
+import { assistantNameForDisplay } from '../assistant/assistantScope';
 import { listWorkflowDefinitions } from '../../api/domains/workflows';
 import { requestAppConfirm } from '../../components/AppDialogs';
 import { StructuredToolResultBody } from './StructuredToolResult';
@@ -519,7 +520,7 @@ export default function AgentAwareSection({
               >
                 {agents.map((agent: any) => (
                   <option key={agent.id} value={agent.id}>
-                    {agent.name || agent.id}
+                    {agent.name ? assistantNameForDisplay(agent.name, t('assistant.title', 'My Assistant')) : agent.id}
                   </option>
                 ))}
               </select>

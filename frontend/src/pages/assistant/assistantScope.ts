@@ -43,8 +43,8 @@ export function useSharedAssistantName(company?: string) {
   const { t } = useTranslation();
   const user = useAuthStore((state) => state.user);
   const viewerAssistantId = useAssistantAgentId(user, company);
-  return (name: string, agentId?: string | null) => assistantNameForSharedDisplay({
-    name, isAgent: true, authorAgentId: agentId, viewerAssistantId, t,
+  return (name: string, agentId?: string | null, ownerName?: string | null) => assistantNameForSharedDisplay({
+    name, isAgent: true, authorAgentId: agentId, viewerAssistantId, ownerName, t,
   });
 }
 

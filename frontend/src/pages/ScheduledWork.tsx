@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { agentApi } from '../api/domains/agents';
 import { triggerApi } from '../api/domains/triggers';
 import { useAuthStore } from '../stores';
-import { useAssistantTenant } from './assistant/assistantScope';
+import { assistantNameForDisplay, useAssistantTenant } from './assistant/assistantScope';
 import { triggerScheduleLabel } from './agent-detail/wakePolicyForm';
 import { SettingsIcon } from './my-settings/settingsIcons';
 import './my-settings/settingsPlace.css';
@@ -74,7 +74,7 @@ export default function ScheduledWork({ agentId, embedded = false }: ScheduledWo
       {tasks.isPending && <p className="v3-meta">{t('common.loading')}</p>}
       {tasks.data?.unavailable.map((agent) => (
         <p className="v3-banner error" role="alert" key={agent.id}>
-          {t('memberSettings.botFailed', { name: agent.name })}
+          {t('memberSettings.botFailed', { name: assistantNameForDisplay(agent.name, t('assistant.title', 'My Assistant')) })}
         </p>
       ))}
       {tasks.data?.items.length === 0 && tasks.data.unavailable.length === 0 && (
@@ -101,7 +101,7 @@ export default function ScheduledWork({ agentId, embedded = false }: ScheduledWo
                 <span className="v3-li-main">
                   <b>{task.display_title || task.name}</b>
                   <span>
-                    {task.agent.name} · {scheduleText}
+                    {assistantNameForDisplay(task.agent.name, t('assistant.title', 'My Assistant'))} · {scheduleText}
                   </span>
                   {isPaused && <span className="v3-meta">{t('memberSettings.stopped')}</span>}
                 </span>

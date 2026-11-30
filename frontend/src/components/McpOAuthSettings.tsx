@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { extensionsApi, type McpOAuthRegistration, type McpOAuthStatus } from '../api/domains/extensions';
 import { ApiError } from '../api/core';
+import { assistantNameForDisplay, assistantNameForSharedDisplay } from '../pages/assistant/assistantScope';
 import './McpOAuthSettings.css';
 
 export default function McpOAuthSettings({ serverId, personal = false, inline = false, disabled = false, onReviewed, onBusyChange }: { serverId: string; personal?: boolean; inline?: boolean; disabled?: boolean; onReviewed?: () => void; onBusyChange?: (busy: boolean) => void }) {
@@ -45,7 +46,13 @@ export default function McpOAuthSettings({ serverId, personal = false, inline = 
     {!inline && <p>{personal ? t('agent.mcpAccounts.personalScope') : t('agent.mcpOAuth.companyScope')}</p>}
     {!inline && status?.authorized_agents && (status.authorized_agents.length ? <details>
       <summary>{t('agent.mcpOAuth.authorizedAgents', { count: status.authorized_agents.length })}</summary>
-      <ul>{status.authorized_agents.map((agent) => <li key={agent.id}>{agent.name}</li>)}</ul>
+      <ul>{status.authorized_agents.map((agent) => (
+        <li key={agent.id}>
+          {personal
+            ? assistantNameForDisplay(agent.name, t('assistant.title', 'My Assistant'))
+            : assistantNameForSharedDisplay({ name: agent.name, isAgent: true, authorAgentId: agent.id, t })}
+        </li>
+      ))}</ul>
     </details> : <p>{t('agent.mcpOAuth.noAuthorizedAgents')}</p>)}
     {!inline && status && <p role="status">{t('agent.mcpOAuth.status', { status: t(`agent.mcpOAuth.states.${status.attempt?.outcome || status.auth_status}`, status.attempt?.outcome || status.auth_status) })}</p>}
     {error && <p role="alert">{error === 'load' ? t('agent.mcpOAuth.loadFailed') : error === 'encryption' ? t('agent.mcpOAuth.encryptionUnavailable') : error === 'registration' ? t('agent.mcpAccounts.registrationUnavailable') : t('agent.mcpOAuth.startFailed')}</p>}

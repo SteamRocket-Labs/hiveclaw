@@ -130,6 +130,8 @@ describe('cold start with a stored token', () => {
     await settle();
 
     expect(screen.getByText(zh.common.serverUnreachable)).toBeTruthy();
+    // v3 w4 round 2: the hint says the service is not answering, it no longer blames the network.
+    expect(screen.getByText(zh.common.serviceUnavailable)).toBeTruthy();
     expect(logout).not.toHaveBeenCalled();
     expect(localStorage.getItem('token')).toBe('stored-token');
   });
@@ -215,5 +217,108 @@ describe('cold start with a stored token', () => {
     expect(logout).not.toHaveBeenCalled();
     expect(localStorage.getItem('token')).toBe('stored-token');
     expect(screen.getByText(zh.common.serverUnreachable)).toBeTruthy();
+  });
+  it('keeps the login for a proxy saying 408 or 429, which says nothing about the login', async () => {
+    for (const status of [408, 429]) {
+      cleanup();
+      localStorage.setItem('token', 'stored-token');
+      localStorage.setItem('current_tenant_id', 'company-1');
+      useAuthStore.setState({ user: null, token: 'stored-token' });
+      logout.mockClear();
+      mocks.getMe.mockReset();
+      mocks.getMe.mockRejectedValue(new ApiError(status, 'slow down'));
+
+      await mount();
+      await settle();
+
+      expect(mocks.getMe, `status ${status}`).toHaveBeenCalledTimes(3);
+      expect(screen.getByText(zh.common.serverUnreachable), `status ${status}`).toBeTruthy();
+      expect(logout, `status ${status}`).not.toHaveBeenCalled();
+      expect(localStorage.getItem('token'), `status ${status}`).toBe('stored-token');
+    }
+  });
+
+  it('logs out when 重试 finds the server now answers 401', async () => {
+    mocks.getMe.mockRejectedValue(networkError());
+    await mount();
+    await settle();
+    expect(screen.getByText(zh.common.serverUnreachable)).toBeTruthy();
+    expect(logout).not.toHaveBeenCalled();
+
+    mocks.getMe.mockReset();
+    mocks.getMe.mockRejectedValue(new ApiError(401, 'Session expired'));
+    fireEvent.click(screen.getByRole('button', { name: zh.common.retry }));
+    await settle();
+
+    expect(mocks.getMe).toHaveBeenCalledTimes(1);
+    expect(logout).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem('token')).toBeNull();
+    expect(screen.getByText('login-page')).toBeTruthy();
+    expect(screen.queryByText(zh.common.serverUnreachable)).toBeNull();
+  });
+});
+
+describe('the way out of the unreachable page', () => {
+  it('offers 退出登录 while the server keeps answering 503, and pressing it clears the login and shows the login form', async () => {
+    // e.g. the security-audit write fails for a platform admin with a cross-company selection:
+    // every reload hits the same 503, so 重试 alone never ends.
+    mocks.getMe.mockRejectedValue(new ApiError(503, 'Security audit unavailable'));
+
+    await mount();
+    await settle();
+
+    expect(screen.getByText(zh.common.serverUnreachable)).toBeTruthy();
+    expect(screen.getByRole('button', { name: zh.common.retry })).toBeTruthy();
+    expect(logout).not.toHaveBeenCalled();
+    expect(localStorage.getItem('token')).toBe('stored-token');
+
+    fireEvent.click(screen.getByRole('button', { name: zh.nav.logout }));
+    await settle();
+
+    expect(zh.nav.logout).toBe('退出登录');
+    expect(logout).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem('token')).toBeNull();
+    expect(localStorage.getItem('current_tenant_id')).toBeNull();
+    expect(useAuthStore.getState().token).toBeNull();
+    expect(screen.getByText('login-page')).toBeTruthy();
+    expect(screen.queryByText(zh.common.serverUnreachable)).toBeNull();
+    expect(screen.queryByTestId('app-shell')).toBeNull();
+  });
+});
+
+describe('only getMe\'s own failure is classified', () => {
+  it('logs out, without a retry loop, when the server answers with no user at all (204)', async () => {
+    mocks.getMe.mockResolvedValue(undefined);
+
+    await mount();
+    await settle();
+
+    expect(mocks.getMe).toHaveBeenCalledTimes(1);
+    expect(logout).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('login-page')).toBeTruthy();
+    expect(screen.queryByText(zh.common.serverUnreachable)).toBeNull();
+    expect(screen.queryByTestId('app-shell')).toBeNull();
+  });
+
+  it('logs out, without a retry loop, when storage refuses to write the company', async () => {
+    const realSetItem = Storage.prototype.setItem;
+    const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
+      if (key === 'current_tenant_id') throw new DOMException('storage is full', 'QuotaExceededError');
+      return realSetItem.call(this, key, value);
+    });
+    try {
+      mocks.getMe.mockResolvedValue(member);
+
+      await mount();
+      await settle();
+
+      expect(mocks.getMe).toHaveBeenCalledTimes(1);
+      expect(logout).toHaveBeenCalledTimes(1);
+      expect(screen.getByText('login-page')).toBeTruthy();
+      expect(screen.queryByText(zh.common.serverUnreachable)).toBeNull();
+      expect(screen.queryByTestId('app-shell')).toBeNull();
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

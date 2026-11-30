@@ -5395,7 +5395,6 @@
     "networkFailed": "Could not connect. Check your network and try again.",
     "requestFailed": "The operation could not be completed. Please try again later.",
     "serverUnreachable": "Cannot reach the server",
-    "serverUnreachableHint": "Check your network and try again in a moment.",
     "create": "Create",
     "save": "Save",
     "saving": "Saving…",

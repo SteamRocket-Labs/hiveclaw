@@ -510,9 +510,13 @@ def write_workspace_file(workspace: Path, path: str, content: bytes, *, observat
 
 
 def is_t0_segment_markdown(path: str) -> bool:
-    parts = PurePosixPath(path).parts
+    # Decide on the spelling every other check resolves, so a path that reads the file reads it after quarantine.
+    try:
+        parts = PurePosixPath(normalize_workspace_resource_path(path)).parts
+    except ValueError:
+        return False
     return (len(parts) == 7 and parts[:3] == ("memory", "t0", "sessions") and parts[4] == "segments"
-            and parts[-1] == "source.md" and ".." not in parts)
+            and parts[-1] == "source.md")
 
 
 def workspace_read_backing_path(target: Path, path: str) -> Path:
@@ -541,7 +545,7 @@ def open_readable_workspace_file(workspace: Path, path: str):
             raise
 
     try:
-        data = read_t0_segment_markdown(workspace / path, open_file=open_segment_file)
+        data = read_t0_segment_markdown(workspace / normalize_workspace_resource_path(path), open_file=open_segment_file)
     except (T0LedgerIntegrityError, OSError) as exc:
         raise WorkspaceAuthorityError("workspace_storage_unavailable", "The session evidence is unavailable.") from exc
     with io.BytesIO(data) as projection:
@@ -560,8 +564,10 @@ def snapshot_workspace_file(
         snapshot_path = Path(snapshot_dir.name) / Path(path).name
         digest = hashlib.sha256()
         with open_readable_workspace_file(workspace, path) as source, snapshot_path.open("xb") as snapshot:
-            source_info = (workspace_read_backing_path(workspace / path, path).stat() if isinstance(source, io.BytesIO)
-                           else os.fstat(source.fileno()))
+            source_info = (
+                workspace_read_backing_path(workspace / normalize_workspace_resource_path(path), path).stat()
+                if isinstance(source, io.BytesIO) else os.fstat(source.fileno())
+            )
             while chunk := source.read(64 * 1024):
                 digest.update(chunk)
                 snapshot.write(chunk)

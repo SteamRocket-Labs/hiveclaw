@@ -412,11 +412,11 @@ describe('PersonalKnowledge document detail robustness (mounted)', () => {
     api.myPersonalDocumentRevisions.mockResolvedValue({ revisions: [] });
     renderPage();
 
-    // v3: My files rows show singular/plural plain units ("1 part", never "1 parts" or "segment");
-    // opening the item detail renders plain-language sensitivity ("Internal", never raw "internal").
+    // v3 w2: item 6 removes internal chunk/segment counts (1 段落 / 1 part) from My files rows;
+    // opening the item detail still renders plain-language sensitivity ("Internal", never raw "internal").
     await waitFor(() => {
       const sub = document.querySelector('.v3-lib-row-sub');
-      expect(sub?.textContent).toContain('1 part');
+      expect(sub?.textContent).toContain('Your note');
       expect(sub?.textContent).not.toContain('1 parts');
       expect(sub?.textContent).not.toContain('segment');
     });
@@ -427,5 +427,33 @@ describe('PersonalKnowledge document detail robustness (mounted)', () => {
       expect(eyebrow?.textContent).toContain('Internal');
       expect(eyebrow?.textContent).not.toContain('· internal');
     });
+  });
+});
+
+describe('Company knowledge empty state (mounted, v3 w2 repair minor 1)', () => {
+  it('does not claim a search ran while the member has only typed, then names the search once it was submitted', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    vi.mocked(companyKnowledgeApi.searchLibrary).mockResolvedValue({ documents: [] } as never);
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/knowledge?tab=company']}>
+          <PersonalKnowledge />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Search' }));
+    const box = screen.getByPlaceholderText('Search company policies, playbooks, and guides…') as HTMLInputElement;
+    fireEvent.change(box, { target: { value: 'refund policy' } });
+
+    // Typed but not submitted: results still come from the plain library list, so the empty state must not mention a search.
+    expect(await screen.findByText('No Company Knowledge is available to your account')).toBeTruthy();
+    expect(screen.queryByText('No matching company knowledge')).toBeNull();
+    expect(document.body.textContent).not.toContain('refund policy');
+
+    // Submitted: now the empty state is about that search.
+    fireEvent.submit(screen.getByRole('search', { name: 'Search Personal Knowledge' }));
+    expect(await screen.findByText('No matching company knowledge')).toBeTruthy();
+    expect(document.body.textContent).toContain('refund policy');
   });
 });

@@ -2,6 +2,8 @@ export type ChatTransportPhase = 'initializing' | 'connected' | 'reconnecting' |
 
 export const CHAT_TRANSPORT_DEGRADED_AFTER_ATTEMPTS = 5;
 export const CHAT_TRANSPORT_MAX_RECONNECT_DELAY_MS = 60_000;
+// v3 w2: a first connection that is not ready by then stops being a quiet "initializing" (banner and polling take over).
+export const CHAT_TRANSPORT_READY_TIMEOUT_MS = 10_000;
 const SESSION_SOCKET_AUTH_CLOSE_CODES = new Set([4002, 4003, 4401, 4403]);
 
 export function isSessionSocketAuthClose(code: number): boolean {

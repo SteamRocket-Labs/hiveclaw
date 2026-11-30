@@ -7,6 +7,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import en from '../../i18n/en.json';
 import zh from '../../i18n/zh.json';
 import { translateFromCatalog } from '../../test/i18nMock';
+import { saveShowProcessDetail } from '../../utils/processDetailPreference';
 import AgentChatSection from './AgentChatSection';
 import RunDisclosureBlock from './RunDisclosureBlock';
 import { buildRunTimelineFromMessages } from './chatDisclosureReducer';
@@ -23,9 +24,10 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({
   i18n: { language: locale.language },
 }) }));
 vi.mock('./ToolAccounts', () => ({ default: () => null }));
-afterEach(() => { cleanup(); vi.restoreAllMocks(); locale.language = 'zh'; });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); locale.language = 'zh'; saveShowProcessDetail(false); });
 
 it('removes the optimistic run, clock, header, panel state and stop after a failed send', () => {
+  saveShowProcessDetail(true); // v3 w2: a member's rail mounts only with 显示详细过程 on
   const ref = React.createRef<any>();
   const noop = vi.fn();
   const session = { id: 'work', user_id: 'member', title: '测试对话' };

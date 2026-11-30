@@ -80,7 +80,9 @@ it.each([
       fireEvent.click(toggle);
     }
   }
-  expect(container.querySelector('p')?.textContent).toBe(`运行命令。${status}`);
+  // v3 w2: a command that really succeeded is the grouped row "跑了 1 条命令" with no 成功; failed and
+  // unconfirmed commands keep their own row and sentence.
+  expect(container.querySelector('p')?.textContent).toBe(status === '成功' ? '跑了 1 条命令' : `运行命令。${status}`);
   expect(container.textContent).not.toContain(stdout);
   expect(container.textContent).not.toMatch(/PRIVATE_|wc -l|exit_code|timed_out/);
   expect(JSON.stringify(messages)).toBe(before);

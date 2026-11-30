@@ -21,9 +21,7 @@ export function SessionTransportStatus({
 }: SessionTransportStatusProps) {
   const { t } = useTranslation();
 
-  const message = phase === 'initializing'
-    ? t('agent.chat.transport.initializing', 'Loading durable session history...')
-    : phase === 'offline'
+  const message = phase === 'offline'
     ? t(
         'agent.chat.transport.offline',
         'You are offline. The task is still running in the background and durable history will catch up automatically when the network returns.',
@@ -44,7 +42,9 @@ export function SessionTransportStatus({
   return (
     <>
       <RuntimeBudgetNotice runtimeBudget={runtimeBudget} />
-      {phase === 'connected' ? null : (
+      {/* v3 w2: 'initializing' is the first live connection, not the conversation loading: the thread shows its own loading
+          state until the messages are there, so a second "loading" line here stayed on screen after they had loaded (run 50). */}
+      {phase === 'connected' || phase === 'initializing' ? null : (
         <div
           role="status"
           aria-live="polite"

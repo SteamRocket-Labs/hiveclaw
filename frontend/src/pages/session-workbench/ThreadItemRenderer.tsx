@@ -381,6 +381,11 @@ export function ThreadItemRenderer({
       >{JSON.stringify(approvalArguments, null, 2)}</pre>}
     </>
   );
+  // What goes out, quoted on the waiting card itself (design .ask-preview): the approval's own `content` row, the text of a
+  // plaza post or comment, the same row the fold lists, never chat text. An email's or a message's recipients and text stay
+  // behind the fold (B2 r3). A glance, not the full text: blank lines go, or the clamp can end on an empty line with only its ellipsis.
+  const quoted = item.item_type === 'approval_request' ? details.find((detail) => detail.label === 'content')?.value : undefined;
+  const preview = typeof quoted === 'string' ? quoted.trim().replace(/\n\s*\n+/g, '\n') : '';
   const detailBody = details.length > 0 && (
     <dl className="thread-item-details">
       {details.map((detail) => (
@@ -452,6 +457,9 @@ export function ThreadItemRenderer({
         ) : null}
       </header>
       {visibleContent && <div className="thread-item-content">{visibleContent}</div>}
+      {approvalActions && preview && <blockquote className="thread-item-preview" data-testid="approval-preview">
+        <p className="thread-item-preview-text">{preview}</p>
+      </blockquote>}
       {(detailBody || argumentsBody) && (shouldCollapse(item) ? (
         <details className="thread-item-disclosure">
           <summary>

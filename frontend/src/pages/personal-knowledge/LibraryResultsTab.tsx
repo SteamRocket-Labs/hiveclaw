@@ -17,6 +17,7 @@ import {
 } from '../../api/domains/knowledge';
 import MarkdownRenderer from '../../components/MarkdownRenderer';
 import Avatar from '../../components/ui/Avatar';
+import Select from '../../components/ui/Select';
 import Tabs, { type TabItem } from '../../components/ui/Tabs';
 import type { Agent } from '../../types';
 import { assistantNameForDisplay } from '../assistant/assistantScope';
@@ -241,6 +242,9 @@ function DeliverablePreviewDrawer({
   );
 }
 
+/** 全部 plus four colleagues is what the prototype shows as chips; more than that becomes one select. */
+const MAX_FILTER_CHIPS = 5;
+
 export default function LibraryResultsTab({
   agents,
   deliverables,
@@ -390,14 +394,24 @@ export default function LibraryResultsTab({
         </div>
       )}
 
-      {tabItems.length > 1 && (
+      {tabItems.length > 1 && (tabItems.length <= MAX_FILTER_CHIPS ? (
         <Tabs
           items={tabItems}
           value={selectedAgentId}
           onChange={setSelectedAgentId}
           aria-label={t('v3Library.results.filterLabel', 'Filter by colleague')}
         />
-      )}
+      ) : (
+        // v3 w2: past a handful of colleagues the chips wrapped into a block that pushed the files off the first screen.
+        <Select
+          className="v3-lib-filter"
+          value={selectedAgentId}
+          onChange={(event) => setSelectedAgentId(event.target.value)}
+          aria-label={t('v3Library.results.filterLabel', 'Filter by colleague')}
+        >
+          {tabItems.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+        </Select>
+      ))}
 
       <div className="v3-lib-list">
         {isLoading ? (

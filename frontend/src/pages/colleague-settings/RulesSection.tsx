@@ -3,7 +3,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { agentApi, type AgentPermissions } from '../../api/domains/agents';
 import { autonomyApi, type OwnerActionId, type OwnerActionZone } from '../../api/domains/autonomy';
-import { governanceApi } from '../../api/domains/governance';
 import { memoryApi } from '../../api/domains/memory';
 import Modal from '../../components/ui/Modal';
 import { useAuthStore } from '../../stores';
@@ -34,7 +33,6 @@ export default function RulesSection({
   const queryClient = useQueryClient();
   const user = useAuthStore((state) => state.user);
   const tenant = useAssistantTenant(user?.tenant_id || null);
-  const isAdmin = user?.role === 'org_admin' || user?.role === 'platform_admin';
 
   const [deletingMemoryId, setDeletingMemoryId] = useState<string | null>(null);
   const [confirmDeleteMemory, setConfirmDeleteMemory] = useState<{ id: string; content: string } | null>(null);
@@ -67,10 +65,10 @@ export default function RulesSection({
     enabled: Boolean(agent.id),
   });
 
-  const guardPolicyQuery = useQuery({
-    queryKey: ['guard-policy-readonly', tenant],
-    queryFn: () => governanceApi.getGuardPolicy(),
-    enabled: isAdmin && Boolean(tenant),
+  const companyRulesQuery = useQuery({
+    queryKey: ['colleague-company-rules', agent.id],
+    queryFn: () => agentApi.getCompanyRules(agent.id),
+    enabled: Boolean(agent.id),
     retry: false,
   });
 
@@ -86,23 +84,12 @@ export default function RulesSection({
     [approvalsQuery.data],
   );
 
-  const guardRules = useMemo(() => {
-    if (!guardPolicyQuery.data) return [];
-    const zoneRules = guardPolicyQuery.data.zone_guard?.tool_rules ?? [];
-    const egressRules = guardPolicyQuery.data.egress_guard?.tool_rules ?? [];
-    return [...egressRules, ...zoneRules].filter((rule) => rule && (rule.reason || rule.rule_id || rule.tools?.length));
-  }, [guardPolicyQuery.data]);
+  const companyRules = companyRulesQuery.data ?? [];
 
   const zoneLabel = (zone?: OwnerActionZone) => {
     if (zone === 'full_authority') return t('v3Settings.colleague.rules.zoneDirect', 'Do directly');
     if (zone === 'never_do') return t('v3Settings.colleague.rules.zoneNever', 'Never do');
     return t('v3Settings.colleague.rules.zoneAsk', 'Ask every time');
-  };
-
-  const guardDecisionLabel = (decision?: string) => {
-    if (decision === 'deny') return t('v3Settings.colleague.rules.guardDecisionDeny', 'Automatic check · Blocks and explains');
-    if (decision === 'require_approval') return t('v3Settings.colleague.rules.guardDecisionApproval', 'Automatic check · Requires confirmation');
-    return t('v3Settings.colleague.rules.guardDecisionAllow', 'Automatic check · Allowed');
   };
 
   const handleDeleteMemory = async (memoryId: string) => {
@@ -316,22 +303,32 @@ export default function RulesSection({
         )}
       </section>
 
-      {/* 公司规定（只读，仅在有返回规则时显示） */}
-      {guardRules.length > 0 && (
-        <section className="v3-sec">
-          <div className="v3-sec-head">
-            <h3>{t('v3Settings.colleague.rules.companyRulesTitle', 'Company rules')}</h3>
-            <p>{t('v3Settings.colleague.rules.companyRulesDesc', 'Set by admins in Company Console › Rules. Cannot be bypassed in chat.')}</p>
-          </div>
-          <div className="v3-list">
-            {guardRules.map((rule, idx) => (
-              <div className="v3-li" key={rule.rule_id || `guard-${idx}`}>
+      {/* 公司规定（只读）：每位能用这位同事的人都看得到 */}
+      <section className="v3-sec" data-testid="colleague-company-rules">
+        <div className="v3-sec-head">
+          <h3>{t('v3Settings.colleague.rules.companyRulesTitle', 'Company rules')}</h3>
+          <p>{t('v3Settings.colleague.rules.companyRulesDesc', 'Set by admins in Company Console › Rules. Cannot be bypassed in chat.')}</p>
+        </div>
+        <div className="v3-list">
+          {companyRulesQuery.isLoading ? (
+            <p className="v3-li-empty">{t('common.loading', 'Loading...')}</p>
+          ) : companyRulesQuery.isError ? (
+            <p className="v3-li-empty" role="alert">
+              {t('v3Settings.colleague.rules.companyRulesLoadFailed', 'Could not load company rules. Try again later.')}
+            </p>
+          ) : companyRules.length === 0 ? (
+            <p className="v3-li-empty">
+              {t('v3Settings.colleague.rules.companyRulesEmpty', 'No company rules apply to this colleague.')}
+            </p>
+          ) : (
+            companyRules.map((rule, idx) => (
+              <div className="v3-li" key={`${idx}-${rule.name}`}>
                 <span className="v3-li-ic" aria-hidden="true">
                   <SettingsIcon name="shield" />
                 </span>
                 <span className="v3-li-main">
-                  <b>{rule.reason || rule.tools?.join(', ') || rule.rule_id}</b>
-                  <span>{guardDecisionLabel(rule.decision)}</span>
+                  <b>{rule.name}</b>
+                  <span>{rule.description}</span>
                 </span>
                 <span className="v3-li-end">
                   <span className="v3-lock">
@@ -340,10 +337,11 @@ export default function RulesSection({
                   </span>
                 </span>
               </div>
-            ))}
-          </div>
-        </section>
-      )}
+            ))
+          )}
+        </div>
+      </section>
+
 
       {/* 谁能用 */}
       <section className="v3-sec">

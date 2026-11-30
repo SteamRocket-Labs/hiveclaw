@@ -1,7 +1,8 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { IconCheck } from '@tabler/icons-react';
 
 import { hrCreationApi, type HrCreationDraft } from '../../api/domains/hrCreation';
 import { agentApi } from '../../api/domains/agents';
@@ -12,6 +13,7 @@ import Avatar, { avatarToneIndex } from '../../components/ui/Avatar';
 import './HrBlueprintPreviewCard.css';
 import { blueprintStatusLabel } from './hrCreationStatus';
 import { buildNewSessionDraftNavigation } from './newSessionNavigation';
+import { agentDuty } from '../../utils/agentDuty';
 
 interface HrBlueprintPreviewCardProps {
   agentId?: string;
@@ -48,6 +50,17 @@ function PreviewList({ label, items }: { label: string; items: unknown[] }) {
 }
 
 type Translate = (key: string, fallback: string) => string;
+
+/** The state pill (§6): waiting for the member is honey, the only colour; a colleague that joined reads in ink with a
+ * small check, never a colour. */
+function StatusPill({ tone, children }: { tone?: 'joined' | 'waiting'; children: React.ReactNode }) {
+  return (
+    <span className={`hr-blueprint-status${tone ? ` is-${tone}` : ''}`}>
+      {tone === 'joined' && <IconCheck size={13} stroke={2.2} aria-hidden="true" />}
+      {children}
+    </span>
+  );
+}
 
 function creationActionError(error: unknown, t: Translate): string {
   const detail = error instanceof ApiError ? error.data : error;
@@ -165,6 +178,12 @@ export function HrBlueprintPreviewCard({ agentId, preview, onSendMessage }: HrBl
     || canonicalPreview.willInstall.length > 0
     || canonicalPreview.deferredCapabilities.length > 0
     || canonicalPreview.knowledgeDebt.length > 0;
+  // The first-task chip is hidden when the member gave an explicit first task, so it only counts as content otherwise.
+  const showAutostart = canonicalPreview.firstTaskAutostart !== null && !canonicalPreview.explicitFirstTask;
+  const showFacts = Boolean(scopeLabel) || showAutostart;
+  const foldHasContent = showFacts
+    || canonicalPreview.primaryUsers.length > 0 || canonicalPreview.coreOutputs.length > 0
+    || Boolean(canonicalPreview.boundaries) || hasConfigurationDetails;
   const firstTask = draft?.provisioning?.first_task as { status?: string; session_id?: string; error?: string; message?: string } | undefined;
   const statusAction = draft ? hrCreationActionForStatus(status) : 'none';
   const durableAction = draft?.recovery?.can_retry ? 'retry'
@@ -259,17 +278,21 @@ export function HrBlueprintPreviewCard({ agentId, preview, onSendMessage }: HrBl
   const canRevise = canReviseOrReject && canonicalPreview.authorizationMode !== 'policy_direct';
   const canCancel = canLoad && ['confirmed', 'creating', 'provisioning'].includes(status);
   const openEmployee = createdAgentId && durableAction !== 'retry';
+  const joined = status === 'completed' && !stopped;
+  const pillTone = joined ? 'joined' : status === 'awaiting_confirmation' && !stopped ? 'waiting' : undefined;
   // The created colleague's own id keeps the tone it will wear in the sidebar; before that the draft id does.
   const identityId = createdAgentId || preview.blueprintId || canonicalPreview.name || 'new';
+  // The preview's mission is the whole generated role description; the card shows its one-line duty.
+  const duty = agentDuty({ name: canonicalPreview.name, role_description: canonicalPreview.mission });
 
   if (canonicalPreview.authorizationMode === 'policy_direct' && status && status !== 'awaiting_confirmation') {
     const conversation = createdAgentId ? buildNewSessionDraftNavigation(createdAgentId) : null;
-    return <article className={`hr-blueprint-card v3c-idc tone-${avatarToneIndex(identityId)}`}>
+    return <article className={`hr-blueprint-card v3c-idc tone-${avatarToneIndex(identityId)}${joined ? ' is-joined' : ''}`}>
       <div className="v3c-idc-band" aria-hidden="true" />
       <header><Avatar id={identityId} name={canonicalPreview.name || '?'} size="lg" className="v3c-idc-av" /><div><h3>{canonicalPreview.name}</h3></div>
-        <span className="hr-blueprint-status">{stopped ? t('agent.chat.toolResults.createdBotStopped', 'Stopped') : statusLabel}</span>
+        <StatusPill tone={pillTone}>{stopped ? t('agent.chat.toolResults.createdBotStopped', 'Stopped') : statusLabel}</StatusPill>
       </header>
-      {canonicalPreview.mission && <p className="hr-blueprint-mission">{canonicalPreview.mission}</p>}
+      {duty && <p className="hr-blueprint-mission">{duty}</p>}
       {status === 'rejected' && <p>{t('agent.chat.toolResults.creationRejected', 'No digital employee was created. What would you like to change?')}</p>}
       {actionError && <p role="alert">{actionError}</p>}
       {status === 'failed' && <p role="alert">{companyFailure || t('agent.chat.toolResults.creationFailed', 'Creation failed. Please retry.')}</p>}
@@ -288,7 +311,7 @@ export function HrBlueprintPreviewCard({ agentId, preview, onSendMessage }: HrBl
   }
 
   return (
-    <article className={`hr-blueprint-card v3c-idc tone-${avatarToneIndex(identityId)}`}>
+    <article className={`hr-blueprint-card v3c-idc tone-${avatarToneIndex(identityId)}${joined ? ' is-joined' : ''}`}>
       <div className="v3c-idc-band" aria-hidden="true" />
       <header>
         <Avatar id={identityId} name={canonicalPreview.name || '?'} size="lg" className="v3c-idc-av" />
@@ -298,53 +321,61 @@ export function HrBlueprintPreviewCard({ agentId, preview, onSendMessage }: HrBl
             : t('agent.chat.toolResults.blueprintPreviewTitle', 'Agent Blueprint Preview')}</span>
           <h3>{canonicalPreview.name || t('agent.chat.toolResults.unnamedAgent', 'Unnamed digital employee')}</h3>
         </div>
-        <span className="hr-blueprint-status">{statusLabel}</span>
+        <StatusPill tone={pillTone}>{statusLabel}</StatusPill>
       </header>
 
-      {canonicalPreview.mission && <p className="hr-blueprint-mission">{canonicalPreview.mission}</p>}
+      {duty && <p className="hr-blueprint-mission">{duty}</p>}
       {canonicalPreview.explicitFirstTask && (
         <section className="hr-blueprint-boundaries">
           <h4>{t('agent.chat.toolResults.explicitFirstTask', 'Your first task')}</h4>
           <p>{canonicalPreview.explicitFirstTask}</p>
         </section>
       )}
-      <div className="hr-blueprint-facts">
-        {/* v3: the permission scope is who may use the colleague, so the label says that. The risk class is
-            only the label the drafting model declared (its one effect is that boundaries become required),
-            so there is nothing true to tell the member about it and the row is gone. */}
-        {/* "First thing" is the first mission (below, as in the design); this chip is only whether work starts on its own. */}
-        {scopeLabel && <span>{t('v3Cards.hire.fieldWho', 'Who can use it')}: {scopeLabel}</span>}
-        {canonicalPreview.firstTaskAutostart !== null && !canonicalPreview.explicitFirstTask && (
-          <span>
-            {t('v3Cards.hire.fieldAfter', 'Once it joins')}:{' '}
-            {canonicalPreview.firstTaskAutostart
-              ? t('v3Cards.hire.firstStarts', 'starts as soon as it joins')
-              : t('v3Cards.hire.firstWaits', 'nothing yet, it waits for you')}
-          </span>
-        )}
-      </div>
-      <PreviewList label={t('v3Cards.hire.fieldFor', 'Helps')} items={canonicalPreview.primaryUsers} />
-      <PreviewList label={t('v3Cards.hire.fieldDelivers', 'Hands in')} items={canonicalPreview.coreOutputs} />
       {canonicalPreview.firstMission && !canonicalPreview.explicitFirstTask && canonicalPreview.authorizationMode !== 'policy_direct' && (
         <section className="hr-blueprint-boundaries">
           <h4>{t('v3Cards.hire.fieldFirst', 'First thing')}</h4>
           <p>{canonicalPreview.firstMission}</p>
         </section>
       )}
-      {canonicalPreview.boundaries && (
-        <section className="hr-blueprint-boundaries">
-          <h4>{t('agent.chat.toolResults.boundaries', 'Boundaries')}</h4>
-          <p>{canonicalPreview.boundaries}</p>
-        </section>
-      )}
-      {hasConfigurationDetails && (
-        <details className="hr-blueprint-technical-details">
-          <summary>{t('agent.chat.toolResults.configurationDetails', 'Configuration')}</summary>
+      {/* The long sections wait behind one fold so the name, the duty and the buttons fit a phone screen together. */}
+      {foldHasContent && (
+        <details className="hr-blueprint-more">
+          <summary>{t('v3Cards.hire.fullSetup', 'Full setup')}</summary>
           <div>
-            <PreviewList label={t('agent.chat.toolResults.readyNow', 'Included capabilities')} items={canonicalPreview.readyNow} />
-            <PreviewList label={t('agent.chat.toolResults.willInstall', 'Added during setup')} items={canonicalPreview.willInstall} />
-            <PreviewList label={t('agent.chat.toolResults.deferredCapabilities', 'Not enabled')} items={canonicalPreview.deferredCapabilities} />
-            <PreviewList label={t('agent.chat.toolResults.knowledgeDebt', 'Information still missing')} items={canonicalPreview.knowledgeDebt} />
+            {showFacts && <div className="hr-blueprint-facts">
+              {/* v3: the permission scope is who may use the colleague, so the label says that. The risk class is
+                  only the label the drafting model declared (its one effect is that boundaries become required),
+                  so there is nothing true to tell the member about it and the row is gone. */}
+              {/* "First thing" is the first mission (above the fold, as in the design); this chip is only whether work starts on its own. */}
+              {scopeLabel && <span>{t('v3Cards.hire.fieldWho', 'Who can use it')}: {scopeLabel}</span>}
+              {showAutostart && (
+                <span>
+                  {t('v3Cards.hire.fieldAfter', 'Once it joins')}:{' '}
+                  {canonicalPreview.firstTaskAutostart
+                    ? t('v3Cards.hire.firstStarts', 'starts as soon as it joins')
+                    : t('v3Cards.hire.firstWaits', 'nothing yet, it waits for you')}
+                </span>
+              )}
+            </div>}
+            <PreviewList label={t('v3Cards.hire.fieldFor', 'Helps')} items={canonicalPreview.primaryUsers} />
+            <PreviewList label={t('v3Cards.hire.fieldDelivers', 'Hands in')} items={canonicalPreview.coreOutputs} />
+            {canonicalPreview.boundaries && (
+              <section className="hr-blueprint-boundaries">
+                <h4>{t('agent.chat.toolResults.boundaries', 'Boundaries')}</h4>
+                <p>{canonicalPreview.boundaries}</p>
+              </section>
+            )}
+            {hasConfigurationDetails && (
+              <details className="hr-blueprint-technical-details">
+                <summary>{t('agent.chat.toolResults.configurationDetails', 'Configuration')}</summary>
+                <div>
+                  <PreviewList label={t('agent.chat.toolResults.readyNow', 'Included capabilities')} items={canonicalPreview.readyNow} />
+                  <PreviewList label={t('agent.chat.toolResults.willInstall', 'Added during setup')} items={canonicalPreview.willInstall} />
+                  <PreviewList label={t('agent.chat.toolResults.deferredCapabilities', 'Not enabled')} items={canonicalPreview.deferredCapabilities} />
+                  <PreviewList label={t('agent.chat.toolResults.knowledgeDebt', 'Information still missing')} items={canonicalPreview.knowledgeDebt} />
+                </div>
+              </details>
+            )}
           </div>
         </details>
       )}

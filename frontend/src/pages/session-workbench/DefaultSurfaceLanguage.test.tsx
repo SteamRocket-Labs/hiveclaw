@@ -589,7 +589,8 @@ describe('default screen language (B2)', () => {
     const markup = renderToStaticMarkup(<RunDisclosureBlock timeline={timeline} />);
     const text = visibleSurface(markup);
     // The localized action and its state stay on the default layer…
-    expect(text).toContain('读取');
+    // v3 w2: the finished read is the grouped past-tense row "看了 <file>".
+    expect(text).toContain('看了 sales.csv');
     expect(text).toContain('运行命令');
     expect(text).toContain('失败');
     // …while the command line, its arguments and its output wait behind the

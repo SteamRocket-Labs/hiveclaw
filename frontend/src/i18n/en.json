@@ -2418,7 +2418,15 @@
       "uninstallConfirm": "Remove skills/{{folder}} from this agent only. Registry and other agents are unchanged. Reimport to install it again.",
       "uninstalled": "Workspace skill uninstalled.",
       "importDesc": "Select a preset skill to import into this agent. All skill files will be copied to the agent's skills folder.",
-      "importPreset": "Import from Presets"
+      "importPreset": "Import from Presets",
+      "importFromUrl": "Import from URL",
+      "browseClawhub": "Browse ClawHub",
+      "formatNote": "Skill Format:",
+      "presetEmpty": "No preset skills available",
+      "presetDefault": "Default",
+      "importAction": "Import",
+      "importedToast": "Imported \"{{name}}\" ({{count}} files)",
+      "importFailedToast": "Import failed: {{message}}"
     },
     "toolMgmt": {
       "title": "Available Actions",
@@ -2822,6 +2830,8 @@
         "previewFailed": "Preview failed",
         "openCurrentFile": "Open current file",
         "continueLabel": "Continue with this file",
+        "continueEdit": "Keep editing",
+        "continueCollapse": "Collapse",
         "continueSaved": "Uses the saved workspace file in this work. The delivery preview stays unchanged.",
         "saveBeforeContinue": "Save or resolve your current edits before continuing with the saved file.",
         "continueRecorded": "Your input is recorded. Follow progress in this work.",
@@ -3045,7 +3055,6 @@
         "current": "Current",
         "next": "Next",
         "todos": "todos",
-        "loading": "Loading work state...",
         "loadFailed": "Work ledger is not available yet.",
         "todoTitle": "Todo",
         "openSuffix": "open",
@@ -3075,6 +3084,7 @@
         "failed": "Failed to run command",
         "compactSucceeded": "Context compacted.",
         "compactInProgress": "Context is being compacted. Continue when it finishes.",
+        "skillGenericDescription": "Use the \"{{name}}\" skill for this request.",
         "description": {
           "plan": "Plan before starting work.",
           "resume": "Continue a previous conversation.",
@@ -3592,6 +3602,20 @@
         "manageAccessDesc": "Full access including settings, personality, and connections"
       },
       "actionPolicy": {
+        "actions": {
+          "externalEffect": {
+            "description": "Messages, posts, deployments, purchases, and other actions visible outside this employee.",
+            "title": "External actions"
+          },
+          "localRead": {
+            "description": "Read, search, inspect, and summarize authorized internal information.",
+            "title": "Internal read-only work"
+          },
+          "localWrite": {
+            "description": "Create or update files and other authorized internal working state.",
+            "title": "Internal changes"
+          }
+        },
         "description": "Choose what this employee can do directly, what needs your approval, and what is always prohibited.",
         "invalid": "The saved policy needs repair. Effectful actions remain blocked until a manager saves a valid policy.",
         "loadError": "Action boundaries could not be loaded.",
@@ -3605,7 +3629,12 @@
         "saved": "Policy saved",
         "saveError": "Failed to save action policy. Refresh and try again.",
         "saving": "Saving...",
-        "title": "Action boundaries"
+        "title": "Action boundaries",
+        "zones": {
+          "confirmFirst": "Ask first",
+          "fullAuthority": "Do directly",
+          "neverDo": "Never do"
+        }
       },
       "executionMode": {
         "coordinator": "Coordinator",
@@ -3720,13 +3749,15 @@
         "expired": "Auth expired",
         "failed": "Failed",
         "error": "Error",
-        "disabled": "Disabled"
+        "disabled": "Disabled",
+        "other": "Other status"
       },
       "authStatus": {
-        "none": "none",
-        "configured": "configured",
-        "expired": "expired",
-        "error": "error"
+        "none": "No separate sign-in needed",
+        "configured": "Signed in",
+        "expired": "Sign-in expired",
+        "error": "Sign-in failed",
+        "other": "Other sign-in state"
       },
       "metadataApproved": "Metadata approved",
       "metadataReviewRequired": "Metadata review required"
@@ -4311,8 +4342,34 @@
       "marketplaceSourceType": "Marketplace source type",
       "marketplaceSourceTypeManual": "Manual",
       "marketplaceSourceTypeGithub": "GitHub manifest",
-      "marketplaceSourceTypeCc": "CC marketplace",
-      "marketplaceSourceTypeCodex": "Codex marketplace",
+      "marketplaceSourceTypeCc": "Claude Code extension directory",
+      "marketplaceSourceTypeCodex": "Codex extension directory",
+      "sourceTypeOther": "External source",
+      "statusLabels": {
+        "enabled": "Enabled",
+        "disabled": "Disabled",
+        "available": "Ready to submit",
+        "review_required": "Pending review",
+        "missing": "No longer in the source",
+        "other": "Other status"
+      },
+      "syncLabels": {
+        "never_synced": "Not synced yet",
+        "synced": "Synced",
+        "failed": "Sync failed",
+        "other": "Other sync state"
+      },
+      "formatLabels": {
+        "cc_plugin": "Claude Code extension",
+        "codex_plugin": "Codex extension",
+        "legacy_pack": "Legacy capability pack",
+        "slash_command": "Slash command",
+        "skill": "Skill",
+        "subagent": "Helper",
+        "hook": "Automatic check",
+        "mcp_server": "Service connection",
+        "other": "Other external capability"
+      },
       "marketplaceSourceUriPlaceholder": "manual://workspace",
       "marketplaceSourceConfigPlaceholder": "Manual source JSON",
       "marketplaceSourceRequired": "Source name and URI are required",
@@ -4336,6 +4393,7 @@
       "legacyMigrationDryRunComplete": "Legacy migration dry-run complete",
       "legacyMigrationDryRunFailed": "Legacy migration dry-run failed",
       "runDryRun": "Run dry-run",
+      "addSource": "Add source",
       "createSource": "Create source",
       "syncSource": "Sync",
       "submitReview": "Submit review",
@@ -4435,6 +4493,9 @@
     },
     "llm": {
       "addModel": "Add Model",
+      "editModel": "Edit Model",
+      "visionBadge": "Vision",
+      "apiKeyKeepPlaceholder": "•••••••• (Leave blank to keep unchanged)",
       "noModels": "No models configured yet",
       "provider": "Provider",
       "model": "Model",
@@ -4504,7 +4565,6 @@
       "companyMcpConnections": "Application connections",
       "mcpConfigPlaceholder": "Paste a public MCP URL or configuration JSON",
       "mcpNamePlaceholder": "Name this connection",
-      "mcpHttpConnection": "HTTP connection",
       "openMcpConnections": "Connect applications and review tools",
       "mcpDescriptionPlaceholder": "Describe what employees may use this tool for.",
       "mcpImportPartial": "Imported {{count}}/{{total}} tools. Failed: {{errors}}",
@@ -4556,8 +4616,8 @@
       "agentInstalled": "Employee-Added",
       "agentInstalledHint": "Tools added by employees during work. Removing disconnects the tool from that employee.",
       "noAgentInstalledTools": "No employee-added tools yet.",
-      "mcpServersHint": "External MCP integrations managed as server-level connectors. Each server may expose many tools internally.",
-      "noMcpServers": "No MCP servers yet. Add one from Extensions & Add-ons.",
+      "mcpServersHint": "External services connected to your company. Each connection can provide multiple capabilities for digital employees.",
+      "noMcpServers": "No connected services yet. Add one from Available connections.",
       "customApis": "Custom APIs",
       "customApiHint": "Tenant-governed HTTP API actions. Credentials are stored server-side and are never exposed to agents.",
       "enabled": "Enabled",
@@ -4584,7 +4644,6 @@
       "deleteConnectorConfirm": "Delete {{name}}?",
       "testArgumentsJson": "Test arguments JSON",
       "testConnector": "Test",
-      "authStatus": "auth: {{status}}",
       "usedByAgents": "{{count}} agents",
       "removeFromAgent": "Remove \"{{name}}\" from this employee?",
       "delete": "Delete",
@@ -4656,7 +4715,7 @@
       "mcpPreviouslyApproved": "Previously approved",
       "noMcpMetadata": "No MCP tool metadata found.",
       "rawRemoteEvidence": "Provider-supplied description (unverified)",
-      "reviewMcpMetadata": "Review metadata",
+      "reviewMcpMetadata": "Review capabilities",
       "toolsEnabled": "enabled"
     },
     "org": {
@@ -4861,8 +4920,9 @@
     },
     "companyIntro": {
       "title": "Company Introduction",
-      "description": "Describe your company's mission, products, and culture. This governed company context is included in agent conversations.",
-      "hint": "This content appears in every agent's system prompt"
+      "description": "Describe your company's business, products, and working conventions so digital employees can reference them.",
+      "placeholder": "Describe your company, main products, and working conventions so digital employees share the right context.",
+      "hint": "Once saved, digital employees can reference this summary in their work."
     },
     "platformAdminBoundary": {
       "title": "Tenant configuration only",
@@ -4911,6 +4971,7 @@
       "agentTrackingEnded": "Digital employee task tracking ended",
       "agentWorkWithdrawn": "Digital employee work withdrawn",
       "unknownEmployee": "Unknown digital employee",
+      "digitalEmployee": "Digital employee",
       "alreadyInactive": "Already inactive",
       "alreadyInactiveResult": "{{member}} was already inactive before this offboarding.",
       "scheduleCheck": "Scheduled task check",
@@ -4926,6 +4987,69 @@
       "completed": "Completed",
       "recorded": "Recorded",
       "actor": "By {{name}}",
+      "systemActor": "System",
+      "scheduleCreated": "Scheduled task created",
+      "scheduleUpdated": "Scheduled task updated",
+      "scheduleCancelled": "Scheduled task cancelled",
+      "loginFailed": "Sign-in failed",
+      "ssoLogin": "SSO sign-in",
+      "assetRollback": "Resource restored to earlier version",
+      "agentCreated": "Digital employee created",
+      "agentUpdated": "Digital employee settings updated",
+      "agentStarted": "Digital employee started",
+      "agentStopped": "Digital employee stopped",
+      "agentPermissionsUpdated": "Digital employee access updated",
+      "actionPolicyUpdated": "Action boundaries updated",
+      "actionPolicyRolledBack": "Previous action boundaries restored",
+      "guardPolicyUpdated": "Company action policy updated",
+      "modelCreated": "Model added",
+      "modelUpdated": "Model settings updated",
+      "modelDeleted": "Model removed",
+      "quotasUpdated": "Default usage limits updated",
+      "loginSettingsUpdated": "Sign-in settings updated",
+      "ssoConfigUpdated": "Company SSO settings updated",
+      "channelUpdated": "Chat app settings updated",
+      "groupRoutesUpdated": "Group routing settings updated",
+      "adminSessionAccess": "Conversation history viewed",
+      "adminPersonalFilesAccess": "Member files viewed by admin",
+      "adminEmployeeFilesAccess": "Employee files viewed by admin",
+      "adminResourceAccess": "Company resource viewed by admin",
+      "adminLocalChannelAccess": "Local connection records viewed by admin",
+      "operatorInspection": "Digital employee inspected by admin",
+      "operatorGrantCreated": "Inspection access granted",
+      "operatorGrantRevoked": "Inspection access revoked",
+      "approvalResolved": "Approval request decided",
+      "reviewerGranted": "Approval permission granted",
+      "reviewerRevoked": "Approval permission revoked",
+      "connectionCapabilityReviewed": "Connection capability reviewed",
+      "connectionCredentialSaved": "Connection credential saved",
+      "connectionCredentialAuthorized": "Company connection credential authorized",
+      "libraryProposalCreated": "Save to personal files proposed",
+      "libraryProposalCommitted": "Saved to personal files",
+      "libraryProposalRejected": "Save to personal files declined",
+      "libraryGrantUpdated": "File access permission updated",
+      "libraryDocumentRollback": "File version restored",
+      "teamChanged": "Team updated",
+      "directorySynced": "Directory synced",
+      "storageRetentionUpdated": "File retention policy updated",
+      "storageRetentionApplied": "File retention cleanup ran",
+      "hireConfirmed": "New colleague plan confirmed",
+      "hireCancelled": "New colleague setup cancelled",
+      "hireRetried": "New colleague setup retried",
+      "collaborationDelegate": "Work delegated to colleague",
+      "feedbackRecorded": "Reply feedback recorded",
+      "workspaceFileRestored": "Workspace file version restored",
+      "taskCancelled": "Task cancelled",
+      "taskReconciled": "Task status checked",
+      "capabilityConfigured": "Capability settings updated",
+      "checkBlocked": "Action blocked by policy",
+      "checkSkipped": "Automatic check skipped because its setup is invalid",
+      "memoryMaintenance": "Background memory maintenance",
+      "legacyFilesExported": "Legacy company files exported",
+      "tenantMemberUpdated": "Company membership updated",
+      "tenantRetired": "Company closed",
+      "automaticCheckUpdated": "Automatic check updated",
+      "workflowPromotionUpdated": "Workflow review updated",
       "offboardingResult": "{{member}} left; company work handed to {{successor}}."
     },
     "notificationBar": {
@@ -5139,7 +5263,7 @@
     },
     "digitalEmployees": {
       "title": "Digital Employee Management",
-      "description": "Company admins can review and deactivate tenant digital employees from this governed backend surface.",
+      "description": "Review all digital employees in your company, change owners or models, and deactivate or restore them.",
       "adminOnly": "Only company administrators can manage digital employees here.",
       "employeeDeactivated": "Digital employee deactivated. Its files, memory and conversations are kept.",
       "employeeDeactivateFailed": "Failed to deactivate digital employee.",
@@ -5853,7 +5977,7 @@
     "submitForReview": "Submit for review",
     "reviewQueueTitle": "Review queue",
     "reviewQueueDescription": "Only items you are currently authorized to review appear here.",
-    "reviewEmpty": "No authorized review items are waiting for you.",
+    "reviewEmpty": "No company knowledge is waiting for review.",
     "reviewLoading": "Opening review...",
     "reviewUnavailable": "This review could not be opened with the current authority. No decision was recorded.",
     "selectReview": "Select an item to review its business content.",
@@ -6721,7 +6845,8 @@
         "upload": "Uploaded file",
         "link": "Saved link",
         "other": "Saved item"
-      }
+      },
+      "statusPartial": "Partially readable"
     },
     "promotion": {
       "title": "Submit to company knowledge",
@@ -6763,6 +6888,9 @@
       "version": "Version {{version}}",
       "publishedScope": "Published under {{area}}",
       "footnote": "Want to share one of your files? Open My files and choose \"Submit to company knowledge\".",
+      "emptyNoSearchDescription": "No company knowledge has been published to your access scope yet.",
+      "emptySearchTitle": "No matching company knowledge",
+      "emptySearchDescription": "No published company knowledge matched \"{{query}}\". Try different words.",
       "searchPlaceholder": "Search company policies, playbooks, and guides…",
       "openControlPlane": "Manage company knowledge",
       "backToLibrary": "Back to Library",
@@ -6954,6 +7082,7 @@
         "edit": "Edit",
         "name": "Name",
         "role": "Role",
+        "roleFull": "Full description",
         "welcome": "Greeting",
         "noWelcome": "Not set",
         "editIdentityTitle": "Edit identity",
@@ -6977,6 +7106,9 @@
         "noSkills": "No additional skills installed yet.",
         "skillSourceCompany": "Company skill",
         "skillSourceWorkspace": "Workspace skill",
+        "skillSourceClawhub": "Installed from ClawHub",
+        "skillSourceUrl": "Imported from a link",
+        "skillSourceOther": "Other source",
         "connections": "Connections",
         "connectionsDesc": "Company connections work by default; your own accounts are used only when you ask.",
         "manageConnections": "Manage connections & channels",
@@ -6999,6 +7131,9 @@
         "statTasks": "Work handed out",
         "statUsage": "Monthly usage",
         "statUsageToday": "Today {{today}}",
+        "usageAmount": "{{value}} text units",
+        "usageMemberLimit": "Your monthly allowance: {{limit}} (all work you start, combined)",
+        "usageUnitExplain": "Counted by text read and written",
         "statSchedules": "Scheduled tasks",
         "schedules": "Scheduled tasks",
         "recentTasks": "Recent work",
@@ -7044,9 +7179,8 @@
         "companyRulesTitle": "Company rules",
         "companyRulesDesc": "Set by admins in Company Console › Rules. Cannot be bypassed in chat.",
         "companyLock": "Company",
-        "guardDecisionDeny": "Automatic check · Blocks and explains",
-        "guardDecisionApproval": "Automatic check · Requires confirmation",
-        "guardDecisionAllow": "Automatic check · Allowed",
+        "companyRulesEmpty": "No company rules apply to this colleague.",
+        "companyRulesLoadFailed": "Could not load company rules. Try again later.",
         "whoCanUseTitle": "Who can use it",
         "whoCanUseDesc": "Colleagues you create are private by default. Sharing with more people requires admin permission; each person uses their own identity.",
         "manageAccess": "Change access",
@@ -7075,7 +7209,7 @@
       "backToChat": "Back to chat",
       "roleAdmin": "You are an admin",
       "rolePlatformAdmin": "You are a platform admin",
-      "memberCount": "{{count}} members"
+      "memberCount": "{{count}} active members"
     },
     "nav": {
       "users": "Members & Login",
@@ -7096,7 +7230,8 @@
       "tabDepartments": "Departments",
       "inviteButton": "Invite members",
       "searchPlaceholder": "Find people: name, handle, email",
-      "totalCount": "{{count}} members",
+      "totalCount": "{{count}} active members",
+      "totalWithInactive": "{{total}} members ({{active}} active, {{inactive}} inactive)",
       "colName": "Name",
       "colRole": "Role",
       "colLogin": "Sign-in",
@@ -7141,6 +7276,8 @@
       "statusInactive": "Deactivated",
       "statusHandover": "Handing over",
       "changeModel": "Change model",
+      "viewConversations": "View conversations",
+      "conversationsAuditNote": "View conversations lists this colleague’s conversations with everyone. Viewing is recorded in the audit log.",
       "changeModelTitle": "Change digital employee model",
       "changeModelDesc": "Choose the model this digital employee uses. Its owner can also change it in colleague settings.",
       "selectModel": "Select model",
@@ -7179,6 +7316,9 @@
       "title": "Company Connections",
       "subtitle": "External systems connected to your company. Company accounts are available to all digital employees unless turned off per employee.",
       "tabConnections": "Connections",
+      "subtabCatalog": "Available connections",
+      "subtabConnected": "Connected services",
+      "subtabCustomApi": "Custom connectors",
       "tabPending": "Pending Review",
       "tabSkills": "Skills",
       "tabChat": "Chat Apps",
@@ -7348,7 +7488,20 @@
       "arguments": "Arguments",
       "duration": "Duration",
       "stepSeconds": "{{seconds}} s",
-      "record": "Detailed record"
+      "record": "Detailed record",
+      "group": {
+        "readNamed": "Read {{name}}",
+        "checkNamed": "Checked {{name}}",
+        "writeNamed": "Wrote {{name}}",
+        "editNamed": "Edited {{name}}",
+        "runNamed": "Ran {{name}}",
+        "check": "Checked {{count}} files",
+        "check_one": "Checked {{count}} file",
+        "check_other": "Checked {{count}} files",
+        "withNames": "{{what}}: {{names}}",
+        "separator": ", ",
+        "andMore": "{{names}} and more"
+      }
     },
     "stuck": {
       "title": "Still {{what}}; no progress for {{elapsed}}",
@@ -7356,6 +7509,12 @@
       "wait": "Keep waiting",
       "stop": "Stop for now",
       "steps": "What is done so far"
+    },
+    "stop": {
+      "kept": "Kept: {{names}}",
+      "nothingDone": "Nothing was finished before it stopped.",
+      "continue": "Carry on",
+      "continueMessage": "Please carry on from where you stopped."
     }
   },
   "v3Cards": {
@@ -7389,7 +7548,12 @@
       "running": "Running",
       "ok": "Done",
       "unfinished": "Not finished",
-      "empty": "This conversation has no recorded steps yet."
+      "empty": "This conversation has no recorded steps yet.",
+      "emptyRun": "This run has no recorded steps."
+    },
+    "waiter": {
+      "line": "{{name}} is waiting for you",
+      "someone": "A colleague"
     },
     "failure": {
       "title": "This did not finish",
@@ -7432,8 +7596,67 @@
       "fieldAfter": "Once it joins",
       "fieldFor": "Helps",
       "fieldDelivers": "Hands in",
+      "fullSetup": "Full setup",
       "firstStarts": "starts as soon as it joins",
       "firstWaits": "nothing yet, it waits for you"
+    }
+  },
+  "v3Catalog": {
+    "skills": {
+      "skillCreator": {
+        "name": "Skill Creator",
+        "desc": "Create, update, and improve reusable colleague skills"
+      },
+      "mcpInstaller": {
+        "name": "Connection Installer",
+        "desc": "Discover, connect, and inspect external services in chat"
+      },
+      "webResearch": {
+        "name": "Web Research",
+        "desc": "Search, read, and cross-check public web sources"
+      },
+      "feishuIntegration": {
+        "name": "Feishu Integration",
+        "desc": "Work with Feishu messages, docs, sheets, approvals, and calendar"
+      },
+      "plazaGuide": {
+        "name": "Company Plaza",
+        "desc": "Browse, publish, and comment on company plaza posts"
+      },
+      "emailGuide": {
+        "name": "Email Guide",
+        "desc": "Read, reply to, and send work emails"
+      },
+      "dingtalkIntegration": {
+        "name": "DingTalk Integration",
+        "desc": "Handle conversations and notifications in DingTalk"
+      },
+      "skillMarketplace": {
+        "name": "Skill Marketplace",
+        "desc": "Find, review, and install external skills after approval"
+      },
+      "officeProductivity": {
+        "name": "Office Documents",
+        "desc": "Create and process Word, Excel, PowerPoint, and PDF files"
+      },
+      "createEmployee": {
+        "name": "Hire a digital employee",
+        "desc": "Hire and set up a new digital employee through a confirmed plan"
+      }
+    },
+    "subagents": {
+      "critic": {
+        "name": "Verification helper",
+        "desc": "Checks figures, claims, and deliverables read-only before completion without modifying files."
+      },
+      "explorer": {
+        "name": "Research helper",
+        "desc": "Quickly searches workspace files, code, and web sources read-only and returns cited takeaways."
+      },
+      "generalPurpose": {
+        "name": "General helper",
+        "desc": "Handles a focused subtask in a separate context, can read and edit workspace files, and reports back."
+      }
     }
   }
 }

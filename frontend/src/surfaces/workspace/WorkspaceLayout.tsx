@@ -109,7 +109,7 @@ export default function WorkspaceLayout() {
     : t('v3Admin.shell.roleAdmin', 'You are an admin');
   const subtitleParts = [
     user?.tenant_name || '',
-    memberCount != null ? t('v3Admin.shell.memberCount', '{{count}} members', { count: memberCount }) : '',
+    memberCount != null ? t('v3Admin.shell.memberCount', '{{count}} active members', { count: memberCount }) : '',
     roleSubtitle,
   ].filter(Boolean);
 

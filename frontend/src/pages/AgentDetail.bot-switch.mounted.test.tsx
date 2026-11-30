@@ -62,9 +62,12 @@ const SESSION_QUERY_PREFIXES = new Set([
 ]);
 const executedQueryFetches = new Set<string>();
 
-vi.mock('@tanstack/react-query', async () => {
+// v3 w2: the conversation header reads the query client's context (to follow a hire card's draft), so this stub passes
+// the real exports through and only replaces the hooks; no assertion in this file changed.
+vi.mock('@tanstack/react-query', async (importOriginal) => {
   const { useEffect } = await vi.importActual<typeof import('react')>('react');
   return {
+    ...(await importOriginal<typeof import('@tanstack/react-query')>()),
     useQuery: (options: { queryKey: unknown[]; enabled?: boolean; queryFn?: () => unknown }) => {
       const [prefix, agentId, sessionId] = options.queryKey as unknown[];
       // Both bots' records are already cached, exactly like production where the
@@ -212,6 +215,7 @@ vi.mock('./agent-detail/AgentChatSection', async (importOriginal) => {
 });
 
 import AgentDetail from './AgentDetail';
+import { saveShowProcessDetail } from '../utils/processDetailPreference';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -286,7 +290,7 @@ beforeEach(() => {
   });
 });
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); saveShowProcessDetail(false); vi.restoreAllMocks(); });
 
 /** Every executed session-scoped read as (endpoint, agentId|null, sessionId). */
 function endpointReads(): Array<[string, string | null, string]> {
@@ -364,6 +368,7 @@ describe('returning to a bot after a bot switch (B5-fix2)', () => {
   });
 
   it('A → B (both with conversations, B’s list delayed) reads every endpoint with B’s own conversation only', async () => {
+    saveShowProcessDetail(true); // v3 w2: only the runtime rail reads decisions, and a member's rail is mounted only with 显示详细过程 on
     botBSessions = [sessionOf('agent-b', 's-b-1', 'Latest B')];
     const view = render(<AgentDetail />);
     await waitFor(() => expect(mocks.chatProps?.activeSession?.id).toBe('s-a-1'), { timeout: 10000 });

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { subagentApi, type SubagentRow, type SubagentScope } from '../../api/domains/subagents';
 import { requestAppConfirm } from '../../components/AppDialogs';
+import { localizeBuiltinSubagent } from '../../utils/builtinCatalogDisplay';
 import './AgentSubagentsSection.css';
 
 type AgentSubagentsSectionProps = {
@@ -211,13 +212,15 @@ export default function AgentSubagentsSection({ agentId, canManage }: AgentSubag
 
       {rows.length > 0 && (
         <div className="agent-subagents-list">
-          {rows.map((row) => (
+          {rows.map((row) => {
+            const display = localizeBuiltinSubagent(row, t);
+            return (
             <div
               key={`${row.scope}:${row.name}`}
               onClick={() => openDetail(row)}
               className={`agent-subagents-row${selectedName === row.name ? ' is-selected' : ''}`}
             >
-              <span className="agent-subagents-row-name">{row.name}</span>
+              <span className="agent-subagents-row-name">{display.name}</span>
               <span style={scopeBadgeStyle(row.scope)}>{t(`agent.subagents.scope.${row.scope}`)}</span>
               {row.pending_proposal && (
                 <span className="agent-subagents-proposal-badge">
@@ -228,14 +231,15 @@ export default function AgentSubagentsSection({ agentId, canManage }: AgentSubag
               {row.model && (
                 <span className="agent-subagents-row-model">{row.model}</span>
               )}
-              <span title={row.description} className="agent-subagents-row-desc">
-                {row.description}
+              <span title={display.description} className="agent-subagents-row-desc">
+                {display.description}
               </span>
               <span className="agent-subagents-row-tools">
                 {toolFaceSummary(row)}
               </span>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -244,7 +248,7 @@ export default function AgentSubagentsSection({ agentId, canManage }: AgentSubag
           {editorMode === 'view' && detail && (
             <>
               <div className="agent-subagents-panel-head">
-                <h4 className="agent-subagents-panel-title">{detail.name}</h4>
+                <h4 className="agent-subagents-panel-title">{localizeBuiltinSubagent(detail, t).name}</h4>
                 <span style={scopeBadgeStyle(detail.scope)}>{t(`agent.subagents.scope.${detail.scope}`)}</span>
                 {detail.memory.exists && (
                   <span className="agent-subagents-meta">

@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import zh from '../../i18n/zh.json';
 import { translateFromCatalog } from '../../test/i18nMock';
+import { saveShowProcessDetail } from '../../utils/processDetailPreference';
 import AgentChatSection from './AgentChatSection';
 import type { AgentChatMessage } from './chatRuntime';
 import { buildThreadTimeline, type BuildThreadTimelineInput } from '../session-workbench/timelineModel';
@@ -15,7 +16,7 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({
   i18n: { language: 'zh' },
 }) }));
 vi.mock('./ToolAccounts', () => ({ default: () => null }));
-afterEach(() => { cleanup(); sessionStorage.clear(); });
+afterEach(() => { cleanup(); sessionStorage.clear(); saveShowProcessDetail(false); });
 
 function runBoundary(runId: string, lifecycle: string, id = `${runId}-${lifecycle}`): AgentChatMessage {
   return { role: 'event', id, content: '', eventType: `run_${lifecycle}`,
@@ -31,6 +32,8 @@ const sending: AgentChatMessage = { role: 'user', id: 'next', content: 'Fresh re
   timestamp: '2026-11-11T00:00:02Z' };
 
 function renderThread(input: Partial<BuildThreadTimelineInput>) {
+  // v3 w2: a member's rail mounts only with 显示详细过程 on; these tests are about what the rail says.
+  saveShowProcessDetail(true);
   const ref = React.createRef<any>();
   const noop = vi.fn();
   const session = { id: 'work', user_id: 'member', title: 'Current conversation' };

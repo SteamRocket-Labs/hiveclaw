@@ -74,7 +74,10 @@ it('shows the same step once, and a retry that worked leaves no failed twin', ()
     { summary: { files: 2, searches: 0, commands: 0 } }));
   openRun(container);
   // a.md was read four times with the same arguments, b.md once.
-  expect(stepRows(container)).toHaveLength(2);
+  // v3 w2: neighbouring reads are one grouped row, so "the same step once" now reads as each file named once in it.
+  expect(stepRows(container)).toHaveLength(1);
+  expect(stepSentences(container)[0]).toBe('看了 2 份文件：b.md、a.md');
+  expect(container.textContent?.match(/a\.md/g)).toHaveLength(1);
   expect(container.querySelector('[data-status="failed"]')).toBeNull();
 });
 
@@ -119,7 +122,9 @@ it('after completion the process folds into one activity line that opens the ste
   expect(stepRows(container)).toHaveLength(0);
   fireEvent.click(lines[0]);
   expect(lines[0].getAttribute('aria-expanded')).toBe('true');
-  expect(stepRows(container)).toHaveLength(2);
+  // v3 w2: the two reads are one grouped row, not one row per call.
+  expect(stepRows(container)).toHaveLength(1);
+  expect(stepSentences(container)[0]).toBe('看了 2 份文件：a.md、b.md');
   // Plain words, no tool id or arguments.
   expect(stepSentences(container).every((sentence) => sentence.length > 0)).toBe(true);
   expect(container.textContent).not.toMatch(/read_file|workspace\/notes/);
@@ -170,7 +175,9 @@ it('a stopped run is one 已停止 line that keeps what was done', () => {
   expect(lines[0].textContent).toContain('看了 2 份文件');
   expect(container.textContent?.split('已停止').length).toBe(2);
   openRun(container);
-  expect(stepRows(container)).toHaveLength(2);
+  // v3 w2: what was done is one grouped row.
+  expect(stepRows(container)).toHaveLength(1);
+  expect(stepSentences(container)[0]).toBe('看了 2 份文件：a.md、b.md');
 });
 
 it('a run that stopped on its own says it was not finished', () => {

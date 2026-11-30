@@ -71,7 +71,10 @@ export default function WorkspaceInfoSection({
                   className="form-input ws-info-textarea"
                   value={companyIntro}
                   onChange={(event) => onCompanyIntroChange(event.target.value)}
-                  placeholder={`# Company Name\nHiveClaw\n\n# About\nAI agents for teams\nOpen Source · Multi-agent collaboration\n\nHive helps individuals and teams operate digital employees at company scale.`}
+                  placeholder={t(
+                    'enterprise.companyIntro.placeholder',
+                    'Describe your company, main products, and working conventions so digital employees share the right context.',
+                  )}
                 />
                 <div className="ws-info-actions">
                   <button type="button" className="btn btn-primary btn-sm" onClick={onSaveCompanyIntro} disabled={companyIntroSaving}>

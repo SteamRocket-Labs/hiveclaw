@@ -158,17 +158,24 @@ function nativeRunEvent(day: string, seq: number, at: string, lifecycle: 'queued
 }
 
 /** One finished tool call: the call item at `at`, its result item one event later at `resultAt`. */
-function nativeToolPair(day: string, seq: number, at: string, resultAt: string, name: string, args: Record<string, unknown>, resultPayload: Record<string, unknown>) {
+function nativeToolPair(day: string, seq: number, at: string, resultAt: string, name: string, args: Record<string, unknown>, resultPayload: Record<string, unknown>, callPayload: Record<string, unknown> = {}) {
   const invocation = `00000000-0000-4000-9000-${String(seq).padStart(12, '0')}`;
   const tool = { scope: nativeRound, actor: { type: 'tool' }, invocation_id: invocation };
   return [
     nativeEvent(day, seq, at, { ...tool, item_id: `native-call-${seq}`, item_kind: 'tool_call', kind: 'tool_call.completed',
       lifecycle: 'completed', payload_schema: 'hive.session.payload.tool_call.completed.v2',
-      payload: { tool_name: name, args, invocation_id: invocation, outcome: 'success' } }),
+      payload: { tool_name: name, args, invocation_id: invocation, outcome: 'success', ...callPayload } }),
     nativeEvent(day, seq + 1, resultAt, { ...tool, item_id: `native-result-${seq}`, item_kind: 'tool_result', kind: 'tool_result.completed',
       lifecycle: 'completed', payload_schema: 'hive.session.payload.tool_result.completed.v2',
       payload: { tool_name: name, invocation_id: invocation, outcome: 'success', content: '', ...resultPayload } }),
   ];
+}
+
+/** The colleague's words between calls: a native assistant_commentary item, which the run block keeps off the step list. */
+function nativeCommentary(day: string, seq: number, at: string, content: string) {
+  return nativeEvent(day, seq, at, { scope: nativeRound, item_id: `native-commentary-${seq}`, item_kind: 'assistant_commentary',
+    kind: 'assistant_commentary.completed', lifecycle: 'completed', payload_schema: 'hive.session.payload.assistant_commentary.completed.v2',
+    actor: { type: 'assistant' }, payload: { content } });
 }
 
 function nativeAnswer(day: string, seq: number, at: string, content: string, parts: unknown[]) {
@@ -199,6 +206,31 @@ const REPORT_ARTIFACT = {
 };
 
 const ASK_SALES = '读这个文件，写一份简短的销售分析报告给我';
+
+/**
+ * The run-50 shape, as native Session V2 events: narration in two languages around two reads, a command that ran a
+ * script, the write and a read-back of the written file. The opened list must show these as grouped past-tense
+ * steps, never the narration.
+ */
+function reportRun50() {
+  const answer = '报告写好了：20 单，总营收 261,290 元。\n\n最值得注意的一点：企业版只有 4 单，却贡献了 37.7% 的营收。';
+  return [
+    nativeUser(DAY, 1, '01:18:00', ASK_SALES),
+    nativeRunEvent(DAY, 2, '01:18:01', 'queued'),
+    nativeCommentary(DAY, 3, '01:18:02', "I'll read the sales data and build the analysis report."),
+    // The call-to-result clock difference is the step's duration: 1.2 s for the first read.
+    ...nativeToolPair(DAY, 4, '01:18:04', '01:18:05.200', 'read_file', { path: 'workspace/uploads/sales.csv' }, { content: '订单 20 行，7 天，4 个区域，3 条产品线' }),
+    nativeCommentary(DAY, 6, '01:18:08', '正在读取 sales.csv 并汇总各地区、产品与订单结构。'),
+    ...nativeToolPair(DAY, 7, '01:18:11', '01:18:12', 'read_file', { path: 'workspace/uploads/产品价目表.csv' }, { content: '3 条产品线的单价' }),
+    ...nativeToolPair(DAY, 9, '01:18:18', '01:18:20', 'run_command', { command: 'python3 workspace/analyze.py --in sales.csv' },
+      { content: '20 单，261,290 元', code_execution_result: { exit_code: 0, timed_out: false } }, { code_execution_result: { exit_code: 0, timed_out: false } }),
+    nativeCommentary(DAY, 11, '01:18:30', '数据读取完成，共 20 条订单。正在生成报告。'),
+    ...nativeToolPair(DAY, 12, '01:18:44', '01:18:45', 'write_file', { path: 'workspace/reports/销售分析报告.md' }, { content: 'ok' }),
+    ...nativeToolPair(DAY, 14, '01:18:51', '01:18:52', 'read_file', { path: 'workspace/reports/销售分析报告.md' }, { content: '销售分析报告（5 段）' }),
+    nativeAnswer(DAY, 16, '01:19:05', answer, [REPORT_ARTIFACT]),
+    nativeRunEvent(DAY, 17, '01:19:06', 'completed'),
+  ];
+}
 
 function reportDone() {
   return [
@@ -243,8 +275,9 @@ export function messageState(state: MessageState): StateData {
         now: `${DAY}T01:18:12Z`,
       };
     case 'report-s3':
-    case 'report-s4':
       return { transcript: reportDone(), active: false, now: `${DAY}T01:20:00Z` };
+    case 'report-s4':
+      return { transcript: reportRun50(), active: false, now: `${DAY}T01:20:00Z` };
     case 'stop-s2':
       // A stop that lands between two tools: nothing is running, so no step is marked stopped; the stored
       // run_cancelled boundary is what ends the run.
@@ -253,7 +286,9 @@ export function messageState(state: MessageState): StateData {
           item(DAY, { sequence: 1, at: '01:18:00', type: 'user_message', content: ASK_SALES }),
           ...toolDone(DAY, 2, '01:18:03', 'read_file', { path: 'workspace/uploads/sales.csv' }, '订单 20 行，7 天，4 个区域，3 条产品线'),
           ...toolDone(DAY, 4, '01:18:08', 'read_file', { path: 'workspace/uploads/产品价目表.csv' }, '3 条产品线的单价'),
-          wireItem(DAY, 6, '01:18:20', 'boundary', 'run_cancelled', { content: '任务已取消。', status: 'cancelled' }),
+          // What it had already written stays: the stop line names it.
+          ...toolDone(DAY, 6, '01:18:14', 'write_file', { path: 'workspace/reports/销售分析报告（草稿）.md' }, 'ok'),
+          wireItem(DAY, 8, '01:18:20', 'boundary', 'run_cancelled', { content: '任务已取消。', status: 'cancelled' }),
         ],
         active: false,
         now: `${DAY}T01:18:30Z`,

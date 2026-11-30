@@ -15,6 +15,7 @@ import { Avatar, Modal } from '../../components/ui';
 import { isAdministratorRole } from '../../roles';
 import { useAuthStore } from '../../stores';
 import type { Agent } from '../../types';
+import { agentDuty } from '../../utils/agentDuty';
 
 import './WorkspaceDigitalEmployeesSection.css';
 
@@ -404,13 +405,13 @@ export default function WorkspaceDigitalEmployeesSection({ selectedTenantId }: W
                                                     size="sm"
                                                 />
                                                 <span className="ws-employees-name-stack">
-                                                    <b className="ws-employees-name">{resolvedName}</b>
+                                                    <b className="ws-employees-name" title={resolvedName}>{resolvedName}</b>
                                                     <span className="v3a-meta ws-employees-role">
                                                         {isOwnAssistant
                                                             ? assistantRoleForDisplay(agent.role_description || '', t('assistant.role', 'The user\'s assistant')) || t('employees.noRole', 'No role description yet')
                                                             : agent.role_description === PLATFORM_ASSISTANT_ROLE
                                                                 ? t('assistant.memberRole', 'A member\'s personal assistant')
-                                                                : agent.role_description || t('employees.noRole', 'No role description yet')}
+                                                                : agentDuty(agent) || t('employees.noRole', 'No role description yet')}
                                                     </span>
                                                 </span>
                                             </span>
@@ -440,6 +441,12 @@ export default function WorkspaceDigitalEmployeesSection({ selectedTenantId }: W
                                                 <Link to={`/agents/${agent.id}`} className="btn btn-ghost btn-sm">
                                                     {t('employees.actions.detail', 'Detail')}
                                                 </Link>
+                                                {/* The existing admin session browser; the audit entry is written there, not here. */}
+                                                {!protectedAgent && !isOwnAssistant && (
+                                                    <Link to={`/agents/${agent.id}?manage=true#chat`} className="btn btn-ghost btn-sm">
+                                                        {t('v3Admin.employees.viewConversations', 'View conversations')}
+                                                    </Link>
+                                                )}
                                                 {!agent.deactivated_at && enabledModels.length > 0 && (
                                                     <button
                                                         type="button"
@@ -496,6 +503,9 @@ export default function WorkspaceDigitalEmployeesSection({ selectedTenantId }: W
 
             <p className="v3a-meta">
                 {t('v3Admin.employees.footerNote', 'Digital employees created by members also appear in this table.')}
+            </p>
+            <p className="v3a-meta">
+                {t('v3Admin.employees.conversationsAuditNote', 'View conversations lists this colleague’s conversations with everyone. Viewing is recorded in the audit log.')}
             </p>
 
             <Modal

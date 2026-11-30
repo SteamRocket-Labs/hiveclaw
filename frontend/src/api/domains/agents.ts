@@ -98,6 +98,12 @@ export interface AgentRuntimeHealth {
   last_issue_at?: string | null;
 }
 
+/** One company rule or automatic check that binds a colleague: plain words, read only. */
+export interface CompanyRuleLine {
+  name: string;
+  description: string;
+}
+
 export interface HrAgentInfo {
   id: string;
   name: string;
@@ -192,6 +198,7 @@ export const agentApi = {
   stop: (id: string) => post<Agent>(`/agents/${id}/stop`),
   getMetrics: (id: string) => get<AgentMetrics>(`/agents/${id}/metrics`),
   getRuntimeHealth: (id: string) => get<AgentRuntimeHealth>(`/agents/${id}/runtime-health`),
+  getCompanyRules: (id: string) => get<CompanyRuleLine[]>(`/agents/${id}/company-rules`),
   getPermissions: (id: string) => get<AgentPermissions>(`/agents/${id}/permissions`),
   getOwnerCandidates: (id: string) => get<AgentOwnerCandidate[]>(`/agents/${id}/handover-candidates`),
   transferOwnership: (id: string, data: AgentOwnerTransferRequest) =>

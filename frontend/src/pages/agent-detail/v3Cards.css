@@ -304,8 +304,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .v3c-canvas,
-  .v3c-drawer { animation: none; }
+  .v3c-canvas { animation: none; }
 }
 
 .v3c-canvas-head {
@@ -486,7 +485,19 @@
   border-radius: 16px;
   background: var(--surface);
   box-shadow: 0 0 0 1px var(--rule), var(--shadow-lg);
-  animation: v3c-slide-in 220ms var(--ease) both;
+  /* v3 w2: the drawer only slides. v3c-slide-in also fades from opacity 0, so for its first frames the conversation
+     showed through the header and the rows (run 50, report-s5); the sheet is opaque in every frame now. */
+  animation: v3c-drawer-in 220ms var(--ease) both;
+}
+
+@keyframes v3c-drawer-in {
+  from { transform: translateX(16px); }
+  to { transform: none; }
+}
+
+/* After the drawer rule: the same specificity, so it wins only from below (the earlier block lost to it). */
+@media (prefers-reduced-motion: reduce) {
+  .v3c-drawer { animation: none; }
 }
 
 .v3c-drawer-head {
@@ -609,6 +620,31 @@
   gap: 10px;
 }
 
+/* The text the step will send, quoted on the waiting card (design .ask-preview); the fold below it keeps the complete
+   arguments. The padding is on the quote and the four-line clamp on the text inside it: a clamp on the padded box
+   shows the top of a fifth line inside its bottom padding. */
+.thread-item-preview {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--rule), var(--shadow-xs);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.thread-item-preview-text {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+}
+
 .v3c-ask-actions {
   display: flex;
   flex-wrap: wrap;
@@ -635,11 +671,18 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 4px 6px;
   width: fit-content;
   max-width: 100%;
   list-style: none;
   cursor: pointer;
+}
+
+.v3c-receipt-tail {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
 }
 
 .v3c-receipt-fold > summary::-webkit-details-marker {
@@ -886,3 +929,16 @@ section.chat-work-ledger-dock.is-live {
   font-size: 13px;
   line-height: 1.6;
 }
+
+/* v3 w2: one line per delegated colleague conversation that waits for the member, at the top of the composer (honey: needs you). */
+/* The composer's own column (SessionComposer.css: 44rem, centred, inset clamp(16px, 3.4vw, 44px) from each side). */
+.v3c-waiters {
+  display: grid; gap: 4px; box-sizing: border-box; margin: 0 auto 8px;
+  width: calc(100% - 2 * clamp(16px, 3.4vw, 44px)); max-width: 44rem;
+}
+.v3c-waiter {
+  display: inline-flex; align-items: center; gap: 8px; justify-self: start; max-width: 100%;
+  padding: 4px 12px; border: 1px solid var(--honey-line); border-radius: 999px;
+  background: var(--honey-tint); color: var(--honey); font: inherit; font-size: 12px; text-align: left; cursor: pointer;
+}
+.v3c-waiter:hover { background: var(--surface); }

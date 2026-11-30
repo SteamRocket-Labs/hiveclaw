@@ -375,6 +375,24 @@
   overflow-wrap: anywhere;
 }
 
+/* The full text behind a one-line duty (colleague settings, Role row). */
+.v3-duty-full {
+  margin-top: 4px;
+}
+
+.v3-duty-full summary {
+  display: inline-block;
+  cursor: pointer;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+
+.v3-duty-full p {
+  margin: 6px 0 0;
+  color: var(--muted);
+  white-space: pre-wrap;
+}
+
 /* ── Lock, Pills, Select, Inline Feedback ────────────── */
 
 .v3-lock {

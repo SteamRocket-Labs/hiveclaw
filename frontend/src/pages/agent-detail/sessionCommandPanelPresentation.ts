@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next';
 import type { AgentPermissions } from '../../api/domains/agents';
 import type { CommandIndexEntry, SessionContextUsage } from '../../api/domains/ccParity';
+import { localizeSkillCommandDescription } from '../../utils/builtinCatalogDisplay';
 import type {
   SessionCommandCheckpoint, SessionCommandControlState, SessionCommandControlType, SessionPermissionMode,
 } from './AgentChatSection';
@@ -22,6 +23,9 @@ export function commandCategoryForDisplay(command: CommandIndexEntry, t: TFuncti
 }
 
 export function commandDescriptionForDisplay(command: CommandIndexEntry, t: TFunction): string {
+  if (command.source === 'skill') {
+    return localizeSkillCommandDescription(command, t);
+  }
   return t(`agent.chat.commands.description.${command.canonical_name || command.name}`,
     command.source === 'builtin' || command.source === 'diagnostic'
       ? commandCategoryForDisplay(command, t) : command.description || commandCategoryForDisplay(command, t));

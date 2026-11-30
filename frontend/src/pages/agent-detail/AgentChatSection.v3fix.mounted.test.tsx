@@ -2,7 +2,7 @@
 // v3 fix slice (messages): how a turn lays out in the mounted conversation. Messages are projected from native
 // Session V2 events (the real path), so what is drawn is what a member of a real conversation gets.
 import React from 'react';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import rows from '../../test/fixtures/x3dRun19Rows.json';
@@ -20,7 +20,10 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 
-vi.mock('@tanstack/react-query', () => ({
+// v3 w2: the header now reads the query client's context (to follow a hire card's draft), so the stub passes the
+// real exports through and only replaces the hooks; no assertion in this file changed.
+vi.mock('@tanstack/react-query', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tanstack/react-query')>()),
   useQuery: () => ({ data: [], isLoading: false, refetch: vi.fn() }),
   useMutation: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
@@ -204,4 +207,55 @@ it('puts the failure card in the colleague turn, in the same column as the proce
   // One turn holds the process line and the card; the card is not a stray top-level row.
   expect(turn!.querySelector('[data-testid="run-disclosure-block"]')).not.toBeNull();
   expect(container.querySelectorAll('[data-testid="conversation-turn"]')).toHaveLength(1);
+});
+
+// v3 w2 (controller wiring): a stopped run offers 接着做 (RunDisclosureBlock's onContinue), sent into this conversation
+// through the page's own send; only the latest run offers it, and only where the viewer may write.
+function readThenStop(queued: Event): Event[] {
+  const read = onRun(queued, { event_id: `${queued.item_id}-read`, item_id: `${queued.item_id}-read`, item_kind: 'tool_call',
+    kind: 'tool_call.completed', lifecycle: 'completed', payload_schema: 'hive.session.payload.tool_call.completed.v2',
+    invocation_id: `${queued.item_id}-inv`, actor: { type: 'tool' },
+    payload: { tool_name: 'read_file', invocation_id: `${queued.item_id}-inv`, outcome: 'success', args: { path: 'a.csv' } } });
+  const cancelled = onRun(queued, { event_id: `${queued.item_id}-cancelled`, item_id: queued.item_id, kind: 'run.cancelled',
+    lifecycle: 'cancelled', payload_schema: 'hive.session.payload.run.cancelled.v2', scope: { level: 'run' }, payload: { status: 'cancelled' } });
+  return [read, cancelled];
+}
+
+/** A second turn of the same conversation: a new input and a new run that has read one file and is still going. */
+function secondTurn(input: Event, queued: Event): Event[] {
+  const nextInput = { ...structuredClone(input), event_id: 'input-2-event', item_id: 'input-2',
+    payload: { ...input.payload, input_id: 'input-2', content_parts: [{ type: 'text', text: '再看一份。', display_content: '再看一份。' }] } };
+  const nextRun = { ...structuredClone(queued), event_id: 'run-2-queued', item_id: 'run-2',
+    scope: { ...queued.scope, run_id: 'run-2', turn_id: 'turn-2' } };
+  const [read] = readThenStop(nextRun);
+  return [nextInput, nextRun, read];
+}
+
+it('v3 w2: the stopped run offers 接着做 and it sends the continue message into this conversation', () => {
+  const onSendMessage = vi.fn();
+  const { container } = render(<AgentChatSection {...props('session')}
+    chatMessages={nativeMessages(conversation(readThenStop))} onSendMessage={onSendMessage} />);
+  const button = container.querySelector('[data-testid="run-stop-continue"]');
+  expect(button, 'the stopped run offers 接着做').not.toBeNull();
+  fireEvent.click(button!);
+  expect(onSendMessage).toHaveBeenCalledTimes(1);
+  expect(onSendMessage).toHaveBeenCalledWith('Please carry on from where you stopped.');
+});
+
+it('v3 w2: a conversation the viewer cannot write to offers no 接着做', () => {
+  const base = props('session');
+  const messages = nativeMessages(conversation(readThenStop));
+  // A read-only conversation is drawn from its history messages.
+  const { container } = render(<AgentChatSection {...base} activeSession={{ ...base.activeSession, read_only: true }}
+    historyMsgs={messages} chatMessages={messages} onSendMessage={vi.fn()} />);
+  expect(container.querySelector('[data-testid="run-disclosure-block"]'), 'the stopped run is drawn').not.toBeNull();
+  expect(container.querySelector('[data-testid="run-stop-continue"]')).toBeNull();
+});
+
+it('v3 w2: once a newer run started, the earlier stopped run no longer offers 接着做', () => {
+  const [input] = structuredClone(rows.delegation) as Event[];
+  const events = conversation((queued) => [...readThenStop(queued), ...secondTurn(input, queued)]);
+  const { container } = render(<AgentChatSection {...props('session')} chatMessages={nativeMessages(events)} onSendMessage={vi.fn()} />);
+  expect(container.querySelectorAll('[data-testid="active-run-cell"]').length, 'both runs are drawn').toBeGreaterThanOrEqual(2);
+  expect(container.querySelector('[data-testid="run-stop-continue"]')).toBeNull();
 });

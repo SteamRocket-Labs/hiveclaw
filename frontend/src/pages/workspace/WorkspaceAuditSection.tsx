@@ -11,6 +11,12 @@ interface WorkspaceAuditSectionProps {
 }
 
 type AuditFilter = 'all' | 'actions' | 'background' | 'handover' | 'settings';
+
+interface CombinedAuditLog extends AuditLog {
+  actor_type?: string | null;
+  event_type?: string | null;
+}
+
 const BACKGROUND_ACTIONS = [
   'schedule_tick',
   'schedule_fire',
@@ -19,6 +25,14 @@ const BACKGROUND_ACTIONS = [
   'heartbeat_fire',
   'heartbeat_error',
   'server_startup',
+  'trigger_fired',
+  'enqueue_dream_runtime_task',
+  'memory.dream_queued',
+  'memory_consolidation_stalled',
+  'memory_resident_over_budget',
+  't2_job_retry_exhausted',
+  'quarantine_stale_business_task',
+  'release_unused_original_draft',
 ];
 const HANDOVER_ACTIONS = [
   'user:offboarded',
@@ -35,6 +49,24 @@ const SETTINGS_ACTIONS = [
   'ai_asset.create',
   'ai_asset.update',
   'ai_asset.revoke',
+  'ai_asset.rollback',
+  'create_llm_model',
+  'update_llm_model',
+  'delete_llm_model',
+  'update_tenant_quotas',
+  'update_login_settings',
+  'update_oidc_config',
+  'update_agent',
+  'update_agent_permissions',
+  'agent.owner_action_policy.updated',
+  'agent.owner_action_policy.rolled_back',
+  'tenant.guard_policy.updated',
+  'tenant_channel.settings_updated',
+  'tenant_channel.group_routes_updated',
+  'configure_feishu_channel_qr',
+  'update_storage_retention',
+  'update_original_retention',
+  'configure_capability',
 ];
 
 function csvEscape(value: string): string {
@@ -76,19 +108,125 @@ export default function WorkspaceAuditSection({ selectedTenantId }: WorkspaceAud
     schedule_tick: t('enterprise.audit.scheduleCheck', 'Scheduled task check'),
     schedule_fire: t('enterprise.audit.scheduleRun', 'Scheduled task run'),
     schedule_error: t('enterprise.audit.scheduleError', 'Scheduled task failed'),
+    trigger_fired: t('enterprise.audit.scheduleRun', 'Scheduled task run'),
+    trigger_created: t('enterprise.audit.scheduleCreated', 'Scheduled task created'),
+    trigger_updated: t('enterprise.audit.scheduleUpdated', 'Scheduled task updated'),
+    trigger_cancelled: t('enterprise.audit.scheduleCancelled', 'Scheduled task cancelled'),
     heartbeat_tick: t('enterprise.audit.periodicCheck', 'Periodic check'),
     heartbeat_fire: t('enterprise.audit.periodicRun', 'Periodic work'),
     heartbeat_error: t('enterprise.audit.periodicError', 'Periodic work failed'),
     server_startup: t('enterprise.audit.startup', 'Service started'),
     test_llm_model_completed: t('enterprise.audit.modelTest', 'Model test'),
     login: t('enterprise.audit.login', 'Member signed in'),
+    'auth.login': t('enterprise.audit.login', 'Member signed in'),
+    login_failed: t('enterprise.audit.loginFailed', 'Sign-in failed'),
+    'auth.login_failed': t('enterprise.audit.loginFailed', 'Sign-in failed'),
+    oidc_login: t('enterprise.audit.ssoLogin', 'SSO sign-in'),
+    'auth.oidc_login': t('enterprise.audit.ssoLogin', 'SSO sign-in'),
     'assistant.provisioned': t('enterprise.audit.assistantCreated', 'Personal assistant created'),
     'ai_asset.create': t('enterprise.audit.assetCreated', 'Resource created'),
     'ai_asset.update': t('enterprise.audit.assetUpdated', 'Resource updated'),
     'ai_asset.revoke': t('enterprise.audit.assetRevoked', 'Resource deactivated'),
+    'ai_asset.rollback': t('enterprise.audit.assetRollback', 'Resource restored to earlier version'),
+    create_agent: t('enterprise.audit.agentCreated', 'Digital employee created'),
+    'agent.created': t('enterprise.audit.agentCreated', 'Digital employee created'),
+    'employee.create.policy_direct': t('enterprise.audit.agentCreated', 'Digital employee created'),
+    update_agent: t('enterprise.audit.agentUpdated', 'Digital employee settings updated'),
+    'agent.updated': t('enterprise.audit.agentUpdated', 'Digital employee settings updated'),
+    start_agent: t('enterprise.audit.agentStarted', 'Digital employee started'),
+    'agent.started': t('enterprise.audit.agentStarted', 'Digital employee started'),
+    stop_agent: t('enterprise.audit.agentStopped', 'Digital employee stopped'),
+    'agent.stopped': t('enterprise.audit.agentStopped', 'Digital employee stopped'),
+    update_agent_permissions: t('enterprise.audit.agentPermissionsUpdated', 'Digital employee access updated'),
+    'agent.permissions_updated': t('enterprise.audit.agentPermissionsUpdated', 'Digital employee access updated'),
+    'agent.owner_action_policy.updated': t('enterprise.audit.actionPolicyUpdated', 'Action boundaries updated'),
+    'agent.owner_action_policy.rolled_back': t('enterprise.audit.actionPolicyRolledBack', 'Previous action boundaries restored'),
+    'tenant.guard_policy.updated': t('enterprise.audit.guardPolicyUpdated', 'Company action policy updated'),
+    create_llm_model: t('enterprise.audit.modelCreated', 'Model added'),
+    'llm_model.created': t('enterprise.audit.modelCreated', 'Model added'),
+    update_llm_model: t('enterprise.audit.modelUpdated', 'Model settings updated'),
+    'llm_model.updated': t('enterprise.audit.modelUpdated', 'Model settings updated'),
+    delete_llm_model: t('enterprise.audit.modelDeleted', 'Model removed'),
+    'llm_model.deleted': t('enterprise.audit.modelDeleted', 'Model removed'),
+    update_tenant_quotas: t('enterprise.audit.quotasUpdated', 'Default usage limits updated'),
+    'quotas.updated': t('enterprise.audit.quotasUpdated', 'Default usage limits updated'),
+    update_login_settings: t('enterprise.audit.loginSettingsUpdated', 'Sign-in settings updated'),
+    'tenant.login_settings_updated': t('enterprise.audit.loginSettingsUpdated', 'Sign-in settings updated'),
+    update_oidc_config: t('enterprise.audit.ssoConfigUpdated', 'Company SSO settings updated'),
+    'oidc.config_updated': t('enterprise.audit.ssoConfigUpdated', 'Company SSO settings updated'),
+    'tenant_channel.settings_updated': t('enterprise.audit.channelUpdated', 'Chat app settings updated'),
+    configure_feishu_channel_qr: t('enterprise.audit.channelUpdated', 'Chat app settings updated'),
+    'tenant_channel.group_routes_updated': t('enterprise.audit.groupRoutesUpdated', 'Group routing settings updated'),
+    feishu_shared_group_entry_updated: t('enterprise.audit.groupRoutesUpdated', 'Group routing settings updated'),
+    'chat_session_collection:read': t('enterprise.audit.adminSessionAccess', 'Conversation history viewed'),
+    'session.scoped_business_admin_access': t('enterprise.audit.adminSessionAccess', 'Conversation history viewed'),
+    'personal_knowledge.scoped_business_admin_access': t('enterprise.audit.adminPersonalFilesAccess', 'Member files viewed by admin'),
+    'agent_knowledge.scoped_business_admin_access': t('enterprise.audit.adminEmployeeFilesAccess', 'Employee files viewed by admin'),
+    'resource.scoped_business_admin_access': t('enterprise.audit.adminResourceAccess', 'Company resource viewed by admin'),
+    'local_agent_channel.scoped_business_admin_access': t('enterprise.audit.adminLocalChannelAccess', 'Local connection records viewed by admin'),
+    'agent.operator_inspection': t('enterprise.audit.operatorInspection', 'Digital employee inspected by admin'),
+    create_operator_inspection_grant: t('enterprise.audit.operatorGrantCreated', 'Inspection access granted'),
+    revoke_operator_inspection_grant: t('enterprise.audit.operatorGrantRevoked', 'Inspection access revoked'),
+    'approval.resolved': t('enterprise.audit.approvalResolved', 'Approval request decided'),
+    'approval.resolved_via_feishu': t('enterprise.audit.approvalResolved', 'Approval request decided'),
+    'approval.reviewer_granted': t('enterprise.audit.reviewerGranted', 'Approval permission granted'),
+    'approval.reviewer_revoked': t('enterprise.audit.reviewerRevoked', 'Approval permission revoked'),
+    'mcp.metadata.reviewed': t('enterprise.audit.connectionCapabilityReviewed', 'Connection capability reviewed'),
+    'mcp.account.token_saved': t('enterprise.audit.connectionCredentialSaved', 'Connection credential saved'),
+    'mcp.company_credential.authorized': t('enterprise.audit.connectionCredentialAuthorized', 'Company connection credential authorized'),
+    'personal_kb.proposal.created': t('enterprise.audit.libraryProposalCreated', 'Save to personal files proposed'),
+    'personal_kb.proposal.commit': t('enterprise.audit.libraryProposalCommitted', 'Saved to personal files'),
+    'personal_kb.proposal.reject': t('enterprise.audit.libraryProposalRejected', 'Save to personal files declined'),
+    'personal_kb.proposal.rejected_authority': t('enterprise.audit.libraryProposalRejected', 'Save to personal files declined'),
+    'personal_kb.grant.upserted': t('enterprise.audit.libraryGrantUpdated', 'File access permission updated'),
+    'personal_kb.document.rollback': t('enterprise.audit.libraryDocumentRollback', 'File version restored'),
+    'business_team.changed': t('enterprise.audit.teamChanged', 'Team updated'),
+    'organization.directory.sync': t('enterprise.audit.directorySynced', 'Directory synced'),
+    update_storage_retention: t('enterprise.audit.storageRetentionUpdated', 'File retention policy updated'),
+    update_original_retention: t('enterprise.audit.storageRetentionUpdated', 'File retention policy updated'),
+    'storage.retention_policy_updated': t('enterprise.audit.storageRetentionUpdated', 'File retention policy updated'),
+    'storage.original_retention_updated': t('enterprise.audit.storageRetentionUpdated', 'File retention policy updated'),
+    'storage.original_retention_applied': t('enterprise.audit.storageRetentionApplied', 'File retention cleanup ran'),
+    'storage.original_sweep_observed': t('enterprise.audit.storageRetentionApplied', 'File retention cleanup ran'),
+    'storage.original_reconciled': t('enterprise.audit.storageRetentionApplied', 'File retention cleanup ran'),
+    confirm_hr_creation_blueprint: t('enterprise.audit.hireConfirmed', 'New colleague plan confirmed'),
+    cancel_hr_provisioning: t('enterprise.audit.hireCancelled', 'New colleague setup cancelled'),
+    retry_hr_provisioning: t('enterprise.audit.hireRetried', 'New colleague setup retried'),
+    abandon_hr_creation: t('enterprise.audit.hireCancelled', 'New colleague setup cancelled'),
+    'collaboration:delegate': t('enterprise.audit.collaborationDelegate', 'Work delegated to colleague'),
+    'session_feedback.recorded': t('enterprise.audit.feedbackRecorded', 'Reply feedback recorded'),
+    workspace_file_version_restored: t('enterprise.audit.workspaceFileRestored', 'Workspace file version restored'),
+    cancel_business_task: t('enterprise.audit.taskCancelled', 'Task cancelled'),
+    reconcile_business_task: t('enterprise.audit.taskReconciled', 'Task status checked'),
+    configure_capability: t('enterprise.audit.capabilityConfigured', 'Capability settings updated'),
+    'capability.denied': t('enterprise.audit.checkBlocked', 'Action blocked by policy'),
+    'governance_hook.denied': t('enterprise.audit.checkBlocked', 'Action blocked by policy'),
+    'governance_hook.malformed': t('enterprise.audit.checkSkipped', 'Automatic check skipped because its setup is invalid'),
+    governance_hook_skipped: t('enterprise.audit.checkSkipped', 'Automatic check skipped because its setup is invalid'),
+    enqueue_dream_runtime_task: t('enterprise.audit.memoryMaintenance', 'Background memory maintenance'),
+    'memory.dream_queued': t('enterprise.audit.memoryMaintenance', 'Background memory maintenance'),
+    memory_consolidation_stalled: t('enterprise.audit.memoryMaintenance', 'Background memory maintenance'),
+    memory_resident_over_budget: t('enterprise.audit.memoryMaintenance', 'Background memory maintenance'),
+    t2_job_retry_exhausted: t('enterprise.audit.memoryMaintenance', 'Background memory maintenance'),
+    legacy_company_files_exported: t('enterprise.audit.legacyFilesExported', 'Legacy company files exported'),
+    'tenant:user_assigned': t('enterprise.audit.tenantMemberUpdated', 'Company membership updated'),
+    'tenant:retired': t('enterprise.audit.tenantRetired', 'Company closed'),
   };
 
-  const combinedAuditLogs: AuditLog[] = [
+  const resolveActionTitle = (log: CombinedAuditLog): string => {
+    if (actionLabels[log.action]) return actionLabels[log.action];
+    if (log.event_type && actionLabels[log.event_type]) return actionLabels[log.event_type];
+    const checkTarget = log.event_type || log.action;
+    if (checkTarget.startsWith('automatic_check.')) {
+      return t('enterprise.audit.automaticCheckUpdated', 'Automatic check updated');
+    }
+    if (log.action.startsWith('workflow_promotion.')) {
+      return t('enterprise.audit.workflowPromotionUpdated', 'Workflow review updated');
+    }
+    return t('enterprise.audit.activity', 'Activity recorded');
+  };
+
+  const combinedAuditLogs: CombinedAuditLog[] = [
     ...auditLogs,
     ...(securityAuditEvents?.items || []).filter((event) => event.action !== 'deactivate_agent'
       && (event.action !== 'restore_agent' || !auditLogs.some((log) => log.action === 'agent:restored'
@@ -96,30 +234,52 @@ export default function WorkspaceAuditSection({ selectedTenantId }: WorkspaceAud
       .map((event) => ({
         ...event,
         id: `security:${event.id}`,
-        user_id: event.actor_id || undefined,
-        agent_id: event.action === 'restore_agent' ? event.resource_id || undefined : undefined,
+        // actor_type 'agent' rows (dream_runtime.py:179-186, governance.py:1783-1787) carry the employee id in actor_id,
+        // not a member id: keep it as agent_id so it is never looked up as a member.
+        user_id: event.actor_type === 'agent' ? undefined : event.actor_id || undefined,
+        actor_type: event.actor_type || undefined,
+        event_type: event.event_type || undefined,
+        agent_id: event.actor_type === 'agent'
+          ? event.actor_id || undefined
+          : event.action === 'restore_agent' ? event.resource_id || undefined : undefined,
         agent_name: typeof event.details.name === 'string' ? event.details.name : undefined,
       })),
   ].sort((left, right) => Date.parse(right.created_at) - Date.parse(left.created_at));
 
+  // Names the page already has for digital employees, from the rows that carry agent_name.
+  const employeeNames = new Map<string, string>();
+  for (const log of auditLogs) if (log.agent_id && log.agent_name) employeeNames.set(log.agent_id, log.agent_name);
+
   const filteredAuditLogs = combinedAuditLogs.filter((log) => {
+    const isBackground = log.actor_type === 'system'
+      || BACKGROUND_ACTIONS.includes(log.action)
+      || (log.event_type ? BACKGROUND_ACTIONS.includes(log.event_type) : false);
     if (auditFilter === 'all') return true;
-    if (auditFilter === 'background') return BACKGROUND_ACTIONS.includes(log.action);
-    if (auditFilter === 'actions') return !BACKGROUND_ACTIONS.includes(log.action);
+    if (auditFilter === 'background') return isBackground;
+    if (auditFilter === 'actions') return !isBackground;
     if (auditFilter === 'handover') return HANDOVER_ACTIONS.includes(log.action);
     if (auditFilter === 'settings') return SETTINGS_ACTIONS.includes(log.action);
     return true;
   });
 
-  const describeRow = (log: AuditLog) => {
+  const describeRow = (log: CombinedAuditLog) => {
     const details = log.details || {};
     const management = log.action === 'user:offboarded' || log.action === 'user:role_changed';
     const alreadyInactive = log.action === 'user:offboarded' && details.already_inactive === true;
     const failed = details.success === false || ['failed', 'error', 'denied'].includes(details.status) || log.action.endsWith('_error');
     const completed = management || details.success === true || ['completed', 'succeeded', 'success'].includes(details.status);
-    const title = actionLabels[log.action] || t('enterprise.audit.activity', 'Activity recorded');
-    const actor = t('enterprise.audit.actor', 'By {{name}}', { name: userName(log.user_id) });
-    const employee = log.agent_id ? (log.agent_name || t('enterprise.audit.unknownEmployee', 'Unknown digital employee')) : '';
+    const title = resolveActionTitle(log);
+    const byEmployee = log.actor_type === 'agent';
+    const isSystemActor = !byEmployee && (log.actor_type === 'system' || (!log.user_id && log.actor_type !== 'user'));
+    const actor = byEmployee
+      ? t('enterprise.audit.actor', 'By {{name}}', {
+        name: employeeNames.get(log.agent_id || '') || t('enterprise.audit.digitalEmployee', 'Digital employee'),
+      })
+      : isSystemActor
+        ? t('enterprise.audit.systemActor', 'System')
+        : t('enterprise.audit.actor', 'By {{name}}', { name: userName(log.user_id) });
+    // An employee that acted itself is already named in the actor line; the second line is for rows about an employee.
+    const employee = log.agent_id && !byEmployee ? (log.agent_name || t('enterprise.audit.unknownEmployee', 'Unknown digital employee')) : '';
     let detailText = '';
     if (log.action === 'user:offboarded') {
       detailText = alreadyInactive

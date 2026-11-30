@@ -118,7 +118,8 @@ describe('MCP admin review presentation (X4)', () => {
     const fetchMock = serve([tool(), tool({ tool_id: 'drifted-tool', tool_name: 'read_wiki_structure',
       display_name: 'Read wiki structure', runtime_approved: false, reviewed_fingerprint: previousFingerprint })]);
     const { container } = render(<WorkspaceMcpServersView selectedTenantId="lab" />);
-    fireEvent.click(await screen.findByRole('button', { name: '审查元数据' }));
+    // v3 w2: plain Chinese label replacing 审查元数据 (admin-s5)
+    fireEvent.click(await screen.findByRole('button', { name: '查看并审核能力' }));
     fireEvent.click(await screen.findByRole('button', { name: '撤销批准' }));
     await waitFor(() => expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(1));
     const [path, init] = fetchMock.mock.calls.find(([, options]) => options?.method === 'PUT')!;
@@ -156,7 +157,8 @@ describe('MCP admin review presentation (X4)', () => {
   it('edits the exact stored default and submits only the administrator draft through the existing request', async () => {
     const fetchMock = serve();
     render(<WorkspaceMcpServersView selectedTenantId="lab" />);
-    fireEvent.click(await screen.findByRole('button', { name: '审查元数据' }));
+    // v3 w2: plain Chinese label replacing 审查元数据 (admin-s5)
+    fireEvent.click(await screen.findByRole('button', { name: '查看并审核能力' }));
     fireEvent.click(await screen.findByRole('button', { name: '修改用途' }));
     const editor = screen.getByRole('textbox', { name: '审核后的工具用途' }) as HTMLTextAreaElement;
     expect(editor.value).toBe(storedPurpose);

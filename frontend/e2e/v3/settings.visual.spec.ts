@@ -14,7 +14,7 @@ import { mkdir } from 'node:fs/promises';
 import { COLLEAGUES, mockMemberApp } from './mockApi';
 import { installSettingsMocks, type SettingsMockOptions } from './settings.mocks';
 
-const OUT_DIR = '/Users/rocky243/hiveclaw-evidence/p1/ui-v3/settings';
+const OUT_DIR = process.env.V3_SHOT_DIR ?? '/Users/rocky243/hiveclaw-evidence/p1/ui-v3/settings';
 const ME_ID = COLLEAGUES[0].id;
 const WEEKLY_ID = COLLEAGUES[1].id;
 
@@ -132,6 +132,18 @@ const states: StateSpec[] = [
     ready: async (page) => {
       await expect(page.getByRole('heading', { name: '规则' })).toBeVisible();
       await expect(page.getByText('周报用表格，一页以内')).toBeVisible();
+      // v3 w2: 公司规定 lists what applies to this colleague, one line each, read only
+      await expect(page.getByRole('heading', { name: '公司规定' })).toBeVisible();
+      await expect(page.getByText('对外发送的操作')).toBeVisible();
+    },
+  },
+  {
+    id: 'colleague-s3-empty',
+    path: `/agents/${WEEKLY_ID}/settings/rules`,
+    mockOpts: { noCompanyRules: true },
+    ready: async (page) => {
+      await expect(page.getByRole('heading', { name: '公司规定' })).toBeVisible();
+      await expect(page.getByText('目前没有适用于这位同事的公司规定。')).toBeVisible();
     },
   },
   {

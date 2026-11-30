@@ -1,5 +1,6 @@
 import { isStreamingAssistantMessage, type AgentChatMessage } from './chatRuntime';
 import { memberFilename, memberHostFromUrl } from './memberToolSummary';
+import { isBetweenActions } from './runStepKinds';
 
 export type RunStepKind =
   | 'reasoning'
@@ -148,7 +149,7 @@ const WEB_FETCH_TOOL_NAMES = new Set([
   'web_fetch', 'advanced_web_fetch', 'anysearch_extract', 'exa_fetch',
   'tavily_extract', 'firecrawl_fetch', 'xcrawl_scrape',
 ]);
-const COMMAND_TOOLS = new Set(['execute_code', 'run_command']);
+const COMMAND_TOOLS = new Set(['execute_code', 'run_command', 'run_skill_tool']);
 const A2A_TOOLS = new Set([
   'cancel_async_task',
   'check_async_task',
@@ -871,25 +872,124 @@ export function isAssistantAnswer(message: AgentChatMessage): boolean {
   return message.role === 'assistant';
 }
 
-export function buildRunAggregateSummary(steps: RunStepSnapshot[]): RunAggregateSummary | undefined {
-  // An interrupted call never returned a result, so it must not surface as a
-  // counted completed action ("Searched the web N times") inside a stopped run.
-  const completed = steps.filter((step) => step.status !== 'interrupted');
-  const hiddenProcessTools = completed.filter((step) => step.presentation === 'tool_history');
-  const files = completed.filter((step) => step.status === 'done' && step.presentation !== 'external'
-    && ['read_file', 'fs_read', 'read_document'].includes(String((step.details as { toolName?: string } | null)?.toolName))).length;
-  const searches = hiddenProcessTools.filter((step) => step.kind === 'search').length;
-  const commands = hiddenProcessTools.filter((step) => step.kind === 'command').length;
-  const successfulFiles = completed.filter(step => step.status === 'done' && step.presentation !== 'external');
-  const fileActions = successfulFiles.map(step => {
-    const details = step.details as { toolName?: string; memberSummary?: { kind?: string } } | null;
-    if (details?.toolName === 'fs_write') return details.memberSummary?.kind ?? 'file_write';
-    if (['write_file', 'office_document_create'].includes(details?.toolName || '')) return 'file_write';
-    if (['edit_file', 'office_document_apply'].includes(details?.toolName || '')) return 'file_edit';
-    return undefined;
+/** What a finished file tool did to a file: read, wrote or edited it. One rule for the summary line and the grouped list. */
+function stepFileAction(step: RunStepSnapshot): 'file_read' | 'file_write' | 'file_edit' | undefined {
+  const details = step.details as { toolName?: string; args?: { mode?: unknown }; memberSummary?: { kind?: string } } | null;
+  if (['read_file', 'fs_read', 'read_document'].includes(String(details?.toolName))) return 'file_read';
+  if (details?.toolName === 'fs_write') {
+    // A frame without the backend's typed summary still has the mode: a delete is not a write.
+    if (!details.memberSummary?.kind && details.args?.mode === 'delete') return undefined;
+    const kind = details.memberSummary?.kind ?? 'file_write';
+    return kind === 'file_write' || kind === 'file_edit' ? kind : undefined;
+  }
+  if (['write_file', 'office_document_create'].includes(details?.toolName || '')) return 'file_write';
+  if (['edit_file', 'office_document_apply'].includes(details?.toolName || '')) return 'file_edit';
+  return undefined;
+}
+
+// A finished run's steps by purpose: the opened list draws these groups and the summary line counts them.
+export function stepIsUnconfirmed(step: RunStepSnapshot): boolean {
+  return (step.details as { memberSummary?: { state?: string } } | null)?.memberSummary?.state === 'unknown';
+}
+
+
+export function commandOutcome(details: unknown): 'done' | 'failed' | 'unknown' | null {
+  const record = details && typeof details === 'object' ? details as Record<string, unknown> : {};
+  // X3c r2: the typed execution result goes through the one shared predicate
+  // the step status uses, so the sentence and the marker never diverge.
+  const typed = commandExecutionOutcome(record.executionResult);
+  if (typed !== null) return typed;
+  const values = [details, record.result, record.rawResult];
+  const records = values.flatMap(value => {
+    if (typeof value === 'string') {
+      try { value = JSON.parse(value); } catch { return []; }
+    }
+    return value && typeof value === 'object' && !Array.isArray(value) ? [value as Record<string, unknown>] : [];
   });
-  const writes = fileActions.filter(kind => kind === 'file_write').length;
-  const edits = fileActions.filter(kind => kind === 'file_edit').length;
+  if (records.some(value => value.timed_out === true || value.ok === false || value.error || value.error_class)) return 'unknown';
+  const exitCodes = records.flatMap(value => typeof value.exit_code === 'number' && Number.isFinite(value.exit_code)
+    ? [value.exit_code] : []);
+  if (exitCodes.some(code => code !== 0)) return 'failed';
+  return exitCodes.includes(0) ? 'done' : null;
+}
+
+
+export type GroupIntent = 'read' | 'check' | 'write' | 'edit' | 'search' | 'run';
+export interface StepGroup { intent: GroupIntent; count: number; names: string[] }
+export type ListItem = { kind: 'group'; id: string; group: StepGroup } | { kind: 'step'; step: RunStepSnapshot };
+
+const SCRIPT_FILE = /\.(?:py|js|mjs|cjs|ts|sh|bash|rb|sql)$/i;
+
+/** The file a file step touched, as its base name: the backend's typed summary names it first (settled events carry no
+ * arguments), else the path argument. Used only to tell files apart; what is shown goes through `memberFilename`. */
+function stepFile(step: RunStepSnapshot): string | undefined {
+  const details = step.details as { memberSummary?: { filename?: unknown }; args?: Record<string, unknown> } | null;
+  const raw = [details?.memberSummary?.filename, details?.args?.path, details?.args?.file_path]
+    .find((value): value is string => typeof value === 'string' && value.trim() !== '');
+  return raw?.trim().split(/[/\\]/).pop() || undefined;
+}
+
+/** The script a shell command ran when its arguments name one. The command text itself is never shown. */
+function ranScript(step: RunStepSnapshot): string | undefined {
+  const args = (step.details as { args?: { command?: unknown; script?: unknown } } | null)?.args;
+  // A skill's script is named outright (run_skill_tool); a shell command names it among its words.
+  if (typeof args?.script === 'string') return memberFilename(args.script);
+  const command = args?.command;
+  if (typeof command !== 'string') return undefined;
+  const script = command.split(/\s+/).map((part) => part.replace(/^["']+|["']+$/g, '')).find((part) => SCRIPT_FILE.test(part));
+  return memberFilename(script);
+}
+
+/** What a finished step was for, or null when it keeps its own row (failed, unconfirmed, or no plain name for it).
+ * Reading back a file this run wrote is a check, not another look. */
+function groupIntent(step: RunStepSnapshot, written: Set<string>): GroupIntent | null {
+  if (step.status !== 'done' || stepIsUnconfirmed(step) || step.presentation === 'external') return null;
+  if ((step.details as { memberSummary?: { state?: string } } | null)?.memberSummary?.state === 'not_done') return null;
+  const action = stepFileAction(step);
+  if (action === 'file_read') {
+    const file = stepFile(step);
+    return file && written.has(file) ? 'check' : 'read';
+  }
+  if (action === 'file_write') return 'write';
+  if (action === 'file_edit') return 'edit';
+  if (step.kind === 'search') return 'search';
+  if (step.kind === 'command' && commandOutcome(step.details) === 'done') return 'run';
+  return null;
+}
+
+/** Neighbouring steps with the same purpose become one row; the same file twice in a row counts once. */
+export function groupFinishedSteps(steps: RunStepSnapshot[]): ListItem[] {
+  const written = new Set<string>();
+  const items: ListItem[] = [];
+  let seen = new Set<string>();
+  for (const step of steps) {
+    if (isBetweenActions(step)) continue;
+    const intent = groupIntent(step, written);
+    if (!intent) { items.push({ kind: 'step', step }); continue; }
+    const file = stepFile(step);
+    if ((intent === 'write' || intent === 'edit') && file) written.add(file);
+    const name = intent === 'run' ? ranScript(step) : intent === 'search' ? undefined : memberFilename(file);
+    const key = intent === 'run' || intent === 'search' || !file ? step.id : file;
+    const last = items[items.length - 1];
+    if (last?.kind === 'group' && last.group.intent === intent) {
+      if (!seen.has(key)) { seen.add(key); last.group.count += 1; }
+      if (name && !last.group.names.includes(name)) last.group.names.push(name);
+    } else {
+      seen = new Set([key]);
+      items.push({ kind: 'group', id: step.id, group: { intent, count: 1, names: name ? [name] : [] } });
+    }
+  }
+  return items;
+}
+
+
+export function buildRunAggregateSummary(steps: RunStepSnapshot[]): RunAggregateSummary | undefined {
+  // Counted from the grouping the opened list uses (groupFinishedSteps), so the summary line and the list agree: a
+  // file is counted by name, a file this run wrote is not "read" again, and a call that did not finish (interrupted,
+  // failed, unconfirmed) is not counted as a completed action ("Searched the web N times" inside a stopped run).
+  const counts: Record<GroupIntent, number> = { read: 0, check: 0, write: 0, edit: 0, search: 0, run: 0 };
+  for (const item of groupFinishedSteps(steps)) if (item.kind === 'group') counts[item.group.intent] += item.group.count;
+  const { read: files, write: writes, edit: edits, search: searches, run: commands } = counts;
   return files + writes + edits + searches + commands > 0
     ? { files, searches, commands, ...(writes ? { writes } : {}), ...(edits ? { edits } : {}) } : undefined;
 }

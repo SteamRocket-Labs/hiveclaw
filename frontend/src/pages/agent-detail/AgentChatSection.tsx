@@ -35,6 +35,7 @@ import { SessionTransportStatus } from './SessionTransportStatus';
 import type { ChatTransportPhase } from './chatTransportRecovery';
 import { SessionWorkbenchHeader, settledRunHidesNotice } from '../session-workbench/SessionWorkbenchChrome';
 import { sessionTitleForUser } from '../session-workbench/sessionTitlePresentation';
+import { buildSessionHistoryProps } from './sessionHistoryProps';
 import { shouldRenderThreadItemInConversation, ThreadItemRenderer } from '../session-workbench/ThreadItemRenderer';
 import { normalizeThreadItemPayload } from '../session-workbench/threadItemReducer';
 import { SessionComposer, type ComposerActionKey } from '../session-workbench/SessionComposer';
@@ -116,7 +117,8 @@ import {
 import { useArtifactPreview } from './useArtifactPreview';
 import { rememberCanvasClosed, useAutoOpenResult } from './useAutoOpenResult';
 import DetailedRecordDrawer from './DetailedRecordDrawer';
-import FailureFollowUp, { isFailureCard, stepsDoneBefore } from './FailureFollowUp';
+import MemberWaiterLines from './MemberWaiterLines';
+import FailureFollowUp, { isFailureCard, stepsDoneBefore, turnSteps } from './FailureFollowUp';
 import { DelegationCards } from './DelegationCard';
 import type { SessionMessageOptions } from './ArtifactContinuation';
 import {
@@ -978,6 +980,8 @@ function AgentChatSection({
   const operatorView = activeSession?.operator_view === true;
   const normalizedOperatorReason = operatorReason.trim();
   const operatorReadEnabled = !operatorView || Boolean(isAdmin && normalizedOperatorReason);
+  const showRuntimePanel = useShowProcessDetail() || operatorView; // v3 w2: members see the rail only with 显示详细过程 on
+  const runtimePanelMounted = Boolean(activeSession && operatorReadEnabled && showRuntimePanel);
   const sessionAuthorityMode = operatorView ? 'operator' : 'owner';
   const operatorReasonQueryKey = operatorView ? [normalizedOperatorReason] : [];
   const sessionOperatorOptions = operatorSessionRequestOptions(operatorView, normalizedOperatorReason);
@@ -1349,7 +1353,7 @@ function AgentChatSection({
             approvalArguments={item.item_type === 'approval_request' && !permissionReadOnly
               ? permissionRequest?.arguments
               : undefined}
-            actions={recoveryActions || isFailureCard(item) ? <>{recoveryActions}<FailureFollowUp item={item} stepsDone={stepsDoneBefore(visibleTimeline, index)} /></> : undefined}
+            actions={recoveryActions || isFailureCard(item) ? <>{recoveryActions}<FailureFollowUp item={item} stepsDone={stepsDoneBefore(visibleTimeline, index)} steps={turnSteps(visibleTimeline, index)} /></> : undefined}
           />
         </div>
       );
@@ -1476,6 +1480,7 @@ function AgentChatSection({
     const colleagueTone = effectiveAgentId && effectiveAgentId === assistantAgentId ? 'ink' as const : undefined;
     const { join: joinTurn, flush: flushTurn } = createTurnGrouper(nodes, { id: effectiveAgentId || colleagueName, name: colleagueName, tone: colleagueTone });
 
+    const lastRunCell = [...model.cells].reverse().find((cell) => cell.kind === 'active_run'); // only the latest stopped run offers 接着做
     model.cells.forEach((cell) => {
       if (cell.kind === 'user_turn' || cell.kind === 'assistant_final') {
         const isLeft = resolveIsLeft(cell.message, cell.index);
@@ -1508,8 +1513,9 @@ function AgentChatSection({
                 : null}
               viewerOwnsSession={!operatorView && activeSession?.audience_kind !== 'group'
                 && Boolean(currentUser?.id) && String(activeSession?.user_id ?? '') === String(currentUser.id)}
-              agentId={effectiveAgentId}
+              agentId={effectiveAgentId} runId={cell.runId}
               onStop={canAbortGeneration ? onAbortGeneration : undefined}
+              onContinue={canMutateSession && onSendMessage && cell === lastRunCell ? (message) => void onSendMessage(message) : undefined}
             />
             {cell.sourceMessages.filter(entry => !boundaryMessageIndexes.has(entry.index)).map((entry) => (
               entry.message.role === 'event'
@@ -1571,7 +1577,7 @@ function AgentChatSection({
     queryFn: () => guardOperatorRead(
       chatApi.listSessionDecisions(effectiveAgentId!, activeSessionId!, sessionOperatorOptions),
     ),
-    enabled: Boolean(effectiveAgentId && activeSessionId && !isDraftSession && !transcriptOnlySession && operatorReadEnabled),
+    enabled: Boolean(effectiveAgentId && activeSessionId && !isDraftSession && !transcriptOnlySession && runtimePanelMounted), // v3 w2: only the rail reads decisions
     staleTime: 30_000,
     refetchOnWindowFocus: false,
   });
@@ -2034,25 +2040,11 @@ function AgentChatSection({
         {operatorReadEnabled && (
           <SessionWorkbenchHeader
             model={{ ...threadTimelineModel.header, title: sessionTitleForUser(activeSession, threadTimelineModel.header.title, t('agent.chat.delegation', 'Delegation'), t('assistant.title', 'My Assistant')) }}
-            history={effectiveAgentId && agent?.access_level !== 'operator' ? {
-              // 历史 (B3): the bot's own conversations live behind one header
-              // entry; the app sidebar no longer lists sessions. The merged
-              // mine+groups list can name a row twice — keep the first.
-              agentId: effectiveAgentId,
-              sessions: sessions.filter((session: any, index: number) => (
-                !session.is_draft
-                && sessions.findIndex((other: any) => String(other?.id) === String(session.id)) === index
-              )).map((session: any) => String(session.id) === activeSessionId
-                ? { ...session, status: threadTimelineModel.header.status === 'idle' ? null : threadTimelineModel.header.status } : session),
-              loading: sessionsLoading,
-              activeSessionId: activeSession?.id ? String(activeSession.id) : null,
-              currentUserId: currentUser?.id ? String(currentUser.id) : null,
-              onRemoveSession: isAdmin ? undefined : onDeleteSession,
-              // 设置 (B5): the one management entry, for people who can already manage this bot.
-              manageHref: (agent as any)?.action_capabilities?.can_manage === true
-                ? `/agents/${effectiveAgentId}?manage=true#status`
-                : null,
-            } : undefined}
+            history={effectiveAgentId && agent?.access_level !== 'operator' ? buildSessionHistoryProps({
+              agentId: effectiveAgentId, sessions, loading: sessionsLoading, activeSession, headerStatus: threadTimelineModel.header.status,
+              currentUserId: currentUser?.id ? String(currentUser.id) : null, onRemoveSession: isAdmin ? undefined : onDeleteSession,
+              onNewSession: onCreateNewSession, canManage: (agent as any)?.action_capabilities?.can_manage === true,
+            }) : undefined}
           />
         )}
         {activeSession?.operator_view && operatorReadEnabled && (
@@ -2259,6 +2251,10 @@ function AgentChatSection({
                   </span>
                 </div>
               )}
+              {!runtimePanelMounted && activeSession?.id && !isDraftSession ? (
+                <MemberWaiterLines messages={visibleTimeline} sessionWorkbench={sessionWorkbench} activeSession={activeSession as Record<string, unknown>}
+                  activeRunStatus={activeRunStatus} activeRunId={activeRunId} presentationStatus={threadTimelineModel.header.status} onSelectSession={onSelectBranchSession} />
+              ) : null}
               {operatorReadEnabled && effectiveAgentId && activeSession?.id && !isDraftSession && (
                 <ChatWorkLedgerDock
                   agentId={effectiveAgentId}
@@ -2360,10 +2356,9 @@ function AgentChatSection({
           t={t}
         />
       )}
-      {/* v3-cards canvas end */}
-      {/* v3-cards: 详细记录 drawer, opened by openDetailedRecord() from the message list or the failure card */}
-      <DetailedRecordDrawer messages={visibleTimeline} sessionId={activeSessionId} live={sessionWorkLedgerLive} />
-      {activeSession && operatorReadEnabled ? (
+      {/* v3-cards canvas end; 详细记录 drawer below, opened by openDetailedRecord() from the message list or the failure card */}
+      <DetailedRecordDrawer messages={visibleTimeline} sessionId={activeSessionId} live={sessionWorkLedgerLive} activeRunId={activeRunId} />
+      {runtimePanelMounted ? (
         <SessionRuntimePanel
           messages={visibleTimeline}
           sessionWorkbench={sessionWorkbench}

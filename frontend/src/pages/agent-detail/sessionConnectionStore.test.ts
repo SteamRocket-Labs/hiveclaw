@@ -4,16 +4,42 @@ import {
   beginConnectionAttempt,
   buildSessionSubscribeMessage,
   connectionClosed,
+  connectionFailed,
+  connectionNotReady,
   createSessionConnectionState,
   parseSessionReady,
   receiveSessionReady,
 } from './sessionConnectionStore';
 
+// v3 w2 (item 6)
+describe('a first connection that is failing', () => {
+  it('leaves initializing when the attempt is not ready in time, for that attempt only', () => {
+    const state = beginConnectionAttempt(createSessionConnectionState(), 'attempt-1');
+    expect(connectionNotReady(state, 'attempt-0')).toBe(state);
+    expect(connectionNotReady(state, 'attempt-1').transport.phase).toBe('reconnecting');
+    const ready = receiveSessionReady(state, 'attempt-1', 'subscription-1', 0);
+    expect(connectionNotReady(ready, 'attempt-1')).toBe(ready);
+  });
+
+  it('stays reconnecting through every retry and never goes back to initializing', () => {
+    let state = beginConnectionAttempt(createSessionConnectionState(), 'attempt-1');
+    state = connectionClosed(state, 'attempt-1', true);
+    state = beginConnectionAttempt(state, 'attempt-2');
+    expect(state.transport.phase).toBe('reconnecting');
+    state = connectionFailed(state, 'attempt-2', 'degraded');
+    expect(state.transport.phase).toBe('degraded');
+    state = beginConnectionAttempt(state, 'attempt-3');
+    expect(state.transport.phase).toBe('reconnecting');
+    expect(state.transport.everReady).toBe(false);
+  });
+});
+
 describe('Session connection generation and ready fence', () => {
   it('uses initializing before the first ready and reconnecting only afterwards', () => {
     let state = beginConnectionAttempt(createSessionConnectionState(), 'attempt-1');
     expect(state.transport.phase).toBe('initializing');
-    expect(connectionClosed(state, 'attempt-1', true).transport.phase).toBe('initializing');
+    // v3 w2: a first attempt that closed has failed; it is reconnecting (banner and polling), not "initializing" (silent).
+    expect(connectionClosed(state, 'attempt-1', true).transport.phase).toBe('reconnecting');
     state = receiveSessionReady(state, 'attempt-1', 'subscription-1', 4);
     state = connectionClosed(state, 'attempt-1', true);
     state = beginConnectionAttempt(state, 'attempt-2');

@@ -101,11 +101,11 @@
       "blocker": "工具可能已经产生效果。管理员核对证据前，当前会话不会继续。"
     },
     "commandPanel": {
-      "rewind": "回溯",
+      "rewind": "从这里重来",
       "sessionContext": "会话上下文",
       "workspaceRestore": "工作区恢复",
       "resume": "继续会话",
-      "selectCheckpointTitle": "选择回溯位置",
+      "selectCheckpointTitle": "选择从哪里重来",
       "selectCheckpointMessage": "选择一条较早的请求；完整历史仍会保留。",
       "noCheckpoints": "当前会话没有可返回的早期请求。",
       "resumeInterruptedTitle": "继续未完成的工作",
@@ -123,17 +123,17 @@
       "contextCompactedMessage": "后续请求将使用压缩后的上下文。",
       "workspaceRestoredTitle": "工作区已恢复",
       "workspaceRestoredMessage": "工作区文件已恢复到所选位置。",
-      "rewindCompleteTitle": "回溯完成",
+      "rewindCompleteTitle": "已回到这里",
       "rewindCompleteMessage": "所选请求已回到输入框；之后的历史仍会保留，但不再进入当前上下文。",
       "confirmRestore": "确认恢复",
       "continue": "继续",
       "rewindMode": {
         "conversation": "仅会话",
-        "conversationDescription": "只回溯当前会话上下文",
+        "conversationDescription": "只把对话退回到这里",
         "workspace": "仅工作区",
         "workspaceDescription": "只恢复工作区文件",
         "both": "会话与工作区",
-        "bothDescription": "同时回溯会话并恢复文件"
+        "bothDescription": "同时退回对话并恢复文件"
       }
     },
     "threadItem": {
@@ -476,8 +476,8 @@
     "governance": "治理",
     "activeProjection": "上下文投影",
     "rewind": {
-      "activeRunBlocked": "回退前请先停止当前轮次；仍可新建一个分支会话。",
-      "sameSessionHere": "在当前会话回退到这里",
+      "activeRunBlocked": "重来前请先停止当前轮次；仍可新建一个分支会话。",
+      "sameSessionHere": "从这里重来",
       "branchNewSession": "从这里新建分支会话"
     },
     "team": {
@@ -2418,7 +2418,15 @@
       "uninstallConfirm": "仅移除此员工的 skills/{{folder}}，不修改技能库或其他员工。可通过重新导入恢复安装。",
       "uninstalled": "已卸载工作区技能。",
       "importDesc": "选择预置 Skill 导入此员工；全部 Skill 文件都会复制到员工的 skills 目录。",
-      "importPreset": "从预置导入"
+      "importPreset": "从预置导入",
+      "importFromUrl": "从网址导入",
+      "browseClawhub": "浏览 ClawHub",
+      "formatNote": "技能格式：",
+      "presetEmpty": "暂无可导入的预置技能",
+      "presetDefault": "默认",
+      "importAction": "导入",
+      "importedToast": "已导入「{{name}}」（{{count}} 个文件）",
+      "importFailedToast": "导入失败：{{message}}"
     },
     "toolMgmt": {
       "title": "可用操作",
@@ -2634,7 +2642,7 @@
         "like": "喜欢",
         "dislike": "不喜欢",
         "branch": "分支",
-        "rewind": "回溯"
+        "rewind": "从这里重来"
       },
       "feedback": {
         "recorded": "反馈已记录。",
@@ -2822,6 +2830,8 @@
         "previewFailed": "预览失败",
         "openCurrentFile": "打开当前文件",
         "continueLabel": "围绕此文件继续",
+        "continueEdit": "继续改",
+        "continueCollapse": "收起",
         "continueSaved": "在原对话中使用已保存的文件，交付的版本保持不变。",
         "saveBeforeContinue": "请先保存或解决当前修改，再基于已保存文件继续。",
         "continueRecorded": "输入已记录，可在原工作中查看后续进展。",
@@ -3045,7 +3055,6 @@
         "current": "当前",
         "next": "下一步",
         "todos": "待办",
-        "loading": "正在加载工作状态...",
         "loadFailed": "工作账本暂不可用。",
         "todoTitle": "待办",
         "openSuffix": "未完成",
@@ -3075,6 +3084,7 @@
         "failed": "命令执行失败",
         "compactSucceeded": "上下文已压缩。",
         "compactInProgress": "正在压缩上下文，完成后再继续。",
+        "skillGenericDescription": "在本次请求中使用「{{name}}」技能。",
         "description": {
           "plan": "先制定计划，再开始执行。",
           "resume": "继续之前的对话。",
@@ -3619,8 +3629,22 @@
         "uploading": "上传中..."
       },
       "actionPolicy": {
-        "description": "选择这位员工可直接执行、需要你批准以及始终禁止的动作。",
-        "invalid": "已保存策略需要修复；管理员保存有效策略前，效果型动作会保持阻断。",
+        "actions": {
+          "externalEffect": {
+            "description": "发消息、发帖、发布或产生外部影响的操作。",
+            "title": "对外发送与外部操作"
+          },
+          "localRead": {
+            "description": "读取、搜索、查看和整理已授权的内部信息。",
+            "title": "查看内部资料"
+          },
+          "localWrite": {
+            "description": "新建或修改工作区文件与其他内部工作内容。",
+            "title": "改动工作区与内部状态"
+          }
+        },
+        "description": "选择这位同事可直接执行、需要你批准以及始终禁止的动作。",
+        "invalid": "已保存策略需要修复；管理员保存有效策略前，外部与改动类操作会保持拦截。",
         "loadError": "无法加载动作边界。",
         "loading": "正在加载动作边界…",
         "restore": "恢复",
@@ -3632,7 +3656,12 @@
         "saved": "策略已保存",
         "saveError": "保存动作策略失败，请刷新后重试。",
         "saving": "正在保存…",
-        "title": "动作边界"
+        "title": "动作边界",
+        "zones": {
+          "confirmFirst": "每次问你",
+          "fullAuthority": "直接做",
+          "neverDo": "始终禁止"
+        }
       },
       "executionMode": {
         "coordinator": "协调者",
@@ -3718,15 +3747,17 @@
         "pending_review": "待审核",
         "needs_auth": "需要授权",
         "expired": "授权已过期",
-        "failed": "失败",
-        "error": "错误",
-        "disabled": "已禁用"
+        "failed": "连接失败",
+        "error": "连接出错",
+        "disabled": "已禁用",
+        "other": "其他状态"
       },
       "authStatus": {
-        "none": "无",
-        "configured": "已配置",
-        "expired": "已过期",
-        "error": "错误"
+        "none": "无需单独登录",
+        "configured": "已授权",
+        "expired": "授权已过期",
+        "error": "授权失败",
+        "other": "其他授权状态"
       },
       "metadataApproved": "元数据已批准",
       "metadataReviewRequired": "需要审查元数据"
@@ -3818,7 +3849,7 @@
     },
     "mcpOAuth": {
       "workTitle": "授权此工作的 MCP 连接",
-      "title": "OAuth 授权",
+      "title": "登录授权",
       "companyScope": "此授权保存为公司连接凭据。已有及之后明确获准的员工会使用这份凭据。",
       "status": "最近授权记录：{{status}}",
       "loadFailed": "无法读取授权状态。请重试。",
@@ -3859,7 +3890,7 @@
         "cancelled": "已取消",
         "error": "授权错误"
       },
-      "close": "收起 OAuth 授权",
+      "close": "收起登录授权",
       "authorizedAgents": "已有连接使用授权的员工（{{count}}）",
       "noAuthorizedAgents": "目前尚无员工获得此连接的使用授权。",
       "encryptionUnavailable": "加密存储不可用。请由平台管理员恢复后再授权此连接。"
@@ -4334,38 +4365,65 @@
       "catalogEmpty": "还没有发布已审批的外部插件。",
       "pendingReviews": "待审核",
       "noPendingReviews": "暂无等待审核的外部能力。",
-      "marketplaceSources": "市场源",
-      "marketplaceEntries": "市场候选项",
-      "marketplaceSourceNamePlaceholder": "源名称",
-      "marketplaceSourceType": "市场源类型",
+      "marketplaceSources": "能力来源",
+      "marketplaceEntries": "可选能力",
+      "marketplaceSourceNamePlaceholder": "来源名称",
+      "marketplaceSourceType": "来源类型",
       "marketplaceSourceTypeManual": "手动",
-      "marketplaceSourceTypeGithub": "GitHub Manifest",
-      "marketplaceSourceTypeCc": "CC 市场",
-      "marketplaceSourceTypeCodex": "Codex 市场",
+      "marketplaceSourceTypeGithub": "GitHub 清单",
+      "marketplaceSourceTypeCc": "Claude Code 扩展目录",
+      "marketplaceSourceTypeCodex": "Codex 扩展目录",
+      "sourceTypeOther": "外部来源",
+      "statusLabels": {
+        "enabled": "已启用",
+        "disabled": "已停用",
+        "available": "可提交审核",
+        "review_required": "待审核",
+        "missing": "来源里已没有",
+        "other": "其他状态"
+      },
+      "syncLabels": {
+        "never_synced": "尚未同步",
+        "synced": "已同步",
+        "failed": "同步失败",
+        "other": "其他同步状态"
+      },
+      "formatLabels": {
+        "cc_plugin": "Claude Code 扩展包",
+        "codex_plugin": "Codex 扩展包",
+        "legacy_pack": "旧版能力包",
+        "slash_command": "快捷指令",
+        "skill": "技能",
+        "subagent": "协作助手",
+        "hook": "自动检查",
+        "mcp_server": "外部服务连接",
+        "other": "其他外部能力"
+      },
       "marketplaceSourceUriPlaceholder": "manual://workspace",
-      "marketplaceSourceConfigPlaceholder": "手动源 JSON",
-      "marketplaceSourceRequired": "源名称和 URI 不能为空",
-      "marketplaceSourceConfigInvalid": "源配置必须是合法 JSON",
-      "marketplaceSourceCreated": "市场源已创建",
-      "marketplaceSourceCreateFailed": "市场源创建失败",
-      "marketplaceSourceSynced": "市场源已同步",
-      "marketplaceSourceSyncFailed": "市场源同步失败",
-      "marketplaceEntrySubmitted": "市场候选项已提交审核",
-      "marketplaceEntrySubmitFailed": "市场候选项提交审核失败",
-      "noMarketplaceSources": "还没有配置市场源。",
-      "noMarketplaceEntries": "配置的市场源还没有同步出候选项。",
+      "marketplaceSourceConfigPlaceholder": "来源清单内容（高级）",
+      "marketplaceSourceRequired": "来源名称和地址不能为空",
+      "marketplaceSourceConfigInvalid": "来源清单格式不正确",
+      "marketplaceSourceCreated": "能力来源已添加",
+      "marketplaceSourceCreateFailed": "能力来源添加失败",
+      "marketplaceSourceSynced": "能力来源已同步",
+      "marketplaceSourceSyncFailed": "能力来源同步失败",
+      "marketplaceEntrySubmitted": "已提交审核",
+      "marketplaceEntrySubmitFailed": "提交审核失败",
+      "noMarketplaceSources": "还没有配置能力来源。",
+      "noMarketplaceEntries": "已配置的来源还没有同步出可选能力。",
       "legacyMigrationTitle": "旧插件迁移演练",
-      "legacyMigrationMode": "仅迁移投影",
-      "legacyMigrationBlocksEntrypoint": "阻断新入口",
-      "legacyMigrationReadOnly": "只读投影",
+      "legacyMigrationMode": "仅用于迁移",
+      "legacyMigrationBlocksEntrypoint": "已停止新增入口",
+      "legacyMigrationReadOnly": "仅供查看",
       "legacyPlugins": "插件",
       "legacyAssignments": "分配",
       "legacyEnabledAssignments": "已启用",
-      "legacyRuntimeWrites": "运行时写入",
+      "legacyRuntimeWrites": "待改动的运行配置",
       "legacyMigrationDryRunComplete": "旧插件迁移演练已完成",
       "legacyMigrationDryRunFailed": "旧插件迁移演练失败",
       "runDryRun": "运行演练",
-      "createSource": "创建源",
+      "addSource": "添加来源",
+      "createSource": "保存来源",
       "syncSource": "同步",
       "submitReview": "提交审核",
       "reviewLinked": "已关联审核",
@@ -4383,7 +4441,7 @@
       "noPromotionProposals": "暂无等待处理的晋升提案。",
       "promote": "晋升",
       "archive": "归档",
-      "components": "组件",
+      "components": "项能力",
       "reject": "拒绝",
       "revoke": "撤销",
       "approve": "通过",
@@ -4435,6 +4493,9 @@
     },
     "llm": {
       "addModel": "添加模型",
+      "editModel": "编辑模型",
+      "visionBadge": "支持识图",
+      "apiKeyKeepPlaceholder": "••••••••（留空则保持不变）",
       "noModels": "暂未配置模型",
       "provider": "提供商",
       "model": "模型",
@@ -4504,7 +4565,6 @@
       "companyMcpConnections": "应用连接",
       "mcpConfigPlaceholder": "粘贴公开 MCP 连接地址或配置 JSON",
       "mcpNamePlaceholder": "为此连接命名",
-      "mcpHttpConnection": "HTTP 连接",
       "openMcpConnections": "连接应用与审核工具",
       "mcpDescriptionPlaceholder": "用一句话说明员工可用此工具做什么。",
       "mcpImportPartial": "已导入 {{count}}/{{total}} 个工具，失败：{{errors}}",
@@ -4556,8 +4616,8 @@
       "agentInstalled": "员工自行添加",
       "agentInstalledHint": "员工在工作中自行添加的工具。移除将断开该员工与此工具的连接。",
       "noAgentInstalledTools": "暂无员工自行添加的工具。",
-      "mcpServersHint": "作为服务器级连接器管理的外部 MCP 集成。每个服务器内部可暴露多个工具。",
-      "noMcpServers": "暂无 MCP 服务器。请从扩展与增值能力中添加。",
+      "mcpServersHint": "公司已接入的外部服务。每个连接可以为数字员工提供多项能力。",
+      "noMcpServers": "还没有已接入的外部服务，可以在「可添加服务」里添加。",
       "customApis": "自定义 API",
       "customApiHint": "租户治理下的 HTTP API 动作。凭证由服务端保存，不暴露给 agent。",
       "enabled": "已启用",
@@ -4584,7 +4644,6 @@
       "deleteConnectorConfirm": "删除 {{name}}？",
       "testArgumentsJson": "测试参数 JSON",
       "testConnector": "测试",
-      "authStatus": "授权：{{status}}",
       "usedByAgents": "{{count}} 个员工",
       "removeFromAgent": "从此员工中移除「{{name}}」？",
       "delete": "删除",
@@ -4656,7 +4715,7 @@
       "mcpPreviouslyApproved": "先前已批准",
       "noMcpMetadata": "未找到 MCP 工具元数据。",
       "rawRemoteEvidence": "服务方提供的说明（未核实）",
-      "reviewMcpMetadata": "审查元数据",
+      "reviewMcpMetadata": "查看并审核能力",
       "toolsEnabled": "已启用"
     },
     "org": {
@@ -4861,8 +4920,9 @@
     },
     "companyIntro": {
       "title": "公司简介",
-      "description": "描述公司的使命、产品与文化。该受治理的公司上下文会进入 Agent 对话。",
-      "hint": "此内容会出现在每个 Agent 的系统上下文中"
+      "description": "介绍公司的业务、产品与工作习惯，供数字员工在对话中参考。",
+      "placeholder": "写下公司主营业务、常用术语和工作习惯，数字员工在帮你干活时会参考这些背景信息。",
+      "hint": "保存后，每位数字员工在工作时都能参考这段简介。"
     },
     "platformAdminBoundary": {
       "title": "仅显示租户配置",
@@ -4911,6 +4971,7 @@
       "agentTrackingEnded": "结束数字员工任务跟踪",
       "agentWorkWithdrawn": "收回数字员工工作",
       "unknownEmployee": "未知数字员工",
+      "digitalEmployee": "数字员工",
       "alreadyInactive": "原已停用",
       "alreadyInactiveResult": "{{member}} 在本次办理前已停用。",
       "scheduleCheck": "检查定时任务",
@@ -4926,6 +4987,69 @@
       "completed": "已完成",
       "recorded": "已记录",
       "actor": "操作人：{{name}}",
+      "systemActor": "系统",
+      "scheduleCreated": "创建定时任务",
+      "scheduleUpdated": "更新定时任务",
+      "scheduleCancelled": "取消定时任务",
+      "loginFailed": "登录失败",
+      "ssoLogin": "单点登录",
+      "assetRollback": "恢复资源历史版本",
+      "agentCreated": "新建数字员工",
+      "agentUpdated": "更新数字员工设置",
+      "agentStarted": "启动数字员工",
+      "agentStopped": "停止数字员工",
+      "agentPermissionsUpdated": "修改数字员工使用范围",
+      "actionPolicyUpdated": "修改行动边界",
+      "actionPolicyRolledBack": "恢复上版行动边界",
+      "guardPolicyUpdated": "修改公司行动政策",
+      "modelCreated": "新增模型",
+      "modelUpdated": "修改模型配置",
+      "modelDeleted": "删除模型",
+      "quotasUpdated": "更新默认用量上限",
+      "loginSettingsUpdated": "更新登录方式设置",
+      "ssoConfigUpdated": "更新单点登录配置",
+      "channelUpdated": "更新聊天渠道配置",
+      "groupRoutesUpdated": "更新群聊路由配置",
+      "adminSessionAccess": "查看对话记录",
+      "adminPersonalFilesAccess": "管理员查看成员资料",
+      "adminEmployeeFilesAccess": "管理员查看数字员工资料",
+      "adminResourceAccess": "管理员查看公司资源",
+      "adminLocalChannelAccess": "管理员查看本机连接记录",
+      "operatorInspection": "管理员巡检数字员工",
+      "operatorGrantCreated": "授予巡检权限",
+      "operatorGrantRevoked": "收回巡检权限",
+      "approvalResolved": "处理审批请求",
+      "reviewerGranted": "授予审批权限",
+      "reviewerRevoked": "收回审批权限",
+      "connectionCapabilityReviewed": "审核连接能力",
+      "connectionCredentialSaved": "保存连接凭据",
+      "connectionCredentialAuthorized": "授权公司连接凭据",
+      "libraryProposalCreated": "提议存入个人资料",
+      "libraryProposalCommitted": "确认存入个人资料",
+      "libraryProposalRejected": "拒绝存入个人资料",
+      "libraryGrantUpdated": "更新资料访问授权",
+      "libraryDocumentRollback": "恢复资料历史版本",
+      "teamChanged": "更新业务团队",
+      "directorySynced": "同步组织通讯录",
+      "storageRetentionUpdated": "更新文件保留策略",
+      "storageRetentionApplied": "执行文件保留清理",
+      "hireConfirmed": "确认新建数字员工方案",
+      "hireCancelled": "取消新建数字员工",
+      "hireRetried": "重试新建数字员工",
+      "collaborationDelegate": "委派同事协作",
+      "feedbackRecorded": "提交回复反馈",
+      "workspaceFileRestored": "恢复工作区文件版本",
+      "taskCancelled": "取消任务",
+      "taskReconciled": "核对任务状态",
+      "capabilityConfigured": "更新能力配置",
+      "checkBlocked": "自动检查拦截操作",
+      "checkSkipped": "自动检查配置有误，已跳过",
+      "memoryMaintenance": "后台记忆整理",
+      "legacyFilesExported": "导出历史公司文件",
+      "tenantMemberUpdated": "更新公司成员归属",
+      "tenantRetired": "注销公司空间",
+      "automaticCheckUpdated": "更新自动检查规则",
+      "workflowPromotionUpdated": "更新流程审核状态",
       "offboardingResult": "{{member}} 已离职，公司工作已交给 {{successor}}。"
     },
     "notificationBar": {
@@ -5139,7 +5263,7 @@
     },
     "digitalEmployees": {
       "title": "数字员工管理",
-      "description": "公司管理员可以在这个受治理后台查看并停用租户内数字员工。",
+      "description": "查看公司里的全部数字员工，可更换负责人、调整模型或停用恢复。",
       "adminOnly": "只有公司管理员可以在这里管理数字员工。",
       "employeeDeactivated": "数字员工已停用。它的文件、记忆和会话都会保留。",
       "employeeDeactivateFailed": "停用数字员工失败。",
@@ -5853,7 +5977,7 @@
     "submitForReview": "提交审核",
     "reviewQueueTitle": "审核队列",
     "reviewQueueDescription": "这里只显示你当前有权审核的条目。",
-    "reviewEmpty": "目前没有等待你处理的已授权审核条目。",
+    "reviewEmpty": "目前没有待审核的公司知识。",
     "reviewLoading": "正在打开审核...",
     "reviewUnavailable": "当前权限无法打开这条审核，没有记录任何决定。",
     "selectReview": "选择一条申请，审核它的业务内容。",
@@ -6721,7 +6845,8 @@
         "upload": "你上传的文件",
         "link": "保存的网页",
         "other": "我的资料"
-      }
+      },
+      "statusPartial": "部分内容可查"
     },
     "promotion": {
       "title": "提交到公司知识库",
@@ -6763,6 +6888,9 @@
       "version": "第 {{version}} 版",
       "publishedScope": "{{area}}发布",
       "footnote": "想把自己的资料放进来？在「我的资料」里点「提交到公司知识库」，管理员审核后发布。",
+      "emptyNoSearchDescription": "还没有向你开放的公司知识；管理员发布到你所在范围后会出现在这里。",
+      "emptySearchTitle": "没有找到匹配的公司知识",
+      "emptySearchDescription": "没有找到与“{{query}}”匹配的公司知识，换个关键词试试。",
       "searchPlaceholder": "搜公司制度、手册和流程…",
       "openControlPlane": "管理公司知识",
       "backToLibrary": "回到资料",
@@ -6954,6 +7082,7 @@
         "edit": "改",
         "name": "名字",
         "role": "职责",
+        "roleFull": "完整说明",
         "welcome": "开场白",
         "noWelcome": "未设置",
         "editIdentityTitle": "修改身份",
@@ -6977,6 +7106,9 @@
         "noSkills": "还没有额外安装的技能。",
         "skillSourceCompany": "公司技能",
         "skillSourceWorkspace": "工作区技能",
+        "skillSourceClawhub": "从 ClawHub 安装",
+        "skillSourceUrl": "从网址导入",
+        "skillSourceOther": "其他来源",
         "connections": "连接",
         "connectionsDesc": "公司接好的默认都能用；用你账号的，只在你让它做事时用。",
         "manageConnections": "管理连接与渠道",
@@ -6999,6 +7131,9 @@
         "statTasks": "交出去的事",
         "statUsage": "本月用量",
         "statUsageToday": "今日 {{today}}",
+        "usageAmount": "{{value}} 文本单位",
+        "usageMemberLimit": "你的本月额度上限 {{limit}}（你发起的所有工作合计）",
+        "usageUnitExplain": "按读写文本量计",
         "statSchedules": "定时任务",
         "schedules": "定时任务",
         "recentTasks": "最近交出去的事",
@@ -7034,8 +7169,8 @@
         "fullMemoryLink": "查看完整记忆文件",
         "whenToAskTitle": "什么时候问你",
         "actionExternal": "对外发送与外部操作",
-        "actionLocalRead": "读你给它的文件和内部资料",
-        "actionLocalWrite": "改动工作区文件与内部状态",
+        "actionLocalRead": "查看内部资料",
+        "actionLocalWrite": "改动工作区与内部状态",
         "zoneAsk": "每次问你",
         "zoneDirect": "直接做",
         "zoneNever": "从不执行",
@@ -7044,9 +7179,8 @@
         "companyRulesTitle": "公司规定",
         "companyRulesDesc": "管理员在公司后台“规则”里设的，任何人在对话里都绕不过。",
         "companyLock": "公司",
-        "guardDecisionDeny": "自动检查 · 查到就拦下并说明",
-        "guardDecisionApproval": "自动检查 · 改成先问人",
-        "guardDecisionAllow": "自动检查 · 允许执行",
+        "companyRulesEmpty": "目前没有适用于这位同事的公司规定。",
+        "companyRulesLoadFailed": "公司规定没能加载，请稍后再试。",
         "whoCanUseTitle": "谁能用",
         "whoCanUseDesc": "你建的同事默认只给你用。给团队或全公司用需要管理员权限或批准；别人用的时候用的是他自己的身份。",
         "manageAccess": "更改使用范围",
@@ -7075,7 +7209,7 @@
       "backToChat": "回到对话",
       "roleAdmin": "你是管理员",
       "rolePlatformAdmin": "你是平台管理员",
-      "memberCount": "{{count}} 人"
+      "memberCount": "在用 {{count}} 人"
     },
     "nav": {
       "users": "成员和登录",
@@ -7096,7 +7230,8 @@
       "tabDepartments": "部门",
       "inviteButton": "邀请成员",
       "searchPlaceholder": "找人：名字、账号、邮箱",
-      "totalCount": "{{count}} 人",
+      "totalCount": "在用 {{count}} 人",
+      "totalWithInactive": "共 {{total}} 人（在用 {{active}}，已停用 {{inactive}}）",
       "colName": "名字",
       "colRole": "角色",
       "colLogin": "登录",
@@ -7141,6 +7276,8 @@
       "statusInactive": "已停用",
       "statusHandover": "交接中",
       "changeModel": "换模型",
+      "viewConversations": "查看对话",
+      "conversationsAuditNote": "“查看对话”会列出这位同事和每个人的对话，查看会记进审计日志。",
       "changeModelTitle": "更换数字员工模型",
       "changeModelDesc": "为这位数字员工指定使用的模型；负责人也可以在同事设置里切换。",
       "selectModel": "选择模型",
@@ -7179,6 +7316,9 @@
       "title": "公司连接",
       "subtitle": "公司接了什么。公司账号的连接默认所有数字员工都能用，可以对单个数字员工关掉；成员只能接这里允许的。",
       "tabConnections": "连接",
+      "subtabCatalog": "可添加服务",
+      "subtabConnected": "已接入服务",
+      "subtabCustomApi": "自定义接口",
       "tabPending": "待审核",
       "tabSkills": "技能",
       "tabChat": "聊天软件",
@@ -7348,7 +7488,20 @@
       "arguments": "参数",
       "duration": "用时",
       "stepSeconds": "{{seconds}} 秒",
-      "record": "详细记录"
+      "record": "详细记录",
+      "group": {
+        "readNamed": "看了 {{name}}",
+        "checkNamed": "核对了 {{name}}",
+        "writeNamed": "写了 {{name}}",
+        "editNamed": "改了 {{name}}",
+        "runNamed": "跑了 {{name}}",
+        "check": "核对了 {{count}} 份文件",
+        "check_one": "核对了 {{count}} 份文件",
+        "check_other": "核对了 {{count}} 份文件",
+        "withNames": "{{what}}：{{names}}",
+        "separator": "、",
+        "andMore": "{{names}} 等"
+      }
     },
     "stuck": {
       "title": "还在{{what}}，已经 {{elapsed}} 没有进展",
@@ -7356,6 +7509,12 @@
       "wait": "继续等",
       "stop": "先停下",
       "steps": "已经做了什么"
+    },
+    "stop": {
+      "kept": "留下了 {{names}}",
+      "nothingDone": "停下时还没有做完任何一步。",
+      "continue": "接着做",
+      "continueMessage": "请接着刚才停下的地方做完。"
     }
   },
   "v3Cards": {
@@ -7389,7 +7548,12 @@
       "running": "进行中",
       "ok": "完成",
       "unfinished": "没做完",
-      "empty": "这次对话还没有步骤记录。"
+      "empty": "这次对话还没有步骤记录。",
+      "emptyRun": "这一轮没有步骤记录。"
+    },
+    "waiter": {
+      "line": "{{name}} 在等你",
+      "someone": "一位同事"
     },
     "failure": {
       "title": "这次没做完",
@@ -7432,8 +7596,67 @@
       "fieldAfter": "建好后",
       "fieldFor": "帮谁",
       "fieldDelivers": "交出什么",
+      "fullSetup": "完整设定",
       "firstStarts": "一加入就开始",
       "firstWaits": "先不做，等你吩咐"
+    }
+  },
+  "v3Catalog": {
+    "skills": {
+      "skillCreator": {
+        "name": "技能创建助手",
+        "desc": "创建、修改和优化同事可复用的技能做法"
+      },
+      "mcpInstaller": {
+        "name": "连接安装助手",
+        "desc": "在对话中发现、连接并查看外部服务能力"
+      },
+      "webResearch": {
+        "name": "深度网页检索",
+        "desc": "跨来源搜索、阅读并核查公开网页信息"
+      },
+      "feishuIntegration": {
+        "name": "飞书协作",
+        "desc": "在飞书里发消息、读文档表格、查审批与日程"
+      },
+      "plazaGuide": {
+        "name": "广场发布",
+        "desc": "浏览、发帖和评论公司广场动态"
+      },
+      "emailGuide": {
+        "name": "邮件收发",
+        "desc": "读取、回复和发送工作邮件"
+      },
+      "dingtalkIntegration": {
+        "name": "钉钉协作",
+        "desc": "处理钉钉里的对话和消息通知"
+      },
+      "skillMarketplace": {
+        "name": "技能甄选安装",
+        "desc": "查找、评估并在批准后安装外部技能"
+      },
+      "officeProductivity": {
+        "name": "办公文档处理",
+        "desc": "制作和处理 Word、Excel、演示文稿与 PDF 文件"
+      },
+      "createEmployee": {
+        "name": "招聘数字员工",
+        "desc": "通过确认方案的流程招聘并配置新的数字员工"
+      }
+    },
+    "subagents": {
+      "critic": {
+        "name": "核查助手",
+        "desc": "在交稿前只读核对数据和结论，指出缺漏或不一致之处，不会改动文件。"
+      },
+      "explorer": {
+        "name": "资料检索助手",
+        "desc": "快速只读检索工作区文件、代码与网页资料，整理要点并给出出处。"
+      },
+      "generalPurpose": {
+        "name": "通用协作助手",
+        "desc": "在独立上下文里分担一项明确的子任务，可读写工作区文件并返回结果摘要。"
+      }
     }
   }
 }

@@ -45,6 +45,14 @@ export function buildNewSessionDraftNavigation(agentId: string): NewSessionDraft
   };
 }
 
+/** Where 新建对话 lands: the bot's chat with no /sessions/:sid, which would otherwise re-open that conversation. */
+export function newSessionLocation(agentId: string, search: string) {
+  const params = new URLSearchParams(search);
+  params.delete('session_id');
+  params.delete('manage');
+  return { pathname: `/agents/${encodeURIComponent(agentId)}`, search: params.toString() ? `?${params.toString()}` : '', hash: '#chat' };
+}
+
 export function createDraftChatSession({
   agentId,
   userId,

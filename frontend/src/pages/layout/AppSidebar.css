@@ -175,7 +175,8 @@
   flex: none;
 }
 
-.v3-roster-list { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+/* v3 w2: the list scrolls inside itself, so brand, workspace and footer stay put and clickable. */
+.v3-roster-list { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 
 .v3-roster-row {
   position: relative;

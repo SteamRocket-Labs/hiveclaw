@@ -4,9 +4,17 @@ import { useTranslation } from 'react-i18next';
 import type { ThreadItem } from '../../api/domains/threadItems.generated';
 import { runtimeFailurePresentation, type RuntimeFailurePresentation } from '../session-workbench/runtimeFailurePresentation';
 import type { AgentChatMessage } from './chatRuntime';
+import type { RunStepSnapshot } from './chatDisclosureReducer';
 import { dedupeSteps, isInternalStep } from './RunDisclosureBlock';
 import { openDetailedRecord, toolSteps } from './DetailedRecordDrawer';
 import './v3Cards.css';
+
+/** The tool steps of this turn so far: every call since the member's last message, whichever run it belongs to. */
+export function turnSteps(timeline: AgentChatMessage[], index: number): RunStepSnapshot[] {
+  let from = 0;
+  for (let i = index - 1; i >= 0; i -= 1) if (timeline[i].role === 'user') { from = i + 1; break; }
+  return toolSteps(timeline.slice(from, index));
+}
 
 /**
  * Steps the colleague really finished in this turn before it stopped, counted the way the member's step list counts:
@@ -15,9 +23,7 @@ import './v3Cards.css';
  * still-waiting step is not finished.
  */
 export function stepsDoneBefore(timeline: AgentChatMessage[], index: number): number {
-  let from = 0;
-  for (let i = index - 1; i >= 0; i -= 1) if (timeline[i].role === 'user') { from = i + 1; break; }
-  return dedupeSteps(toolSteps(timeline.slice(from, index)).filter((step) => !isInternalStep(step)))
+  return dedupeSteps(turnSteps(timeline, index).filter((step) => !isInternalStep(step)))
     .filter((step) => step.status === 'done').length;
 }
 
@@ -44,7 +50,7 @@ const ACT_FALLBACK: Record<Act, string> = {
  * What the failure card adds to the sentence the platform already gives (the cause): what was done and what
  * was not, whether the member has to act, and the way to the 详细记录. Rendered in the card's action row.
  */
-export default function FailureFollowUp({ item, stepsDone }: { item: ThreadItem; stepsDone: number }) {
+export default function FailureFollowUp({ item, stepsDone, steps }: { item: ThreadItem; stepsDone: number; steps?: RunStepSnapshot[] }) {
   const { t } = useTranslation();
   if (item.item_type !== 'error' || !isFailureCard(item)) return null;
   const presentation = runtimeFailurePresentation(item.item_data.code, item.item_data.retryable === true,
@@ -60,7 +66,7 @@ export default function FailureFollowUp({ item, stepsDone }: { item: ThreadItem;
         <span>{done}</span>
         <span>{t(`v3Cards.failure.act.${act}`, ACT_FALLBACK[act])}</span>
       </p>
-      <button type="button" className="btn btn-ghost" data-testid="failure-open-record" onClick={openDetailedRecord}>
+      <button type="button" className="btn btn-ghost" data-testid="failure-open-record" onClick={() => (item.run_id ? openDetailedRecord(item.run_id) : openDetailedRecord(null, steps))}>
         {t('v3Cards.failure.record', 'See the detailed record')}
       </button>
     </>

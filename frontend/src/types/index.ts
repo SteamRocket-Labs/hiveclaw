@@ -15,6 +15,8 @@ export interface User {
     feishu_user_id?: string;
     feishu_open_id?: string;
     is_active: boolean;
+    /** The member's own monthly cap from GET /auth/me (UserOut.quota_tokens_per_month); null or 0 = no personal cap. */
+    quota_tokens_per_month?: number | null;
     created_at: string;
 }
 
@@ -28,6 +30,8 @@ export interface Agent {
     bio?: string;
     status: 'creating' | 'running' | 'idle' | 'stopped' | 'error';
     creator_id: string;
+    /** AgentOut.creator_username (schemas.py:150), filled by the API layer. */
+    creator_username?: string | null;
     owner_user_id?: string;
     deactivated_at?: string | null;
     deactivation_reason?: string | null;

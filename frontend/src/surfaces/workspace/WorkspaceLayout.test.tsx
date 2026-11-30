@@ -101,7 +101,8 @@ describe('WorkspaceLayout v3 company console navigation', () => {
 
     expect(container.textContent).toContain('Company Console');
     expect(container.textContent).toContain('青禾科技');
-    expect(await screen.findByText(/12 members/)).toBeTruthy();
+    // v3 w2: stats.total_users counts active members only (backend/app/api/enterprise.py:1234)
+    expect(await screen.findByText(/12 active members/)).toBeTruthy();
 
     const nav = screen.getByRole('navigation');
     const links = Array.from(nav.querySelectorAll('a'));

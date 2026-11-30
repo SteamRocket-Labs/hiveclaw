@@ -5,6 +5,8 @@
  * for a side-by-side with the run-51 lab shot (.../e2e-run51/shots/edit-old-version-selector-desktop.png).
  * Round 2: the file-gone family, one 打开当前文件 at a time, no download on a version that cannot open, and 返回交付的版本
  * reaching the delivered version after 打开当前文件.
+ * Round 3: a gone file and a refusal about access offer neither 打开当前文件 nor the continuation (继续改 on a phone,
+ * 围绕此文件继续 on a desktop); both come back with the delivered version.
  * The /api answers are the ones the backend really sends (files.py _content_receipt_http_error, content_input_receipts.py).
  *
  *   V3_PORT=3151 npx playwright test -c playwright.v3.config.ts e2e/v3/w3-version.visual.spec.ts
@@ -26,18 +28,24 @@ const failures = [
   {
     name: 'version-source-gone', status: 403,
     detail: { code: 'original_source_access_denied', message: 'The original source is no longer accessible.', retryable: false },
-    shown: '这一版用到的资料已被移除、撤回或改动过，或你已没有权限再看，所以打不开。', next: '打开当前文件',
+    shown: '这一版用到的资料已被移除、撤回或改动过，或你已没有权限再看，所以打不开。', next: '打开当前文件', continues: true,
   },
   {
     name: 'version-missing', status: 503,
     detail: { code: 'workspace_version_unavailable', message: 'The saved version is unavailable.', retryable: false },
-    shown: '这一版的存档找不到了，或已不完整，所以打不开。', next: '打开当前文件',
+    shown: '这一版的存档找不到了，或已不完整，所以打不开。', next: '打开当前文件', continues: true,
   },
   {
     // The file itself is gone: opening the current file would fail the same way, so only the way back is offered.
     name: 'version-file-gone', status: 404,
     detail: { code: 'workspace_resource_not_found', message: 'The workspace resource was deleted.', retryable: false },
-    shown: '这个文件已经不在了，所以这一版打不开。', next: '返回交付的版本',
+    shown: '这个文件已经不在了，所以这一版打不开。', next: '返回交付的版本', continues: false,
+  },
+  {
+    // A refusal about access itself: the current file is refused the same way, so only the way back is offered.
+    name: 'version-no-access', status: 403,
+    detail: { code: 'workspace_resource_forbidden', message: 'The workspace resource is not available to this reader.', retryable: false },
+    shown: '你已没有权限再看这个文件，所以这一版打不开。', next: '返回交付的版本', continues: false,
   },
 ] as const;
 
@@ -79,6 +87,9 @@ for (const viewport of viewports) {
       // A version that cannot open has nothing to download, and 打开当前文件 is on the page once (not in the panel and the footer).
       await expect(canvas.getByRole('button', { name: /^下载/ })).toHaveCount(0);
       await expect(canvas.getByRole('button', { name: '打开当前文件' })).toHaveCount(failure.next === '打开当前文件' ? 1 : 0);
+      // The continuation sends the file, so it is offered only where the file can be reached.
+      const continuation = canvas.getByText(viewport.name === 'desktop' ? '围绕此文件继续' : '继续改', { exact: true });
+      await expect(continuation).toHaveCount(failure.continues ? 1 : 0);
       const next = failed.getByRole('button', { name: failure.next });
       await expect(next).toBeVisible();
       // Reachable: inside the window, and nothing sits over it.
@@ -103,6 +114,7 @@ for (const viewport of viewports) {
       }
       await expect(page.getByRole('combobox', { name: '版本' })).toHaveValue('');
       await expect(canvas.getByRole('button', { name: /^下载/ })).toHaveCount(1);
+      await expect(continuation).toHaveCount(1);
       expect(mock.unmocked, 'every /api request of this state should be mocked').toEqual([]);
     });
   }

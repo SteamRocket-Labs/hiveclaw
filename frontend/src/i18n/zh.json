@@ -3836,7 +3836,8 @@
       "history": "审批历史",
       "noRecords": "暂无审批记录。",
       "pendingCount": "{{count}} 项待审批",
-      "reject": "拒绝"
+      "reject": "拒绝",
+      "waitingForOthers": "等其他人决定"
     },
     "details": "详情",
     "mcpConnect": {

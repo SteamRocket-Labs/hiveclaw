@@ -79,10 +79,12 @@ export default function RulesSection({
   });
 
   const memories = memoriesQuery.data ?? [];
-  // v3 w4: what the person can still decide, the rule the company console's number and page use: a pending row the server flags
-  // `expired` (past its age cap or its deadline) stays in the list as history and is not counted.
+  // v3 w4: what this person can still decide, the rule the company console's number and page use: a pending row the server flags
+  // `expired` (past its age cap or its deadline) stays in the list as history and is not counted, nor is one the server says only
+  // someone else can decide (`can_decide: false`, a delegated manager).
   const pendingApprovalCount = useMemo(
-    () => (Array.isArray(approvalsQuery.data) ? approvalsQuery.data.filter((item: any) => item?.status === 'pending' && !item?.expired).length : 0),
+    () => (Array.isArray(approvalsQuery.data)
+      ? approvalsQuery.data.filter((item: any) => item?.status === 'pending' && !item?.expired && item?.can_decide !== false).length : 0),
     [approvalsQuery.data],
   );
 

@@ -101,7 +101,8 @@ for (const viewport of viewports) {
   });
 
   // 规则 of 我的助理 with only run 51's leftovers pending (past their deadline and the age cap): nothing to decide, no 待处理审批 (colleague-s3-me).
-  // The same page with one row that still waits: 待处理审批 (1), and the list it opens offers 批准 / 拒绝 on that row only.
+  // The same page with one row that still waits: 待处理审批 (1), and the list it opens offers 批准 / 拒绝 on that row only; a row only someone
+  // else can decide (a delegated manager reads this list, resolve refuses them: can_decide false) is listed as waiting for them, without buttons.
   for (const waiting of [false, true]) {
     test(`pending-${waiting ? 'one' : 'none'}-s1 ${viewport.name}`, async ({ page }) => {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
@@ -109,12 +110,14 @@ for (const viewport of viewports) {
       const mock = await mockMemberApp(page, { theme: 'light' });
       await installSettingsMocks(page);
       const row = (id: string, over: Record<string, unknown>) => ({
-        id, agent_id: ME.id, action_type: 'plaza_create_post', details: {}, status: 'pending', expired: false, created_at: new Date().toISOString(), resolved_at: null,
+        id, agent_id: ME.id, action_type: 'plaza_create_post', details: {}, status: 'pending', expired: false, can_decide: true, created_at: new Date().toISOString(), resolved_at: null,
         resolved_by: null, decision_id: `approval:${id}`, tool_name: null, normalized_arguments: null, input_hash: null, policy_snapshot_hash: null,
         expires_at: new Date(Date.now() + 25 * 60_000).toISOString(), consumed_at: null, execution_status: 'pending', execution_receipt: null, team_reviewers: [], ...over,
       });
-      const stale = row('stale-1', { expired: true, created_at: '2026-11-08T04:00:00+00:00', expires_at: '2026-11-08T04:30:00+00:00' });
-      await page.route((url) => /^\/api\/agents\/[^/]+\/approvals$/.test(url.pathname), (route) => route.fulfill({ json: waiting ? [row('waiting-1', {}), stale] : [stale] }));
+      const stale = row('stale-1', { expired: true, can_decide: false, created_at: '2026-11-08T04:00:00+00:00', expires_at: '2026-11-08T04:30:00+00:00' });
+      const someoneElses = row('others-1', { can_decide: false });
+      await page.route((url) => /^\/api\/agents\/[^/]+\/approvals$/.test(url.pathname), (route) => route.fulfill({
+        json: waiting ? [row('waiting-1', {}), someoneElses, stale] : [stale] }));
       await page.goto(`/agents/${ME.id}/settings/rules`);
       await expect(page.getByRole('heading', { name: '什么时候问你' })).toBeVisible();
       const entry = page.getByRole('button', { name: /待处理审批/ });
@@ -124,6 +127,7 @@ for (const viewport of viewports) {
         await expect(page.getByText('1 项待审批')).toBeVisible();
         await expect(page.getByRole('button', { name: '批准' })).toHaveCount(1);
         await expect(page.getByText('已过期')).toHaveCount(1);
+        await expect(page.getByText('等其他人决定')).toHaveCount(1);
       } else {
         await expect(entry).toHaveCount(0);
       }

@@ -106,3 +106,44 @@ it('lists an expired pending row as history, labelled expired and without 批准
   // The stale row sits in the history, with the expired label.
   expect(screen.getAllByText('已过期').length).toBeGreaterThan(0);
 });
+
+// v3 w4 round 2: a delegated manager can read this list, but resolve answers 400 to anyone who is not the owner or an administrator
+// (can_resolve_approval). The server says per row whether this caller can decide it (`can_decide`).
+const othersRow = approval('others', { can_decide: false });
+
+it('does not count a pending row this person cannot decide, so no 待处理审批 entry is offered for it', async () => {
+  api.getApprovals.mockResolvedValue([othersRow, staleRow, decidedRow]);
+  rules();
+  await waitFor(() => expect(api.getApprovals).toHaveBeenCalled());
+  await screen.findByText('什么时候问你');
+  expect(screen.queryByRole('button', { name: /待处理审批/ })).toBeNull();
+  cleanup();
+  api.getApprovals.mockResolvedValue([{ ...waitingRow, can_decide: true }, othersRow]);
+  rules();
+  expect(await screen.findByRole('button', { name: '待处理审批 (1)' })).toBeTruthy();
+});
+
+it('offers 批准 / 拒绝 only on the rows this person can decide, and reads the others as waiting for someone else', async () => {
+  api.getApprovals.mockResolvedValue([{ ...waitingRow, can_decide: true }, othersRow, staleRow]);
+  mount(<AgentApprovalsSection agentId={agent.id} />);
+  expect(await screen.findByText('1 项待审批')).toBeTruthy();
+  expect(screen.getAllByRole('button', { name: '批准' })).toHaveLength(1);
+  expect(screen.getAllByRole('button', { name: '拒绝' })).toHaveLength(1);
+  expect(screen.getAllByText('等其他人决定')).toHaveLength(1);
+  cleanup();
+  // Only rows nobody here can decide: no heading of work to do, no buttons, the row still listed.
+  api.getApprovals.mockResolvedValue([othersRow]);
+  mount(<AgentApprovalsSection agentId={agent.id} />);
+  expect(await screen.findByText('等其他人决定')).toBeTruthy();
+  expect(screen.queryByText(/项待审批/)).toBeNull();
+  expect(screen.queryByRole('button', { name: '批准' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '拒绝' })).toBeNull();
+});
+
+it('shows a time on an expired row in the history: when it ran out, else when it was asked', async () => {
+  api.getApprovals.mockResolvedValue([staleRow, approval('stale-no-deadline', { expired: true, expires_at: null, created_at: '2026-11-01T05:00:00+00:00' })]);
+  const { container } = mount(<AgentApprovalsSection agentId={agent.id} />);
+  await screen.findAllByText('已过期');
+  const times = Array.from(container.querySelectorAll('.agent-approvals-time-sm')).map((cell) => cell.textContent);
+  expect(times).toEqual([new Date('2026-11-08T04:30:00+00:00').toLocaleString(), new Date('2026-11-01T05:00:00+00:00').toLocaleString()]);
+});

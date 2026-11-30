@@ -22,6 +22,9 @@ type AgentApproval = ApprovalExecutionLike & ApprovalRequestLike & ApprovalRevie
   status: string;
   created_at?: string | null;
   resolved_at?: string | null;
+  expires_at?: string | null;
+  // Whether this caller may decide the row (list_agent_approvals: can_resolve_approval, the check resolve answers with).
+  can_decide?: boolean;
 };
 
 export default function AgentApprovalsSection({ agentId }: AgentApprovalsSectionProps) {
@@ -45,16 +48,25 @@ export default function AgentApprovalsSection({ agentId }: AgentApprovalsSection
   });
 
   const approvalRecords = approvals as AgentApproval[];
-  // v3 w4: only a pending row that is not flagged `expired` is offered 批准 / 拒绝 and counted; an expired one is history, labelled as such.
-  const pending = approvalRecords.filter((approval) => approval.status === 'pending' && !approval.expired);
-  const resolved = approvalRecords.filter((approval) => approval.status !== 'pending' || approval.expired);
+  // v3 w4: only a pending row that is not flagged `expired` and that this person can decide (`can_decide`; a delegated manager can
+  // read the list but not decide) is offered 批准 / 拒绝 and counted. An expired one is history, labelled as such; one only someone
+  // else can decide stays listed, reading as waiting for them.
+  const decidable = (approval: AgentApproval) => approval.status === 'pending' && !approval.expired && approval.can_decide !== false;
+  const pending = approvalRecords.filter(decidable);
+  const resolved = approvalRecords.filter((approval) => !decidable(approval));
 
   const renderStatus = (approval: AgentApproval) => {
     const presentation = approvalExecutionPresentation(approval);
+    const forSomeoneElse = approval.status === 'pending' && !approval.expired && approval.can_decide === false;
     return {
       ...presentation,
-      text: t(`approvalExecution.${presentation.key}`, presentation.label),
+      text: forSomeoneElse ? t('agent.approvals.waitingForOthers', 'Waiting for someone else to decide') : t(`approvalExecution.${presentation.key}`, presentation.label),
     };
+  };
+  // A history row says when it was decided; an expired one, when it ran out; any other, when it was asked.
+  const historyTime = (approval: AgentApproval) => {
+    const when = approval.resolved_at || (approval.expired ? approval.expires_at : null) || approval.created_at;
+    return when ? new Date(when).toLocaleString() : '';
   };
 
   return (
@@ -116,7 +128,7 @@ export default function AgentApprovalsSection({ agentId }: AgentApprovalsSection
             <ApprovalRequestSummary approval={approval} />
             <span className="agent-approvals-spacer" />
             <span className="agent-approvals-time-sm">
-              {approval.resolved_at ? new Date(approval.resolved_at).toLocaleString() : ''}
+              {historyTime(approval)}
             </span>
           </div>
           {continuation && (

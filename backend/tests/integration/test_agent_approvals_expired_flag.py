@@ -14,6 +14,7 @@ from httpx import ASGITransport, AsyncClient
 from app.api import admin, agents
 from app.core.security import create_access_token
 from app.core.tenant_middleware import TenantMiddleware
+from app.models.agent import AgentPermission
 from app.models.audit import ApprovalRequest
 from app.models.user import User
 from tests.services.test_session_input_control_v2 import _seed_session
@@ -92,3 +93,37 @@ async def test_the_colleague_list_agrees_with_the_company_console_number(owner_s
     offered = {r["id"] for r in listed.json() if r["status"] == "pending" and not r["expired"]}
     assert offered == waiting
     assert counts.json()["rules"] == len(offered) == 2
+
+
+async def _grant_manage(owner_sessionmaker, tenant, agent):
+    """A plain member with a delegated `manage` grant on the agent: not its owner, not an administrator."""
+    manager = uuid4()
+    async with owner_sessionmaker() as db:
+        db.add(User(id=manager, tenant_id=tenant, username=f"manager-{manager.hex[:8]}", email=f"{manager.hex[:8]}@manager.test",
+                    display_name="Delegated manager", role="member", password_hash="x"))
+        await db.flush()
+        db.add(AgentPermission(agent_id=agent, tenant_id=tenant, scope_type="user", scope_id=manager, access_level="manage"))
+        await db.commit()
+    return manager
+
+
+async def test_the_colleague_list_says_which_rows_this_caller_can_decide(owner_sessionmaker, app_user_sessionmaker, monkeypatch):
+    # v3 w4 round 2: a delegated manage grant lets a member read this list, but resolve_approval answers 400 to anyone who is not the
+    # owner or an administrator (can_resolve_approval). Each row says whether this caller can decide it, by that same function.
+    tenant, owner, agent, _, _ = await _seed_session(owner_sessionmaker)
+    waiting, stale, decided = await _seed_rows(owner_sessionmaker, tenant, agent)
+    manager = await _grant_manage(owner_sessionmaker, tenant, agent)
+    owner_headers = {"Authorization": "Bearer " + create_access_token(str(owner), "member", str(tenant))}
+    manager_headers = {"Authorization": "Bearer " + create_access_token(str(manager), "member", str(tenant))}
+    async with AsyncClient(transport=ASGITransport(app=_app(app_user_sessionmaker, monkeypatch)), base_url="http://fixture.local") as http:
+        as_owner = await http.get(f"/api/agents/{agent}/approvals", headers=owner_headers)
+        as_manager = await http.get(f"/api/agents/{agent}/approvals", headers=manager_headers)
+    assert as_owner.status_code == 200 and as_manager.status_code == 200, (as_owner.text, as_manager.text)
+
+    # The owner can decide exactly the rows that still wait; a row nobody can decide any more, or one already decided, is not theirs to decide.
+    assert {r["id"] for r in as_owner.json() if r["can_decide"]} == waiting
+    assert {r["id"] for r in as_owner.json()} == waiting | stale | decided
+    # The delegated manager sees the same rows, flagged not decidable by them: nothing to count, no 批准 / 拒绝 to offer.
+    assert {r["id"] for r in as_manager.json()} == waiting | stale | decided
+    assert not any(r["can_decide"] for r in as_manager.json())
+    assert {r["id"] for r in as_manager.json() if r["status"] == "pending" and not r["expired"]} == waiting

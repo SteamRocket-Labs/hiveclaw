@@ -3836,7 +3836,8 @@
       "history": "Approval history",
       "noRecords": "No approval records yet.",
       "pendingCount": "{{count}} pending approvals",
-      "reject": "Reject"
+      "reject": "Reject",
+      "waitingForOthers": "Waiting for someone else to decide"
     },
     "details": "Details",
     "mcpConnect": {

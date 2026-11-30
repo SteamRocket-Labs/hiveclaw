@@ -139,4 +139,28 @@ describe('WorkspaceDigitalEmployeesSection row More menu (v3 w3 fit)', () => {
     await waitFor(() => expect(requestAppConfirm).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(document.activeElement).toBe(trigger));
   });
+
+  it('gives the 系统保护 item inside a protected row menu a valid disabled menuitem role (Item C)', async () => {
+    vi.mocked(agentApi.getHrAgent).mockResolvedValue({ id: 'hr-1', name: '__system_hr__' } as never);
+    vi.mocked(agentApi.list).mockResolvedValue([
+      { id: 'hr-1', name: '__system_hr__', role_description: 'System HR', owner_user_id: 'u-1', deactivated_at: null },
+    ] as never);
+
+    renderSection();
+
+    const hrRow = (await screen.findByText('__system_hr__')).closest('tr')!;
+    fireEvent.click(within(hrRow).getByRole('button', { name: '更多' }));
+
+    const menu = within(hrRow).getByRole('menu');
+    // Every direct child of role="menu" must carry a valid menu role (no bare span).
+    const directChildren = Array.from(menu.children);
+    expect(directChildren.length).toBeGreaterThan(0);
+    for (const child of directChildren) {
+      expect(child.getAttribute('role')).toBe('menuitem');
+    }
+    const protectedItem = within(menu).getByRole('menuitem', { name: '系统保护' });
+    expect((protectedItem as HTMLButtonElement).disabled).toBe(true);
+    expect(within(menu).queryByRole('menuitem', { name: '停用' })).toBeNull();
+    expect(within(menu).queryByRole('menuitem', { name: '查看对话' })).toBeNull();
+  });
 });

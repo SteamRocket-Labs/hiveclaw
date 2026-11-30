@@ -179,9 +179,14 @@ function EmployeeRowMenu({
                     {t('workspace.digitalEmployees.changeOwner', 'Change owner')}
                 </button>
                 {!agent.deactivated_at && (protectedAgent ? (
-                    <span className="v3a-meta ws-employees-menu-note ws-employees-protected">
+                    <button
+                        type="button"
+                        role="menuitem"
+                        disabled
+                        className="ws-employees-menu-item ws-employees-protected"
+                    >
                         {t('workspace.digitalEmployees.systemProtected', 'System protected')}
-                    </span>
+                    </button>
                 ) : (
                     <button
                         type="button"

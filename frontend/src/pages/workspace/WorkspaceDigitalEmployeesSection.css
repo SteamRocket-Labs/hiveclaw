@@ -160,7 +160,7 @@
   transition: background-color var(--t-fast);
 }
 
-.ws-employees-menu-item:hover {
+.ws-employees-menu-item:hover:not(:disabled) {
   background: var(--hover);
 }
 
@@ -171,11 +171,6 @@
 .ws-employees-menu-item:disabled {
   opacity: 0.45;
   cursor: not-allowed;
-}
-
-.ws-employees-menu-note {
-  display: block;
-  padding: 6px 10px;
 }
 
 .ws-employees-del {

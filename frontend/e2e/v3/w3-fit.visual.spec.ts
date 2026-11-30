@@ -730,3 +730,191 @@ for (const scrollUpPx of [60, 100] as const) {
     });
   }
 }
+
+for (const viewport of viewports) {
+  test(`item A (r3): tapping inside at the bottom suppresses following 600px growth; growth with no tap follows (${viewport.name})`, async ({ page }) => {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+    const mock = await mockMemberApp(page, { theme: 'light', lang: 'zh' });
+    const earlier = [...EARLIER_MESSAGES, ...EARLIER_MESSAGES];
+    const initialTranscript = run51InitialTranscript(earlier);
+    await mockCards(page, {
+      ...SCENARIOS['hire-long'],
+      transcript: initialTranscript,
+      draft: 'awaiting_confirmation',
+    });
+
+    let pushLiveCard: (() => void) | null = null;
+    await page.routeWebSocket('**/ws/**', (socket) => {
+      socket.onMessage((message) => {
+        let payload: Record<string, unknown> | null = null;
+        try { payload = JSON.parse(String(message)) as Record<string, unknown>; } catch { payload = null; }
+        if (payload?.type === 'ping') socket.send(JSON.stringify({ type: 'pong' }));
+        if (payload?.type === 'session.subscribe') {
+          socket.send(JSON.stringify({
+            type: 'session.ready',
+            schema_version: 2,
+            session_id: SESSION_ID,
+            subscription_id: 'v3-fit-r3-tap',
+            accepted_after_sequence: payload.cursor_mode === 'live_tail' ? initialTranscript.length : Number(payload.after_sequence || 0),
+            last_committed_sequence: initialTranscript.length,
+            connection_attempt_id: payload.connection_attempt_id,
+          }));
+          pushLiveCard = () => {
+            for (const event of run51LiveBlueprintEvents(earlier.length)) {
+              socket.send(JSON.stringify(event));
+            }
+          };
+        }
+      });
+    });
+
+    await page.route('**/hr-creation-drafts/**', (route) =>
+      route.fulfill({
+        json: {
+          blueprint_id: DRAFT_ID,
+          blueprint_version: 1,
+          draft_status: 'awaiting_confirmation',
+          created_agent_id: null,
+          blueprint: {},
+          provisioning_steps: [],
+        },
+      }),
+    );
+
+    await page.goto(mock.paths.conversation);
+    await expect(page.getByText('我来创建这个数字员工，并在建成后让它做自我介绍。')).toBeVisible();
+    await expect.poll(() => Boolean(pushLiveCard)).toBe(true);
+    pushLiveCard!();
+    await expect(page.locator('.hr-blueprint-card.v3c-idc footer .btn-primary')).toHaveText('就这样，建吧');
+    await page.waitForTimeout(300);
+
+    // Ensure we start pinned at the bottom.
+    await page.evaluate(() => {
+      const h = document.querySelector<HTMLElement>('.session-tui-history')!;
+      h.scrollTop = h.scrollHeight;
+    });
+    await page.waitForTimeout(200);
+
+    // Tap 完整设定 inside the card and also expand by 600px -> scrollTop must not jump.
+    const summary = page.locator('.hr-blueprint-card details.hr-blueprint-more > summary');
+    const beforeTapTop = await page.evaluate(() => document.querySelector<HTMLElement>('.session-tui-history')!.scrollTop);
+    await summary.click();
+    await page.evaluate(() => {
+      const content = document.querySelector<HTMLElement>('.session-tui-history-content')!;
+      const block = document.createElement('div');
+      block.dataset.testid = 'r3-tap-growth';
+      block.style.height = '600px';
+      content.appendChild(block);
+    });
+    await page.waitForTimeout(350);
+    const afterTapTop = await page.evaluate(() => document.querySelector<HTMLElement>('.session-tui-history')!.scrollTop);
+    expect(Math.abs(afterTapTop - beforeTapTop), `tap + 600px growth moved scrollTop from ${beforeTapTop} to ${afterTapTop} (${viewport.name})`).toBeLessThanOrEqual(1);
+
+    // Return to bottom, wait past the 800ms tap window, then add 600px with no tap -> must follow.
+    await page.evaluate(() => {
+      document.querySelector('[data-testid="r3-tap-growth"]')?.remove();
+      const h = document.querySelector<HTMLElement>('.session-tui-history')!;
+      h.scrollTop = h.scrollHeight;
+    });
+    await page.waitForTimeout(950);
+    const beforeAutoTop = await page.evaluate(() => document.querySelector<HTMLElement>('.session-tui-history')!.scrollTop);
+    await page.evaluate(() => {
+      const content = document.querySelector<HTMLElement>('.session-tui-history-content')!;
+      const block = document.createElement('div');
+      block.dataset.testid = 'r3-auto-growth';
+      block.style.height = '600px';
+      content.appendChild(block);
+    });
+    await page.waitForTimeout(250);
+    const afterAuto = await page.evaluate(() => {
+      const h = document.querySelector<HTMLElement>('.session-tui-history')!;
+      return { scrollTop: h.scrollTop, dist: h.scrollHeight - h.scrollTop - h.clientHeight };
+    });
+    expect(afterAuto.scrollTop, `unrequested 600px growth should follow from ${beforeAutoTop} (${viewport.name})`).toBeGreaterThan(beforeAutoTop + 500);
+    expect(afterAuto.dist, `unrequested 600px growth should stay pinned to bottom (${viewport.name})`).toBeLessThanOrEqual(2);
+
+    expect(mock.unmocked).toEqual([]);
+  });
+}
+
+test('item B (r3): no MutationObserver on document.body on a non-chat tab', async ({ page }) => {
+  await page.addInitScript(() => {
+    const Orig = window.MutationObserver;
+    const w = window as unknown as { __bodyObservers: number };
+    w.__bodyObservers = 0;
+    class Tracked extends Orig {
+      observe(target: Node, options?: MutationObserverInit) {
+        if (target === document.body) w.__bodyObservers += 1;
+        return super.observe(target, options);
+      }
+    }
+    window.MutationObserver = Tracked as unknown as typeof MutationObserver;
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  const mock = await mockMemberApp(page, { theme: 'light', lang: 'zh' });
+  await mockCards(page, { ...SCENARIOS['hire-long'], transcript: run51InitialTranscript(), draft: 'awaiting_confirmation' });
+  const agentPath = mock.paths.conversation.split('?')[0];
+  await page.goto(`${agentPath}#settings`);
+  await page.waitForTimeout(1000);
+  const bodyObservers = await page.evaluate(() => (window as unknown as { __bodyObservers: number }).__bodyObservers);
+  expect(bodyObservers, 'non-chat tab must not attach a MutationObserver to document.body').toBe(0);
+});
+
+test('item C (r3): protected row menu uses disabled menuitem role for 系统保护', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  const mock = await mockMemberApp(page, { theme: 'light', admin: true, lang: 'zh' });
+  await setupRun51AdminEmployees(page);
+  await page.route(/^.*\/api\/agents\/hr(\?.*)?$/, (route) =>
+    route.fulfill({
+      json: {
+        id: '7e57a9e7-0000-4000-8000-000000000099',
+        name: '__system_hr__',
+        status: 'running',
+      },
+    }),
+  );
+  await page.route(/^.*\/api\/agents\/?(\?.*)?$/, (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    return route.fulfill({
+      json: [
+        {
+          tenant_id: TENANT_ID,
+          id: '7e57a9e7-0000-4000-8000-000000000099',
+          name: '__system_hr__',
+          role_description: 'System HR',
+          status: 'running',
+          creator_id: USER_ID,
+          owner_user_id: USER_ID,
+          deactivated_at: null,
+          primary_model_id: 'model-minimax',
+          tokens_used_today: 0,
+          tokens_used_month: 0,
+          agent_type: 'native',
+          created_at: '2026-08-01T08:00:00Z',
+        },
+      ],
+    });
+  });
+
+  await page.goto('/enterprise/digital-employees');
+  const hrRow = page.locator('table.ws-employees-table tbody tr', { hasText: '__system_hr__' });
+  await expect(hrRow).toBeVisible();
+  await hrRow.getByRole('button', { name: '更多' }).click();
+
+  const menu = hrRow.getByRole('menu');
+  await expect(menu).toBeVisible();
+  const childRoles = await menu.evaluate((el) => Array.from(el.children).map((child) => child.getAttribute('role')));
+  expect(childRoles.length).toBeGreaterThan(0);
+  for (const role of childRoles) {
+    expect(role).toBe('menuitem');
+  }
+  const protectedItem = menu.getByRole('menuitem', { name: '系统保护' });
+  await expect(protectedItem).toBeVisible();
+  await expect(protectedItem).toBeDisabled();
+  await expect(menu.getByRole('menuitem', { name: '停用' })).toHaveCount(0);
+
+  expect(mock.unmocked).toEqual([]);
+});

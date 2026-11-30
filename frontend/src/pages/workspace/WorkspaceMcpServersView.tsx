@@ -3,11 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { agentNameForDisplay } from '../../utils/agentNameForDisplay';
 import { localizeMcpAuthStatus, localizeMcpServerStatus } from '../../utils/builtinCatalogDisplay';
 
-import {
-  extensionsApi,
-  type EnterpriseMcpMetadataTool,
-  type McpServerRecord,
-} from '../../api/domains/extensions';
+import { extensionsApi, type EnterpriseMcpMetadataTool, type McpServerRecord } from '../../api/domains/extensions';
+import { useSharedAssistantName } from '../assistant/assistantScope';
 import { McpMetadataReviewPanel } from './WorkspaceMcpMetadataReview';
 import type { WorkspaceToolsViewProps } from './workspaceToolsModel';
 
@@ -15,7 +12,8 @@ const McpOAuthSettings = lazy(() => import('../../components/McpOAuthSettings'))
 
 const MCP_STATUS_COLORS: Record<string, string> = {
   connected: 'var(--success)',
-  pending_review: 'var(--warning)', needs_auth: 'var(--warning)',
+  pending_review: 'var(--warning)',
+  needs_auth: 'var(--warning)',
   expired: 'var(--warning)',
   failed: 'var(--error)',
   error: 'var(--error)',
@@ -24,6 +22,7 @@ const MCP_STATUS_COLORS: Record<string, string> = {
 
 export default function WorkspaceMcpServersView({ selectedTenantId }: WorkspaceToolsViewProps) {
   const { t } = useTranslation();
+  const assistantName = useSharedAssistantName(selectedTenantId || undefined);
   const [oauthServerId, setOauthServerId] = useState<string | null>(null);
   const [servers, setServers] = useState<McpServerRecord[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -45,17 +44,14 @@ export default function WorkspaceMcpServersView({ selectedTenantId }: WorkspaceT
     } finally {
       if (version === requestVersion.current) setLoaded(true);
     }
-  }, [selectedTenantId]);
+  }, []);
 
   useEffect(() => {
     setOauthServerId(null);
     setLoaded(false);
     void load();
-    return () => {
-      requestVersion.current += 1;
-      metadataVersion.current += 1;
-    };
-  }, [load]);
+    return () => { requestVersion.current += 1; metadataVersion.current += 1; };
+  }, [load, selectedTenantId]);
 
   const toggleMetadata = useCallback(async (serverId: string) => {
     if (openServerId === serverId) {
@@ -139,7 +135,9 @@ export default function WorkspaceMcpServersView({ selectedTenantId }: WorkspaceT
               {server.agents.length > 0 ? (
                 <div className="ws-tools-agent-wrap">
                   {server.agents.map((agent) => (
-                    <span key={agent.id} className={`ws-tools-agent-chip ${agent.enabled ? 'enabled' : 'disabled'}`}>{agentNameForDisplay(agent.name, t)}</span>
+                    <span key={agent.id} className={`ws-tools-agent-chip ${agent.enabled ? 'enabled' : 'disabled'}`}>
+                      {assistantName(agentNameForDisplay(agent.name, t), agent.id, agent.owner_name ?? null)}
+                    </span>
                   ))}
                 </div>
               ) : null}

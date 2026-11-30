@@ -31,9 +31,12 @@ export function presentSystemStep(step: RunStepSnapshot, t: TFunction): RunStepS
   const failureCode = metadata.reason;
   const failedDelegation = step.status === 'failed' && typeof failureCode === 'string'
     && (metadata.action_kind === 'a2a_delegation' || event.type === 'child_session');
+  const assistantLabel = t('assistant.title', 'My Assistant');
+  const displayAgentName = (raw: string) => assistantNameForDisplay(raw.trim(), assistantLabel);
   const delegationFailure = (sentence: string): RunStepSnapshot => {
-    const name = metadata.target_agent_name || metadata.to_agent_name;
-    const summary = typeof name === 'string' && name.trim()
+    const rawName = metadata.target_agent_name || metadata.to_agent_name;
+    const name = typeof rawName === 'string' && rawName.trim() ? displayAgentName(rawName) : '';
+    const summary = name
       ? t('agent.chat.disclosure.system.delegationFailure', '{{name}}: {{reason}}', { name, reason: sentence }) : sentence;
     return { ...step, summary, details: summary };
   };
@@ -71,7 +74,7 @@ export function presentSystemStep(step: RunStepSnapshot, t: TFunction): RunStepS
   if (event.type === 'runtime_action_started' && metadata.action_kind === 'a2a_delegation'
     && metadata.status === 'running' && typeof metadata.target_agent_name === 'string') {
     const sentence = t('agent.chat.disclosure.system.delegationStarted', 'Delegated to {{name}}; running in the background.',
-      { name: metadata.target_agent_name });
+      { name: displayAgentName(metadata.target_agent_name) });
     return { ...step, summary: sentence, details: sentence };
   }
   if (event.type.startsWith('runtime_action_') && metadata.runtime_action_from_result_integration === true) {
@@ -151,7 +154,7 @@ export function presentSystemStep(step: RunStepSnapshot, t: TFunction): RunStepS
   }
   if (event.type === 'runtime_action_started' && typeof metadata.target_agent_name === 'string'
     && text === `Subagent ${metadata.target_agent_name} is running in the background.`) {
-    return display(t('agent.chat.disclosure.system.subagentRunning', '{{name}} is working in the background.', { name: metadata.target_agent_name }));
+    return display(t('agent.chat.disclosure.system.subagentRunning', '{{name}} is working in the background.', { name: displayAgentName(metadata.target_agent_name) }));
   }
   if (event.type === 'goal' && typeof metadata.objective === 'string'
     && [`Goal started: ${metadata.objective}`, `Goal updated: ${metadata.objective}`, `Goal ${metadata.status}: ${metadata.objective}`].includes(text)) {
@@ -164,7 +167,7 @@ export function presentSystemStep(step: RunStepSnapshot, t: TFunction): RunStepS
     const summary = metadata.summary.trim();
     const clipped = summary.length > 240 ? `${summary.slice(0, 237).trimEnd()}...` : summary;
     if (text === `${actor} ${status}${clipped ? `: ${clipped}` : ''}`) {
-      const name = childName || t('agent.chat.disclosure.system.taskProgress', 'Task update');
+      const name = childName ? displayAgentName(childName) : t('agent.chat.disclosure.system.taskProgress', 'Task update');
       return display(`${name} · ${statusLabel(status)}`, metadata.summary);
     }
   }

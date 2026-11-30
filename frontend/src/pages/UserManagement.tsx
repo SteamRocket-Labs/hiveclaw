@@ -15,6 +15,7 @@ import { externalPrincipalsApi, type ExternalPrincipal } from '../api/domains/ex
 import { requestAppConfirm } from '../components/AppDialogs';
 import { Modal } from '../components/ui';
 import { useAuthStore } from '../stores';
+import { assistantNameForSharedDisplay } from './assistant/assistantScope';
 import ExternalPrincipalBindingsPanel from './ExternalPrincipalBindingsPanel';
 
 import './UserManagement.css';
@@ -584,7 +585,15 @@ export default function UserManagement() {
                                         {currentPreview.owned_agents.length > 0 && (
                                             <div className="user-mgmt-offboard-chips">
                                                 {currentPreview.owned_agents.map((agent) => (
-                                                    <span key={agent.id} className="ui-chip">{agent.name}</span>
+                                                    <span key={agent.id} className="ui-chip">
+                                                        {assistantNameForSharedDisplay({
+                                                            name: agent.name,
+                                                            isAgent: true,
+                                                            authorAgentId: agent.id,
+                                                            ownerName: targetName,
+                                                            t,
+                                                        })}
+                                                    </span>
                                                 ))}
                                             </div>
                                         )}

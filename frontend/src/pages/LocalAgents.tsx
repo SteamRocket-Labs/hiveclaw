@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router-dom';
 import LocalAgentRequestControls from '../components/LocalAgentRequestControls';
+import { assistantNameForDisplay } from './assistant/assistantScope';
 import {
   localBridgeApi,
   type LocalAgentChannelEvent,
@@ -298,7 +299,9 @@ export default function LocalAgents({ agentId, agentName, embedded = false, init
   const localAgentBound = activeConnections.length > 0;
   const primaryPresence = primaryConnection ? connectionPresenceStatus(primaryConnection) : 'unknown';
   const channelEvents = channelTimelineData?.events ?? [];
-  const displayTitle = agentName || t('localAgents.title', 'Local Agent Channel');
+  const displayTitle = agentName
+    ? assistantNameForDisplay(agentName, t('assistant.title', 'My Assistant'))
+    : t('localAgents.title', 'Local Agent Channel');
   const canSendMessage = canSendLocalAgentMessage({
     localAgentBound,
     messageBusy,

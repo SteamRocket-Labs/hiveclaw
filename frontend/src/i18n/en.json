@@ -967,7 +967,7 @@
       "writeFile": "Write a workspace file",
       "commandEscalation": "Run one workspace command",
       "localAgentDispatch": "Send work to a connected local employee",
-      "planAuthorization": "Use a confirmed plan authorization",
+      "planAuthorization": "Continue with an approved plan",
       "employeeAction": "Review an employee action"
     },
     "fields": {
@@ -2602,8 +2602,8 @@
         },
         "permissionModeDesc": {
           "auto": "Approve low-risk actions and ask for risky ones",
-          "default": "Ask before sensitive session actions",
-          "bypassPermissions": "Bypass session prompts, still obey enterprise rules"
+          "default": "Ask you before important actions",
+          "bypassPermissions": "Skip per-action prompts in this chat, still follow company rules"
         },
         "planModeActive": "Plan Mode",
         "goalModeActive": "Goal mode",
@@ -4097,7 +4097,7 @@
     "activePolicy": "Effective policy",
     "noPolicy": "Built-in default protection is active.",
     "overrideNote": "Saving creates a company policy that takes priority over the platform default. It does not turn protection on; protection is already active.",
-    "profileTabs": "Runtime budget policy groups",
+    "profileTabs": "Runtime limit groups",
     "interactiveRuntime": "Interactive",
     "dailyRuntime": "Daily runtime",
     "dynamicWorkflow": "Dynamic Workflow",
@@ -7336,8 +7336,8 @@
       "disabledHint": "Disabled",
       "sectionLimits": "Limits",
       "sectionLimitsDesc": "When a limit is reached, the digital employee pauses and notifies its owner.",
-      "limitRuntimeTitle": "Runtime protection policies",
-      "limitRuntimeSub": "Company-wide interactive and scheduled runtime limits",
+      "limitRuntimeTitle": "Runtime limits & safeguards",
+      "limitRuntimeSub": "How much a single run can do",
       "limitQuotasTitle": "Default employee usage & schedule caps",
       "limitQuotasSub": "Default daily/monthly limits and scheduled trigger rates",
       "limitMemberTitle": "Per member · monthly",

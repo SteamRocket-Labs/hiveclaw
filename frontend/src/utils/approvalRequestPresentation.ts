@@ -33,7 +33,7 @@ const ACTION_PRESENTATIONS: Record<
   },
   plan_authorization: {
     actionKey: 'planAuthorization',
-    actionFallback: 'Use a confirmed plan authorization',
+    actionFallback: 'Continue with an approved plan',
   },
 };
 

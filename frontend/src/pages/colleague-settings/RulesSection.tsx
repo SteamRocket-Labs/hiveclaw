@@ -7,7 +7,7 @@ import { memoryApi } from '../../api/domains/memory';
 import Modal from '../../components/ui/Modal';
 import { useAuthStore } from '../../stores';
 import type { Agent } from '../../types';
-import { useAssistantTenant } from '../assistant/assistantScope';
+import { useAssistantTenant, useSharedAssistantName } from '../assistant/assistantScope';
 import { SettingsIcon } from '../my-settings/settingsIcons';
 
 const AgentActionPolicyCard = lazy(() => import('../agent-detail/AgentActionPolicyCard'));
@@ -33,6 +33,7 @@ export default function RulesSection({
   const queryClient = useQueryClient();
   const user = useAuthStore((state) => state.user);
   const tenant = useAssistantTenant(user?.tenant_id || null);
+  const assistantName = useSharedAssistantName(tenant);
 
   const [deletingMemoryId, setDeletingMemoryId] = useState<string | null>(null);
   const [confirmDeleteMemory, setConfirmDeleteMemory] = useState<{ id: string; content: string } | null>(null);
@@ -453,7 +454,7 @@ export default function RulesSection({
           <p>
             {t('v3Settings.colleague.rules.accessModalDesc', {
               defaultValue: 'People in the selected scope can find {{name}} in New Colleague. Everyone uses their own identity and accounts.',
-              name: agent.name,
+              name: assistantName(agent.name, agent.id, agent.creator_username ?? null),
             })}
           </p>
           <div className="v3-opts" role="radiogroup" aria-label={t('v3Settings.colleague.rules.whoCanUseTitle', 'Who can use it')}>

@@ -16,6 +16,7 @@
 
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import { assistantNameForDisplay } from '../assistant/assistantScope';
 
 interface PlanModeRequestCardProps {
   /** The agent name, shown in the title ("{agent} wants to enter Plan Mode…"). */
@@ -68,7 +69,9 @@ export default function PlanModeRequestCard({
 
   const { approve, decline } = makeDecisionHandlers({ onApprove, onDecline, decided, setDecided });
 
-  const agentLabel = (agentName || '').trim() || t('agent.plan.request.agentFallback', 'The agent');
+  const trimmedAgentName = (agentName || '').trim();
+  const agentLabel = (trimmedAgentName && assistantNameForDisplay(trimmedAgentName, t('assistant.title', 'My Assistant')))
+    || t('agent.plan.request.agentFallback', 'The agent');
 
   return (
     <div

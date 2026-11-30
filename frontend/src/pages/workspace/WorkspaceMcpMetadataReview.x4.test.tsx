@@ -178,15 +178,19 @@ describe('MCP admin review presentation (X4)', () => {
   it('uses the existing HR assistant name for system access and preserves tenant names', async () => {
     serve([], [
       { id: 'system', name: '__system_hr__', enabled: true },
-      { id: 'tenant-bot', name: 'rocky243deMacBook-Pro.local', enabled: true },
+      // v3 w4 r2: paired computers (local_agent) are excluded by backend list_tenant_servers, so chips only hold digital employees.
+      { id: 'tenant-bot', name: '研究专员', enabled: true },
       { id: 'assistant', name: 'My Assistant', enabled: false },
     ]);
     render(<WorkspaceMcpServersView selectedTenantId="lab" />);
     await screen.findByText('DeepWiki');
     expect(screen.queryByText('__system_hr__')).toBeNull();
     expect(screen.getByText('人事助理')).toBeTruthy();
-    expect(screen.getByText('rocky243deMacBook-Pro.local')).toBeTruthy();
-    expect(screen.getByText('My Assistant').className).toContain('disabled');
+    // v3 w4 r2: mirrors the backend rule excluding local_agent paired computers from employee chips.
+    expect(screen.getByText('研究专员')).toBeTruthy();
+    // v3 w4: stored "My Assistant" renders through assistantNameForSharedDisplay so raw English never appears in Chinese UI
+    expect(screen.queryByText('My Assistant')).toBeNull();
+    expect(screen.getByText('助理').className).toContain('disabled');
     expect(screen.getByText('3 个员工')).toBeTruthy();
   });
 

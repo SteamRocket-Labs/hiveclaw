@@ -5,6 +5,7 @@ import Avatar from '../../components/ui/Avatar';
 import Chip from '../../components/ui/Chip';
 import type { AgentChatMessage } from './chatRuntime';
 import { memberToolSummarySentence } from './memberToolSummary';
+import { assistantNameForDisplay } from '../assistant/assistantScope';
 import './v3Cards.css';
 
 /** "Ask a colleague to review": one row per delegation the member's colleague handed on (design .dele). */
@@ -35,7 +36,9 @@ export default function DelegationCard({ message, onRetry }: {
   const { t } = useTranslation();
   const summary = message.toolMemberSummary;
   if (!summary) return null;
-  const name = stringArg(message.toolArgs, NAME_KEYS) || t('v3Cards.delegation.colleague', 'A colleague');
+  const rawName = stringArg(message.toolArgs, NAME_KEYS);
+  const name = (rawName && assistantNameForDisplay(rawName, t('assistant.title', 'My Assistant')))
+    || t('v3Cards.delegation.colleague', 'A colleague');
   const id = stringArg(message.toolArgs, ID_KEYS) || name;
   const state = summary.state === 'in_progress' ? 'run' : summary.state === 'done' ? 'done' : summary.state === 'not_done' ? 'fail' : 'unknown';
   const sentence = memberToolSummarySentence(summary, t as never) || '';

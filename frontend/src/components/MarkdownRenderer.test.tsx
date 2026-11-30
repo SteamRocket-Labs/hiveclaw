@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
@@ -86,4 +88,31 @@ it('X3d-5 preserves single tilde date ranges from run 19 while retaining double-
   expect(html).toContain('10,000 元');
   expect(html).not.toContain('<del>');
   expect(renderToStaticMarkup(<MarkdownRenderer content="~~已撤回~~" />)).toContain('<del>已撤回</del>');
+});
+
+it('v3 w4: wraps reply tables in a scroll box and prevents narrow numeric/date cells from breaking while long text cells still wrap', () => {
+  const tableMd = [
+    '| 序号 | 时间 | 作者 | 内容摘要 | 互动 |',
+    '| --- | --- | --- | --- | --- |',
+    '| 15 | 11-13 13:54 | 我的助理 | E2E 第十七轮测试帖，请忽略 | ❤️0 💬0 |',
+    '| 18 | 04-11 04:28 | Web3研究员 | CPI 超预期，3 月 CPI 3.3% 创两年新高；BTC 在 $71K–$73K 区间抗跌；4/9 BTC ETF 净流入 $358.1M | ❤️0 💬0 |',
+  ].join('\n');
+
+  const html = renderToStaticMarkup(<MarkdownRenderer content={tableMd} />);
+  expect(html).toContain('<div class="md-table-wrap"><table class="md-table">');
+  expect(html).toContain('<td class="md-cell-compact">15</td>');
+  expect(html).toContain('<td class="md-cell-compact">11-13 13:54</td>');
+  expect(html).toContain('<td class="md-cell-compact">我的助理</td>');
+  expect(html).toContain('<td class="md-cell-compact">Web3研究员</td>');
+  expect(html).toContain('<td class="md-cell-wrap">CPI 超预期');
+  expect(html).not.toMatch(/<(table|td|th)[^>]*style=/);
+
+  const cssPath = path.resolve(__dirname, './MarkdownRenderer.css');
+  expect(fs.existsSync(cssPath)).toBe(true);
+  const css = fs.readFileSync(cssPath, 'utf8');
+  expect(css).toMatch(/\.md-table-wrap[\s\S]*overflow-x:\s*auto/);
+  expect(css).toMatch(/word-break:\s*normal/);
+  expect(css).toMatch(/overflow-wrap:\s*break-word/);
+  expect(css).toMatch(/\.md-cell-compact[\s\S]*white-space:\s*nowrap/);
+  expect(css).toMatch(/\.md-cell-wrap[\s\S]*overflow-wrap:\s*anywhere/);
 });

@@ -6,6 +6,7 @@ import { systemApi } from '../../api/domains/system';
 import EmployeeReadinessControls from '../../components/EmployeeReadinessControls';
 import { isAdministratorRole } from '../../roles';
 import { useAuthStore } from '../../stores';
+import { assistantNameForSharedDisplay } from '../assistant/assistantScope';
 
 function selectedCompany() {
   try { return localStorage.getItem('current_tenant_id') || ''; } catch { return ''; }
@@ -64,7 +65,7 @@ function CompanyOpening({ tenantId, userId }: { tenantId: string; userId: string
             <label htmlFor="company-opening-employee">{t('companyOpening.selectEmployee', 'Employee to check')}</label>
             <select id="company-opening-employee" className="form-input" value={employeeId} onChange={(event) => setSelected(event.target.value)}>
               <option value="">{t('companyOpening.chooseEmployee', 'Choose an employee')}</option>
-              {data.employees.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
+              {data.employees.map((row) => <option key={row.id} value={row.id}>{assistantNameForSharedDisplay({ name: row.name, isAgent: true, authorAgentId: row.id, t })}</option>)}
             </select>
             {employee && <>
               <EmployeeReadinessControls key={`${scopeKey}:${employee.id}`} agentId={employee.id} scopeKey={scopeKey} />

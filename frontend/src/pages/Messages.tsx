@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { messageApi } from '../api/domains/messages';
+import { useSharedAssistantName } from './assistant/assistantScope';
 import './Messages.css';
 
 const ACTION_ICONS: Record<string, string> = {
@@ -12,6 +13,7 @@ const ACTION_ICONS: Record<string, string> = {
 
 export default function Messages() {
     const { t, i18n } = useTranslation();
+    const assistantName = useSharedAssistantName();
     const queryClient = useQueryClient();
     const { data: messages = [], isLoading } = useQuery({
         queryKey: ['messages-inbox'],
@@ -83,10 +85,10 @@ export default function Messages() {
                         <div className="messages-page-row-head">
                             <span className="messages-page-icon">{ACTION_ICONS[msg.msg_type] || '·'}</span>
                             <span className="messages-page-sender">
-                                {msg.sender_name}
+                                {assistantName(msg.sender_name || '', msg.sender_agent_id ?? msg.sender_id ?? null)}
                             </span>
                             <span className="u-meta u-tertiary">
-                                → {msg.receiver_name}
+                                → {assistantName(msg.receiver_name || '', msg.receiver_agent_id ?? msg.receiver_id ?? null)}
                             </span>
                             <span className="u-meta u-tertiary messages-page-time">
                                 {formatTime(msg.created_at)}

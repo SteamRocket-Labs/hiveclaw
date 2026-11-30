@@ -95,6 +95,9 @@ vi.mock('../assistant/assistantScope', () => ({
   useAssistantAgentId: () => 'agent-me',
   useAssistantTenant: (fallback: string | null) => fallback || 't-1',
   assistantNameForDisplay: (name: string, label: string) => (name === 'My Assistant' ? label : name), // v3 fix: ColleagueSettings uses assistantScope helper instead of hard-coded name check
+  // v3 w4 r2: RulesSection and ScheduledWork now use useSharedAssistantName
+  useSharedAssistantName: () => (name: string, agentId?: string | null, ownerName?: string | null) =>
+    name !== 'My Assistant' ? name : agentId === 'agent-me' ? '我的助理' : ownerName ? `${ownerName}的助理` : '助理',
   PLATFORM_ASSISTANT_ROLE: 'platform_assistant',
 }));
 

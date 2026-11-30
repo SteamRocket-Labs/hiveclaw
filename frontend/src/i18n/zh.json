@@ -942,7 +942,7 @@
       "writeFile": "写入工作区文件",
       "commandEscalation": "运行一次工作区命令",
       "localAgentDispatch": "向已连接的本地员工派发工作",
-      "planAuthorization": "使用已确认的计划授权",
+      "planAuthorization": "按确认过的方案继续执行",
       "employeeAction": "审核员工操作"
     },
     "fields": {
@@ -2602,8 +2602,8 @@
         },
         "permissionModeDesc": {
           "auto": "低风险自动批准，高风险在会话内请求确认",
-          "default": "敏感会话动作执行前先请求批准",
-          "bypassPermissions": "跳过会话内批准弹窗，但仍遵守企业硬规则"
+          "default": "做重要操作前先问你",
+          "bypassPermissions": "不在这段对话里逐项询问，但仍遵守公司规则"
         },
         "planModeActive": "计划模式",
         "goalModeActive": "目标模式",
@@ -4097,7 +4097,7 @@
     "activePolicy": "当前生效策略",
     "noPolicy": "内置默认保护已生效。",
     "overrideNote": "保存后会创建公司策略，并优先于平台默认值生效；这不是开启保护，保护已经默认生效。",
-    "profileTabs": "运行保护策略分组",
+    "profileTabs": "运行上限分组",
     "interactiveRuntime": "真人对话",
     "dailyRuntime": "日常运行",
     "dynamicWorkflow": "Dynamic Workflow",
@@ -7336,8 +7336,8 @@
       "disabledHint": "没启用",
       "sectionLimits": "上限",
       "sectionLimitsDesc": "到上限时数字员工停下，对话里写「已停止：本月用量到上限」，并告诉负责人。",
-      "limitRuntimeTitle": "运行保护策略",
-      "limitRuntimeSub": "全公司、交互与定时任务运行保护",
+      "limitRuntimeTitle": "运行上限与保护",
+      "limitRuntimeSub": "每次运行最多能做多少",
       "limitQuotasTitle": "默认数字员工用量与定时任务上限",
       "limitQuotasSub": "新员工每日/每月默认上限与定时任务频率",
       "limitMemberTitle": "每位成员 · 每月",
@@ -7352,7 +7352,7 @@
       "tabConnections": "连接",
       "subtabCatalog": "可添加服务",
       "subtabConnected": "已接入服务",
-      "subtabCustomApi": "自定义接口",
+      "subtabCustomApi": "自建连接",
       "tabPending": "待审核",
       "tabSkills": "技能",
       "tabChat": "聊天软件",

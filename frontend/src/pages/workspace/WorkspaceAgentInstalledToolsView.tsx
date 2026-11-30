@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 import { toolsApi } from '../../api/domains/tools';
 import { requestAppConfirm } from '../../components/AppDialogs';
+import { assistantNameForSharedDisplay } from '../assistant/assistantScope';
 import type { WorkspaceToolsViewProps } from './workspaceToolsModel';
 
 export default function WorkspaceAgentInstalledToolsView({ selectedTenantId }: WorkspaceToolsViewProps) {
@@ -42,7 +43,9 @@ export default function WorkspaceAgentInstalledToolsView({ selectedTenantId }: W
                   {row.mcp_server_name ? <span className="ws-tools-tag ws-tools-tag-mcp">MCP</span> : null}
                 </div>
                 <div className="ws-tools-sub">
-                  🤖 {row.installed_by_agent_name || 'Unknown Agent'}
+                  🤖 {row.installed_by_agent_name
+                    ? assistantNameForSharedDisplay({ name: row.installed_by_agent_name, isAgent: true, authorAgentId: row.agent_id, t })
+                    : t('enterprise.audit.unknownEmployee', 'Unknown digital employee')}
                   {row.installed_at ? <span> · {new Date(row.installed_at).toLocaleString()}</span> : null}
                 </div>
               </div>

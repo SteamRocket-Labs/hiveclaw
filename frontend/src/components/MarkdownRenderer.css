@@ -1,0 +1,32 @@
+/* Reply markdown table layout: keep short numeric/date/label cells on one line,
+   let long text cells wrap naturally, and allow wide tables to scroll in their
+   own container instead of squeezing narrow columns. */
+.md-content .md-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  margin: 8px 0;
+}
+
+.md-content .md-table-wrap > .md-table {
+  margin: 0;
+  width: 100%;
+}
+
+.md-content .md-table th,
+.md-content .md-table td {
+  word-break: normal;
+  overflow-wrap: break-word;
+  vertical-align: top;
+}
+
+.md-content .md-table th.md-cell-compact,
+.md-content .md-table td.md-cell-compact {
+  white-space: nowrap;
+}
+
+.md-content .md-table th.md-cell-wrap,
+.md-content .md-table td.md-cell-wrap {
+  min-width: 12rem;
+  overflow-wrap: anywhere;
+}

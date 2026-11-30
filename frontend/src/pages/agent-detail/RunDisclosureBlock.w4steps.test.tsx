@@ -95,6 +95,39 @@ describe('a failed step that a later step fixed', () => {
     expect(container.querySelectorAll('.v3-step.is-bad')).toHaveLength(1);
   });
 
+  // v3 w4 round 2: a repair is matched by full path when both steps carry one; a base name alone is not proof.
+  it('the same base name in two folders: a good write in one does not fold the failure in the other', () => {
+    const failedInA = call('e1', 'edit_file', { path: 'workspace/a/notes.md', new_string: 'a' }, 1,
+      { eventStatus: 'denied', toolResult: 'refused', toolMemberSummary: { kind: 'file_edit', state: 'not_done', filename: 'notes.md' } } as Partial<AgentChatMessage>);
+    const wroteInB = call('w1', 'fs_write', { path: 'workspace/b/notes.md', content: 'z', mode: 'overwrite' }, 2,
+      { toolMemberSummary: { kind: 'file_write', state: 'done', filename: 'notes.md' } } as Partial<AgentChatMessage>);
+    const { container } = view(finished([failedInA, wroteInB]));
+    openRun(container);
+    expect(stepRows(container)).toHaveLength(2);
+    expect(container.querySelectorAll('.v3-step.is-bad')).toHaveLength(1);
+  });
+
+  it('the same folder and name: the failure is still folded', () => {
+    const failed = call('e1', 'edit_file', { path: 'workspace/a/notes.md', new_string: 'a' }, 1,
+      { eventStatus: 'denied', toolResult: 'refused', toolMemberSummary: { kind: 'file_edit', state: 'not_done', filename: 'notes.md' } } as Partial<AgentChatMessage>);
+    const fixed = call('w1', 'fs_write', { path: 'workspace/a/notes.md', content: 'z', mode: 'overwrite' }, 2,
+      { toolMemberSummary: { kind: 'file_write', state: 'done', filename: 'notes.md' } } as Partial<AgentChatMessage>);
+    const { container } = view(finished([failed, fixed]));
+    openRun(container);
+    expect(stepRows(container)).toHaveLength(1);
+    expect(container.querySelectorAll('.v3-step.is-bad')).toHaveLength(0);
+  });
+
+  it('a step with no path (the member view carries only the base name) falls back to the base name', () => {
+    const failed = call('e1', 'edit_file', { path: 'workspace/a/notes.md', new_string: 'a' }, 1,
+      { eventStatus: 'denied', toolResult: 'refused', toolMemberSummary: { kind: 'file_edit', state: 'not_done', filename: 'notes.md' } } as Partial<AgentChatMessage>);
+    const fixed = call('w1', 'fs_write', {}, 2, { toolMemberSummary: { kind: 'file_write', state: 'done', filename: 'notes.md' } } as Partial<AgentChatMessage>);
+    const { container } = view(finished([failed, fixed]));
+    openRun(container);
+    expect(stepRows(container)).toHaveLength(1);
+    expect(container.querySelectorAll('.v3-step.is-bad')).toHaveLength(0);
+  });
+
   it('a failure that came after the last good change stays red', () => {
     const { container } = view(finished([editDone('e1', 1), refusedEdit('e2', 2)]));
     openRun(container);

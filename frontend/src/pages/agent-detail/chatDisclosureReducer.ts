@@ -958,11 +958,22 @@ export function stepFinishedWell(step: RunStepSnapshot): boolean {
   return state === 'done' || !reportsToolFailure(step.details, step.status);
 }
 
-/** The file a write or an edit changed, by base name: the member's own target of the step. A failed attempt and the
- * call that finally went through can spell the path differently (a settled row keeps only the base name). */
-function changedFile(step: RunStepSnapshot): string | undefined {
+/** What a write or an edit changed: the full path when the step's arguments name one, and always the base name the
+ * member can see. A settled member row keeps only the base name (the member view carries no arguments), so a path is
+ * compared with a path and everything else by base name. */
+function changedTarget(step: RunStepSnapshot): { path?: string; name: string } | undefined {
   const action = stepFileAction(step);
-  return action === 'file_write' || action === 'file_edit' ? memberFilename(stepFile(step)) : undefined;
+  if (action !== 'file_write' && action !== 'file_edit') return undefined;
+  const details = step.details as { args?: Record<string, unknown> } | null;
+  const path = [details?.args?.path, details?.args?.file_path]
+    .find((value): value is string => typeof value === 'string' && value.trim() !== '')?.trim();
+  const name = memberFilename(stepFile(step));
+  return name ? { ...(path ? { path } : {}), name } : undefined;
+}
+
+/** The same file: by full path when both steps know it (two folders can hold a file of one name), else by base name. */
+function sameTarget(a: { path?: string; name: string }, b: { path?: string; name: string }): boolean {
+  return a.path && b.path ? a.path === b.path : a.name === b.name;
 }
 
 /** The failed steps a later step of the same run made good: a write or an edit of a file that did not go through,
@@ -970,13 +981,13 @@ function changedFile(step: RunStepSnapshot): string | undefined {
  * §6: red only for what was really not done; §8: a successful retry is not shown). Failures nothing fixed stay out. */
 export function repairedFailureIds(steps: RunStepSnapshot[]): Set<string> {
   const repaired = new Set<string>();
-  const changedLater = new Set<string>();
+  const changedLater: Array<{ path?: string; name: string }> = [];
   for (let index = steps.length - 1; index >= 0; index -= 1) {
     const step = steps[index];
-    const file = changedFile(step);
-    if (!file) continue;
-    if (stepFinishedWell(step)) changedLater.add(file);
-    else if (step.status === 'failed' && changedLater.has(file)) repaired.add(step.id);
+    const target = changedTarget(step);
+    if (!target) continue;
+    if (stepFinishedWell(step)) changedLater.push(target);
+    else if (step.status === 'failed' && changedLater.some((later) => sameTarget(later, target))) repaired.add(step.id);
   }
   return repaired;
 }

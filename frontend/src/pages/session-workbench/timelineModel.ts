@@ -265,6 +265,8 @@ export interface RuntimeConsoleWaiterModel {
   childSessionId: string | null;
   enterable: boolean;
   userBlocker: RuntimeUserBlockerModel | null;
+  /** The colleague the row hands work to, only when the backend names one in `child_agent_name` or `member_name`. */
+  colleagueName?: string | null;
 }
 
 export interface RuntimeConsoleModel {
@@ -1115,6 +1117,22 @@ function runtimeConsoleState({
   return 'idle';
 }
 
+const COMPACT_OR_DASHED_UUID = /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i;
+const TECHNICAL_LABELS = new Set(['a2a', 'peer_a2a', 'delegation', 'delegation_run', 'team_member', 'subagent', 'workflow']);
+
+/**
+ * v3 w3: the colleague a row hands work to, from the fields the backend names them in: a delegation's `child_agent_name`
+ * (_runtime_task_runtime_row, from RuntimeTask.child_agent_name) or a team member's `member_name` (_team_member_payload).
+ * `label` is no name: for a delegation it is the task type, and the message fallback builds it from an event type. An id or a
+ * technical label is never returned as a name.
+ */
+function runtimeColleagueName(item: RuntimeSectionItemModel): string | null {
+  const name = readString(item.raw, ['child_agent_name', 'member_name']);
+  if (!name || COMPACT_OR_DASHED_UUID.test(name) || TECHNICAL_LABELS.has(name.toLowerCase()) || name === item.id
+    || name === readString(item.raw, ['task_type'])) return null;
+  return name;
+}
+
 function runtimeWaiterFromItem(
   item: RuntimeSectionItemModel,
   segment: RuntimeConsoleSegmentKey,
@@ -1130,6 +1148,7 @@ function runtimeWaiterFromItem(
     childSessionId: item.childSessionId,
     enterable: item.enterable,
     userBlocker: item.userBlocker ?? null,
+    colleagueName: runtimeColleagueName(item),
   };
 }
 

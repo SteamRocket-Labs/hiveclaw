@@ -21,6 +21,10 @@ from app.models.tenant import Tenant
 from app.models.user import User
 from app.services.chat_transcript import append_session_event
 from app.services.session_v2_persistence import SessionEventDraft, append_session_events
+from tests.integration.test_m1g24_workspace_artifact_authority_postgres import (
+    _prepare_write,
+    native_workspace,  # noqa: F401
+)
 from tests.integration.test_memory_source_read_work_postgres import statement_count
 
 URL = "/api/agents/sessions/sidebar"
@@ -247,6 +251,56 @@ async def test_sidebar_waits_for_open_decision_even_between_runtime_status_updat
             decision.status = "approved"
         await db.commit()
         assert (await _sidebar(sidebar_client))[str(agent)]["state"] == ("running" if kind == "permission" else None)
+
+
+@pytest.mark.usefixtures("migrated_pg_url")
+@pytest.mark.parametrize("run_status", ["running", "suspended"])
+async def test_sidebar_waits_for_a_real_web_chat_run_asking_for_a_session_permission(
+    native_workspace, owner_sessionmaker, monkeypatch, run_status,  # noqa: F811
+):
+    # v3 w3: the conversation page says 等你决定 the moment the permission card event is emitted. That event comes from
+    # inside the tool call, before complete_tool_invocation commits permission_state = "waiting" (and before the
+    # orchestrator suspends the run), so until that commit this read still says "running"; the frontend shows the open
+    # conversation as waiting from the live event instead of waiting for a read. Here: the read is right once the wait is
+    # durable, for the run exactly as web chat creates it (child_session_id is the conversation itself, root_user_id the member).
+    from app.api.chat_sessions import _MINE_HIDDEN_CHAT_SOURCES
+    from app.services import runtime_task_worker, session_tool_runtime
+    from app.services.session_permission_runtime import _execution_evidence
+    from app.services.sidebar_conversations import read_sidebar_conversations
+
+    n = native_workspace
+
+    async def state():
+        async with tenant_scoped_session(n.tenant, session_factory=n.app_user_sessionmaker) as db:
+            rows = await read_sidebar_conversations(db, await db.get(User, n.user), hidden_sources=_MINE_HIDDEN_CHAT_SOURCES)
+        assert [row.session_id for row in rows] == [n.session]
+        return rows[0].state
+
+    async def notify(**_kwargs):
+        return None
+
+    async def ignore_event(_event):
+        return None
+
+    monkeypatch.setattr(runtime_task_worker, "notify_runtime_task_worker", notify)
+    async with owner_sessionmaker() as db:
+        run = await db.get(RuntimeTask, n.run)
+        assert (run.child_session_id, run.root_user_id) == (str(n.session), n.user)
+        invocation, effective, turn = await _prepare_write(db, n, tool_name="plaza_create_post",
+            arguments={"content": "Approved team update"})
+        assert await state() == "running"
+        trace = {}
+        result = await n.service.execute("plaza_create_post", effective, agent_id=n.agent, user_id=n.user,
+            session_id=str(n.session), runtime_task_id=str(n.run), turn_id=turn,
+            tool_call_id=invocation.provider_tool_use_id, event_callback=ignore_event, emit_runtime_hooks=False,
+            trace_metadata_sink=trace)
+        await session_tool_runtime.complete_tool_invocation(db, tenant_id=n.tenant, agent_id=n.agent, session_id=n.session,
+            invocation_id=invocation.id, provider_result_content=str(result), execution_evidence=_execution_evidence(trace),
+            effective_arguments=trace["effective_arguments"])
+        (await db.get(RuntimeTask, n.run)).status = run_status
+        await db.commit()
+        assert (await db.get(SessionToolInvocation, invocation.id)).permission_state == "waiting"
+        assert await state() == "waiting"
 
 
 async def test_sidebar_keeps_the_rewind_hidden_suffix_out_of_the_preview(owner_sessionmaker, members, sidebar_client):

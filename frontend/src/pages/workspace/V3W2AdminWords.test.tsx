@@ -231,19 +231,22 @@ describe('V3 W2 admin screens plain Chinese copy', () => {
     });
 
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    // v3 w3: sources, available imports, and approved extensions moved from 待审核 to 更多 › 外部来源与目录 (`view="sources"`).
     const { container } = render(
       <QueryClientProvider client={qc}>
-        <WorkspaceExtensionCatalogSection />
+        <WorkspaceExtensionCatalogSection view="sources" />
       </QueryClientProvider>,
     );
 
     expect(await screen.findByText('WRC Context7')).toBeTruthy();
     expect(container.textContent).not.toContain('"entries"');
     expect(container.textContent).not.toContain('manual://workspace');
-    // v3 w2: was `not.toContain` for both addresses. A name comes from the outside item's own manifest, so the admin who
-    // approves it must see where it points (candidate and source rows); round 1 removed the address everywhere.
-    expect(container.textContent).toContain('https://mcp.context7.com/mcp');
-    expect(container.textContent).toContain('https://context7.com/docs/resources/all-clients');
+    // v3 w3: raw https:// URLs stay out of visible text; rows show the host and keep the full URL in `title` and behind 详情.
+    expect(container.textContent).not.toContain('https://');
+    expect(container.textContent).toContain('mcp.context7.com');
+    expect(container.textContent).toContain('context7.com');
+    expect(container.querySelector('[title="https://mcp.context7.com/mcp"]')).toBeTruthy();
+    expect(container.querySelector('[title="https://context7.com/docs/resources/all-clients"]')).toBeTruthy();
     expect(container.textContent).not.toMatch(/\bmanual\b/);
     expect(container.textContent).not.toMatch(/\benabled\b/);
     expect(container.textContent).not.toMatch(/\bsynced\b/);
@@ -252,11 +255,13 @@ describe('V3 W2 admin screens plain Chinese copy', () => {
     expect(container.textContent).not.toContain('codex_plugin');
     expect(container.textContent).not.toContain('review_required');
     expect(container.textContent).toContain('外部服务连接');
-    expect(container.textContent).toContain('待审核');
+    // v3 w3: backend sets entry.status='review_required' and review_id on submit and never clears it after approve/reject; submitted rows read 已提交审核.
+    expect(container.textContent).toContain('已提交审核');
 
     // The approved catalog only ever holds 'available' / 'optional' rows, so the row must not claim "still needs submitting"
     // next to its 撤销 button, nor print a policy label that is identical on every row.
-    const approvedHeading = screen.getByText('已审批目录');
+    // v3 w3: plain heading 已批准的扩展 replaced 已审批目录.
+    const approvedHeading = screen.getByText('已批准的扩展');
     const approvedPanel = approvedHeading.closest('section') as HTMLElement;
     expect(approvedPanel.textContent).toContain('Context7');
     expect(approvedPanel.textContent).not.toContain('可提交审核');
@@ -267,8 +272,10 @@ describe('V3 W2 admin screens plain Chinese copy', () => {
     const rows = Array.from(container.querySelectorAll('.workspace-extension-catalog-row'));
     const docsRow = rows.find((row) => row.textContent?.includes('WRC Docs'))!;
     expect(docsRow.textContent).toContain('可提交审核');
-    const queuedRow = rows.find((row) => row.textContent?.includes('WRC Context7') && row.textContent?.includes('https://mcp.context7.com/mcp'))!;
-    expect(queuedRow.textContent).toContain('待审核');
+    const queuedRow = rows.find((row) => row.textContent?.includes('WRC Context7') && row.textContent?.includes('mcp.context7.com'))!;
+    // v3 w3: once review_id is set, the entry reads 已提交审核 rather than claiming it is still waiting in 待审核.
+    expect(queuedRow.textContent).toContain('已提交审核');
+    expect(queuedRow.textContent).not.toContain('待审核');
 
     // Admin can still expand the source creation form on demand
     fireEvent.click(screen.getByRole('button', { name: '添加来源' }));

@@ -393,7 +393,7 @@ export default function AbilitiesSection({ agent, canManage, canChangeModel = fa
               <button type="button" className="btn btn-sm btn-ghost" onClick={() => togglePanel('subagents')}>
                 {expandedPanel === 'subagents'
                   ? t('v3Settings.colleague.abilities.closePanel', 'Close')
-                  : t('v3Settings.colleague.abilities.manageSubagents', 'Manage sub-agents')}
+                  : t('v3Settings.colleague.abilities.adjustHandoff', 'Adjust')}
               </button>
             </span>
           )}
@@ -405,7 +405,7 @@ export default function AbilitiesSection({ agent, canManage, canChangeModel = fa
           ) : subagentsQuery.isError ? (
             <p className="v3-li-empty" role="alert">{t('v3Settings.colleague.abilities.loadError', 'Could not load. Try again later.')}</p>
           ) : subagents.length === 0 ? (
-            <p className="v3-li-empty">{t('v3Settings.colleague.abilities.noHandoff', 'No sub-agents configured.')}</p>
+            <p className="v3-li-empty">{t('v3Settings.colleague.abilities.noHandoff', 'No colleagues configured to hand work to yet.')}</p>
           ) : (
             subagents.map((row) => {
               const display = localizeBuiltinSubagent(row, t);

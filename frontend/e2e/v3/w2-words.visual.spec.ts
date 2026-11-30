@@ -383,6 +383,9 @@ const STATES: StateSpec[] = [
     admin: true,
     setupMocks: async (page) => {
       await installAdminMocks(page);
+      await page.route(/^.*\/api\/enterprise\/ai-assets(\?.*)?$/, (route) =>
+        route.fulfill({ json: [] }),
+      );
       await page.route(/^.*\/api\/enterprise\/external-capabilities\/legacy-pack-migration\/dry-run(\?.*)?$/, (route) =>
         route.fulfill({
           json: {
@@ -461,18 +464,24 @@ const STATES: StateSpec[] = [
     },
     ready: async (page) => {
       await expect(page.getByRole('heading', { name: '公司连接' })).toBeVisible();
-      await page.getByRole('tab', { name: /待审核/ }).click();
+      // v3 w3: sources and approved extensions moved under 更多 › 外部来源与目录; keep their assertions there.
+      await page.getByRole('tab', { name: '更多' }).click();
+      await page.getByRole('tab', { name: '外部来源与目录' }).click();
       await expect(page.getByText('公司内置目录')).toBeVisible();
+      await expect(page.getByText('Apify 抓取连接')).toBeVisible();
+      await expect(page.getByText('公司策略')).toHaveCount(0);
+      await expect(page.getByText(/https:\/\//)).toHaveCount(0);
+      await expect(page.getByText('{"entries": []}')).toHaveCount(0);
+
+      // v3 w3: 待审核 now shows only waiting reviews with publisher address (no raw https://).
+      await page.getByRole('tab', { name: /待审核/ }).click();
       await expect(page.getByText('Apify 网页抓取').first()).toBeVisible();
-      // v3 w2 repair: an admin approves from the outside item's address, so source and candidate rows show it as muted text.
-      await expect(page.getByText('manual://workspace').first()).toBeVisible();
-      await expect(page.getByText('https://mcp.apify.com').first()).toBeVisible();
+      await expect(page.getByText('来自 mcp.apify.com')).toBeVisible();
+      await expect(page.getByText(/https:\/\//)).toHaveCount(0);
+      await expect(page.getByText('公司内置目录')).toHaveCount(0);
       await expect(page.getByText('review_required')).toHaveCount(0);
       await expect(page.getByText('mcp_server')).toHaveCount(0);
       await expect(page.getByText('cc_plugin')).toHaveCount(0);
-      // The approved row says nothing identical on every row: no 'ready to submit' next to Revoke, no company-policy tag.
-      await expect(page.getByText('Apify 抓取连接')).toBeVisible();
-      await expect(page.getByText('公司策略')).toHaveCount(0);
       await expect(page.getByText('{"entries": []}')).toHaveCount(0);
     },
   },

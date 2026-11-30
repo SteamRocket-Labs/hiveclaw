@@ -34,6 +34,10 @@ class _FakeDB:
     async def execute(self, _statement):
         return _SessionResult(self.sessions)
 
+    # v3 w3: the version read endpoints look up the file's root session to decide the owner read of an older version.
+    async def get(self, _model, identity):
+        return next((session for session in self.sessions if session.id == identity), None)
+
     async def scalars(self, statement):
         from app.models.organization_identity import ContentInputReceipt
 

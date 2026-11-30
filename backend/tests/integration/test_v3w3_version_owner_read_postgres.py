@@ -85,6 +85,29 @@ async def _seed_source(n, owner_sessionmaker, tmp_path, scenario):
 
         return {"source_kind": "original_attachment", "source_id": str(ref_id), "source_version": digest}, remove, tamper
 
+    if scenario == "deleted_workspace_source":
+        from app.services.content_input_receipts import record_workspace_receipt
+        from app.services.workspace_resource_authority import mark_workspace_path_deleted, register_workspace_path
+
+        source_path, digest = "workspace/uploads/sales-run51.csv", _digest(CSV)
+        (n.root / source_path).parent.mkdir(parents=True, exist_ok=True)
+        (n.root / source_path).write_bytes(CSV)
+        async with owner_sessionmaker() as db:
+            await register_workspace_path(db, tenant_id=n.tenant, agent_id=n.agent, path=source_path,
+                owner_user_id=n.user, root_session_id=n.session, source="fixture", content_hash=digest)
+            receipt = record_workspace_receipt(db, n.tenant, n.agent, source_path, digest, None)
+            await db.commit()
+
+        async def remove():
+            async with owner_sessionmaker() as db:
+                await mark_workspace_path_deleted(db, agent_id=n.agent, path=source_path)
+                await db.commit()
+
+        async def tamper():
+            """A deleted source is already unusable for every reader."""
+
+        return {"source_kind": "workspace_artifact", "source_id": str(receipt.id), "source_version": digest}, remove, tamper
+
     from app.models.knowledge import KnowledgeDocument, KnowledgeGrant
 
     canonical = tmp_path / "source.md"
@@ -112,7 +135,7 @@ async def _seed_source(n, owner_sessionmaker, tmp_path, scenario):
     return {"source_kind": "knowledge_document", "source_id": str(document.id), "source_version": digest}, remove, tamper
 
 
-@pytest.fixture(params=["withdrawn_upload", "revoked_grant"])
+@pytest.fixture(params=["withdrawn_upload", "revoked_grant", "deleted_workspace_source"])
 async def derived(request, native_workspace, owner_sessionmaker, tmp_path):  # noqa: F811
     """The owner's private-session report, saved as v1 and v2, both pinned to one recorded source."""
     from app.models.organization_identity import ContentInputReceipt
@@ -225,6 +248,10 @@ TODAY = {
     ("revoked_grant", "granted_reader"): (403, "content_source_access_denied"),
     ("revoked_grant", "operator"): (403, "content_source_access_denied"),
     ("revoked_grant", "org_admin"): (200, None),
+    ("deleted_workspace_source", "stranger"): (403, None),
+    ("deleted_workspace_source", "granted_reader"): (403, "content_source_access_denied"),
+    ("deleted_workspace_source", "operator"): (403, "content_source_access_denied"),
+    ("deleted_workspace_source", "org_admin"): (403, "content_source_access_denied"),
 }
 
 
@@ -263,7 +290,8 @@ async def test_other_readers_keep_the_answer_the_older_version_gave_before(deriv
             assert BODIES[0] not in answer.text
 
 
-ADMIN_WHEN_SOURCE_CHANGED = {"withdrawn_upload": (503, "original_source_changed"), "revoked_grant": (403, "content_source_changed")}
+ADMIN_WHEN_SOURCE_CHANGED = {"withdrawn_upload": (503, "original_source_changed"), "revoked_grant": (403, "content_source_changed"),
+    "deleted_workspace_source": (403, "content_source_access_denied")}
 
 
 async def test_admin_inspection_still_walks_the_source_chain(derived, owner_sessionmaker):

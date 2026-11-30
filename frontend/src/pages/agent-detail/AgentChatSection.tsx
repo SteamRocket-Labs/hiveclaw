@@ -1134,10 +1134,8 @@ function AgentChatSection({
   const [remoteWorkPanel, setRemoteWorkPanel] = React.useState<{ scope: string; open: boolean } | null>(null);
   const remoteWorkMounted = remoteWorkPanel?.scope === childAuthorityIdentity;
   const remoteWorkOpen = Boolean(remoteWorkMounted && remoteWorkPanel?.open);
-  // Remote A2A is frozen (docs/hiveclaw-complete-plan-2026-11.md, the remote A2A rows): the item is offered only where data this page already loads says the
-  // work is remote: the colleague runs remotely, or the conversation already holds files returned by remote work.
-  const sessionHasRemoteWork = agent?.agent_type === 'remote_a2a'
-    || visibleTimeline.some((message) => message.eventType === 'remote_a2a_artifacts');
+  // Remote A2A is frozen (complete plan, remote A2A rows): offer it only where loaded data says the work is remote (a remote colleague, or files remote work returned).
+  const sessionHasRemoteWork = agent?.agent_type === 'remote_a2a' || visibleTimeline.some((message) => message.eventType === 'remote_a2a_artifacts');
   const remoteWorkAvailable = sessionHasRemoteWork && !operatorView && Boolean(effectiveAgentId && activeSession?.id && !isDraftSession)
     && (canUseComposer || (agent?.deactivation_reason === 'retirement_pending'
       && (activeSession?.user_id === currentUser?.id || activeSession?.audience_kind === 'group')));

@@ -373,7 +373,14 @@
     - 黄金任务 1–8 功能全过，4b 已修好。
     - 界面还不合格：3 个否决（都是公司后台的英文和工程用语）、13 个严重（run 50 是 4 / 20）。
     - 修复进第三波。
-- [进行中] （第 52 轮未验收，第四波修复中）land67 = 第三版第三波（main 7f6895ec6，合入 p1-v3w3 c6efd72b0；11-30 12:07Z 两后端 SUCCESS，运行身份 e5a4f156…/1292 = 预期；前端 12:11Z SUCCESS，index-ClsT285R.js = 门禁构建；无迁移、无新依赖）。
+- [进行中] land68 = 第三版第四波（main 544dbdac4，合入 p1-v3w4 d902b3cac；11-30 15:45Z 两后端 SUCCESS，运行身份 a2e211f5…/1293 = 预期（多出的一个文件是新增的 plain_words.py）；前端 15:48Z SUCCESS，index-2VTbNOKE.js = 门禁构建；无迁移、无新依赖）。
+  - 七片（plainwords、session、memory、fail、names、steps、wait）都经另一家审一轮、修一轮、复查一轮；session、fail、wait 另加 reviewer xhigh。fail 去掉了编辑工具的另一套参数名：审查复现出它会绕过工具前的检查。
+  - 门禁（整合头 d902b3cac）：vitest 444 个文件、4445 个用例通过；tsc、i18n、build 通过；第三版画面测试 318 个通过；根 e2e 82 个里 16 个失败，与 land67 相同，没有新增；后端 Postgres 集成 947 个通过，3 个失败是办公渠道基线（m2ac）；RLS allowlist 17 个通过。整合时只补了一处测试桩（9ccbc33dc，没改断言和产品代码）。
+  - RLS 指纹 5349a496 → ede2cd8b（124 调用点、819 条不变，只变 admin.py 模块源码，以及 session_tool_runtime.py 的模块源码和 complete_tool_invocation）。
+  - 回滚：land67 = ba24a30b0。Railway 上 land67 的前端部署 da071644 已显示 REMOVED，所以前端回滚改为按 ba24a30b0 重新上传；之后两后端回 683504f9、76a16978。
+  - 证据：`~/hiveclaw-evidence/p1/ui-v3/gates/w4int-final2.log`、`rootsuite/w4int-final.out`、`deploy4/`。
+  - E2E 第 53 轮 11-30 15:53Z 派出，等结果。
+- [完成] （第 52 轮未验收，修复进第四波）land67 = 第三版第三波（main 7f6895ec6，合入 p1-v3w3 c6efd72b0；11-30 12:07Z 两后端 SUCCESS，运行身份 e5a4f156…/1292 = 预期；前端 12:11Z SUCCESS，index-ClsT285R.js = 门禁构建；无迁移、无新依赖）。
   - 八片都经另一家审一轮、修一轮、复查一轮；涉及权限或审批的 version、words 另加 reviewer xhigh。
   - 门禁（整合头 f78665914，加 RLS 登记 c6efd72b0）：vitest 432 个文件、4278 个用例通过；tsc、i18n、build 通过；第三版画面测试 283 个通过；根 e2e 82 个里 16 个失败，与 land66 相同，没有新增；后端 Postgres 集成 1545 个通过，3 个失败是 11-04 起就有的办公渠道基线（m2ac）；RLS allowlist 17 个通过。
   - RLS 指纹 6e597fa3 → 5349a496（124 调用点、819 条不变，只变 admin.py、session_approval.py、local_agent_channel_service.py 的模块源码）。

@@ -4417,6 +4417,7 @@
       "legacyMigrationDryRunComplete": "旧插件迁移演练已完成",
       "legacyMigrationDryRunFailed": "旧插件迁移演练失败",
       "runDryRun": "运行演练",
+      "addSource": "添加来源",
       "createSource": "创建源",
       "syncSource": "同步",
       "submitReview": "提交审核",
@@ -4487,6 +4488,9 @@
     },
     "llm": {
       "addModel": "添加模型",
+      "editModel": "编辑模型",
+      "visionBadge": "支持识图",
+      "apiKeyKeepPlaceholder": "••••••••（留空则保持不变）",
       "noModels": "暂未配置模型",
       "provider": "提供商",
       "model": "模型",
@@ -4608,8 +4612,8 @@
       "agentInstalled": "员工自行添加",
       "agentInstalledHint": "员工在工作中自行添加的工具。移除将断开该员工与此工具的连接。",
       "noAgentInstalledTools": "暂无员工自行添加的工具。",
-      "mcpServersHint": "作为服务器级连接器管理的外部 MCP 集成。每个服务器内部可暴露多个工具。",
-      "noMcpServers": "暂无 MCP 服务器。请从扩展与增值能力中添加。",
+      "mcpServersHint": "公司已接入的外部服务。每个连接可以为数字员工提供多项能力。",
+      "noMcpServers": "还没有已接入的外部服务，可以在「可添加服务」里添加。",
       "customApis": "自定义 API",
       "customApiHint": "租户治理下的 HTTP API 动作。凭证由服务端保存，不暴露给 agent。",
       "enabled": "已启用",
@@ -4713,7 +4717,7 @@
       "mcpPreviouslyApproved": "先前已批准",
       "noMcpMetadata": "未找到 MCP 工具元数据。",
       "rawRemoteEvidence": "服务方提供的说明（未核实）",
-      "reviewMcpMetadata": "审查元数据",
+      "reviewMcpMetadata": "查看并审核能力",
       "toolsEnabled": "已启用"
     },
     "org": {
@@ -4918,8 +4922,9 @@
     },
     "companyIntro": {
       "title": "公司简介",
-      "description": "描述公司的使命、产品与文化。该受治理的公司上下文会进入 Agent 对话。",
-      "hint": "此内容会出现在每个 Agent 的系统上下文中"
+      "description": "介绍公司的业务、产品与工作习惯，供数字员工在对话中参考。",
+      "placeholder": "写下公司主营业务、常用术语和工作习惯，数字员工在帮你干活时会参考这些背景信息。",
+      "hint": "保存后，每位数字员工在工作时都能参考这段简介。"
     },
     "platformAdminBoundary": {
       "title": "仅显示租户配置",
@@ -5258,7 +5263,7 @@
     },
     "digitalEmployees": {
       "title": "数字员工管理",
-      "description": "公司管理员可以在这个受治理后台查看并停用租户内数字员工。",
+      "description": "查看公司里的全部数字员工，可更换负责人、调整模型或停用恢复。",
       "adminOnly": "只有公司管理员可以在这里管理数字员工。",
       "employeeDeactivated": "数字员工已停用。它的文件、记忆和会话都会保留。",
       "employeeDeactivateFailed": "停用数字员工失败。",
@@ -5972,7 +5977,7 @@
     "submitForReview": "提交审核",
     "reviewQueueTitle": "审核队列",
     "reviewQueueDescription": "这里只显示你当前有权审核的条目。",
-    "reviewEmpty": "目前没有等待你处理的已授权审核条目。",
+    "reviewEmpty": "目前没有待审核的公司知识。",
     "reviewLoading": "正在打开审核...",
     "reviewUnavailable": "当前权限无法打开这条审核，没有记录任何决定。",
     "selectReview": "选择一条申请，审核它的业务内容。",
@@ -7307,6 +7312,9 @@
       "title": "公司连接",
       "subtitle": "公司接了什么。公司账号的连接默认所有数字员工都能用，可以对单个数字员工关掉；成员只能接这里允许的。",
       "tabConnections": "连接",
+      "subtabCatalog": "可添加服务",
+      "subtabConnected": "已接入服务",
+      "subtabCustomApi": "自定义接口",
       "tabPending": "待审核",
       "tabSkills": "技能",
       "tabChat": "聊天软件",

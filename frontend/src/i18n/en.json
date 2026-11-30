@@ -4388,6 +4388,7 @@
       "legacyMigrationDryRunComplete": "Legacy migration dry-run complete",
       "legacyMigrationDryRunFailed": "Legacy migration dry-run failed",
       "runDryRun": "Run dry-run",
+      "addSource": "Add source",
       "createSource": "Create source",
       "syncSource": "Sync",
       "submitReview": "Submit review",
@@ -4487,6 +4488,9 @@
     },
     "llm": {
       "addModel": "Add Model",
+      "editModel": "Edit Model",
+      "visionBadge": "Vision",
+      "apiKeyKeepPlaceholder": "•••••••• (Leave blank to keep unchanged)",
       "noModels": "No models configured yet",
       "provider": "Provider",
       "model": "Model",
@@ -4608,8 +4612,8 @@
       "agentInstalled": "Employee-Added",
       "agentInstalledHint": "Tools added by employees during work. Removing disconnects the tool from that employee.",
       "noAgentInstalledTools": "No employee-added tools yet.",
-      "mcpServersHint": "External MCP integrations managed as server-level connectors. Each server may expose many tools internally.",
-      "noMcpServers": "No MCP servers yet. Add one from Extensions & Add-ons.",
+      "mcpServersHint": "External services connected to your company. Each connection can provide multiple capabilities for digital employees.",
+      "noMcpServers": "No connected services yet. Add one from Available connections.",
       "customApis": "Custom APIs",
       "customApiHint": "Tenant-governed HTTP API actions. Credentials are stored server-side and are never exposed to agents.",
       "enabled": "Enabled",
@@ -4713,7 +4717,7 @@
       "mcpPreviouslyApproved": "Previously approved",
       "noMcpMetadata": "No MCP tool metadata found.",
       "rawRemoteEvidence": "Provider-supplied description (unverified)",
-      "reviewMcpMetadata": "Review metadata",
+      "reviewMcpMetadata": "Review capabilities",
       "toolsEnabled": "enabled"
     },
     "org": {
@@ -4918,8 +4922,9 @@
     },
     "companyIntro": {
       "title": "Company Introduction",
-      "description": "Describe your company's mission, products, and culture. This governed company context is included in agent conversations.",
-      "hint": "This content appears in every agent's system prompt"
+      "description": "Describe your company's business, products, and working conventions so digital employees can reference them.",
+      "placeholder": "Describe your company, main products, and working conventions so digital employees share the right context.",
+      "hint": "Once saved, digital employees can reference this summary in their work."
     },
     "platformAdminBoundary": {
       "title": "Tenant configuration only",
@@ -5258,7 +5263,7 @@
     },
     "digitalEmployees": {
       "title": "Digital Employee Management",
-      "description": "Company admins can review and deactivate tenant digital employees from this governed backend surface.",
+      "description": "Review all digital employees in your company, change owners or models, and deactivate or restore them.",
       "adminOnly": "Only company administrators can manage digital employees here.",
       "employeeDeactivated": "Digital employee deactivated. Its files, memory and conversations are kept.",
       "employeeDeactivateFailed": "Failed to deactivate digital employee.",
@@ -5972,7 +5977,7 @@
     "submitForReview": "Submit for review",
     "reviewQueueTitle": "Review queue",
     "reviewQueueDescription": "Only items you are currently authorized to review appear here.",
-    "reviewEmpty": "No authorized review items are waiting for you.",
+    "reviewEmpty": "No company knowledge is waiting for review.",
     "reviewLoading": "Opening review...",
     "reviewUnavailable": "This review could not be opened with the current authority. No decision was recorded.",
     "selectReview": "Select an item to review its business content.",
@@ -7307,6 +7312,9 @@
       "title": "Company Connections",
       "subtitle": "External systems connected to your company. Company accounts are available to all digital employees unless turned off per employee.",
       "tabConnections": "Connections",
+      "subtabCatalog": "Available connections",
+      "subtabConnected": "Connected services",
+      "subtabCustomApi": "Custom connectors",
       "tabPending": "Pending Review",
       "tabSkills": "Skills",
       "tabChat": "Chat Apps",

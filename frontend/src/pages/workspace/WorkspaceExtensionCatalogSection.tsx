@@ -11,6 +11,13 @@ import {
   type LegacyPackMigrationReport,
 } from '../../api/domains/extensions';
 import { showAppToast } from '../../components/AppDialogs';
+import {
+  localizeExtensionFormat,
+  localizeExtensionPolicy,
+  localizeExtensionStatus,
+  localizeMarketplaceSourceType,
+  localizeSyncStatus,
+} from '../../utils/builtinCatalogDisplay';
 import './WorkspaceExtensionCatalogSection.css';
 
 function reviewComponentCount(review: ExternalCapabilityReviewSummary): number {
@@ -137,6 +144,7 @@ export default function WorkspaceExtensionCatalogSection() {
   const [sourceName, setSourceName] = useState('');
   const [sourceUri, setSourceUri] = useState('manual://workspace');
   const [sourceConfigJson, setSourceConfigJson] = useState(EMPTY_MANUAL_SOURCE_CONFIG);
+  const [showAddSource, setShowAddSource] = useState(false);
 
   const loadCatalog = async () => {
     setLoading(true);
@@ -348,43 +356,54 @@ export default function WorkspaceExtensionCatalogSection() {
       />
 
       <section className="workspace-extension-catalog-panel">
-        <div className="workspace-extension-catalog-heading">
-          {t('enterprise.extensions.marketplaceSources', 'Marketplace sources')}
-        </div>
-        <form className="card workspace-extension-marketplace-form" onSubmit={createMarketplaceSource}>
-          <select
-            value={sourceType}
-            onChange={(event) => changeMarketplaceSourceType(event.target.value)}
-            aria-label={t('enterprise.extensions.marketplaceSourceType', 'Marketplace source type')}
+        <div className="workspace-extension-catalog-heading" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+          <span>{t('enterprise.extensions.marketplaceSources', 'Marketplace sources')}</span>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => setShowAddSource((open) => !open)}
           >
-            {MARKETPLACE_SOURCE_TYPE_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {t(option.labelKey, option.fallback)}
-              </option>
-            ))}
-          </select>
-          <input
-            type="text"
-            value={sourceName}
-            onChange={(event) => setSourceName(event.target.value)}
-            placeholder={t('enterprise.extensions.marketplaceSourceNamePlaceholder', 'Source name')}
-          />
-          <input
-            type="text"
-            value={sourceUri}
-            onChange={(event) => setSourceUri(event.target.value)}
-            placeholder={t('enterprise.extensions.marketplaceSourceUriPlaceholder', 'manual://workspace')}
-          />
-          <textarea
-            value={sourceConfigJson}
-            onChange={(event) => setSourceConfigJson(event.target.value)}
-            placeholder={t('enterprise.extensions.marketplaceSourceConfigPlaceholder', 'Manual source JSON')}
-            rows={4}
-          />
-          <button type="submit" className="btn btn-primary workspace-extension-catalog-action" disabled={creatingSource}>
-            {creatingSource ? t('common.saving', 'Saving...') : t('enterprise.extensions.createSource', 'Create source')}
+            {showAddSource
+              ? t('v3Admin.models.collapse', 'Collapse')
+              : t('enterprise.extensions.addSource', 'Add source')}
           </button>
-        </form>
+        </div>
+        {showAddSource && (
+          <form className="card workspace-extension-marketplace-form" onSubmit={createMarketplaceSource}>
+            <select
+              value={sourceType}
+              onChange={(event) => changeMarketplaceSourceType(event.target.value)}
+              aria-label={t('enterprise.extensions.marketplaceSourceType', 'Marketplace source type')}
+            >
+              {MARKETPLACE_SOURCE_TYPE_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {t(option.labelKey, option.fallback)}
+                </option>
+              ))}
+            </select>
+            <input
+              type="text"
+              value={sourceName}
+              onChange={(event) => setSourceName(event.target.value)}
+              placeholder={t('enterprise.extensions.marketplaceSourceNamePlaceholder', 'Source name')}
+            />
+            <input
+              type="text"
+              value={sourceUri}
+              onChange={(event) => setSourceUri(event.target.value)}
+              placeholder={t('enterprise.extensions.marketplaceSourceUriPlaceholder', 'manual://workspace')}
+            />
+            <textarea
+              value={sourceConfigJson}
+              onChange={(event) => setSourceConfigJson(event.target.value)}
+              placeholder={t('enterprise.extensions.marketplaceSourceConfigPlaceholder', 'Manual source JSON')}
+              rows={4}
+            />
+            <button type="submit" className="btn btn-primary workspace-extension-catalog-action" disabled={creatingSource}>
+              {creatingSource ? t('common.saving', 'Saving...') : t('enterprise.extensions.createSource', 'Create source')}
+            </button>
+          </form>
+        )}
         {marketplaceSources.length === 0 ? (
           <div className="card workspace-extension-catalog-empty">
             {t('enterprise.extensions.noMarketplaceSources', 'No marketplace sources have been configured yet.')}
@@ -395,12 +414,11 @@ export default function WorkspaceExtensionCatalogSection() {
               <div key={source.id} className="card workspace-extension-catalog-row">
                 <div className="workspace-extension-catalog-main">
                   <div className="workspace-extension-catalog-name">{source.name}</div>
-                  <div className="workspace-extension-catalog-sub">{source.source_uri}</div>
                 </div>
                 <div className="workspace-extension-catalog-tags">
-                  <span>{source.source_type}</span>
-                  <span>{source.status}</span>
-                  <span>{source.sync_status || 'never_synced'}</span>
+                  <span>{localizeMarketplaceSourceType(source.source_type, t)}</span>
+                  <span>{localizeExtensionStatus(source.status, t)}</span>
+                  <span>{localizeSyncStatus(source.sync_status, t)}</span>
                 </div>
                 <button
                   type="button"
@@ -432,11 +450,10 @@ export default function WorkspaceExtensionCatalogSection() {
               <div key={entry.id} className="card workspace-extension-catalog-row">
                 <div className="workspace-extension-catalog-main">
                   <div className="workspace-extension-catalog-name">{entry.display_name}</div>
-                  <div className="workspace-extension-catalog-sub">{entry.source_uri}</div>
                 </div>
                 <div className="workspace-extension-catalog-tags">
-                  <span>{entry.source_format}</span>
-                  <span>{entry.status}</span>
+                  <span>{localizeExtensionFormat(entry.source_format, t)}</span>
+                  <span>{localizeExtensionStatus(entry.status, t)}</span>
                   {entry.review_id && <span>{t('enterprise.extensions.reviewLinked', 'review linked')}</span>}
                 </div>
                 <button
@@ -469,12 +486,11 @@ export default function WorkspaceExtensionCatalogSection() {
               <div key={entry.id} className="card workspace-extension-catalog-row">
                 <div className="workspace-extension-catalog-main">
                   <div className="workspace-extension-catalog-name">{entry.component_name}</div>
-                  <div className="workspace-extension-catalog-sub">{entry.qualified_name}</div>
                 </div>
                 <div className="workspace-extension-catalog-tags">
-                  <span>{entry.component_type}</span>
-                  <span>{entry.policy}</span>
-                  <span>{entry.status}</span>
+                  <span>{localizeExtensionFormat(entry.component_type, t)}</span>
+                  <span>{localizeExtensionPolicy(entry.policy, t)}</span>
+                  <span>{localizeExtensionStatus(entry.status, t)}</span>
                 </div>
                 <button
                   type="button"
@@ -507,7 +523,7 @@ export default function WorkspaceExtensionCatalogSection() {
                 <div className="workspace-extension-catalog-main">
                   <div className="workspace-extension-catalog-name">{review.normalized_name}</div>
                   <div className="workspace-extension-catalog-sub">
-                    {review.source_format} · {reviewComponentCount(review)} {t('enterprise.extensions.components', 'components')}
+                    {localizeExtensionFormat(review.source_format, t)} · {reviewComponentCount(review)} {t('enterprise.extensions.components', 'components')}
                   </div>
                 </div>
                 <div className="workspace-extension-catalog-actions">

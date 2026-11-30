@@ -32,10 +32,10 @@ export default function WorkspaceToolsSection({
   const [activeView, setActiveView] = useState<WorkspaceToolsView>(defaultView);
   const [mcpImportVersion, setMcpImportVersion] = useState(0);
   const tabs: Array<[WorkspaceToolsView, string]> = [
-    ['global', t('enterprise.tools.extensionsAddons', 'Extensions & Add-ons')],
-    ['mcp-servers', t('agent.extensions.mcpServers', 'MCP Servers')],
-    ['custom-api', t('enterprise.tools.customApis', 'Custom APIs')],
-    ['agent-installed', t('enterprise.tools.agentInstalled', 'Agent Installed')],
+    ['global', t('v3Admin.connections.subtabCatalog', 'Available connections')],
+    ['mcp-servers', t('v3Admin.connections.subtabConnected', 'Connected services')],
+    ['custom-api', t('v3Admin.connections.subtabCustomApi', 'Custom connectors')],
+    ['agent-installed', t('enterprise.tools.agentInstalled', 'Employee-Added')],
   ];
 
   return (

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { agentNameForDisplay } from '../../utils/agentNameForDisplay';
+import { localizeMcpAuthStatus, localizeMcpServerStatus } from '../../utils/builtinCatalogDisplay';
 
 import {
   extensionsApi,
@@ -104,12 +105,12 @@ export default function WorkspaceMcpServersView({ selectedTenantId }: WorkspaceT
   return (
     <div>
       <p className="ws-tools-hint">
-        {t('enterprise.tools.mcpServersHint', 'External MCP integrations managed as server-level connectors. Each server may expose many tools internally.')}
+        {t('enterprise.tools.mcpServersHint', 'External services connected to your company. Each connection can provide multiple capabilities for digital employees.')}
       </p>
       {!loaded ? (
         <div className="ws-tools-empty">{t('common.loading', 'Loading...')}</div>
       ) : servers.length === 0 ? (
-        <div className="ws-tools-empty">{t('enterprise.tools.noMcpServers', 'No MCP servers yet. Add one from Extensions & Add-ons.')}</div>
+        <div className="ws-tools-empty">{t('enterprise.tools.noMcpServers', 'No connected services yet. Add one from Available connections.')}</div>
       ) : (
         <div className="ws-tools-list">
           {servers.map((server) => (
@@ -120,18 +121,16 @@ export default function WorkspaceMcpServersView({ selectedTenantId }: WorkspaceT
                   <div className="ws-tools-min0">
                     <div className="ws-tools-row-6">
                       <span className="ws-tools-title-13">{server.name}</span>
-                      <span className="ws-tools-tag ws-tools-tag-mcp">MCP</span>
-                      <span className="ws-tools-tiny-muted">{t('enterprise.tools.mcpHttpConnection', 'HTTP connection')}</span>
                     </div>
                     <div className="ws-tools-meta-row">
                       <span className="ws-tools-inline-4">
                         <span className="ws-tools-status-dot" style={{ background: MCP_STATUS_COLORS[server.status] || 'var(--text-tertiary)' }} />
-                        {t(`agent.extensions.status.${server.status}`, server.status)}
+                        {localizeMcpServerStatus(server.status, t)}
                       </span>
                       <span>·</span>
-                      <span>{t('enterprise.tools.authStatus', { status: t(`agent.extensions.authStatus.${server.auth_status}`, server.auth_status), defaultValue: 'auth: {{status}}' })}</span>
+                      <span>{localizeMcpAuthStatus(server.auth_status, t)}</span>
                       <span>·</span>
-                      <span>{t('agent.extensions.toolCount', { count: server.tool_count, defaultValue: '{{count}} tools' })}</span>
+                      <span>{t('v3Settings.colleague.abilities.toolsCount', { count: server.tool_count, defaultValue: '{{count}} capabilities' })}</span>
                     </div>
                   </div>
                 </div>
@@ -151,7 +150,7 @@ export default function WorkspaceMcpServersView({ selectedTenantId }: WorkspaceT
                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => void toggleMetadata(server.id)}>
                   {openServerId === server.id
                     ? t('common.close', 'Close')
-                    : t('enterprise.tools.reviewMcpMetadata', 'Review metadata')}
+                    : t('enterprise.tools.reviewMcpMetadata', 'Review capabilities')}
                 </button>
               </div>
               {oauthServerId === server.id && <Suspense fallback={null}><McpOAuthSettings key={`${selectedTenantId}:${server.id}`} serverId={server.id} onReviewed={() => void load()} /></Suspense>}

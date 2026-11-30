@@ -28,18 +28,43 @@
 }
 
 .ws-employees-name {
+  display: block;
+  max-width: 10.5rem;
   font-weight: 500;
   color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ws-employees-role {
-  max-width: 17rem;
+  display: block;
+  max-width: 10.5rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 @media (min-width: 761px) {
+  .ws-employees-table {
+    table-layout: fixed;
+    width: 100%;
+  }
+
+  .ws-employees-table th,
+  .ws-employees-table td {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+
+  .ws-employees-table th:nth-child(1) { width: 22%; }
+  .ws-employees-table th:nth-child(2) { width: 13%; }
+  .ws-employees-table th:nth-child(3) { width: 13%; }
+  .ws-employees-table th:nth-child(4) { width: 13%; }
+  .ws-employees-table th:nth-child(5) { width: 8%; }
+  .ws-employees-table th:nth-child(6) { width: 7%; }
+  .ws-employees-table th:nth-child(7) { width: 24%; }
+
   .ws-employees-table th,
   .ws-employees-table td:nth-child(4),
   .ws-employees-table td:nth-child(5),
@@ -47,19 +72,35 @@
   .ws-employees-table td:nth-child(7) {
     white-space: nowrap;
   }
+
+  .ws-employees-table td:nth-child(2) .v3a-meta,
+  .ws-employees-table td:nth-child(4) .v3a-meta {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
 
 .ws-employees-owner-name {
   font-size: var(--fs-ui);
   color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ws-employees-actions {
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 4px;
+  gap: 2px;
   flex-wrap: nowrap;
+}
+
+.ws-employees-actions .btn {
+  padding: 4px 6px;
+  font-size: var(--fs-meta);
 }
 
 .ws-employees-del {

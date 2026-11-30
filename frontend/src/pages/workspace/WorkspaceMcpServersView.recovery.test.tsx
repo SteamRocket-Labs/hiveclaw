@@ -78,7 +78,8 @@ describe('MCP metadata review recovery', () => {
     mocks.listEnterpriseMcpServerTools.mockReset().mockResolvedValue([pending]);
     mocks.reviewEnterpriseMcpServerToolMetadata.mockReset().mockResolvedValue({ runtime_approved: true });
     render(<WorkspaceMcpServersView selectedTenantId="company-default" />);
-    fireEvent.click(await screen.findByRole('button', { name: '审查元数据' }));
+    // v3 w2: plain Chinese label replacing 审查元数据 (admin-s5)
+    fireEvent.click(await screen.findByRole('button', { name: '查看并审核能力' }));
     expect((await screen.findByLabelText('审核后的工具用途') as HTMLTextAreaElement).value).toBe(pending.canonical_description);
     fireEvent.click(screen.getByRole('button', { name: '批准工具' }));
     await waitFor(() => expect(mocks.reviewEnterpriseMcpServerToolMetadata).toHaveBeenCalledExactlyOnceWith(
@@ -115,7 +116,8 @@ describe('MCP metadata review recovery', () => {
       });
 
     render(<WorkspaceMcpServersView selectedTenantId="tenant-1" />);
-    fireEvent.click(await screen.findByRole('button', { name: '审查元数据' }));
+    // v3 w2: plain Chinese label replacing 审查元数据 (admin-s5)
+    fireEvent.click(await screen.findByRole('button', { name: '查看并审核能力' }));
 
     expect(await screen.findByText('https://mcp.example/review')).toBeTruthy();
     expect(screen.getByText('acme.ledger')).toBeTruthy();
@@ -139,7 +141,8 @@ describe('MCP metadata review recovery', () => {
     });
 
     fireEvent.click(screen.getByRole('button', { name: '关闭' }));
-    fireEvent.click(screen.getByRole('button', { name: '审查元数据' }));
+    // v3 w2: plain Chinese label replacing 审查元数据 (admin-s5)
+    fireEvent.click(screen.getByRole('button', { name: '查看并审核能力' }));
     expect(await screen.findByText('ledger:admin')).toBeTruthy();
     const description = screen.getByLabelText('审核后的工具用途') as HTMLTextAreaElement;
     fireEvent.change(description, { target: { value: 'Search the reviewed ledger.' } });
@@ -168,7 +171,8 @@ describe('MCP metadata review recovery', () => {
     mocks.listEnterpriseMcpServerTools.mockResolvedValue([candidate(firstDigest, ['wiki:read'], true)]);
     mocks.reviewEnterpriseMcpServerToolMetadata.mockReset().mockResolvedValue({ runtime_approved: true });
     render(<WorkspaceMcpServersView selectedTenantId="tenant-1" />);
-    fireEvent.click(await screen.findByRole('button', { name: '审查元数据' }));
+    // v3 w2: plain Chinese label replacing 审查元数据 (admin-s5)
+    fireEvent.click(await screen.findByRole('button', { name: '查看并审核能力' }));
     await screen.findByText('可使用');
     // Edit: 修改用途 reveals the editor prefilled with the approved purpose.
     fireEvent.click(screen.getByRole('button', { name: '修改用途' }));
@@ -194,7 +198,8 @@ describe('MCP metadata review recovery', () => {
       .mockRejectedValueOnce(new Error('MCP metadata description must be 1-500 characters'))
       .mockResolvedValue({ runtime_approved: true });
     render(<WorkspaceMcpServersView selectedTenantId="tenant-1" />);
-    fireEvent.click(await screen.findByRole('button', { name: '审查元数据' }));
+    // v3 w2: plain Chinese label replacing 审查元数据 (admin-s5)
+    fireEvent.click(await screen.findByRole('button', { name: '查看并审核能力' }));
     await screen.findByText('可使用');
     fireEvent.click(screen.getByRole('button', { name: '修改用途' }));
     const editor = screen.getByLabelText('审核后的工具用途') as HTMLTextAreaElement;

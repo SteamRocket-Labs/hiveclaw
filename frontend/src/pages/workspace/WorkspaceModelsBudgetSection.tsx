@@ -5,6 +5,8 @@ import { Link } from 'react-router-dom';
 
 import { agentApi } from '../../api/domains/agents';
 import type { EnterpriseStats } from '../../api/domains/enterprise';
+import { useAuthStore } from '../../stores';
+import { assistantNameForSharedDisplay, useAssistantAgentId } from '../assistant/assistantScope';
 import type { WorkspaceLlmModel } from './WorkspaceLlmSection';
 import WorkspaceQuotasSection from './WorkspaceQuotasSection';
 import WorkspaceRuntimeBudgetsSection from './WorkspaceRuntimeBudgetsSection';
@@ -28,6 +30,8 @@ export default function WorkspaceModelsBudgetSection({
   modelPool,
 }: WorkspaceModelsBudgetSectionProps) {
   const { t } = useTranslation();
+  const currentUser = useAuthStore((state) => state.user);
+  const assistantAgentId = useAssistantAgentId(currentUser, selectedTenantId);
   const [openLimit, setOpenLimit] = useState<'runtime' | 'quotas' | null>(null);
 
   const { data: agents = [] } = useQuery({
@@ -44,6 +48,16 @@ export default function WorkspaceModelsBudgetSection({
   const topAgent = [...activeAgents].sort(
     (a, b) => (b.tokens_used_month || 0) - (a.tokens_used_month || 0),
   )[0];
+  const topAgentDisplayName = topAgent
+    ? assistantNameForSharedDisplay({
+      name: topAgent.name,
+      isAgent: true,
+      authorAgentId: topAgent.id,
+      viewerAssistantId: assistantAgentId,
+      ownerName: null,
+      t,
+    })
+    : '—';
 
   return (
     <div className="v3a-sec" style={{ gap: 22 }}>
@@ -62,7 +76,7 @@ export default function WorkspaceModelsBudgetSection({
         </div>
         <div className="v3a-stat">
           <span className="v3a-meta">{t('v3Admin.models.statTopEmployee', 'Highest usage')}</span>
-          <b>{topAgent ? topAgent.name : '—'}</b>
+          <b>{topAgentDisplayName}</b>
           <span className="v3a-meta">
             {topAgent ? formatCompactTokens(topAgent.tokens_used_month || 0) : '—'}
           </span>

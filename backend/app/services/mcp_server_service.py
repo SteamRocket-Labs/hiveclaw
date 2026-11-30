@@ -136,7 +136,10 @@ async def list_tenant_servers(db: AsyncSession, tenant_id: uuid.UUID) -> list[di
             Agent.name,
         )
         .join(Agent, Agent.id == AgentMCPServerAssignment.agent_id)
-        .where(AgentMCPServerAssignment.tenant_id == tenant_id)
+        .where(
+            AgentMCPServerAssignment.tenant_id == tenant_id,
+            Agent.agent_type != "local_agent",
+        )
     )
     agents_by_server: dict[uuid.UUID, list[dict]] = {}
     enabled_counts: dict[uuid.UUID, int] = {}
@@ -1302,7 +1305,8 @@ async def get_mcp_oauth_status(db: AsyncSession, tenant_id: uuid.UUID, server_id
         attempt = {key: attempt.get(key) for key in ("id", "outcome", "expires_at", "code")}
     granted = (await db.execute(select(Agent.id, Agent.name).join(AgentMCPServerAssignment, AgentMCPServerAssignment.agent_id == Agent.id)
         .where(AgentMCPServerAssignment.tenant_id == tenant_id, AgentMCPServerAssignment.mcp_server_id == server_id,
-               AgentMCPServerAssignment.enabled.is_(True), Agent.deleted_at.is_(None)).order_by(Agent.name, Agent.id))).all()
+               AgentMCPServerAssignment.enabled.is_(True), Agent.deleted_at.is_(None),
+               Agent.agent_type != "local_agent").order_by(Agent.name, Agent.id))).all()
     registration = pending or oauth
     if server.owner_user_id is not None:
         from app.models.mcp_server import MCPAccountGrant
@@ -1310,7 +1314,8 @@ async def get_mcp_oauth_status(db: AsyncSession, tenant_id: uuid.UUID, server_id
         registered = ((parent.config_json or {}).get("oauth") or {}) if parent else {}
         registration = registered.get("pending") or registered
         granted = (await db.execute(select(Agent.id, Agent.name).distinct().join(MCPAccountGrant, MCPAccountGrant.agent_id == Agent.id)
-            .where(MCPAccountGrant.account_id == server.id, MCPAccountGrant.enabled.is_(True), Agent.deleted_at.is_(None))
+            .where(MCPAccountGrant.account_id == server.id, MCPAccountGrant.enabled.is_(True), Agent.deleted_at.is_(None),
+                   Agent.agent_type != "local_agent")
             .order_by(Agent.name, Agent.id))).all()
     return {
         "server_id": str(server.id),

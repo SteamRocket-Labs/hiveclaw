@@ -38,6 +38,7 @@ class _Result:
 class _SpyDB:
     def __init__(self, results):
         self._queue = list(results)
+        self.statements: list = []
         self.added: list = []
         self.deleted: list = []
         self.committed = False
@@ -52,6 +53,7 @@ class _SpyDB:
         columns = getattr(_stmt, "column_descriptions", [])
         if columns and columns[0].get("entity") is TenantToolConfig:
             return _Result(scalar=None)  # No company policy override in these fixtures.
+        self.statements.append(_stmt)
         if not self._queue:
             raise AssertionError("Unexpected execute() call")
         return self._queue.pop(0)
@@ -163,6 +165,25 @@ async def test_list_tenant_servers_dto_is_server_first_without_pack():
 async def test_list_tenant_servers_empty_returns_empty():
     db = _SpyDB([_Result(scalars=[])])
     assert await mcp_server_service.list_tenant_servers(db, uuid4()) == []
+
+
+@pytest.mark.asyncio
+async def test_list_tenant_servers_excludes_local_agent_from_employee_assignments():
+    tenant_id = uuid4()
+    server = _server(name="DeepWiki", key="deepwiki")
+    agent_id = uuid4()
+    db = _SpyDB(
+        [
+            _Result(scalars=[server]),
+            _Result(rows=[(server.id, 3)]),
+            _Result(rows=[(server.id, True, agent_id, "Engineer")]),
+        ]
+    )
+
+    await mcp_server_service.list_tenant_servers(db, tenant_id)
+
+    assignment_sql = str(db.statements[2].compile(compile_kwargs={"literal_binds": True}))
+    assert "agents.agent_type != 'local_agent'" in assignment_sql
 
 
 @pytest.mark.asyncio

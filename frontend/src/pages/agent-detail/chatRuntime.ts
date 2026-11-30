@@ -1286,8 +1286,8 @@ export function applyTranscriptEvent(
     // v3 w3 (ask): legacy canonical approval_decision items omit tool_name; carry it from the matching pending request so
     // the decided record names the action instead of falling back to neutral.
     const matchedRequest = requestId
-      ? pendingSessionPermissions.find((item) => item.permission_request_id === requestId)
-        || state.messages.find((message) => message.sessionPermissionRequest?.permission_request_id === requestId)?.sessionPermissionRequest
+      ? (pendingSessionPermissions.find((item) => item.sessionPermissionRequest?.permission_request_id === requestId)
+        || state.messages.find((message) => message.sessionPermissionRequest?.permission_request_id === requestId))?.sessionPermissionRequest
       : undefined;
     const decisionItem = canonicalThreadItem?.item_type === 'approval_decision'
       && matchedRequest

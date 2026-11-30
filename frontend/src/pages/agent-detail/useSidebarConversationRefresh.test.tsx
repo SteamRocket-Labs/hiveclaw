@@ -5,6 +5,9 @@
 // through useOpenConversationLiveStatus, with the status the header shows ('waiting' where the phase was awaiting_approval), and the
 // whose-conversation rule through ownOpenConversation. Every behaviour they held is still held; the last one in the old file, a
 // run's end that is reached before the user is known, belongs to useSidebarConversationRefresh itself and is unchanged.
+// v3 w4 round 3: two moved tests are gone because they could not fail on 87daaffbf: 'a wait that starts before the user is known'
+// (the live fact takes no user input at all, so there is nothing left to lose), and 'the phase hook alone publishes nothing' (the
+// absence is pinned, and red on 87daaffbf, by Layout.sidebar-live.test.tsx: leaving the chat tab shows the server's state).
 import type { QueryClient } from '@tanstack/react-query';
 import { renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -56,13 +59,6 @@ it('leaves a newer conversation\'s fact alone when an older one clears', () => {
   expect(live()).toEqual({ agentId: 'agent-2', sessionId: 'session-2', status: 'waiting' });
 });
 
-it('does not lose a wait that starts before the user is known (finding 7): the fact does not depend on the user', () => {
-  const { rerender } = mountHeader(props('waiting'));
-  expect(live()).toEqual(waitingFact);
-  rerender(props('waiting'));
-  expect(live()).toEqual(waitingFact);
-});
-
 // A phase hook, as AgentDetail runs it beside the header.
 function mountRefresh(initial: { userId: string | undefined; phase: RuntimePhase }) {
   const invalidateQueries = vi.fn().mockResolvedValue(undefined);
@@ -76,11 +72,6 @@ it('does not lose a run\'s end that is reached before the user is known: the rea
   expect(invalidateQueries).not.toHaveBeenCalled();
   rerender({ userId: 'member', phase: 'done' });
   expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['sidebar-conversations', 'member'] });
-});
-
-it('holds no wait of its own: the phase hook alone, at awaiting_approval, publishes nothing (the header is the one fact, and is only on the chat tab)', () => {
-  mountRefresh({ userId: 'member', phase: 'awaiting_approval' });
-  expect(live()).toBeNull();
 });
 
 // v3 w3 (round 3): the fact is for the member's own conversation only, as the server says it (is_current_user_session).

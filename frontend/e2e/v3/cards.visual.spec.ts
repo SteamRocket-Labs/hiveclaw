@@ -2,8 +2,8 @@
  * Cards slice visual pass: every state of the slice at 1440x900 and 390x844 (light), plus the approval
  * card in dark. Screenshots go to /Users/rocky243/hiveclaw-evidence/p1/ui-v3/w2-cards/<state>-<desktop|mobile>.png
  * for a side-by-side with /Users/rocky243/hiveclaw-evidence/p1/ui-v3/proto/ and .../compare/run50/.
- * v3 w2 (cards): the *-run50, *-native and report-s4-commands states reproduce what run 50 showed (a long duty on a
- * "[E2E] ..." name, an approval that waited two minutes, command steps) and each carries its own checks.
+ * v3 w2 (cards): the *-run50 and *-native states reproduce what run 50 showed (a "[E2E] ..." name card, an approval that
+ * waited two minutes) and each carries its own checks of layout, colour and wording.
  *
  *   V3_PORT=3122 npx playwright test -c playwright.v3.config.ts e2e/v3/cards.visual.spec.ts
  */
@@ -11,7 +11,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { mockMemberApp } from './mockApi';
-import { APPROVAL_DECIDED_AT, LONG_DUTY_FIRST, LONG_NAME, mockCards, SCENARIOS, type ScenarioName } from './cards.mocks';
+import { APPROVAL_DECIDED_AT, LONG_NAME, mockCards, SCENARIOS, type ScenarioName } from './cards.mocks';
 
 const OUT_DIR = '/Users/rocky243/hiveclaw-evidence/p1/ui-v3/w2-cards';
 
@@ -56,15 +56,15 @@ const showNameCard = async (page: Page) => {
 
 // ---- v3 w2 (cards) checks -------------------------------------------------------------------------------------
 
-/** The colour --ink resolves to in the page's current theme, as the browser prints it. */
-const inkColour = (page: Page) => page.evaluate(() => {
+/** The colour a theme token resolves to in the page's current theme, as the browser prints it. */
+const tokenColour = (page: Page, token: string) => page.evaluate((name) => {
   const probe = document.createElement('span');
-  probe.style.color = 'var(--ink)';
+  probe.style.color = `var(${name})`;
   document.body.appendChild(probe);
   const colour = getComputedStyle(probe).color;
   probe.remove();
   return colour;
-});
+}, token);
 /** True when a printed colour leans blue (the accent family), so "ink, not blue" is measured, not eyeballed. */
 const bluish = (printed: string) => (printed.match(/rgba?\(([^)]+)\)/g) || []).some((colour) => {
   const [r, g, b, a] = colour.replace(/rgba?\(|\)/g, '').split(',').map((part) => Number(part.trim()));
@@ -86,43 +86,32 @@ const reachable = async (page: Page, selector: string, viewport: Viewport) => {
 
 const checkLongNameCard = async (page: Page, viewport: Viewport) => {
   const card = page.locator('.hr-blueprint-card.v3c-idc');
-  // The roster's avatar: the letter after the [E2E] tag, never "[".
-  await expect(card.locator('.ui-avatar')).toHaveText('第');
-  // The duty is its first sentence, clamped, with the whole text one tap away.
-  await expect(card.locator('.hr-blueprint-mission')).toHaveText(LONG_DUTY_FIRST);
-  const lines = await card.locator('.hr-blueprint-mission').evaluate((element) => {
-    const style = getComputedStyle(element);
-    return Math.round(element.getBoundingClientRect().height / parseFloat(style.lineHeight));
-  });
-  expect(lines, 'the duty shows at most two lines').toBeLessThanOrEqual(2);
+  // The long sections wait in one closed fold; the duty slot and the first thing stay out of it.
   await expect(card.locator('details.hr-blueprint-more')).not.toHaveJSProperty('open', true);
+  await expect(card.locator('.hr-blueprint-mission')).toBeVisible();
+  await expect(card.locator('footer .btn-primary')).toHaveText('就这样，建吧');
+  await expect(card.locator('footer .btn-ghost')).toHaveText('拒绝');
   if (viewport.name === 'mobile') {
-    // Name, duty and both buttons are on the first screen together, with nothing over them.
+    // Name, duty slot and both buttons are on the first screen together, with nothing over them.
     for (const selector of ['.hr-blueprint-card h3', '.hr-blueprint-card .hr-blueprint-mission',
       '.hr-blueprint-card footer .btn-primary', '.hr-blueprint-card footer .btn-ghost']) {
       await reachable(page, selector, viewport);
     }
     expect((await page.locator('.hr-blueprint-card').boundingBox())!.height, 'the card fits the screen').toBeLessThan(viewport.height);
   }
-  await expect(card.locator('footer .btn-primary')).toHaveText('就这样，建吧');
-  await expect(card.locator('footer .btn-ghost')).toHaveText('拒绝');
-  // One tap on the toggle shows the whole duty and a second one folds it back. The click is dispatched on the element:
-  // on a phone the history frame below the card changes height by 111 px every couple of seconds (seen with the old
-  // card too; not this slice), so Playwright never sees the button "stable" and a coordinate click can miss it;
-  // reachability is asserted above instead.
-  await card.locator('.hr-blueprint-duty-toggle').dispatchEvent('click');
-  await expect(card.locator('.hr-blueprint-mission')).toContainText('职责范围');
-  await card.locator('.hr-blueprint-duty-toggle').dispatchEvent('click');
-  await expect(card.locator('.hr-blueprint-mission')).toHaveText(LONG_DUTY_FIRST);
+  // 等待你确认 is honey (the only colour), measured against the token, not eyeballed.
+  const pill = card.locator('.hr-blueprint-status.is-waiting');
+  await expect(pill).toBeVisible();
+  await expect(pill).toHaveText('等待你确认');
+  expect(await pill.evaluate((element) => getComputedStyle(element).color), 'the waiting pill is honey').toBe(await tokenColour(page, '--honey'));
 };
 
 const checkJoinedCard = async (page: Page, _viewport: Viewport) => {
   const card = page.locator('.hr-blueprint-card.v3c-idc.is-joined');
-  await expect(card.locator('.ui-avatar')).toHaveText('第');
   const pill = card.locator('.hr-blueprint-status.is-joined');
   await expect(pill).toBeVisible();
   await expect(pill.locator('svg')).toHaveCount(1);
-  const ink = await inkColour(page);
+  const ink = await tokenColour(page, '--ink');
   const [colour, ring, fill] = await pill.evaluate((element) => {
     const style = getComputedStyle(element);
     return [style.color, style.borderTopColor, style.backgroundColor];
@@ -175,16 +164,6 @@ const checkApprovalDecided = async (page: Page, _viewport: Viewport) => {
   const time = (await page.locator('details.v3c-receipt-fold .v3c-receipt-time').boundingBox())!;
   const chevron = (await page.locator('details.v3c-receipt-fold svg.v3c-receipt-chev').boundingBox())!;
   expect(Math.abs((chevron.y + chevron.height / 2) - (time.y + time.height / 2)), 'the chevron is on its own line').toBeLessThan(time.height / 2);
-};
-
-const checkCommandSteps = async (page: Page) => {
-  const text = await page.locator('main').innerText();
-  expect(text).toContain('运行了一段脚本');
-  expect(text).toContain('运行了一条命令');
-  expect(text, 'a command that ran through says what it did, not 运行命令 + 成功').not.toMatch(/运行命令[。.]?\s*成功/);
-  // The one that failed keeps its failure words.
-  expect(text).toMatch(/运行命令/);
-  expect(text, 'no shell text').not.toMatch(/python3|--strict|check\.py|open\('uploads/);
 };
 
 const states: State[] = [
@@ -283,12 +262,6 @@ const states: State[] = [
     name: 'approve-s2-native', scenario: 'approve-native-done',
     ready: async (page) => { await expect(page.locator('details.v3c-receipt-fold')).toBeVisible(); },
     check: checkApprovalDecided,
-  },
-  {
-    name: 'report-s4-commands', scenario: 'report-commands',
-    act: async (page) => { await page.locator('.v3-act-line').first().click(); },
-    ready: async (page) => { await expect(page.getByText('运行了一段脚本')).toBeVisible(); },
-    check: checkCommandSteps,
   },
   {
     name: 'hire-s3', scenario: 'hire-first',

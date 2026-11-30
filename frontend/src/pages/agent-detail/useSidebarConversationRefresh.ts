@@ -1,55 +1,51 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { QueryClient } from '@tanstack/react-query';
-import type { ChatSession, SessionRun, SidebarConversation } from '../../api/domains/chat';
+import type { ChatSession, SessionRun } from '../../api/domains/chat';
+import { useOpenConversationWaitingStore, type OpenConversationWaiting } from '../../stores/openConversationWaiting';
 import { SIDEBAR_CONVERSATIONS_QUERY_KEY } from '../layout/sidebarConversationQuery';
 import { TERMINAL_RUNTIME_PHASES, type RuntimePhase } from './chatRuntime';
-
-const WAITING_PHASE = 'awaiting_approval';
-
-/**
- * The permission card is shown from a live event that is sent before the wait is stored (the tool call emits it, and only
- * then is permission_state = "waiting" committed), so a read made at that moment can still say "running". Show the open
- * conversation as waiting from the event itself; the reads that follow (the run's status change, the 15 s poll) replace it
- * with the server's own answer. Returns false when the sidebar has no row for this conversation to show.
- */
-function showOpenConversationWaiting(queryClient: QueryClient, userId: string, sessionId: string): boolean {
-  let shown = false;
-  queryClient.setQueriesData<SidebarConversation[]>({ queryKey: [...SIDEBAR_CONVERSATIONS_QUERY_KEY, userId] }, (rows) => {
-    if (!rows?.some((row) => row.session_id === sessionId)) return rows;
-    shown = true;
-    return rows.map((row) => (row.session_id === sessionId && row.state !== 'waiting' ? { ...row, state: 'waiting' } : row));
-  });
-  return shown;
-}
 
 export function useSidebarConversationRefresh(
   queryClient: QueryClient,
   userId: string | undefined,
-  session: Pick<ChatSession, 'id' | 'audience_kind' | 'operator_view'> | null,
+  session: Pick<ChatSession, 'id' | 'agent_id' | 'audience_kind' | 'operator_view'> | null,
   run: SessionRun | null | undefined,
   phase: RuntimePhase,
 ) {
   const sessionId = session?.audience_kind !== 'group' && !session?.operator_view ? session?.id : undefined;
+  const agentId = session?.agent_id ? String(session.agent_id) : undefined;
   const runState = sessionId && run ? `${sessionId}:${run.run_id}:${run.status}` : run === null ? null : undefined;
-  const liveBoundary = sessionId && (TERMINAL_RUNTIME_PHASES.has(phase) || phase === WAITING_PHASE)
+  const liveBoundary = sessionId && (TERMINAL_RUNTIME_PHASES.has(phase) || phase === 'awaiting_approval')
     ? `${sessionId}:${phase}` : null;
   const previousRun = useRef<string | null>(null);
   const previousBoundary = useRef<string | null>(null);
 
   useEffect(() => {
+    // Without a user there is no read to refresh: leave the boundaries unseen, so the first render that has one still acts on them.
+    if (!userId) return;
     // A short run can end before runs/active observes it. The existing live
     // phase supplies that boundary, including pauses for a decision.
     const observedChange = runState !== undefined && previousRun.current !== runState;
     const reachedBoundary = liveBoundary !== null && previousBoundary.current !== liveBoundary;
-    // The decision was made (or the conversation changed): ask the read again so the waiting mark does not outlive it.
-    const leftWait = previousBoundary.current?.endsWith(`:${WAITING_PHASE}`) === true && previousBoundary.current !== liveBoundary;
     if (runState !== undefined) previousRun.current = runState;
     previousBoundary.current = liveBoundary;
-    if (!userId) return;
-    const shownWaiting = reachedBoundary && sessionId !== undefined && liveBoundary === `${sessionId}:${WAITING_PHASE}`
-      && showOpenConversationWaiting(queryClient, userId, sessionId);
-    if (observedChange || leftWait || (reachedBoundary && !shownWaiting)) {
+    if (observedChange || reachedBoundary) {
       void queryClient.invalidateQueries({ queryKey: [...SIDEBAR_CONVERSATIONS_QUERY_KEY, userId] });
     }
-  }, [queryClient, userId, sessionId, runState, liveBoundary]);
+  }, [queryClient, userId, runState, liveBoundary]);
+
+  // While this conversation waits for the member's decision, say so as one live fact (stores/openConversationWaiting) that the
+  // sidebar row, the bar and the in-flight list lay over what the server said; the cache itself is never written. It is cleared
+  // in the same commit that leaves the wait or unmounts the page (a layout effect, so it is never painted after the decision),
+  // and the read is asked once more so the row goes back to what the server says.
+  const waiting = sessionId !== undefined && agentId !== undefined && phase === 'awaiting_approval';
+  useLayoutEffect(() => {
+    if (!waiting || !sessionId || !agentId) return undefined;
+    const fact: OpenConversationWaiting = { agentId, sessionId };
+    useOpenConversationWaitingStore.setState({ waiting: fact });
+    return () => {
+      if (useOpenConversationWaitingStore.getState().waiting === fact) useOpenConversationWaitingStore.setState({ waiting: null });
+      void queryClient.invalidateQueries({ queryKey: SIDEBAR_CONVERSATIONS_QUERY_KEY });
+    };
+  }, [queryClient, waiting, agentId, sessionId]);
 }

@@ -423,68 +423,80 @@ async def build_prompt_facing_team_context(
         if complete:
             # A completed-only block of a private session is recorded as well: its two-part ref
             # re-renders the live roster, which the next delegation changes before its child starts.
+            # It never needed a principal, so one that does not match keeps the two-part ref below.
+            needs_proof = bool(pending or observed_tasks)
             recorded_completed = (refs and runtime_principal is not None and session is not None
                 and session.audience_kind in {None, "private"})
-            if pending or observed_tasks or recorded_completed:
+            ref = None
+            if needs_proof or recorded_completed:
                 from datetime import datetime, timezone
                 from app.models.invocation_span import InvocationSpan
-                from app.services.content_input_receipts import _runtime_input_actor, _validate_input_dependencies
+                from app.services.content_input_receipts import (
+                    ContentInputReceiptError, _runtime_input_actor, _validate_input_dependencies,
+                )
 
                 async with tenant_scoped_session(tenant_id) as db:
-                    principal, user = await _runtime_input_actor(db, tenant_id, runtime_principal)
-                    if (
-                        principal.agent_id != agent_id
-                        or str(principal.session_id) != str(session_uuid)
-                        or user.id != session.user_id
-                    ):
-                        raise ValueError("pending_team_observation_scope_mismatch")
-                    if pending or observed_tasks:
-                        await _validate_input_dependencies(db, tenant_id, refs, runtime_request=runtime_principal)
-                    run_id = uuid.UUID(str(principal.runtime_task_id))
-                    proof = {
-                        "schema": "hive.runtime_team_publication_observation.v1",
-                        "content": rendered,
-                        "sources": refs,
-                        "pending_task_ids": pending,
-                        "run_id": str(run_id),
-                        "agent_id": str(agent_id),
-                        "session_id": str(session_uuid),
-                        "user_id": str(user.id),
-                    }
-                    if observed_tasks:
-                        proof.update(schema="hive.runtime_team_observation.v2", observed_tasks=observed_tasks)
-                    namespace = "runtime-team-observation" if observed_tasks else "runtime-team-publication"
-                    version = _hash(proof)
-                    identity = uuid.uuid5(run_id, f"{namespace}:{version}")
-                    row = await db.get(InvocationSpan, identity)
-                    if row is None:
-                        db.add(
-                            InvocationSpan(
-                                id=identity,
-                                tenant_id=tenant_id,
-                                agent_id=agent_id,
-                                user_id=user.id,
-                                session_id=str(session_uuid),
-                                runtime_task_id=run_id,
-                                trace_id=f"runtime-team:{run_id}",
-                                span_id=f"runtime-team:{identity}",
-                                span_type="runtime_team_context",
-                                name="team_state_observed" if observed_tasks else "team_publication_observed",
-                                status="captured",
-                                duration_ms=0,
-                                started_at=datetime.now(timezone.utc),
-                                metadata_json={"observation": proof},
-                            )
+                    try:
+                        principal, user = await _runtime_input_actor(db, tenant_id, runtime_principal)
+                        in_scope = (
+                            principal.agent_id == agent_id
+                            and str(principal.session_id) == str(session_uuid)
+                            and user.id == session.user_id
                         )
-                        await db.commit()
-                    elif row.metadata_json != {"observation": proof}:
-                        raise ValueError("pending_team_observation_conflict")
-                    ref = {
-                        "source_kind": "runtime_team_context",
-                        "source_id": f"{agent_id}\n{session_uuid}\n{identity}",
-                        "source_version": version,
-                    }
-            else:
+                    except ContentInputReceiptError:
+                        if needs_proof:
+                            raise
+                        in_scope = False
+                    if not in_scope and needs_proof:
+                        raise ValueError("pending_team_observation_scope_mismatch")
+                    if in_scope:
+                        if needs_proof:
+                            await _validate_input_dependencies(db, tenant_id, refs, runtime_request=runtime_principal)
+                        run_id = uuid.UUID(str(principal.runtime_task_id))
+                        proof = {
+                            "schema": "hive.runtime_team_publication_observation.v1",
+                            "content": rendered,
+                            "sources": refs,
+                            "pending_task_ids": pending,
+                            "run_id": str(run_id),
+                            "agent_id": str(agent_id),
+                            "session_id": str(session_uuid),
+                            "user_id": str(user.id),
+                        }
+                        if observed_tasks:
+                            proof.update(schema="hive.runtime_team_observation.v2", observed_tasks=observed_tasks)
+                        namespace = "runtime-team-observation" if observed_tasks else "runtime-team-publication"
+                        version = _hash(proof)
+                        identity = uuid.uuid5(run_id, f"{namespace}:{version}")
+                        row = await db.get(InvocationSpan, identity)
+                        if row is None:
+                            db.add(
+                                InvocationSpan(
+                                    id=identity,
+                                    tenant_id=tenant_id,
+                                    agent_id=agent_id,
+                                    user_id=user.id,
+                                    session_id=str(session_uuid),
+                                    runtime_task_id=run_id,
+                                    trace_id=f"runtime-team:{run_id}",
+                                    span_id=f"runtime-team:{identity}",
+                                    span_type="runtime_team_context",
+                                    name="team_state_observed" if observed_tasks else "team_publication_observed",
+                                    status="captured",
+                                    duration_ms=0,
+                                    started_at=datetime.now(timezone.utc),
+                                    metadata_json={"observation": proof},
+                                )
+                            )
+                            await db.commit()
+                        elif row.metadata_json != {"observation": proof}:
+                            raise ValueError("pending_team_observation_conflict")
+                        ref = {
+                            "source_kind": "runtime_team_context",
+                            "source_id": f"{agent_id}\n{session_uuid}\n{identity}",
+                            "source_version": version,
+                        }
+            if ref is None:
                 ref = {
                     "source_kind": "runtime_team_context",
                     "source_id": f"{agent_id}\n{session_uuid}",

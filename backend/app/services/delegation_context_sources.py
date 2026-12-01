@@ -524,7 +524,6 @@ async def _authority_facts(db, task):
         or parent is None
         or parent.tenant_id != task.tenant_id
         or parent.deleted_at is not None
-        or (metadata.get("parent_agent_name") and metadata["parent_agent_name"] != parent.name)
         or authority.get("permission_profile") != stored_profile
     ):
         return None

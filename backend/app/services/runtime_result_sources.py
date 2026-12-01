@@ -1506,6 +1506,8 @@ async def validate_runtime_return_dependency(db, tenant_id, dependency, *, user,
             rendered = await build_prompt_facing_team_context(
                 agent_id=agent_id, tenant_id=tenant_id, session_id=session_id, source_refs=[], source_unbound=unbound
             )
+        except ContentInputReceiptError:
+            raise  # a typed refusal keeps its own status (503 is retryable); it is a ValueError subclass
         except (ValueError, TypeError, AttributeError) as exc:
             raise ContentInputReceiptError(
                 "content_source_changed", "The observed teammate context has changed.", 403

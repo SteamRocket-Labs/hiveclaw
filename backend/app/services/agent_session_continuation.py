@@ -869,6 +869,24 @@ async def continue_parent_session_with_result_page(
     )
 
 
+def _returned_result_permission_frame(session: ChatSession, source_channel: str) -> dict[str, Any] | None:
+    """The frame a member's own input to this web session carries, for the steer a returned result becomes.
+
+    If that steer rolls over into the next turn, the turn's permission inputs (merged from the session row) are
+    proven by its command; a command without the frame would never match them. Same helper as the REST routes.
+    """
+    if (
+        source_channel != "runtime_result_integration"
+        or _strict_delegation_child_shape(session)
+        or getattr(session, "source_channel", None) != "web"
+        or getattr(session, "audience_kind", None) not in {None, "private"}
+    ):
+        return None
+    from app.api.chat_sessions import _session_permission_metadata
+
+    return _session_permission_metadata(None, session)
+
+
 async def continue_agent_session_from_mailbox(
     *,
     db: AsyncSession,
@@ -996,6 +1014,7 @@ async def continue_agent_session_from_mailbox(
             a2a_peer_agent_id=a2a_peer_agent_id,
             runtime_result_page_id=runtime_result_page_id,
             runtime_result_page_claim_token=runtime_result_page_claim_token,
+            extra_metadata=_returned_result_permission_frame(session, source_channel),
         )
         return {
             **payload,

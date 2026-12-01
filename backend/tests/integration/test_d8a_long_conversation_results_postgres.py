@@ -689,12 +689,15 @@ async def test_successor_turn_whose_permission_inputs_differ_from_its_command_is
     owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path, auxiliary_models,
 ):
     """(k2) The refusal stays when the run carries a permission input that its steer command did not."""
+    # The steer command of a returned result carries the member's frame; the run below is changed away from it.
     seed, _ = await _failed_child(owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path,
         second_child=True, child_success=True, deliver=False, before_parent=_native_context(monkeypatch))
     successor = await _returned_result_successor(owner_sessionmaker, app_user_sessionmaker, monkeypatch, seed)
     async with owner_sessionmaker() as db:
         run = await db.get(RuntimeTask, successor.id)
-        run.metadata_json = {**run.metadata_json, "permission_mode": "bypassPermissions"}
+        assert run.metadata_json["permission_mode"] == "default"  # what the command carried
+        run.metadata_json = {**run.metadata_json, "permission_mode": "bypassPermissions",
+            "permission_profile": {**run.metadata_json["permission_profile"], "mode": "bypassPermissions"}}
         await db.commit()
     run, results = await _read_in_run(owner_sessionmaker, monkeypatch, successor.id, [
         [("delegate_to_agent", {"agent_name": "Weekly colleague", "message": "T06: compute 1234+5678."})],

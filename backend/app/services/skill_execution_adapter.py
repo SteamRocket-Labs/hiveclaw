@@ -11,7 +11,7 @@ import json
 from dataclasses import asdict, dataclass
 from typing import Any
 
-from app.runtime.ccplus_contracts import PermissionMode, PermissionProfileV1
+from app.runtime.ccplus_contracts import DEFAULT_CCPLUS_PERMISSION_MODE, PermissionMode, PermissionProfileV1
 from app.skills.types import ParsedSkill
 
 
@@ -129,7 +129,8 @@ def apply_skill_execution_plans_to_metadata(metadata: dict[str, Any]) -> dict[st
             continue
         profile = raw_plan.get("permission_profile")
         if isinstance(profile, dict):
-            permission_profile.setdefault("mode", profile.get("mode") or "auto")
+            # A skill adds its tools to the session; its plan's own mode belongs to its worker, not to the session.
+            permission_profile.setdefault("mode", DEFAULT_CCPLUS_PERMISSION_MODE.value)
             for tool_name in _string_list(profile.get("allowed_tools")):
                 if tool_name not in merged_allowed:
                     merged_allowed.append(tool_name)
@@ -151,7 +152,7 @@ def apply_skill_execution_plans_to_metadata(metadata: dict[str, Any]) -> dict[st
 
     if merged_allowed:
         permission_profile["allowed_tools"] = merged_allowed
-        permission_profile.setdefault("mode", "auto")
+        permission_profile.setdefault("mode", DEFAULT_CCPLUS_PERMISSION_MODE.value)
         metadata["permission_profile"] = permission_profile
     if handoffs_by_slug:
         metadata["pending_skill_handoffs"] = list(handoffs_by_slug.values())

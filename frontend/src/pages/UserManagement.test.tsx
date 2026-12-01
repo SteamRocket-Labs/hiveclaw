@@ -7,7 +7,10 @@ import { usersApi } from '../api/domains/users';
 import { ApiError } from '../api/core';
 
 vi.mock('react-i18next', () => {
-  const t = (key: string) => key;
+  // Keys echo as before; the revocation sentence (G8 item 6) is the one place a count lives inside a translated string,
+  // so those keys render their English fallback with the values filled in.
+  const t = (key: string, fallback?: unknown, values?: Record<string, unknown>) => key.startsWith('userManagement.revoke') && typeof fallback === 'string'
+    ? fallback.replace(/\{\{(\w+)\}\}/g, (_match, name) => String(values?.[name] ?? '')) : key;
   return { useTranslation: () => ({ t, i18n: { language: 'en' } }) };
 });
 vi.mock('../stores', () => ({ useAuthStore: () => ({ user: { id: 'admin', role: 'org_admin' }, setUser: vi.fn() }) }));
@@ -238,7 +241,7 @@ it('v3 fix item 6: shows withdrawn knowledge grants count, uses danger style on 
   await screen.findByText('Company bot');
 
   const dialog = screen.getByRole('dialog');
-  expect(dialog.textContent).toContain('4 userManagement.knowledgeGrants');
+  expect(dialog.textContent).toContain('4 knowledge grant(s)');
   const confirmBtn = within(dialog).getByRole('button', { name: 'userManagement.confirmDeactivate' });
   expect(confirmBtn.className).toContain('btn-danger');
 
@@ -246,5 +249,24 @@ it('v3 fix item 6: shows withdrawn knowledge grants count, uses danger style on 
   fireEvent.click(confirmBtn);
   await waitFor(() => expect(usersApi.offboard).toHaveBeenCalledTimes(1));
   expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['admin-pending-counts'] });
+  qc.clear();
+});
+
+it('G8 item 5: refreshes the company console header member count after a successful offboarding', async () => {
+  vi.mocked(usersApi.offboard).mockResolvedValueOnce({ transferred_agent_count: 1 } as any);
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
+  render(
+    <QueryClientProvider client={qc}>
+      <UserManagement />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: 'userManagement.deactivateMember' }));
+  await screen.findByText('Company bot');
+  fireEvent.change(screen.getByLabelText('userManagement.offboardingReason'), { target: { value: 'Offboarding' } });
+  expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: ['enterprise-stats'] });
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'userManagement.confirmDeactivate' }));
+  await waitFor(() => expect(usersApi.offboard).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['enterprise-stats'] }));
   qc.clear();
 });

@@ -136,7 +136,7 @@ describe('DigitalEmployees page', () => {
     expect(markup).toContain('Company shared');
     expect(markup).toContain('Recommended');
     expect(markup).not.toContain('Coordinator');
-    expect(markup).toContain('Local runtime');
+    expect(markup).toContain('Local computer');
     expect(markup).toContain('href="/agents/agent-1#chat"');
     expect(markup).toContain('href="/agents/agent-1#knowledge"');
     expect(markup).toContain('href="/agents/agent-1#workflows"');

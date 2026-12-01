@@ -919,7 +919,7 @@ export type GroupIntent = 'read' | 'check' | 'write' | 'edit' | 'search' | 'run'
 /** One row of the opened list. `count` is what the row says in words (files by path, other actions by call); `times` is
  * how many calls the row stands for, so a file written twice is one file written 2 times. */
 export interface StepGroup { intent: GroupIntent; count: number; names: string[]; times: number }
-/** A step row stands for `times` identical failed calls when it is more than one (v3 w4). */
+/** A step row stands for `times` identical calls when it is more than one (v3 w4, w6). */
 export type ListItem = { kind: 'group'; id: string; group: StepGroup } | { kind: 'step'; step: RunStepSnapshot; times?: number };
 
 const SCRIPT_FILE = /\.(?:py|js|mjs|cjs|ts|sh|bash|rb|sql)$/i;

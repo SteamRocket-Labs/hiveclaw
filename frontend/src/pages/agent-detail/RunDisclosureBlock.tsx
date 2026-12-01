@@ -606,7 +606,7 @@ function ProcessRow({ step, detail, resultPreview, viewerOwnsSession, repaired =
   // sentence (a delegation update, a system notice, a colleague link) opens.
   const expandable = !isToolStep(step) && step.kind !== 'reasoning' && hasStepDetails(step);
   const rowLabel = stepRowLabel(step, t, resultPreview, open && (step.status === 'failed' || step.status === 'cancelled'));
-  // Identical failed calls in a row are one row that says how many (…（4 次）).
+  // Repeated identical tool calls (adjacent failures, or finished rows that read the same) are one row with a count.
   const label = times > 1 && typeof rowLabel === 'string'
     ? t('v3Messages.process.group.times', '{{what}} ({{times}} times)', { what: rowLabel, times }) : rowLabel;
   const unconfirmed = stepIsUnconfirmed(step);
@@ -696,23 +696,57 @@ function keptFileNames(steps: RunStepSnapshot[]): string[] {
   return [...new Set(names)];
 }
 
-/** Failed calls that read the same (the same tool, the same full path when the step has one, the same sentence) next to
- * each other are one row with a count: four tries at one file are not four problems (v3 w4). Two folders holding a file of
- * one name are two problems. */
-function mergeIdenticalFailures(items: ListItem[], t: TFunction): ListItem[] {
-  const signature = (step: RunStepSnapshot) => step.status === 'failed' && isToolStep(step)
-    ? JSON.stringify([toolNameOf(step), toolStepSentence(step, t), stepDetailText(step), stepFullPath(step)]) : null;
+/** Repeated tool rows become one row with a count:
+ * - A finished, successful tool step that keeps its own row folds into the first earlier row of the list that shows the
+ *   same words, wherever that row sits, matching how commands, searches and writes fold (v3 w6). Two delegations are two
+ *   jobs, so their task ids keep them apart even when their rows read the same.
+ * - A failure of a tool ends the reach of that tool's earlier rows: a later success is a new row, so a list never ends on
+ *   a red row when the last try worked (v3 w6 review).
+ * - Failed calls keep wave 4's rule: only adjacent identical failures (the same tool, full path when present, sentence
+ *   and detail) merge, so two folders holding a file of one name stay two problems and separated failures keep their
+ *   place. */
+function mergeRepeatedSteps(items: ListItem[], t: TFunction): ListItem[] {
   const merged: ListItem[] = [];
-  let lastSignature: string | null = null;
+  const doneRowFor = new Map<string, { index: number; tools: Set<string> }>();
+  let lastFailedSignature: string | null = null;
   for (const item of items) {
-    const current = item.kind === 'step' ? signature(item.step) : null;
-    const previous = merged[merged.length - 1];
-    if (current && current === lastSignature && previous?.kind === 'step') {
-      merged[merged.length - 1] = { ...previous, times: (previous.times ?? 1) + 1 };
+    if (item.kind !== 'step') {
+      merged.push(item);
+      lastFailedSignature = null;
       continue;
     }
+    const { step } = item;
+    const tool = toolNameOf(step) ?? '';
+    if (step.status === 'failed' && isToolStep(step)) {
+      for (const [key, row] of doneRowFor) if (row.tools.has(tool)) doneRowFor.delete(key);
+      const signature = JSON.stringify([toolNameOf(step), toolStepSentence(step, t), stepDetailText(step), stepFullPath(step)]);
+      const previous = merged[merged.length - 1];
+      if (signature === lastFailedSignature && previous?.kind === 'step') {
+        merged[merged.length - 1] = { ...previous, times: (previous.times ?? 1) + 1 };
+        continue;
+      }
+      merged.push(item);
+      lastFailedSignature = signature;
+      continue;
+    }
+    lastFailedSignature = null;
+    if (stepFinishedWell(step) && isToolStep(step) && !step.systemEvent) {
+      // The words the row shows (ProcessRow draws the same label), so rows fold exactly when they would read the same.
+      const label = stepRowLabel(step, t, false, false);
+      if (typeof label === 'string' && label.trim()) {
+        const taskId = (step.details as { memberSummary?: { taskId?: unknown } } | null)?.memberSummary?.taskId;
+        const key = JSON.stringify([label.trim(), typeof taskId === 'string' ? taskId : '']);
+        const earlier = doneRowFor.get(key);
+        if (earlier) {
+          const row = merged[earlier.index] as Extract<ListItem, { kind: 'step' }>;
+          merged[earlier.index] = { ...row, times: (row.times ?? 1) + 1 };
+          earlier.tools.add(tool);
+          continue;
+        }
+        doneRowFor.set(key, { index: merged.length, tools: new Set([tool]) });
+      }
+    }
     merged.push(item);
-    lastSignature = current;
   }
   return merged;
 }
@@ -722,7 +756,7 @@ function ProcessSteps({ steps, detail, resultPreview = false, viewerOwnsSession,
   if (steps.length === 0) return null;
   // The detailed view keeps every attempt; a failure a later step fixed is drawn as ink there.
   const repaired = repairedFailureIds(steps);
-  const items: ListItem[] = grouped ? mergeIdenticalFailures(groupFinishedSteps(steps), t) : steps.map((step) => ({ kind: 'step' as const, step }));
+  const items: ListItem[] = grouped ? mergeRepeatedSteps(groupFinishedSteps(steps), t) : steps.map((step) => ({ kind: 'step' as const, step }));
   return (
     <>
       <ul className="v3-steps" aria-label={t('v3Messages.process.stepsLabel', 'What I did')}>

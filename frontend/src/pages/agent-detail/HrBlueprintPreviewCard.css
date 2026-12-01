@@ -331,9 +331,10 @@
   text-transform: none;
 }
 
-/* First task and boundaries read as rows: label left, sentence right (design .idc-dl). */
+/* First task and boundaries read as rows: label left, sentence right (design .idc-dl).
+   8em keeps the 8-character explicit-first-task label ("你交代的首个任务") on one line while aligning all rows. */
 .v3c-idc .hr-blueprint-boundaries {
-  grid-template-columns: 6em minmax(0, 1fr);
+  grid-template-columns: 8em minmax(0, 1fr);
   align-items: baseline;
   gap: 4px 12px;
   padding-top: 10px;

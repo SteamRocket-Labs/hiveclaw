@@ -729,7 +729,6 @@ function mergeRepeatedSteps(items: ListItem[], t: TFunction): ListItem[] {
       lastFailedSignature = signature;
       continue;
     }
-    lastFailedSignature = null;
     if (stepFinishedWell(step) && isToolStep(step) && !step.systemEvent) {
       // The words the row shows (ProcessRow draws the same label), so rows fold exactly when they would read the same.
       const label = stepRowLabel(step, t, false, false);
@@ -746,6 +745,9 @@ function mergeRepeatedSteps(items: ListItem[], t: TFunction): ListItem[] {
         doneRowFor.set(key, { index: merged.length, tools: new Set([tool]) });
       }
     }
+    // Only a row the member sees separates two failures: a step folded into an earlier row is not between them, so two
+    // identical failures it sat between still read as one row with a count (v3 w7, run 55 weekly report).
+    lastFailedSignature = null;
     merged.push(item);
   }
   return merged;

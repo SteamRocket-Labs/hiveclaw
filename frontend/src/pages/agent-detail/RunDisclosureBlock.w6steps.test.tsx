@@ -220,4 +220,23 @@ describe('v3 w6: finished successful tool steps fold when they read the same', (
     openRun(container);
     expect(stepSentences(container)).toEqual(['打开了网页 example.com（2 次）']);
   });
+
+  // v3 w7 (run 55 weekly report): two identical failed commands with only folded searches between them read
+  // 「运行命令。失败」 twice, one under the other; the searches sit in the earlier row, so the failures are neighbours.
+  it('merges two identical failures that only a folded step sat between', () => {
+    const { container } = view([
+      companyKb('ck1', false, 1),
+      commandStep('c1', 2, 1),
+      companyKb('ck2', false, 3),
+      commandStep('c2', 4, 1),
+      companyKb('ck3', false, 5),
+    ]);
+    openRun(container);
+    const rows = stepSentences(container);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toBe('查找公司资料，没有找到相关内容（3 次）');
+    expect(rows[1]).toMatch(/（2 次）$/);
+    expect(new Set(rows).size).toBe(rows.length);
+    expect(container.querySelectorAll('.v3-step.is-bad')).toHaveLength(1);
+  });
 });

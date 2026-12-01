@@ -1628,6 +1628,7 @@ function AgentDetailInner() {
         if (!newSessionDraftRequest || !id) return;
         if (consumedNewSessionDraftRequestRef.current === newSessionDraftRequest.requestId) return;
         consumedNewSessionDraftRequestRef.current = newSessionDraftRequest.requestId;
+        if (newSessionDraftRequest.draftText) setChatInput(newSessionDraftRequest.draftText); // 新同事: 「帮我建一位同事：」 (v3 w8)
         void createNewSession();
         // The request id is the exact-once navigation authority. createNewSession
         // deliberately consumes the current route and clears its state.

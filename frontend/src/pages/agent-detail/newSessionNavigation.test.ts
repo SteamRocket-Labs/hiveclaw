@@ -26,6 +26,22 @@ describe('new Session draft navigation', () => {
     expect(readNewSessionDraftRequest(null, 'agent-1')).toBeNull();
   });
 
+  it('carries the words the new conversation starts with, and nothing when there are none (v3 w8 新同事)', () => {
+    const navigation = buildNewSessionDraftNavigation('agent-1', '帮我建一位同事：');
+
+    expect(navigation.state.newSessionDraft.draft_text).toBe('帮我建一位同事：');
+    expect(readNewSessionDraftRequest(navigation.state, 'agent-1')).toEqual({
+      agentId: 'agent-1',
+      requestId: navigation.state.newSessionDraft.request_id,
+      draftText: '帮我建一位同事：',
+    });
+    expect('draft_text' in buildNewSessionDraftNavigation('agent-1').state.newSessionDraft).toBe(false);
+    const blank = { newSessionDraft: { agent_id: 'agent-1', request_id: 'r', draft_text: '   ' } };
+    expect(readNewSessionDraftRequest(blank, 'agent-1')).toEqual({ agentId: 'agent-1', requestId: 'r' });
+    const notText = { newSessionDraft: { agent_id: 'agent-1', request_id: 'r', draft_text: 42 } };
+    expect(readNewSessionDraftRequest(notText, 'agent-1')).toEqual({ agentId: 'agent-1', requestId: 'r' });
+  });
+
   it('gives repeated clicks distinct exact-once request identities', () => {
     const first = buildNewSessionDraftNavigation('agent-1');
     const second = buildNewSessionDraftNavigation('agent-1');

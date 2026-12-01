@@ -7452,6 +7452,7 @@
     "library": "资料",
     "newColleague": "新同事",
     "newColleagueTitle": "新建一位同事",
+    "newColleagueDraft": "帮我建一位同事：",
     "backToList": "返回同事列表",
     "openMenu": "打开侧栏",
     "colleagueSettings": "{{name}}的设置",

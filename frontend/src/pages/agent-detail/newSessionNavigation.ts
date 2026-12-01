@@ -1,6 +1,8 @@
 export interface NewSessionDraftRequest {
   agentId: string;
   requestId: string;
+  /** Words the new conversation's input box starts with; nothing is sent until the member sends it. */
+  draftText?: string;
 }
 
 export interface NewSessionDraftNavigation {
@@ -9,6 +11,7 @@ export interface NewSessionDraftNavigation {
     newSessionDraft: {
       agent_id: string;
       request_id: string;
+      draft_text?: string;
     };
   };
 }
@@ -33,13 +36,14 @@ function createRequestId(): string {
   return `new-session:${Date.now()}:${Math.random().toString(36).slice(2)}`;
 }
 
-export function buildNewSessionDraftNavigation(agentId: string): NewSessionDraftNavigation {
+export function buildNewSessionDraftNavigation(agentId: string, draftText?: string): NewSessionDraftNavigation {
   return {
     to: `/agents/${encodeURIComponent(agentId)}#chat`,
     state: {
       newSessionDraft: {
         agent_id: agentId,
         request_id: createRequestId(),
+        ...(draftText ? { draft_text: draftText } : {}),
       },
     },
   };
@@ -94,5 +98,6 @@ export function readNewSessionDraftRequest(
   const agentId = typeof request.agent_id === 'string' ? request.agent_id.trim() : '';
   const requestId = typeof request.request_id === 'string' ? request.request_id.trim() : '';
   if (!agentId || !requestId || !expectedAgentId || agentId !== String(expectedAgentId)) return null;
-  return { agentId, requestId };
+  const draftText = typeof request.draft_text === 'string' ? request.draft_text : '';
+  return draftText.trim() ? { agentId, requestId, draftText } : { agentId, requestId };
 }

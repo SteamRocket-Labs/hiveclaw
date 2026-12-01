@@ -34,6 +34,15 @@ export function assistantNameForDisplay(name: string, assistantLabel: string): s
   return name === 'My Assistant' ? assistantLabel : name;
 }
 
+/** Whether a colleague wears 我的助理's face (the ink hexagon). A known binding decides. Without one (still loading, or
+ * none), the face follows the name the page already shows (assistantNameForDisplay), so a slow binding never puts
+ * another colleague's glyph next to 「我的助理」 (v3 w8, run 56 report-s1 on a phone). */
+export function wearsAssistantFace(agentId: string | null | undefined, assistantAgentId: string | null | undefined, storedName: string | null | undefined): boolean {
+  if (!agentId) return false;
+  if (assistantAgentId) return String(agentId) === String(assistantAgentId);
+  return storedName === 'My Assistant';
+}
+
 /**
  * Name a default assistant on a surface other viewers also read.
  * The viewer's own bound assistant keeps the possessive label; someone else's

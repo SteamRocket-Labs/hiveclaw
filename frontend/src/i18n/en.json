@@ -7452,6 +7452,7 @@
     "library": "Library",
     "newColleague": "New colleague",
     "newColleagueTitle": "Create a new colleague",
+    "newColleagueDraft": "Set up a new colleague for me: ",
     "backToList": "Back to colleagues",
     "openMenu": "Open sidebar",
     "colleagueSettings": "Settings for {{name}}",

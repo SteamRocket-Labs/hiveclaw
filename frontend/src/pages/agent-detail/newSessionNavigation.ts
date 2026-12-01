@@ -49,6 +49,19 @@ export function buildNewSessionDraftNavigation(agentId: string, draftText?: stri
   };
 }
 
+/** A conversation's started words (draftText) stay with that conversation: once the member leaves it, they are
+ * cleared if still untouched. Anything the member typed is kept across conversations as before (v3 w8 review: the
+ * 新同事 「帮我建一位同事：」 followed the member into 新建对话 and into another colleague's input). */
+export function dropUntouchedDraftText(
+  draftTextRef: { current: string | null },
+  setChatInput: (update: (value: string) => string) => void,
+) {
+  const draftText = draftTextRef.current;
+  if (!draftText) return;
+  draftTextRef.current = null;
+  setChatInput((value) => (value === draftText ? '' : value));
+}
+
 /** Where 新建对话 lands: the bot's chat with no /sessions/:sid, which would otherwise re-open that conversation. */
 export function newSessionLocation(agentId: string, search: string) {
   const params = new URLSearchParams(search);

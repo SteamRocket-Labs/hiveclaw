@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildNewSessionDraftNavigation,
   createDraftChatSession,
+  dropUntouchedDraftText,
   readNewSessionDraftRequest,
 } from './newSessionNavigation';
 
@@ -73,5 +74,22 @@ describe('new Session draft navigation', () => {
     // title and the server's first-message auto-naming still runs. 新对话/
     // New conversation is a display fallback, never a stored title.
     expect(draft.title ?? '').toBe('');
+  });
+
+  it('clears untouched started words once, and keeps words the member changed (v3 w8 review)', () => {
+    const apply = (ref: { current: string | null }, value: string) => {
+      let next = value;
+      dropUntouchedDraftText(ref, (update) => { next = update(next); });
+      return next;
+    };
+    const untouched = { current: '帮我建一位同事：' };
+    expect(apply(untouched, '帮我建一位同事：')).toBe('');
+    expect(untouched.current).toBeNull();
+    expect(apply(untouched, '帮我建一位同事：')).toBe('帮我建一位同事：');
+
+    const changed = { current: '帮我建一位同事：' };
+    expect(apply(changed, '帮我建一位同事：周报助手')).toBe('帮我建一位同事：周报助手');
+    expect(changed.current).toBeNull();
+    expect(apply({ current: null }, '自己打的字')).toBe('自己打的字');
   });
 });

@@ -101,6 +101,7 @@ import {
 } from './assignmentHandoff';
 import {
     createDraftChatSession,
+    dropUntouchedDraftText,
     newSessionLocation,
     readNewSessionDraftRequest,
 } from './agent-detail/newSessionNavigation';
@@ -185,6 +186,7 @@ function AgentDetailInner() {
     const requestedSessionId = routeSessionId ?? querySessionId;
     const isManageMode = new URLSearchParams(location.search).has('manage');
     const consumedNewSessionDraftRequestRef = useRef<string | null>(null);
+    const draftTextRef = useRef<string | null>(null); // a new conversation's untouched started words (dropUntouchedDraftText)
     // The route still names the conversation 新建对话 left until the router's transition commits; the effect that follows the route must not re-open it meanwhile.
     const leftRouteSessionRef = useRef<string | null>(null);
     const newSessionDraftRequest = readNewSessionDraftRequest(location.state, id);
@@ -707,6 +709,7 @@ function AgentDetailInner() {
             surface: transcriptSurface,
         };
         setSessionAccessError(null);
+        if (activeSessionIdRef.current !== sessionId) dropUntouchedDraftText(draftTextRef, setChatInput);
         activeSessionIdRef.current = sessionId;
         activeOperatorAuthorityScopeRef.current = operatorScopeAtRequest;
         setCreatedAgentId(null);
@@ -1624,12 +1627,13 @@ function AgentDetailInner() {
         },
     });
 
+    useEffect(() => dropUntouchedDraftText(draftTextRef, setChatInput), [id]);
     useEffect(() => {
         if (!newSessionDraftRequest || !id) return;
         if (consumedNewSessionDraftRequestRef.current === newSessionDraftRequest.requestId) return;
         consumedNewSessionDraftRequestRef.current = newSessionDraftRequest.requestId;
-        if (newSessionDraftRequest.draftText) setChatInput(newSessionDraftRequest.draftText); // 新同事: 「帮我建一位同事：」 (v3 w8)
         void createNewSession();
+        if (newSessionDraftRequest.draftText) { draftTextRef.current = newSessionDraftRequest.draftText; setChatInput(newSessionDraftRequest.draftText); } // 新同事 (v3 w8), after the switch above
         // The request id is the exact-once navigation authority. createNewSession
         // deliberately consumes the current route and clears its state.
         // This effect must run after the Agent reset above and before the

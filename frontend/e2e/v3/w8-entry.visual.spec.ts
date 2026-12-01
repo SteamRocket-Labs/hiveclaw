@@ -99,3 +99,26 @@ for (const viewport of viewports) {
     });
   });
 }
+
+// v3 w8 review (agy, serious 2): the started words belong to the hire conversation. Left untouched, they used to follow the
+// member into History › 新建对话 and into another colleague's input, since the input is kept across conversations.
+test('the started words stay with the hire conversation', async ({ page }) => {
+  const mock = await open(page, viewports[0]);
+  const input = page.getByTestId('session-composer-input');
+  await page.goto(mock.paths.conversation);
+  await expect(page.getByText('周报已经写好了').first()).toBeVisible();
+
+  await page.locator('.v3-roster-foot-item', { hasText: '新同事' }).click();
+  await expect(input).toHaveValue('帮我建一位同事：');
+  await page.getByRole('button', { name: '历史' }).click();
+  await page.getByRole('button', { name: /新建对话/ }).click();
+  await expect(page.getByTestId('hello-greeting')).toBeVisible();
+  await expect(input, 'a plain 新建对话 starts empty').toHaveValue('');
+
+  await page.locator('.v3-roster-foot-item', { hasText: '新同事' }).click();
+  await expect(input).toHaveValue('帮我建一位同事：');
+  await page.locator('.v3-roster-row', { hasText: '周报助手' }).click();
+  await expect(page).toHaveURL(new RegExp(`/agents/${COLLEAGUES[1].id}`));
+  await expect(input, 'another colleague does not get the hire words').toHaveValue('');
+  expect(mock.unmocked).toEqual([]);
+});

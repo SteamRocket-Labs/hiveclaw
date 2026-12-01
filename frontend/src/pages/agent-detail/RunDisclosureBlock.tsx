@@ -702,34 +702,32 @@ function keptFileNames(steps: RunStepSnapshot[]): string[] {
  *   jobs, so their task ids keep them apart even when their rows read the same.
  * - A failure of a tool ends the reach of that tool's earlier rows: a later success is a new row, so a list never ends on
  *   a red row when the last try worked (v3 w6 review).
- * - Failed calls keep wave 4's rule: only adjacent identical failures (the same tool, full path when present, sentence
- *   and detail) merge, so two folders holding a file of one name stay two problems and separated failures keep their
- *   place. */
+ * - Failed calls keep wave 4's rule: an identical failure (the same tool, full path when present, sentence and detail)
+ *   merges only into the failure drawn right above it, so two folders holding a file of one name stay two problems and
+ *   separated failures keep their place. A step folded into an earlier row is not drawn between them (v3 w7, run 55). */
 function mergeRepeatedSteps(items: ListItem[], t: TFunction): ListItem[] {
+  const failedSignature = (step: RunStepSnapshot) => (step.status === 'failed' && isToolStep(step)
+    ? JSON.stringify([toolNameOf(step), toolStepSentence(step, t), stepDetailText(step), stepFullPath(step)]) : null);
   const merged: ListItem[] = [];
   const doneRowFor = new Map<string, { index: number; tools: Set<string> }>();
-  let lastFailedSignature: string | null = null;
   for (const item of items) {
     if (item.kind !== 'step') {
       merged.push(item);
-      lastFailedSignature = null;
       continue;
     }
     const { step } = item;
     const tool = toolNameOf(step) ?? '';
-    if (step.status === 'failed' && isToolStep(step)) {
+    const signature = failedSignature(step);
+    if (signature) {
       for (const [key, row] of doneRowFor) if (row.tools.has(tool)) doneRowFor.delete(key);
-      const signature = JSON.stringify([toolNameOf(step), toolStepSentence(step, t), stepDetailText(step), stepFullPath(step)]);
       const previous = merged[merged.length - 1];
-      if (signature === lastFailedSignature && previous?.kind === 'step') {
+      if (previous?.kind === 'step' && failedSignature(previous.step) === signature) {
         merged[merged.length - 1] = { ...previous, times: (previous.times ?? 1) + 1 };
         continue;
       }
       merged.push(item);
-      lastFailedSignature = signature;
       continue;
     }
-    lastFailedSignature = null;
     if (stepFinishedWell(step) && isToolStep(step) && !step.systemEvent) {
       // The words the row shows (ProcessRow draws the same label), so rows fold exactly when they would read the same.
       const label = stepRowLabel(step, t, false, false);

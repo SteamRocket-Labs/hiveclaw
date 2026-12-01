@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { toolsApi, type AgentTool, type ToolAccount } from '../../api/domains/tools';
 import { useAuthStore } from '../../stores';
 import ToolConfigurationForm from './ToolConfigurationForm';
-import { memberHostFromUrl } from './memberToolSummary';
 
 export default function ToolAccounts({ agentId, tool, canManageCompany, onSaveCompany, onConfirm, onBusyChange, initialAccountId, onSelectionChange }: {
   agentId: string; tool: AgentTool; canManageCompany: boolean;
@@ -51,7 +50,7 @@ export default function ToolAccounts({ agentId, tool, canManageCompany, onSaveCo
   const selected = accounts.find((account) => (account.id || 'company') === selectedId);
   const connection = editing && editing !== 'company' ? editing.connection : selected?.connection;
   const owned = !!selected?.owner_user_id && selected.owner_user_id === userId;
-  const host = isApi ? memberHostFromUrl(connection?.base_url) : undefined;
+  const host = isApi ? connection?.host : undefined;
   return <section className="card" aria-label={(isApi ? t('agent.apiAccounts.title') : t('agent.mailboxAccounts.title'))}>
     <h4>{(isApi ? t('agent.apiAccounts.title') : t('agent.mailboxAccounts.title'))}</h4>
     <p>{t('agent.mcpAccounts.profileNotice')}</p>

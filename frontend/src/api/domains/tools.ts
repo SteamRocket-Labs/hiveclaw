@@ -89,7 +89,8 @@ export interface SessionToolConfiguration {
 
 export interface ToolAccount {
   connection_revision?: string;
-  connection?: { base_url: string; method: string; path: string };
+  /** `host` is the hostname the sender connects to (null when it refuses the base URL); the card shows only this. */
+  connection?: { base_url: string; method: string; path: string; host?: string | null };
   id: string | null;
   owner_user_id: string | null;
   name: string;

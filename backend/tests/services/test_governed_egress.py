@@ -99,6 +99,42 @@ async def test_validate_public_http_url_fails_closed_on_unexpected_resolver_erro
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("url", "host"),
+    [
+        ("https://Mcp.Example.com:8443/sse?key=abc", "mcp.example.com"),
+        ("HTTPS://Example.COM.:443/a", "example.com"),
+        ("https://münchen.example/v1", "xn--mnchen-3ya.example"),
+        ("https://straße.example/v1", "strasse.example"),
+        ("https://[2606:4700:4700::1111]/v1", "2606:4700:4700::1111"),
+        ("https://host_name.example/v1", "host_name.example"),
+        # Refused by the normalizer, so nothing is sent there and no host is named.
+        ("https://user:pw@mcp.example.com/sse", None),
+        ("https://exa%6dple.com/v1", None),
+        ("http://2130706433/v1", None),
+        ("http://0x7f000001/v1", None),
+        ("https://intranet/v1", None),
+        ("file:///etc/passwd", None),
+        ("http://[bad", None),
+        ("not a url", None),
+        ("", None),
+        (None, None),
+    ],
+)
+async def test_destination_host_is_the_host_the_sender_connects_to(url, host):
+    from app.services.governed_egress import destination_host
+
+    async def resolves_publicly(_host, _port): return (PUBLIC_V4,)
+
+    assert destination_host(url) == host
+    # One source: the sender's own validation agrees, so a card never names a host the sender would refuse.
+    if host is None:
+        with pytest.raises(GovernedEgressError):
+            await validate_public_http_url(str(url or ""), resolver=resolves_publicly)
+    else:
+        assert (await validate_public_http_url(url, resolver=resolves_publicly)).hostname == host
+
+
 @pytest.mark.asyncio
 async def test_validate_public_http_url_returns_canonical_target_and_all_pins():
     target = await validate_public_http_url(

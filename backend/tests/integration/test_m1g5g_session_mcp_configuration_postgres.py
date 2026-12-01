@@ -54,10 +54,20 @@ async def _seed_mcp(db, tenant, server_id, tool_id, requester):
 @pytest.mark.parametrize(
     ("server_url", "host"),
     [
-        # Hostname only: lowercase, and no userinfo, port, path or query (a query string can hold a key).
-        ("https://user:pw@Mcp.Example.com:8443/sse?key=abc", "mcp.example.com"),
+        # The host is the one the governed sender connects to, from its own normalizer: lowercase, and no port,
+        # path or query (a query string can hold a key).
+        ("https://Mcp.Example.com:8443/sse?key=abc", "mcp.example.com"),
         ("https://mcp.example.test/sse", "mcp.example.test"),
         ("https://münchen.example/sse", "xn--mnchen-3ya.example"),
+        ("https://straße.example/sse", "strasse.example"),  # IDNA as the sender applies it: ß becomes ss
+        ("https://[2606:4700:4700::1111]/sse", "2606:4700:4700::1111"),
+        ("https://host_name.example/sse", "host_name.example"),
+        # The sender refuses these URLs, so nothing is sent there and the card names no host. Userinfo is refused:
+        # a URL carrying a password is never used, so the card must not name its host as a destination.
+        ("https://user:pw@Mcp.Example.com:8443/sse?key=abc", None),
+        ("https://exa%6dple.com/sse", None),  # percent-encoded host
+        ("http://2130706433/sse", None),  # ambiguous numeric IP
+        ("https://intranet/sse", None),  # single-label host
         (None, None),
         ("", None),
         ("http://[bad", None),

@@ -59,6 +59,6 @@ it('D9: the MCP connect card names the default assistant 我的助理 in the lin
     authorization: 'required', usage: { enabled: true, default_tool_mode: 'auto', always_load: false }, revision: 'revision', usable_tool_count: 1, can_authorize: false,
   });
   const { container } = render(<InlineMcpConfigurationCard agentId="source" sessionId="work" questionId="question" onAnswer={onAnswer} />);
-  await screen.findByText('这个账号只用在 docs.example.test，我的助理看不到它的值。');
+  await screen.findByText('这个账号用来连 docs.example.test，我的助理看不到它的值。');
   expect(container.textContent).not.toContain('My Assistant');
 });

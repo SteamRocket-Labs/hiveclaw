@@ -254,6 +254,17 @@ def _normalize_http_url(
     return canonical_url, scheme, canonical_hostname, port, literal
 
 
+def destination_host(url: str | None) -> str | None:
+    """Canonical hostname the sender connects to for ``url``, or None when it refuses the URL.
+
+    Display only: it reads the sender's own normalizer, so a card never names a host the sender would not use.
+    """
+    try:
+        return _normalize_http_url(str(url or ""))[2]
+    except (GovernedEgressError, ValueError, UnicodeError):
+        return None
+
+
 async def resolve_public_addresses(hostname: str, port: int) -> tuple[str, ...]:
     """Resolve all A/AAAA answers without applying semantic policy."""
 

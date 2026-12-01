@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-import re
 import time
 import uuid
 
@@ -12,20 +11,8 @@ from sqlalchemy import select
 from app.models.mcp_server import AgentMCPServerAssignment, AgentMCPToolOverride, MCPServer, MCPServerTool
 from app.models.tool import AgentTool, Tool
 from app.services import mcp_oauth
-from app.services.http_origin import http_origin
+from app.services.governed_egress import destination_host
 from app.services.mcp_metadata_trust import current_mcp_fingerprint, is_mcp_metadata_runtime_approved
-
-
-def _destination_host(server_url):
-    """Hostname only, as the origin check in mcp_client reads it; never port, path, query or userinfo."""
-    if not server_url:
-        return None
-    try:
-        host = http_origin(server_url)[1].encode("idna").decode()  # punycode, so a look-alike host shows as itself
-    except (ValueError, UnicodeError):
-        return None
-    # httpx keeps a malformed authority as percent-escaped text; only a real hostname or IP literal is shown.
-    return host if re.fullmatch(r"[a-z0-9._:-]+", host) else None
 
 
 async def mcp_configuration_snapshot(db, *, target, server_id, user=None, account_id=None):
@@ -127,7 +114,7 @@ async def mcp_configuration_snapshot(db, *, target, server_id, user=None, accoun
         ).encode()
     ).hexdigest()
     return {
-        "server": {"id": str(server.id), "name": server.name, "host": _destination_host(server.server_url)},
+        "server": {"id": str(server.id), "name": server.name, "host": destination_host(server.server_url)},
         "revision": revision,
         "authorization": authorization,
         "usage": usage,

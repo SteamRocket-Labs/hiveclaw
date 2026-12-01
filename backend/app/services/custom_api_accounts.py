@@ -11,6 +11,7 @@ from sqlalchemy import or_, select
 from app.models.custom_api_account import CustomApiAccount, CustomApiAccountGrant, CustomApiWorkAccountBinding
 from app.models.tool import Tool
 from app.models.user import User
+from app.services.governed_egress import destination_host
 from app.services.tool_config_service import mask_agent_tool_config_secrets, merge_agent_tool_config_secrets, resolve_tool_config
 
 
@@ -43,7 +44,8 @@ def account_public(account, tool, grant=None):
         "is_configured": configured(account, tool) if account else False,
         "account_use_enabled": bool(grant and grant.enabled), "grant_version": grant.version if grant else 0,
         "connection_revision": connector_revision(tool),
-        "connection": {"base_url": tool.config.get("base_url"), "method": action.get("method", "GET"), "path": action.get("path", "/")}}
+        "connection": {"base_url": tool.config.get("base_url"), "host": destination_host(tool.config.get("base_url")),
+            "method": action.get("method", "GET"), "path": action.get("path", "/")}}
 
 
 async def active_user(db, user_id, tenant_id):

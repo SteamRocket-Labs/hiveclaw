@@ -21,6 +21,7 @@ from app.services.content_input_receipts import (
     _validate_input_dependencies,
     group_source_read,
 )
+from app.services.runtime_result_store import published_result_summary
 from app.services.session_model_inputs import _model_dependencies, _stored_dependencies
 from app.services.source_read_queries import (
     RUNTIME_RESULT_FIELDS, SESSION_AUDIENCE_FIELDS, SESSION_ID_FIELDS, SESSION_SOURCE_FIELDS, TRANSCRIPT_EVENT_FIELDS,
@@ -610,7 +611,7 @@ async def _canonical_result_inputs(db, result_object, task, model):
     ):
         raise ContentInputReceiptError("content_source_changed", "The committed result bytes have changed.", 403)
     payload = json.loads(bytes(result_object.payload_bytes).decode(result_object.encoding))
-    if payload.get("summary") != task.result_summary:
+    if payload.get("summary") != published_result_summary(task):
         raise ContentInputReceiptError(
             "runtime_result_source_changed", "The result does not match its canonical completion.", 409
         )
@@ -1485,7 +1486,7 @@ async def validate_runtime_return_dependency(db, tenant_id, dependency, *, user,
                     or proof.get("agent_id") != str(agent_id)
                     or proof.get("session_id") != str(session_id)
                     or row.id != uuid.uuid5(row.runtime_task_id, f"{namespace}:{dependency['source_version']}")
-                    or not (observed_tasks if observed_state else proof.get("pending_task_ids"))
+                    or not (observed_tasks if observed_state else isinstance(proof.get("pending_task_ids"), list))
                     or not isinstance(proof.get("content"), str)
                 ):
                     raise ValueError("team_observation_mismatch")
@@ -1501,9 +1502,14 @@ async def validate_runtime_return_dependency(db, tenant_id, dependency, *, user,
         from app.services.agent_team_context import build_prompt_facing_team_context
 
         unbound = []
-        rendered = await build_prompt_facing_team_context(
-            agent_id=agent_id, tenant_id=tenant_id, session_id=session_id, source_refs=[], source_unbound=unbound
-        )
+        try:
+            rendered = await build_prompt_facing_team_context(
+                agent_id=agent_id, tenant_id=tenant_id, session_id=session_id, source_refs=[], source_unbound=unbound
+            )
+        except (ValueError, TypeError, AttributeError) as exc:
+            raise ContentInputReceiptError(
+                "content_source_changed", "The observed teammate context has changed.", 403
+            ) from exc
         if unbound or _hash(rendered) != dependency["source_version"]:
             raise ContentInputReceiptError("content_source_changed", "The observed teammate context has changed.", 403)
         return

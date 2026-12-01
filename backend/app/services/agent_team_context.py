@@ -421,7 +421,11 @@ async def build_prompt_facing_team_context(
         from app.services.session_model_inputs import _hash
 
         if complete:
-            if pending or observed_tasks:
+            # A completed-only block of a private session is recorded as well: its two-part ref
+            # re-renders the live roster, which the next delegation changes before its child starts.
+            recorded_completed = (refs and runtime_principal is not None and session is not None
+                and session.audience_kind in {None, "private"})
+            if pending or observed_tasks or recorded_completed:
                 from datetime import datetime, timezone
                 from app.models.invocation_span import InvocationSpan
                 from app.services.content_input_receipts import _runtime_input_actor, _validate_input_dependencies
@@ -434,7 +438,8 @@ async def build_prompt_facing_team_context(
                         or user.id != session.user_id
                     ):
                         raise ValueError("pending_team_observation_scope_mismatch")
-                    await _validate_input_dependencies(db, tenant_id, refs, runtime_request=runtime_principal)
+                    if pending or observed_tasks:
+                        await _validate_input_dependencies(db, tenant_id, refs, runtime_request=runtime_principal)
                     run_id = uuid.UUID(str(principal.runtime_task_id))
                     proof = {
                         "schema": "hive.runtime_team_publication_observation.v1",

@@ -255,9 +255,10 @@ def _normalize_http_url(
 
 
 def destination_host(url: str | None) -> str | None:
-    """Canonical hostname the sender connects to for ``url``, or None when it refuses the URL.
+    """Canonical hostname the sender's URL normalizer yields for ``url``, or None when the normalizer refuses it.
 
-    Display only: it reads the sender's own normalizer, so a card never names a host the sender would not use.
+    Display only. It does not apply the later address checks (private, loopback, metadata ranges, network grants), so a
+    shown host can still be refused at send time; a None host always means the sender refuses the URL.
     """
     try:
         return _normalize_http_url(str(url or ""))[2]

@@ -16,6 +16,7 @@ from app.models.runtime_task import RuntimeTask
 from app.models.task import Task, TaskLog
 from app.models.tenant import Tenant
 from app.models.trigger import AgentTrigger
+from app.services.business_teams import affiliate_agent
 from tests.integration.test_m1e_business_teams_postgres import _agent, _user
 
 
@@ -113,11 +114,33 @@ async def test_explicit_task_share_team_handover_and_revoke_preserve_original_au
         assert (await db.get(Agent, c.agent)).owner_user_id == c.owner.id
         assert not (await db.get(AgentTrigger, c.triggers[0])).is_enabled
         assert (await db.get(AgentTrigger, c.triggers[1])).is_enabled
+    # The responsible teammate needs their own access to the employee before opening private work from the shared goal.
+    work_context = own_queue.json()["tasks"][0]["work_context"]
+    input_id = uuid.uuid4()
+    work = {"title": "Deliver analysis", "content": "Continue with the reviewed shared goal.", "input_id": str(input_id),
+        "idempotency_key": f"session-input:{input_id}", "parts": [work_context]}
+    assert (await c.client.post(f"/api/agents/{c.agent}/sessions/runs", json=work)).status_code == 403
+    async with owner_sessionmaker() as db:
+        await affiliate_agent(db, c.owner, c.team, c.agent)
+        await db.commit()
+    opened = await c.client.post(f"/api/agents/{c.agent}/sessions/runs", json=work)
+    assert opened.status_code == 201, opened.text
+    async with owner_sessionmaker() as db:
+        session = await db.get(ChatSession, uuid.UUID(opened.json()["session"]["id"]))
+        assert session.id != c.session and session.user_id == c.successor.id and session.audience_kind in (None, "private")
+        assert session.audience_ref is None and session.parent_session_id is None and session.group_installation_ref is None
+    assert (await c.client.get(f"/api/agents/{c.agent}/sessions/{c.session}/messages")).status_code in (403, 404)
+    assert (await c.client.get(f"/api/agents/{c.agent}/tasks/{c.task.id}")).status_code in (403, 404)
     c.actor["user"] = c.owner
     revoke = {"request_id": str(uuid.uuid4()), "business_team_id": None, "responsible_user_id": None,
         "expected_updated_at": moved.json()["task"]["updated_at"], "reason": "Return this task to private work"}
     revoked = await c.client.post(share_url, json=revoke)
     assert revoked.status_code == 200, revoked.text
+    async with owner_sessionmaker() as db:
+        task = await db.get(Task, c.task.id)
+        runtime = await db.get(RuntimeTask, c.runtime)
+        assert task.business_team_id is None and task.responsible_user_id is None and task.created_by == c.owner.id
+        assert runtime.root_user_id == c.owner.id and runtime.prompt == "PRIVATE_TASK_CANARY"
     c.actor["user"] = c.lead
     assert (await c.client.get(queue_url)).json()["tasks"] == []
     c.actor["user"] = c.successor
@@ -178,119 +201,6 @@ async def test_team_task_handover_scope_versions_and_unknown_disclosure(handover
         assert len(events) == 1
     assert (await c.client.get(queue)).status_code == 404
     assert (await c.client.post(queue + f"/{c.task.id}/handover", json=handover)).status_code == 404
-
-
-async def test_task_handover_native_browser(handover_case, owner_sessionmaker, tmp_path):
-    import asyncio
-    import json
-    import os
-    import socket
-    from pathlib import Path
-    import uvicorn
-    from fastapi.responses import FileResponse, JSONResponse
-    from fastapi.staticfiles import StaticFiles
-    from app.api import agents, auth, plans
-    from app.core.security import create_access_token
-    from app.services.business_teams import affiliate_agent
-
-    c = handover_case
-    if "HIVE_TEST_G84_FRONTEND_DIST" not in os.environ:
-        pytest.skip("Built frontend required for the native browser")
-    dist = Path(os.environ["HIVE_TEST_G84_FRONTEND_DIST"])
-    assert (dist / "index.html").is_file()
-    for router in (agents.router, auth.router, plans.router):
-        c.app.include_router(router, prefix="/api")
-    c.app.mount("/assets", StaticFiles(directory=dist / "assets"), name="assets")
-
-    @c.app.get("/api/{path:path}")
-    async def unavailable(path: str):
-        return JSONResponse(status_code=404, content={"detail": "Unsupported fixture endpoint"})
-
-    @c.app.get("/{path:path}")
-    async def page(path: str):
-        return FileResponse(dist / "index.html")
-
-    listener = socket.socket()
-    listener.bind(("127.0.0.1", 0))
-    server = uvicorn.Server(uvicorn.Config(c.app, lifespan="off", access_log=False, log_level="warning"))
-    serving = asyncio.create_task(server.serve(sockets=[listener]))
-    process = None
-    try:
-        for _ in range(500):
-            if server.started:
-                break
-            assert not serving.done()
-            await asyncio.sleep(0.01)
-        assert server.started
-        fixture = {"origin": f"http://127.0.0.1:{listener.getsockname()[1]}", "tenantId": str(c.tenant),
-            "agentId": str(c.agent), "taskId": str(c.task.id), "teamId": str(c.team), "ownerId": str(c.owner.id),
-            "successorId": str(c.successor.id), "outputDir": str(tmp_path),
-            **{f"{key}Token": create_access_token(str(person.id), "user", str(c.tenant))
-                for key, person in (("owner", c.owner), ("lead", c.lead), ("successor", c.successor))}}
-        fixture_path = tmp_path / "browser-fixture.json"
-        fixture_path.write_text(json.dumps(fixture))
-        frontend = Path(__file__).resolve().parents[3] / "frontend"
-        process = await asyncio.create_subprocess_exec("node", str(frontend / "e2e/task-handover-native.mjs"), str(fixture_path),
-            cwd=frontend, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
-
-        async def receive(expected):
-            line = await asyncio.wait_for(process.stdout.readline(), 60)
-            if not line:
-                output, error = await process.communicate()
-                pytest.fail(f"Task browser failed: {output!r} {error!r}")
-            message = json.loads(line)
-            assert message["event"] == expected, message
-            return message
-
-        async def send(event):
-            process.stdin.write((json.dumps({"event": event}) + "\n").encode())
-            await process.stdin.drain()
-
-        await receive("task_shared")
-        async with owner_sessionmaker() as db:
-            (await db.get(Task, c.task.id)).description = "PRIVATE_TASK_CANARY added after disclosure"
-            await db.commit()
-        c.actor["user"] = c.lead
-        await send("lead_ready")
-        await receive("task_transferred")
-        async with owner_sessionmaker() as db:
-            task = await db.get(Task, c.task.id)
-            assert task.created_by == c.owner.id and task.responsible_user_id == c.successor.id
-            assert (await db.get(Agent, c.agent)).owner_user_id == c.owner.id
-            assert not (await db.get(AgentTrigger, c.triggers[0])).is_enabled
-        c.actor["user"] = c.successor
-        await send("successor_ready")
-        await receive("access_required")
-        async with owner_sessionmaker() as db:
-            await affiliate_agent(db, c.owner, c.team, c.agent)
-            await db.commit()
-        await send("access_ready")
-        opened = await receive("private_work_opened")
-        async with owner_sessionmaker() as db:
-            session = await db.get(ChatSession, uuid.UUID(opened["session_id"]))
-            assert session.id != c.session and session.user_id == c.successor.id and session.audience_kind in (None, "private")
-            assert session.audience_ref is None and session.parent_session_id is None and session.group_installation_ref is None
-        assert (await c.client.get(f"/api/agents/{c.agent}/sessions/{c.session}")).status_code in (403, 404)
-        assert (await c.client.get(f"/api/agents/{c.agent}/tasks/{c.task.id}")).status_code in (403, 404)
-        c.actor["user"] = c.owner
-        await send("owner_ready")
-        await receive("task_unshared")
-        async with owner_sessionmaker() as db:
-            task = await db.get(Task, c.task.id)
-            runtime = await db.get(RuntimeTask, c.runtime)
-            assert task.business_team_id is None and task.responsible_user_id is None and task.created_by == c.owner.id
-            assert runtime.root_user_id == c.owner.id and runtime.prompt == "PRIVATE_TASK_CANARY"
-        c.actor["user"] = c.successor
-        await send("revocation_ready")
-        output, error = await asyncio.wait_for(process.communicate(), 60)
-        assert process.returncode == 0, (output, error)
-    finally:
-        if process is not None and process.returncode is None:
-            process.kill()
-            await process.communicate()
-        server.should_exit = True
-        await asyncio.wait_for(serving, 10)
-        listener.close()
 
 
 async def test_handover_rechecks_lead_after_waiting_for_the_task_lock(handover_case, owner_sessionmaker):

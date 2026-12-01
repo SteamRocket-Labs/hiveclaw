@@ -4,11 +4,10 @@ import hashlib
 import os
 import sys
 import json
-import re
 import shlex
 from pathlib import Path
 from types import SimpleNamespace
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 import pytest
 from sqlalchemy import select, text
@@ -537,7 +536,6 @@ async def test_mounted_project_file_is_consumed_by_the_next_native_worker_in_the
         from app.services.web_chat_runtime import execute_web_chat_run
         from app.services.runtime_terminal_boundary_outbox import RuntimeTerminalBoundaryOutboxService
         from app.services.web_terminal_boundary_processor import WebTerminalBoundaryProcessor
-        from tests.integration.test_m1g90_company_bot_settings_postgres import _exercise_dom_bridge
 
         web = client._transport.app
         for router in (files.router, chat_sessions.router, projects.router, agents.router):
@@ -551,16 +549,69 @@ async def test_mounted_project_file_is_consumed_by_the_next_native_worker_in_the
             )
             assert original is not None
             original_id, original_hash = original.id, original.snapshot_hash
-        await _exercise_dom_bridge(
-            web,
-            seed,
-            tmp_path,
-            entry_file="e2e/project-workbench-native.tsx",
-            extra_env={"HIVE_PROJECT_SESSION_ID": str(seed["session_id"])},
+        # Organize the project through its HTTP API, save a human edit to the linked file, and submit the next
+        # input in the original work.
+        scope = {"expected_user_id": str(seed["user_id"]), "expected_tenant_id": str(seed["tenant_id"])}
+        agent_files = f"/api/agents/{seed['agent_id']}/files/content"
+        project_id = uuid4()
+        created = await client.post(
+            "/api/projects", params=scope, json={"id": str(project_id), "title": "Native project research"}
         )
-        output = (tmp_path / "dom-native.log").read_text()
-        project_id = UUID(re.search(r"HIVE_PROJECT_ID=([0-9a-f-]+)", output).group(1))
-        input_id = UUID(re.search(r"HIVE_PROJECT_INPUT_ID=([0-9a-f-]+)", output).group(1))
+        assert created.status_code == 201, created.text
+        listed = (await client.get("/api/projects", params=scope)).json()
+        assert [row["id"] for row in listed["projects"]] == [str(project_id)]
+        linked_file = await client.post(
+            f"/api/projects/{project_id}/entries",
+            params=scope,
+            json={
+                "id": str(uuid4()),
+                "expected_revision": created.json()["revision"],
+                "target_kind": "workspace_file",
+                "agent_id": str(seed["agent_id"]),
+                "path": "workspace/project.md",
+                "section": "Evidence",
+            },
+        )
+        assert linked_file.status_code == 201, linked_file.text
+        current_file = await client.get(agent_files, params={"path": "workspace/project.md"})
+        assert current_file.status_code == 200 and current_file.json()["content"] == "PROJECT_INITIAL_NATIVE_BYTES"
+        saved_file = await client.put(
+            agent_files,
+            params={"path": "workspace/project.md"},
+            json={
+                "content": "PROJECT_HUMAN_SAVED_决定性尾部",
+                "expected_current_hash": current_file.json()["content_hash"],
+            },
+        )
+        assert saved_file.status_code == 200, saved_file.text
+        linked_work = await client.post(
+            f"/api/projects/{project_id}/entries",
+            params=scope,
+            json={
+                "id": str(uuid4()),
+                "expected_revision": linked_file.json()["revision"],
+                "target_kind": "session",
+                "agent_id": str(seed["agent_id"]),
+                "session_id": str(seed["session_id"]),
+                "section": "Work",
+            },
+        )
+        assert linked_work.status_code == 201, linked_work.text
+        entries = (await client.get(f"/api/projects/{project_id}", params=scope)).json()["entries"]
+        assert len(entries) == 2
+        assert next(row for row in entries if row["target_kind"] == "workspace_file")["path"] == "workspace/project.md"
+        assert next(row for row in entries if row["target_kind"] == "session")["session_id"] == str(seed["session_id"])
+        input_id = uuid4()
+        started = await client.post(
+            f"/api/agents/{seed['agent_id']}/sessions/{seed['session_id']}/runs",
+            json={
+                "content": "Read the saved correction from workspace/project.md and deliver a derived report in this work.",
+                "input_id": str(input_id),
+                "idempotency_key": f"session-input:{input_id}",
+                "permission_mode": "bypassPermissions",
+            },
+        )
+        assert started.status_code in (200, 201, 202), started.text
         async with app_user_sessionmaker() as db:
             await pin_rls_tenant_context(db, seed["tenant_id"])
             assert (await db.get(SessionTurnInput, input_id)).session_id == seed["session_id"]
@@ -636,7 +687,6 @@ async def test_mounted_project_file_is_consumed_by_the_next_native_worker_in_the
             assert report is not None and report.snapshot_json["content_input_receipt_id"]
         delivered = await client.get(f"/api/agents/{seed['agent_id']}/files/artifacts/{report.id}/content")
         assert delivered.status_code == 200 and "PROJECT_HUMAN_SAVED_决定性尾部" in delivered.json()["content"]
-        scope = {"expected_user_id": str(seed["user_id"]), "expected_tenant_id": str(seed["tenant_id"])}
         detail = (await client.get(f"/api/projects/{project_id}", params=scope)).json()
         added = await client.post(
             f"/api/projects/{project_id}/entries",

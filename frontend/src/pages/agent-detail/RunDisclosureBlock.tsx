@@ -697,15 +697,17 @@ function keptFileNames(steps: RunStepSnapshot[]): string[] {
 }
 
 /** Repeated tool rows become one row with a count:
- * - A finished, successful tool step that keeps its own row folds into the first earlier row of the list that reads the
- *   same (the same tool, sentence and detail), wherever that row sits, matching how commands, searches and writes fold
- *   (v3 w6).
+ * - A finished, successful tool step that keeps its own row folds into the first earlier row of the list that shows the
+ *   same words, wherever that row sits, matching how commands, searches and writes fold (v3 w6). Two delegations are two
+ *   jobs, so their task ids keep them apart even when their rows read the same.
+ * - A failure of a tool ends the reach of that tool's earlier rows: a later success is a new row, so a list never ends on
+ *   a red row when the last try worked (v3 w6 review).
  * - Failed calls keep wave 4's rule: only adjacent identical failures (the same tool, full path when present, sentence
  *   and detail) merge, so two folders holding a file of one name stay two problems and separated failures keep their
  *   place. */
 function mergeRepeatedSteps(items: ListItem[], t: TFunction): ListItem[] {
   const merged: ListItem[] = [];
-  const doneRowFor = new Map<string, number>();
+  const doneRowFor = new Map<string, { index: number; tools: Set<string> }>();
   let lastFailedSignature: string | null = null;
   for (const item of items) {
     if (item.kind !== 'step') {
@@ -714,7 +716,9 @@ function mergeRepeatedSteps(items: ListItem[], t: TFunction): ListItem[] {
       continue;
     }
     const { step } = item;
+    const tool = toolNameOf(step) ?? '';
     if (step.status === 'failed' && isToolStep(step)) {
+      for (const [key, row] of doneRowFor) if (row.tools.has(tool)) doneRowFor.delete(key);
       const signature = JSON.stringify([toolNameOf(step), toolStepSentence(step, t), stepDetailText(step), stepFullPath(step)]);
       const previous = merged[merged.length - 1];
       if (signature === lastFailedSignature && previous?.kind === 'step') {
@@ -727,20 +731,19 @@ function mergeRepeatedSteps(items: ListItem[], t: TFunction): ListItem[] {
     }
     lastFailedSignature = null;
     if (stepFinishedWell(step) && isToolStep(step) && !step.systemEvent) {
-      const sentence = toolStepSentence(step, t).trim();
-      if (sentence) {
-        const detail = stepDetailText(step);
-        const shownDetail = detail && !sentence.includes(detail) ? detail : '';
-        const signature = JSON.stringify([toolNameOf(step), sentence, shownDetail]);
-        const earlierIndex = doneRowFor.get(signature);
-        if (earlierIndex !== undefined) {
-          const earlier = merged[earlierIndex];
-          if (earlier.kind === 'step') {
-            merged[earlierIndex] = { ...earlier, times: (earlier.times ?? 1) + 1 };
-            continue;
-          }
+      // The words the row shows (ProcessRow draws the same label), so rows fold exactly when they would read the same.
+      const label = stepRowLabel(step, t, false, false);
+      if (typeof label === 'string' && label.trim()) {
+        const taskId = (step.details as { memberSummary?: { taskId?: unknown } } | null)?.memberSummary?.taskId;
+        const key = JSON.stringify([label.trim(), typeof taskId === 'string' ? taskId : '']);
+        const earlier = doneRowFor.get(key);
+        if (earlier) {
+          const row = merged[earlier.index] as Extract<ListItem, { kind: 'step' }>;
+          merged[earlier.index] = { ...row, times: (row.times ?? 1) + 1 };
+          earlier.tools.add(tool);
+          continue;
         }
-        doneRowFor.set(signature, merged.length);
+        doneRowFor.set(key, { index: merged.length, tools: new Set([tool]) });
       }
     }
     merged.push(item);

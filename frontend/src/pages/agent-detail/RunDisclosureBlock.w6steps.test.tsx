@@ -182,4 +182,42 @@ describe('v3 w6: finished successful tool steps fold when they read the same', (
     ]);
     expect(container.querySelectorAll('.v3-step.is-bad')).toHaveLength(2);
   });
+
+  // v3 w6 review: a success never folds past a failure of the same tool, so the list does not end on a red row when the
+  // last try worked.
+  it('starts a new row after a failure of the same tool, so the list ends on the try that worked', () => {
+    const failedKb = (id: string, second: number) =>
+      summarizedStep(id, 'search_company_kb', { kind: 'company_kb_search', state: 'not_done' }, second, { eventStatus: 'failed' });
+    const { container } = view([
+      companyKb('ck1', false, 1),
+      failedKb('f1', 2),
+      companyKb('ck2', false, 3),
+    ]);
+    openRun(container);
+    expect(stepSentences(container)).toEqual([
+      '查找公司资料，没有找到相关内容',
+      '查找公司资料，这次没有成功',
+      '查找公司资料，没有找到相关内容',
+    ]);
+    const rows = container.querySelectorAll('.v3-step');
+    expect(rows[rows.length - 1].classList.contains('is-bad')).toBe(false);
+  });
+
+  // v3 w6 review: two delegations are two jobs; one row saying a colleague finished "2 times" would be false.
+  it('keeps two delegations with different tasks as two rows', () => {
+    const delegation = (id: string, taskId: string, second: number) =>
+      summarizedStep(id, 'delegate_to_agent', { kind: 'delegation', state: 'done', taskId }, second);
+    const { container } = view([delegation('d1', 'task-a', 1), delegation('d2', 'task-b', 2)]);
+    openRun(container);
+    expect(stepSentences(container)).toEqual(['同事已完成这项工作。', '同事已完成这项工作。']);
+  });
+
+  // v3 w6 review: rows fold on the words they show, so two tools that say the same thing are one row.
+  it('folds two different tools whose rows read the same', () => {
+    const fetched = (id: string, toolName: string, second: number) =>
+      summarizedStep(id, toolName, { kind: 'web_fetch', state: 'done', host: 'example.com' }, second);
+    const { container } = view([fetched('w1', 'web_fetch', 1), fetched('w2', 'exa_fetch', 2)]);
+    openRun(container);
+    expect(stepSentences(container)).toEqual(['打开了网页 example.com（2 次）']);
+  });
 });

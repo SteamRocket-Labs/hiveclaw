@@ -29,6 +29,7 @@ from app.models.runtime_task import RuntimeTask
 from app.models.security_audit import ResourcePermission
 from app.models.task import Task
 from app.models.user import User
+from app.models.workspace_resource import WorkspaceResourceManifest
 from app.services.agent_ownership_service import defer_agent_handover_audits, transfer_loaded_agent_owner
 from app.services.trigger_resource_authority import quarantine_transferred_trigger_authority
 from app.services.external_principal_service import unlink_external_principal
@@ -620,6 +621,21 @@ async def offboard_loaded_user(
             if receipt.status == "transferred":
                 transferred_agent_ids.append(agent.id)
 
+    # Files inside a bot are company assets and move with it (plan 3.2). A workspace file's owner lives only in its
+    # manifest, so re-own the leaver's manifests in the bots that moved. root_session_id stays: the conversation is a
+    # company record with its own privacy, and file ownership never opens it.
+    workspace_files_reowned = _rowcount(
+        await db.execute(
+            update(WorkspaceResourceManifest)
+            .where(
+                WorkspaceResourceManifest.tenant_id == target_user.tenant_id,
+                WorkspaceResourceManifest.agent_id.in_(transferred_agent_ids),
+                WorkspaceResourceManifest.owner_user_id == target_user.id,
+            )
+            .values(owner_user_id=successor.id)
+        )
+    )
+
     now = datetime.now(timezone.utc)
     grants = (await db.scalars(select(KnowledgeGrant).where(KnowledgeGrant.tenant_id == target_user.tenant_id,
         KnowledgeGrant.scope_type == "person", KnowledgeGrant.scope_id == target_user.id,
@@ -673,6 +689,7 @@ async def offboard_loaded_user(
                 "expected_agent_ids": [str(value) for value in expected_agent_ids],
                 "transferred_agent_ids": [str(value) for value in transferred_agent_ids],
                 **handover_details,
+                "workspace_files_reowned": workspace_files_reowned,
                 "revocations": {
                     "agent_permissions": revocations.agent_permissions,
                     "resource_permissions": revocations.resource_permissions,

@@ -377,8 +377,10 @@ export default function Layout() {
         // The tasks the open conversation handed to colleagues: one row each, named by the live colleague name when the member has it.
         items = withDelegatedTasks(items, delegatedTasks.map((task) => ({
             agentId: task.agentId,
-            agentName: assistantNameForDisplay(
-                visibleAgents.find((candidate) => String(candidate.id) === task.agentId)?.name || task.agentName, t('assistant.title', 'My Assistant')),
+            // Same viewer-aware rule as every other member surface (g8w): only the viewer's own assistant is 「我的助理」.
+            agentName: assistantNameForViewer({
+                name: visibleAgents.find((candidate) => String(candidate.id) === task.agentId)?.name || task.agentName,
+                agentId: task.agentId, assistantAgentId, t }),
             isAssistant: false,
             sessionId: '',
             taskId: task.taskId,

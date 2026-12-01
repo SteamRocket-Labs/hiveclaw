@@ -17,6 +17,7 @@ import { useAuthStore } from '../stores';
 import type { User } from '../types';
 import InflightBar from './layout/InflightBar';
 import Layout from './Layout';
+import { assistantApi } from '../api/domains/assistant';
 
 const server = vi.hoisted(() => ({ rows: [] as unknown[], tasks: [] as unknown[], taskReads: [] as string[] }));
 vi.mock('../api/domains/agents', () => ({ agentApi: { list: vi.fn(() => Promise.resolve([
@@ -163,4 +164,23 @@ it('reads nothing while no conversation of the member\'s own is open', async () 
   await mount(1440, null);
   await screen.findByRole('button', { name: /在办 1/ });
   expect(server.taskReads).toEqual([]);
+});
+
+it('names a task handed to an inherited default assistant 助理, not 我的助理 (the viewer-aware rule from the G8 run)', async () => {
+  // The member's own assistant is bound ('bot'); the colleague the task went to is another bot still named My Assistant,
+  // for example one handed over when its owner left.
+  vi.mocked(assistantApi.get).mockResolvedValue({ agent: { id: 'bot' } } as never);
+  try {
+    server.tasks = [task('t21', 'inherited', 'My Assistant', 'T21 汇总上周报价')];
+    await mount(1440);
+    fireEvent.click(await screen.findByRole('button', { name: /在办 1/ }));
+    const row = await waitFor(() => {
+      const found = within(screen.getByRole('dialog')).getByText('T21 汇总上周报价').closest('button');
+      expect(found?.textContent).toContain('助理');
+      return found!;
+    });
+    expect(row.textContent).not.toContain('我的助理');
+  } finally {
+    vi.mocked(assistantApi.get).mockResolvedValue({ agent: null } as never);
+  }
 });

@@ -882,9 +882,12 @@ def _returned_result_permission_frame(session: ChatSession, source_channel: str)
         or getattr(session, "audience_kind", None) not in {None, "private"}
     ):
         return None
-    from app.api.chat_sessions import _session_permission_metadata
+    from app.api.chat_sessions import _has_exact_session_scope, _session_permission_metadata
 
-    return _session_permission_metadata(None, session)
+    frame = _session_permission_metadata(None, session)
+    # An exact-scope frame on a run overrides the session row, so a steer that rolls over after the member
+    # narrows the scope would keep the wider tools; it carries none and its delegations fail closed instead.
+    return None if _has_exact_session_scope(frame) else frame
 
 
 async def continue_agent_session_from_mailbox(

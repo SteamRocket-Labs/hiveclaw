@@ -483,12 +483,15 @@ async def bind_native_recovery_context(db, *, task, session):
     )
 
 
-async def _facts(db, task):
-    from app.agents.orchestrator import (
-        _build_delegated_worker_prompt,
-        _permission_profile_mode,
-        _resolve_delegation_tool_profile,
-    )
+# Facts derived from harness text and tool tables, not from the task or its session. A recorded span keeps the
+# wording and tool list its worker actually ran under (pinned by the span's source_version); a later release
+# rewording them is not an authority change, so they are never recomputed from current code to validate old spans.
+HARNESS_FACT_KEYS = ("allowed_tool_names", "framing")
+
+
+async def _authority_facts(db, task):
+    """Facts read live from the task, its child session and the parent agent; None when any authority rule fails."""
+    from app.agents.orchestrator import _permission_profile_mode
     from app.runtime.ccplus_contracts import permission_profile_snapshot
 
     metadata = task.metadata_json or {}
@@ -525,7 +528,6 @@ async def _facts(db, task):
         or authority.get("permission_profile") != stored_profile
     ):
         return None
-    profile = _resolve_delegation_tool_profile(str(metadata.get("tool_profile") or "worker_safe"))
     permissions = {key: None for key in PERMISSION_INPUT_KEYS}
     permissions["permission_profile"] = metadata.get("permission_profile")
     permissions["permission_mode"] = _permission_profile_mode(metadata.get("permission_profile")) or None
@@ -538,9 +540,40 @@ async def _facts(db, task):
         "owner_id": str(task.root_user_id),
         "authority_snapshot_hash": _hash(authority),
         "permission_inputs": permissions,
+    }
+
+
+async def _facts(db, task):
+    """The facts a delegated run binds now: live authority facts plus the current harness wording and tool list."""
+    from app.agents.orchestrator import _build_delegated_worker_prompt, _resolve_delegation_tool_profile
+
+    facts = await _authority_facts(db, task)
+    if facts is None:
+        return None
+    metadata = task.metadata_json or {}
+    profile = _resolve_delegation_tool_profile(str(metadata.get("tool_profile") or "worker_safe"))
+    return {
+        **facts,
         "allowed_tool_names": list(profile.allowed_tools),
         "framing": _build_delegated_worker_prompt(profile, parent_name=metadata.get("parent_agent_name")),
     }
+
+
+async def _recorded_facts_current(db, task, facts):
+    """Whether a recorded span still matches the task's live authority facts (harness facts are taken as recorded)."""
+    live = await _authority_facts(db, task)
+    metadata = task.metadata_json or {}
+    return (
+        live is not None
+        # The recorded tool list stands for the tool profile the task ran under; that profile name is authority.
+        and str(metadata.get("tool_profile") or "worker_safe")
+        == str((metadata.get("authority_snapshot") or {}).get("tool_profile") or "worker_safe")
+        and set(facts) == set(live) | set(HARNESS_FACT_KEYS)
+        and isinstance(facts["framing"], str)
+        and isinstance(facts["allowed_tool_names"], list)
+        and all(isinstance(name, str) for name in facts["allowed_tool_names"])
+        and {key: facts[key] for key in live} == live
+    )
 
 
 async def bind_delegation_context_sources(db, *, task, invocation):
@@ -613,7 +646,7 @@ async def validate_delegation_context_source(db, tenant_id, dependency, *, user,
         or not isinstance(facts, dict)
         or _hash(facts) != dependency["source_version"]
         or source_id != uuid.uuid5(task.id, f"delegation-context:{dependency['source_version']}")
-        or facts != await _facts(db, task)
+        or not await _recorded_facts_current(db, task, facts)
     ):
         raise ContentInputReceiptError(
             "content_source_changed", "The delegation context no longer matches its source.", 403

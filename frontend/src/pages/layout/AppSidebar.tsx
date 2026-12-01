@@ -20,7 +20,7 @@ import { isActiveCompany } from '../../api/domains/admin';
 import { Avatar } from '../../components/ui';
 import { isManagedEmployeeAgent } from '../../roles';
 import { pairedComputerShortName } from '../../utils/agentNameForDisplay';
-import { assistantBindingQuery, assistantNameForDisplay, sidebarAgentLink, sortSidebarAgents } from '../assistant/assistantScope';
+import { assistantBindingQuery, assistantNameForDisplay, sidebarAgentLink, sortSidebarAgents, wearsAssistantFace } from '../assistant/assistantScope';
 import { buildNewSessionDraftNavigation } from '../agent-detail/newSessionNavigation';
 import { useSidebarConversations } from './useSidebarConversations';
 import './AppSidebar.css';
@@ -395,7 +395,7 @@ export default function AppSidebar({
               style={{ visibility: isAssistantLoading && orderedAgents.length > 1 ? 'hidden' : undefined }}
             >
               <span className="v3-roster-avatar">
-                <Avatar id={String(agent.id)} name={name} tone={isAssistant ? 'ink' : undefined} />
+                <Avatar id={String(agent.id)} name={name} tone={wearsAssistantFace(String(agent.id), assistantAgentId, agent.name) ? 'ink' : undefined} />
                 {badge && <span className={`v3-roster-avatar-badge ${badge}`} />}
               </span>
               <span className="v3-roster-main">

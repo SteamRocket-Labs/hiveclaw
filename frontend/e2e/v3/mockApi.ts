@@ -58,7 +58,7 @@ export interface MockHandle {
 
 const now = '2026-11-29T09:00:00Z';
 
-function agentRow(c: MockColleague, index: number, admin: boolean) {
+export function agentRow(c: MockColleague, index: number, admin: boolean) {
   return {
     tenant_id: TENANT_ID,
     id: c.id,

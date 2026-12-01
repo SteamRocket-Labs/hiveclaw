@@ -2326,6 +2326,9 @@ describe('defaultSessionChoice (v3 w9, run 57 hire-s3)', () => {
   it('keeps the earlier pick where a new conversation must not open', () => {
     expect(defaultSessionChoice([delegation], me, false)).toBe(delegation);
     expect(defaultSessionChoice([{ ...someoneElses, read_only: true }, delegation], me, false)).toBe(delegation);
+    expect(defaultSessionChoice([delegation, mine], me, false)).toBe(delegation);
+    expect(defaultSessionChoice([{ ...delegation, read_only: true }, { ...someoneElses, read_only: true }], me, false))
+      .toEqual({ ...delegation, read_only: true });
     expect(defaultSessionChoice([], me, false)).toBeNull();
   });
 });

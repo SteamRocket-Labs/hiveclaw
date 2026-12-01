@@ -614,16 +614,14 @@ export function shouldUseWritableSessionSurface(
  * with none, a new conversation, so the default view always has the composer (v3 w9, run 57 hire-s3: a new
  * colleague's only conversation is the one 我的助理 started with it, readable but not writable). Read-only
  * conversations stay in History. Where a new conversation must not open (`allowNew` false: the operator browser,
- * managed local channels), the earlier pick stands. */
+ * managed local channels, a colleague the member cannot use or that has expired), the earlier pick stands. */
 export function defaultSessionChoice<T extends AgentOwnedSession>(
   sessions: T[],
   currentUserId: string | number | null | undefined,
   allowNew: boolean,
 ): T | 'new' | null {
-  const writable = sessions.find((session) => shouldUseWritableSessionSurface(session, currentUserId));
-  if (writable) return writable;
-  if (allowNew) return 'new';
-  return sessions.find((session) => session.read_only !== true) ?? sessions[0] ?? null;
+  if (!allowNew) return sessions.find((session) => session.read_only !== true) ?? sessions[0] ?? null;
+  return sessions.find((session) => shouldUseWritableSessionSurface(session, currentUserId)) ?? 'new';
 }
 
 export function isTranscriptOnlySession(session: AgentOwnedSession | null | undefined,

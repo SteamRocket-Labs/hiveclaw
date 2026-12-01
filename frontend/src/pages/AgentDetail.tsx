@@ -1672,7 +1672,7 @@ function AgentDetailInner() {
                 });
                 return;
             }
-            const choice = data && !activeSessionIdRef.current ? defaultSessionChoice(data, currentUser?.id, !operatorSessionBrowserMode && (agent as any)?.agent_type !== 'local_agent') : null;
+            const choice = data && !activeSessionIdRef.current ? defaultSessionChoice(data, currentUser?.id, !operatorSessionBrowserMode && (agent as any)?.agent_type !== 'local_agent' && agent?.action_capabilities?.can_use !== false && !agent?.is_expired) : null;
             if (choice === 'new') void createNewSession(); // B5 + v3 w9: nothing the member can write in opens a fresh one; never over one opened meanwhile (v3 w8)
             else if (choice) selectSession(choice);
         });

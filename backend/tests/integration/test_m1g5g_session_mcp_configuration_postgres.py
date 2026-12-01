@@ -52,6 +52,44 @@ async def _seed_mcp(db, tenant, server_id, tool_id, requester):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
+    ("server_url", "host"),
+    [
+        # Hostname only: lowercase, and no userinfo, port, path or query (a query string can hold a key).
+        ("https://user:pw@Mcp.Example.com:8443/sse?key=abc", "mcp.example.com"),
+        ("https://mcp.example.test/sse", "mcp.example.test"),
+        ("https://münchen.example/sse", "xn--mnchen-3ya.example"),
+        (None, None),
+        ("", None),
+        ("http://[bad", None),
+        ("not a url", None),
+    ],
+)
+async def test_card_payload_names_only_the_host_the_connection_is_sent_to(
+    owner_sessionmaker, app_user_sessionmaker, server_url, host
+):
+    from app.models.agent import Agent
+    from app.services.session_mcp_configuration import mcp_configuration_snapshot
+
+    tenant, requester, source, _, _ = await _seed_session(owner_sessionmaker)
+    server_id = uuid.uuid4()
+    async with owner_sessionmaker() as db:
+        await _seed_mcp(db, tenant, server_id, uuid.uuid4(), requester)
+        server = await db.get(MCPServer, server_id)
+        server.server_url = server_url
+        await db.commit()
+    async with app_user_sessionmaker() as db:
+        await pin_rls_tenant_context(db, tenant)
+        snapshot = await mcp_configuration_snapshot(
+            db, target=await db.get(Agent, source), server_id=server_id, user=await db.get(User, requester)
+        )
+    assert snapshot["server"] == {"id": str(server_id), "name": "Company documents", "host": host}
+    dumped = json.dumps(snapshot)
+    for private in ("user:pw", "key=abc", "8443", "/sse"):
+        assert private not in dumped
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
     "flow",
     ["normal", "stale", "member", "wrong_requester", "foreign", "closed", "lost_target_access", "lost_target_revision"],
 )
@@ -172,6 +210,8 @@ async def test_original_question_requires_separate_oauth_use_grant_and_readback(
             assert exchanged == []
             return
         assert initial.status_code == 200, initial.text
+        # D9: the card tells the member where the token goes, from the same host the sending rule compares.
+        assert initial.json()["server"]["host"] == "mcp.example.test"
         if flow in {"member", "lost_target_access", "lost_target_revision"}:
             assert initial.json()["can_authorize"] is False
             forbidden = await client.post(

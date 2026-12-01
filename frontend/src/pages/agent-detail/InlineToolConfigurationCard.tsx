@@ -54,7 +54,7 @@ export default function InlineToolConfigurationCard({ agentId, sessionId, questi
   return <section className="card" aria-label={t('agent.configuration.title', 'Configure for this work')}>
     <p>{question}</p>
     {configuration && <p><strong>{assistantNameForDisplay(configuration.target_agent_name, t('assistant.title', 'My Assistant'))}</strong> · {approvalActionFor(configuration.tool.name) ? approvalActionLabel(configuration.tool.name, t) : configuration.tool.display_name}</p>}
-    <p>{t('agent.configuration.private', 'Save account settings here. Credentials are not sent to the conversation.')}</p>
+    <p>{t('agent.configuration.private', { colleague: assistantNameForDisplay(configuration?.target_agent_name ?? '', t('assistant.title', 'My Assistant')) || t('agent.configuration.colleague', 'A colleague') })}</p>
     {loading && <p>{t('common.loading')}</p>}
     {error && <p role="alert">{error}</p>}
     {!loading && !configuration && <button className="btn btn-secondary" onClick={() => setReload((value) => value + 1)}>{t('common.retry', 'Retry')}</button>}

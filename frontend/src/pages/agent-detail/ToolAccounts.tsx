@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { toolsApi, type AgentTool, type ToolAccount } from '../../api/domains/tools';
 import { useAuthStore } from '../../stores';
 import ToolConfigurationForm from './ToolConfigurationForm';
+import { memberHostFromUrl } from './memberToolSummary';
 
 export default function ToolAccounts({ agentId, tool, canManageCompany, onSaveCompany, onConfirm, onBusyChange, initialAccountId, onSelectionChange }: {
   agentId: string; tool: AgentTool; canManageCompany: boolean;
@@ -50,6 +51,7 @@ export default function ToolAccounts({ agentId, tool, canManageCompany, onSaveCo
   const selected = accounts.find((account) => (account.id || 'company') === selectedId);
   const connection = editing && editing !== 'company' ? editing.connection : selected?.connection;
   const owned = !!selected?.owner_user_id && selected.owner_user_id === userId;
+  const host = isApi ? memberHostFromUrl(connection?.base_url) : undefined;
   return <section className="card" aria-label={(isApi ? t('agent.apiAccounts.title') : t('agent.mailboxAccounts.title'))}>
     <h4>{(isApi ? t('agent.apiAccounts.title') : t('agent.mailboxAccounts.title'))}</h4>
     <p>{t('agent.mcpAccounts.profileNotice')}</p>
@@ -64,7 +66,7 @@ export default function ToolAccounts({ agentId, tool, canManageCompany, onSaveCo
         {account.owner_user_id ? `${t('agent.mcpAccounts.personal')} · ${account.name}` : t('agent.mcpAccounts.company')}
       </option>)}
     </select>
-    {isApi && connection && <p>{connection.method} · {connection.base_url}{connection.path}</p>}
+    {host && <p>{t('agent.apiAccounts.sendsTo', { host })}</p>}
     {selected?.owner_user_id && <p>{t(selected.account_use_enabled ? 'agent.mcpAccounts.granted' : 'agent.mcpAccounts.notGranted')}</p>}
     <div className="mcp-configuration-actions">
       <button className="btn btn-secondary" type="button" disabled={busy || !!editing} onClick={() => {

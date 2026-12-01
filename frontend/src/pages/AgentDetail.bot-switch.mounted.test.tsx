@@ -459,7 +459,8 @@ describe('returning to a bot after a bot switch (B5-fix2)', () => {
     mocks.sessionId = 's-a-1';
 
     const view = render(<AgentDetail />);
-    await waitFor(() => expect(mocks.chatProps?.activeSession?.id).toBe('s-a-1'), { timeout: 10000 });
+    // The listed A2A conversation, not the pending-lookup placeholder opened by address before the list arrives.
+    await waitFor(() => expect(mocks.chatProps?.activeSession).toMatchObject({ id: 's-a-1', peer_agent_id: 'agent-b' }), { timeout: 10000 });
 
     mocks.sessionId = undefined;
     switchToBot(view, 'agent-b');

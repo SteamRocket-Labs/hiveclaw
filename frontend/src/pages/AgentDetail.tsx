@@ -34,6 +34,7 @@ import {
     sessionBelongsToAgent,
     shouldPreserveActiveSessionForRequestedId,
     shouldUseWritableSessionSurface,
+    defaultSessionChoice,
     shouldIgnoreObservedActiveRun,
     agentChatMessageRunId,
     isSameSessionRunId,
@@ -1671,10 +1672,9 @@ function AgentDetailInner() {
                 });
                 return;
             }
-            if (data && data.length > 0 && !activeSessionIdRef.current) selectSession(data.find((session: any) => session.read_only !== true) || data[0]);
-            // B5: a confirmed-empty bot opens a fresh conversation (never for managed/local channels).
-            else if (data && !data.length && !operatorSessionBrowserMode && !activeSessionIdRef.current // not over a conversation opened meanwhile (v3 w8)
-                && (agent as any)?.agent_type !== 'local_agent') void createNewSession();
+            const choice = data && !activeSessionIdRef.current ? defaultSessionChoice(data, currentUser?.id, !operatorSessionBrowserMode && (agent as any)?.agent_type !== 'local_agent' && agent?.action_capabilities?.can_use !== false && !agent?.is_expired) : null;
+            if (choice === 'new') void createNewSession(); // B5 + v3 w9: nothing the member can write in opens a fresh one; never over one opened meanwhile (v3 w8)
+            else if (choice) selectSession(choice);
         });
     }, [canLoadAgentScopedData, id, token, activeTab, requestedSessionId, operatorSessionBrowserMode, isOperatorOnly]);
 

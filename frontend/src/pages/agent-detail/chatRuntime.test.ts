@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  defaultSessionChoice,
   CHAT_SOCKET_KEEPALIVE_INTERVAL_MS,
   buildChatSocketKeepaliveMessage,
   buildComposerRuntimePresentation,
@@ -2304,4 +2305,30 @@ it('keeps delegated first-task conversations read-only for every reader', () => 
   expect(shouldUseWritableSessionSurface(session, 'other-member')).toBe(false);
   expect(shouldUseWritableSessionSurface({ ...session, session_kind: 'agent_chat' }, 'owner')).toBe(false);
   expect(shouldUseWritableSessionSurface({ ...session, operator_view: true }, 'owner')).toBe(false);
+});
+
+describe('defaultSessionChoice (v3 w9, run 57 hire-s3)', () => {
+  const me = 'u1';
+  const mine = { id: 's-mine', user_id: me, source_channel: 'web', read_only: false };
+  const delegation = { id: 's-delegation', source_channel: 'agent', session_kind: 'delegation_run', runtime_source: 'delegation' };
+  const someoneElses = { id: 's-other', user_id: 'u2', source_channel: 'web' };
+
+  it('opens the latest conversation the member can write in, passing over a newer delegation', () => {
+    expect(defaultSessionChoice([delegation, mine], me, true)).toBe(mine);
+  });
+
+  it('opens a new conversation when nothing listed can be written in, or nothing is listed', () => {
+    expect(defaultSessionChoice([delegation], me, true)).toBe('new');
+    expect(defaultSessionChoice([delegation, someoneElses], me, true)).toBe('new');
+    expect(defaultSessionChoice([], me, true)).toBe('new');
+  });
+
+  it('keeps the earlier pick where a new conversation must not open', () => {
+    expect(defaultSessionChoice([delegation], me, false)).toBe(delegation);
+    expect(defaultSessionChoice([{ ...someoneElses, read_only: true }, delegation], me, false)).toBe(delegation);
+    expect(defaultSessionChoice([delegation, mine], me, false)).toBe(delegation);
+    expect(defaultSessionChoice([{ ...delegation, read_only: true }, { ...someoneElses, read_only: true }], me, false))
+      .toEqual({ ...delegation, read_only: true });
+    expect(defaultSessionChoice([], me, false)).toBeNull();
+  });
 });

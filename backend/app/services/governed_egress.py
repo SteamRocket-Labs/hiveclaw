@@ -254,6 +254,22 @@ def _normalize_http_url(
     return canonical_url, scheme, canonical_hostname, port, literal
 
 
+def destination_host(url: str | None) -> str | None:
+    """Canonical hostname the sender's URL normalizer yields for ``url``, or None when the normalizer refuses it.
+
+    Display only. It does not apply the later address checks (private, loopback, metadata ranges, network grants), so a
+    shown host can still be refused at send time; a None host always means the sender refuses the URL.
+    Only an absolute http(s) URL names a host: the normalizer would add ``https://`` to ``example.com/v1``, but the
+    custom API connector refuses a scheme-less address before sending (``custom_api_connectors._validate_base_url``).
+    """
+    try:
+        if urlsplit(str(url or "")).scheme not in {"http", "https"}:
+            return None
+        return _normalize_http_url(str(url or ""))[2]
+    except (GovernedEgressError, ValueError, UnicodeError):
+        return None
+
+
 async def resolve_public_addresses(hostname: str, port: int) -> tuple[str, ...]:
     """Resolve all A/AAAA answers without applying semantic policy."""
 

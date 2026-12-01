@@ -1,11 +1,15 @@
 import { createContext, useContext } from 'react';
 
-/** One colleague's conversation that is running or waiting for the member (from the sidebar read). */
+/**
+ * One colleague's conversation that is running or waiting for the member (from the sidebar read), or one task the open conversation
+ * handed to a colleague and that is still in hand (`taskId` set, no `sessionId`: the colleague's own session is not the member's).
+ */
 export interface InflightItem {
   agentId: string;
   agentName: string;
   isAssistant: boolean;
   sessionId: string;
+  taskId?: string;
   state: 'running' | 'waiting';
   preview: string | null;
   lastMessageAt: string | null;

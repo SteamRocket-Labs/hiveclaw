@@ -89,7 +89,8 @@ export interface SessionToolConfiguration {
 
 export interface ToolAccount {
   connection_revision?: string;
-  connection?: { base_url: string; method: string; path: string };
+  /** `host` is the hostname the sender connects to (null when it refuses the base URL); the card shows only this. */
+  connection?: { base_url: string; method: string; path: string; host?: string | null };
   id: string | null;
   owner_user_id: string | null;
   name: string;
@@ -118,7 +119,8 @@ export interface SessionMcpConfiguration {
   replayed?: boolean;
   target_agent_id: string;
   target_agent_name: string;
-  server: { id: string; name: string };
+  /** `host` is the hostname the connection is sent to (no port, path or query); null when the address has none. */
+  server: { id: string; name: string; host?: string | null };
   revision: string;
   authorization: 'configured' | 'pending' | 'unknown' | 'required';
   usage: { enabled: boolean; default_tool_mode: string; always_load: boolean };

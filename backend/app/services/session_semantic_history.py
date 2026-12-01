@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.audit import ChatMessage
 from app.models.chat_transcript_event import ChatTranscriptEvent
 from app.models.chat_session import ChatSession
-from app.models.session_v2 import SessionModelResult, SessionToolInvocation, SessionTurnInput
+from app.models.session_v2 import SessionInputAdmission, SessionModelResult, SessionToolInvocation, SessionTurnInput
 from app.services.session_user_checkpoint import (
     event_lifecycle,
     event_role,
@@ -315,7 +315,36 @@ async def _excluded_input_ids(
     session_id: uuid.UUID,
     run_id: uuid.UUID | None,
 ) -> tuple[set[uuid.UUID], set[uuid.UUID]]:
-    exclusions = [and_(SessionTurnInput.intent == "queue_next_turn", SessionTurnInput.status != "applied")]
+    # Not prior context: unapplied successor inputs (queued work), a start_turn
+    # input still waiting to start its own turn (``accepted`` until its run
+    # starts; it may wait behind an active run, which must not read it early),
+    # rejected inputs, and inputs the member cancelled.  None of these was
+    # delivered, but its ``accepted`` checkpoint stays in the transcript, so
+    # without this a later turn would read and act on text the member was told
+    # was not sent or had withdrawn (run 59).  A cancel is refused once the input
+    # is bound to a round, so a member-cancelled input was never prior context.
+    #
+    # A hook-prevented prompt is ``cancelled`` too but stays prior context: the
+    # contract keeps the prompt in context for the next legal Round (its
+    # admission stores ``carry_forward=next_admitted_turn``), and the carry-forward
+    # carries only the hook's additional contexts, so the raw text is read from
+    # this checkpoint.  The admission's carry_forward tells the two cancels apart.
+    # Everything excluded is reported under ``excluded_queued_input_ids``.
+    prevented_prompt = (
+        select(SessionInputAdmission.id)
+        .where(
+            SessionInputAdmission.input_id == SessionTurnInput.id,
+            SessionInputAdmission.carry_forward == "next_admitted_turn",
+        )
+        .correlate(SessionTurnInput)
+        .exists()
+    )
+    exclusions = [
+        and_(SessionTurnInput.intent == "queue_next_turn", SessionTurnInput.status != "applied"),
+        and_(SessionTurnInput.intent == "start_turn", SessionTurnInput.status == "accepted"),
+        SessionTurnInput.status == "rejected",
+        and_(SessionTurnInput.status == "cancelled", ~prevented_prompt),
+    ]
     if run_id is not None:
         exclusions.append(SessionTurnInput.target_run_id == run_id)
     rows = (

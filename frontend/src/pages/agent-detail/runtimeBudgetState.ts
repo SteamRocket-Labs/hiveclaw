@@ -59,5 +59,7 @@ export function submittedSessionInputIssue(value: unknown): 'refused' | 'queued'
     || dispatch?.kind === 'rejected' || dispatch?.kind === 'refused') return 'refused';
   if (submittedSessionRunState(value) || !dispatch) return null;
   return dispatch.kind === 'successor'
-    || (dispatch.kind === 'deferred' && dispatch.code === 'terminal_boundary_ack_pending') ? 'queued' : null;
+    || (dispatch.kind === 'deferred'
+      && (dispatch.code === 'terminal_boundary_ack_pending' || dispatch.code === 'active_turn_busy_after_admission'))
+    ? 'queued' : null;
 }

@@ -18,7 +18,7 @@ from tempfile import TemporaryDirectory
 from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import or_, select
+from sqlalchemy import case, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -1152,21 +1152,25 @@ def build_workspace_manifest_upsert(
         "deleted_at": None,
         "updated_at": datetime.now(timezone.utc),
     }
+    insert = pg_insert(WorkspaceResourceManifest).values(**values)
+    authority_columns = ("owner_user_id", "root_session_id", "authority_state")
     if allow_owner_rebind:
+        update_values.update({column: values[column] for column in authority_columns})
+    else:
+        # A deleted row only reserves its path. A writer that reaches this upsert without an owner check (chat and
+        # channel uploads, artifact delivery) and lands on that path makes a new file, so the new file is the
+        # writer's, not the deleted file's former owner's. Writers that authorized against the deleted row already
+        # pass its owner, so for them this changes nothing. SET expressions read the pre-update row.
+        revived = WorkspaceResourceManifest.deleted_at.is_not(None)
         update_values.update(
             {
-                "owner_user_id": owner_user_id,
-                "root_session_id": root_session_id,
-                "authority_state": state,
+                column: case((revived, insert.excluded[column]), else_=getattr(WorkspaceResourceManifest, column))
+                for column in authority_columns
             }
         )
-    return (
-        pg_insert(WorkspaceResourceManifest)
-        .values(**values)
-        .on_conflict_do_update(
-            index_elements=[WorkspaceResourceManifest.agent_id, WorkspaceResourceManifest.path],
-            set_=update_values,
-        )
+    return insert.on_conflict_do_update(
+        index_elements=[WorkspaceResourceManifest.agent_id, WorkspaceResourceManifest.path],
+        set_=update_values,
     )
 
 

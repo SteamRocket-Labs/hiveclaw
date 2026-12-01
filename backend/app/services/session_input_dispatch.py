@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any
 
 from fastapi import HTTPException
 from sqlalchemy import String, case, cast, func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.agent import Agent
@@ -89,6 +90,14 @@ def _json_receipt(value: Any) -> Any:
 _TOOL_EFFECT_RECONCILIATION_CODE = "tool_effect_reconciliation_required"
 _TOOL_EFFECT_DISPATCH_RECOVERY_OWNER = "platform_admin:tool_effect_reconciliation"
 _TERMINAL_BOUNDARY_ACK_PENDING_CODE = "terminal_boundary_ack_pending"
+_ACTIVE_TURN_BUSY_CODE = "active_turn_busy_after_admission"
+# start_web_chat_run refuses with 409 when another run owns the session.
+_ACTIVE_TURN_CONFLICT_DETAILS = frozenset(
+    {
+        "A web chat run is already active for this branch",
+        "A web chat run became active before this turn was staged",
+    }
+)
 _EXECUTION_DENIED_CODE = "agent_execute_denied"
 _DISPATCH_EXECUTION_EXEMPT_SOURCES = frozenset(
     {
@@ -636,6 +645,20 @@ async def _dispatch_one(
         )
         if terminal_boundary_hold is not None:
             return terminal_boundary_hold, terminal_boundary_hold.get("kind") == "deferred"
+        # A run became active after intent resolution saw none (the member
+        # sent while the assistant was busy; run 59).  The input is valid and
+        # admitted: wait for that run and start this input's own turn on a
+        # later sweep, as the FIFO successor lane does.  The run id is derived
+        # from the input id, so the start stays exactly-once.  Built before the
+        # start: a rollback inside it expires ``row`` and ``session``.
+        active_turn_busy = {
+            "kind": "deferred",
+            "status": "waiting_for_active_turn",
+            "code": _ACTIVE_TURN_BUSY_CODE,
+            "retryable": True,
+            "input_id": str(row.id),
+            "session_id": str(session.id),
+        }
         try:
             return (
                 await _start_input_runtime(
@@ -650,6 +673,16 @@ async def _dispatch_one(
                 ),
                 False,
             )
+        except IntegrityError as exc:
+            from app.services.web_chat_runtime import _is_active_web_chat_unique_violation
+
+            # The same race lost at the active-turn unique index: the insert is
+            # flushed by an earlier query's autoflush, so it surfaces here as the
+            # raw violation rather than as the 409 below.
+            if not _is_active_web_chat_unique_violation(exc):
+                raise
+            await db.rollback()
+            return active_turn_busy, True
         except HTTPException as exc:
             tool_effect_detail = _tool_effect_reconciliation_detail(exc)
             if tool_effect_detail is not None:
@@ -664,18 +697,9 @@ async def _dispatch_one(
                     ),
                     False,
                 )
-            if exc.status_code != 409 or exc.detail != "A web chat run is already active for this branch":
+            if exc.status_code != 409 or exc.detail not in _ACTIVE_TURN_CONFLICT_DETAILS:
                 raise
-            from app.services.session_human_input import reject_admitted_human_input
-
-            rejected = await reject_admitted_human_input(
-                db,
-                authority=authority,
-                input_id=row.id,
-                reason_code="active_turn_conflict_after_admission",
-            )
-            await db.commit()
-            return (_json_receipt({"kind": "rejected", **asdict(rejected)}), False)
+            return active_turn_busy, True
     if row.intent in {"steer_current_turn", "queue_next_turn", "answer_request"}:
         from app.services.session_human_input import queue_admitted_human_input
 

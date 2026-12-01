@@ -37,6 +37,18 @@ def _canonical_json_bytes(payload: Mapping[str, Any]) -> bytes:
     ).encode("utf-8")
 
 
+def published_result_summary(task: Any) -> str:
+    """The summary a completed task's result object carries.
+
+    The notification outbox publishes ``result_summary`` stripped (or the
+    fixed status sentence when it is empty); every reader that checks a result
+    object against its task must compare against this one form, not the raw
+    column.
+    """
+
+    return str(task.result_summary or f"{task.task_type} finished with status {task.status}.").strip()
+
+
 def encode_runtime_result_payload(
     *,
     summary: str,

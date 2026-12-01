@@ -20,7 +20,7 @@ import { isActiveCompany } from '../../api/domains/admin';
 import { Avatar } from '../../components/ui';
 import { isManagedEmployeeAgent } from '../../roles';
 import { pairedComputerShortName } from '../../utils/agentNameForDisplay';
-import { assistantBindingQuery, assistantNameForDisplay, sidebarAgentLink, sortSidebarAgents, wearsAssistantFace } from '../assistant/assistantScope';
+import { assistantBindingQuery, assistantNameForDisplay, assistantNameForViewer, sidebarAgentLink, sortSidebarAgents, wearsAssistantFace } from '../assistant/assistantScope';
 import { buildNewSessionDraftNavigation } from '../agent-detail/newSessionNavigation';
 import { useSidebarConversations } from './useSidebarConversations';
 import './AppSidebar.css';
@@ -375,7 +375,7 @@ export default function AppSidebar({
             ? pairedComputerShortName(agent.name)
             : isAssistant
               ? assistantNameForDisplay(agent.name, t('assistant.title')) || t('assistant.title')
-              : assistantNameForDisplay(agent.name, t('assistant.title', 'My Assistant'));
+              : assistantNameForViewer({ name: agent.name, agentId: String(agent.id), assistantAgentId, t });
           const isAgentRowActive = String(activeAgentId || '') === String(agent.id);
           // B5: opening a bot opens its conversation (#chat is the workbench),
           // or a fresh one when it has none. Operator-only bots keep their

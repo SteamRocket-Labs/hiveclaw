@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 import io
 import os
@@ -1248,7 +1249,9 @@ async def _read_document(
         )
         input_read = authority_scope.input_read(rel_path) if hasattr(authority_scope, "input_read") else None
 
-        result = DocumentConversionService().convert(
+        # Conversion is CPU and file work; keep it off the loop shared by every conversation.
+        result = await asyncio.to_thread(
+            DocumentConversionService().convert,
             DocumentConversionRequest(
                 source_path=file_path,
                 workspace_root=workspace_root,

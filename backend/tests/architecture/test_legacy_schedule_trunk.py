@@ -7,14 +7,11 @@ BACKEND_ROOT = Path(__file__).resolve().parents[2]
 APP_ROOT = BACKEND_ROOT / "app"
 
 
-def test_schedule_api_is_trigger_compat_facade_not_second_runtime() -> None:
-    source = (APP_ROOT / "api/schedules.py").read_text(encoding="utf-8")
-
-    assert "from app.models.trigger import AgentTrigger" in source
-    assert "from app.models.schedule import AgentSchedule" not in source
-    assert "from app.services.scheduler" not in source
-    assert "_execute_schedule" not in source
-    assert "asyncio.create_task" not in source
+def test_legacy_schedule_api_facade_is_removed() -> None:
+    # P3 item 7: the /agents/{agent_id}/schedules facade had no caller (the scheduled
+    # work page uses the triggers API), so the file is deleted rather than kept as a
+    # trigger compatibility layer. There is exactly one schedule runtime: AgentTrigger.
+    assert not (APP_ROOT / "api/schedules.py").exists()
 
 
 def test_legacy_scheduler_runtime_is_removed() -> None:

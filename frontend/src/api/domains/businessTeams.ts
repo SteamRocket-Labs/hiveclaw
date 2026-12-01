@@ -1,4 +1,4 @@
-import { del, get, patch, post } from '../core/request';
+import { get } from '../core/request';
 
 export interface BusinessTeamCaller {
   id: string;
@@ -70,36 +70,7 @@ export interface BusinessTeamList {
   teams: BusinessTeamSummary[];
 }
 
-export interface BusinessTeamPerson {
-  id: string;
-  display_name: string;
-  email: string | null;
-  department_name: string | null;
-}
-
-export interface BusinessTeamPeople {
-  tenant_id: string;
-  people: BusinessTeamPerson[];
-}
-
 export const businessTeamsApi = {
   list: () => get<BusinessTeamList>('/business-teams'),
-  create: (body: { name: string; department_id?: string | null }) =>
-    post<BusinessTeamDetail>('/business-teams', body),
-  install: (body: { name: string; first_lead_user_id: string }) =>
-    post<BusinessTeamDetail>('/enterprise/business-teams', body),
   read: (teamId: string) => get<BusinessTeamDetail>(`/business-teams/${teamId}`),
-  update: (teamId: string, body: { name?: string; status?: string }) =>
-    patch<BusinessTeamDetail>(`/business-teams/${teamId}`, body),
-  memberCandidates: (teamId: string) =>
-    get<BusinessTeamPeople>(`/business-teams/${teamId}/member-candidates`),
-  leadCandidates: () => get<BusinessTeamPeople>('/enterprise/business-teams/lead-candidates'),
-  addMember: (teamId: string, body: { user_id?: string; org_member_id?: string; role?: string }) =>
-    post<BusinessTeamDetail>(`/business-teams/${teamId}/members`, body),
-  updateMember: (teamId: string, membershipId: string, body: { role?: string; status?: string }) =>
-    patch<BusinessTeamDetail>(`/business-teams/${teamId}/members/${membershipId}`, body),
-  shareAgent: (teamId: string, agentId: string) =>
-    post<BusinessTeamDetail>(`/business-teams/${teamId}/agents`, { agent_id: agentId }),
-  unshareAgent: (teamId: string, agentId: string) =>
-    del<BusinessTeamDetail>(`/business-teams/${teamId}/agents/${agentId}`),
 };

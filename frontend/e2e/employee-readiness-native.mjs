@@ -1,4 +1,4 @@
-/** Actual team/owner entry, native worker receipt, safe retry and cancellation. */
+/** Actual owner entry, native worker receipt, safe retry and cancellation. */
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
@@ -28,12 +28,10 @@ async function handoff(event, expected) {
   assert.equal(JSON.parse((await messages.next()).value).event, expected);
 }
 try {
-  await openAs(fixture.leadToken, '/team');
-  await page.getByRole('button', { name: /Delivery/ }).click();
-  await expect(page.getByRole('heading', { name: 'Employees assigned to this team' })).toBeVisible();
+  await openAs(fixture.ownerToken, `/agents/${fixture.agentId}#settings`);
   await page.getByRole('button', { name: 'Employee readiness', exact: true }).click();
   const section = page.getByRole('region', { name: 'Employee readiness' });
-  const url = `${fixture.origin}/api/business-teams/${fixture.teamId}/agents/${fixture.agentId}/readiness-checks`;
+  const url = `${fixture.origin}/api/agents/${fixture.agentId}/readiness-checks`;
   page.on('request', request => { if (request.url() === url && request.method() === 'POST') commands.push(request.postDataJSON()); });
   await page.route(url, route => route.abort('failed'), { times: 1 });
   await section.getByRole('button', { name: 'Run a new check', exact: true }).click();
@@ -47,26 +45,22 @@ try {
   await expect(section.getByText('Verified', { exact: true })).toHaveCount(0);
   await expect(section.getByRole('button', { name: 'Run a new check', exact: true })).toBeDisabled();
   await page.screenshot({ path: `${fixture.outputDir}/readiness-queued.png`, fullPage: true });
-  await handoff('team_check_queued', 'worker_started');
+  await handoff('check_queued', 'worker_started');
   await expect(section.getByText('Checks recorded. Review each result.')).toBeVisible({ timeout: 30000 });
   await expect(section.getByText(/^Verified(?: · Approved model)?$/)).toHaveCount(4);
   await expect(section.getByText('Not verified by this check', { exact: true })).toHaveCount(2);
   await expect(section.getByText('Verified · Approved model', { exact: true })).toBeVisible();
   assert.ok(!(await page.locator('body').innerText()).includes('SYNTHETIC_PRIVATE_KEY_CANARY'));
   await page.screenshot({ path: `${fixture.outputDir}/readiness-checked.png`, fullPage: true });
-  await context.close();
-  await handoff('team_check_recorded', 'owner_ready');
-  await openAs(fixture.ownerToken, `/agents/${fixture.agentId}#settings`);
-  await page.getByRole('button', { name: 'Employee readiness', exact: true }).click();
-  const ownerSection = page.getByRole('region', { name: 'Employee readiness' });
-  await ownerSection.getByRole('button', { name: 'Run a new check', exact: true }).click();
-  await expect(ownerSection.getByText('Waiting for a worker; an administrator may need to check worker capacity.')).toBeVisible();
-  await ownerSection.getByRole('button', { name: 'Cancel my check', exact: true }).click();
-  await expect(ownerSection.getByText('Check cancelled.').first()).toBeVisible();
-  await expect(ownerSection.getByRole('button', { name: 'Run a new check', exact: true })).toBeEnabled();
+  await handoff('check_recorded', 'worker_stopped');
+  await section.getByRole('button', { name: 'Run a new check', exact: true }).click();
+  await expect(section.getByText('Waiting for a worker; an administrator may need to check worker capacity.')).toBeVisible();
+  await section.getByRole('button', { name: 'Cancel my check', exact: true }).click();
+  await expect(section.getByText('Check cancelled.').first()).toBeVisible();
+  await expect(section.getByRole('button', { name: 'Run a new check', exact: true })).toBeEnabled();
   await page.screenshot({ path: `${fixture.outputDir}/readiness-owner-cancelled.png`, fullPage: true });
   assert.deepEqual(errors, []);
-  await writeFile(`${fixture.outputDir}/browser-receipt.json`, JSON.stringify({ commands, errors, teamRecorded: true, ownerCancelled: true }, null, 2));
+  await writeFile(`${fixture.outputDir}/browser-receipt.json`, JSON.stringify({ commands, errors, workerRecorded: true, ownerCancelled: true }, null, 2));
 } catch (error) {
   await page.screenshot({ path: `${fixture.outputDir}/browser-error.png`, fullPage: true }).catch(() => {});
   throw error;

@@ -43,6 +43,7 @@ from app.services.runtime_result_store import (
     build_runtime_result_integration_pages,
     decode_runtime_result_payload,
     encode_runtime_result_payload,
+    published_result_summary,
     runtime_result_object_id,
     runtime_result_ref,
 )
@@ -516,7 +517,7 @@ async def produce_terminal_task_completion_notification(
             child_agent_name=task.child_agent_name,
             terminal_status=str(task.status),
             task_type=task.task_type,
-            summary=str(task.result_summary or f"{task.task_type} finished with status {task.status}."),
+            summary=published_result_summary(task),
             delivery_mode=("session_projection" if task.task_type == "trigger" else "parent_continuation"),
             artifacts=list(metadata.get("artifacts") or []),
             metadata={

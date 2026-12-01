@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
@@ -164,7 +164,26 @@ def _latest_attempt_for_trigger(trigger: Any, attempts: list[Any]) -> Any | None
     )[0]
 
 
-def build_runtime_task_view(task: Any, *, include_diagnostics: bool = False) -> dict[str, Any]:
+# The bar above the composer names each delegated task by the first line of the instruction its assistant wrote.
+DELEGATION_LABEL_MAX_CHARS = 60
+
+
+def _delegation_label(prompt: Any) -> str | None:
+    """First non-empty line of the delegated instruction, whitespace collapsed and cut to a short label."""
+    for line in str(prompt or "").splitlines():
+        text = " ".join(line.split())
+        if text:
+            return text if len(text) <= DELEGATION_LABEL_MAX_CHARS else text[: DELEGATION_LABEL_MAX_CHARS - 1].rstrip() + "…"
+    return None
+
+
+def build_runtime_task_view(
+    task: Any,
+    *,
+    include_diagnostics: bool = False,
+    include_delegation: bool = False,
+    include_label: bool = False,
+) -> dict[str, Any]:
     metadata = _attempt_metadata(task)
     skip_reason = metadata.get("skip_reason")
     reconciliation_reason = metadata.get("reconciliation_reason") or metadata.get("restart_resume_blocker")
@@ -185,6 +204,12 @@ def build_runtime_task_view(task: Any, *, include_diagnostics: bool = False) -> 
         "completed_at": _dt(getattr(task, "completed_at", None)),
         "artifact": artifact if isinstance(artifact, dict) else None,
     }
+    if include_delegation:
+        child_agent_id = getattr(task, "child_agent_id", None)
+        view["child_agent_id"] = str(child_agent_id) if child_agent_id else None
+        view["child_agent_name"] = getattr(task, "child_agent_name", None)
+        # The instruction is shown only to the member whose conversation wrote it; the caller decides (include_label).
+        view["label"] = _delegation_label(getattr(task, "prompt", None)) if include_label else None
     if include_diagnostics:
         view["diagnostics"] = {
             "runtime_task_id": str(getattr(task, "id", "")),
@@ -375,6 +400,7 @@ async def _query_agent_runtime_tasks(
     status: str | None = None,
     limit: int = 100,
     root_user_id: uuid.UUID | None = None,
+    root_session_id: str | None = None,
 ) -> list[RuntimeTask]:
     cutoff = datetime.now(timezone.utc) - timedelta(hours=lookback_hours)
     stmt = (
@@ -388,9 +414,15 @@ async def _query_agent_runtime_tasks(
     else:
         stmt = stmt.where(RuntimeTask.task_type.in_(("trigger", "heartbeat", "delegation")))
     if status:
-        stmt = stmt.where(RuntimeTask.status == status)
+        # One status, or a comma list ("pending,running") for the work still in hand.
+        stmt = stmt.where(RuntimeTask.status.in_([item.strip() for item in status.split(",") if item.strip()]))
     if root_user_id is not None:
         stmt = stmt.where(RuntimeTask.root_user_id == root_user_id)
+    if root_session_id is not None:
+        # Narrow in SQL so the limit counts this conversation's tasks, not newer ones of other conversations that the
+        # authority check below would drop. An empty column stays for that check: it falls back to task metadata.
+        stmt = stmt.where(or_(RuntimeTask.root_session_id == root_session_id, RuntimeTask.root_session_id.is_(None),
+            RuntimeTask.root_session_id == ""))
     result = await db.execute(stmt)
     return list(result.scalars().all())
 
@@ -510,6 +542,7 @@ async def list_agent_runtime_task_views(
         limit=max(limit, 1),
         lookback_hours=720,
         root_user_id=None if allow_operator_override else principal.requester_user_id,
+        root_session_id=None if allow_operator_override else principal.root_session_id,
     )
     filtered: list[Any] = []
     for task in tasks:
@@ -540,7 +573,16 @@ async def list_agent_runtime_task_views(
         filtered.append(task)
         if len(filtered) >= limit:
             break
-    return [build_runtime_task_view(task, include_diagnostics=include_diagnostics) for task in filtered]
+    requester = principal.requester_user_id
+    return [
+        build_runtime_task_view(
+            task,
+            include_diagnostics=include_diagnostics,
+            include_delegation=task.task_type == "delegation",
+            include_label=task.task_type == "delegation" and requester is not None and task.root_user_id == requester,
+        )
+        for task in filtered
+    ]
 
 
 def build_artifact_view(payload: dict[str, Any], *, include_diagnostics: bool = False) -> dict[str, Any]:

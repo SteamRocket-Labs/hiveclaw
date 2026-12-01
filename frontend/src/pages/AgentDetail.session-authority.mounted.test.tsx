@@ -1846,11 +1846,17 @@ it.each(['rejected', 'cancelled', 'needs_reconciliation'])('keeps text and offer
 
 // Round 2 F2 replaces the round-1 expectation: terminal-boundary holds and
 // successors are accepted queues; mailbox authority belongs to the backend.
-it.each(['deferred', 'successor'])('shows an accepted %s message as queued until its own run arrives', async kind => {
+// D8b adds the active-turn deferral: a message sent while the assistant is busy
+// waits as queued (never 未发送) and its own run still arrives by live event.
+it.each([
+  ['deferred', 'terminal_boundary_ack_pending'],
+  ['deferred', 'active_turn_busy_after_admission'],
+  ['successor', undefined],
+])('shows an accepted %s message (%s) as queued until its own run arrives', async (kind, code) => {
   mocks.realChat = true;
   mocks.startSessionRun.mockImplementation(async () => ({ schema: 'hive.human_input_receipt', schema_version: 2,
     intent: kind === 'successor' ? 'queue_next_turn' : 'start_turn', status: 'accepted', admission_state: 'admitted',
-    run: null, dispatch: { kind, code: kind === 'deferred' ? 'terminal_boundary_ack_pending' : undefined } }));
+    run: null, dispatch: { kind, code } }));
   await composeOrdinaryMessage('What were the three tasks before compaction?');
   await act(async () => { expect(await mocks.chatProps.onSendChatMsg()).toBe(true); });
   expect(mocks.chatProps.chatInput).toBe('');

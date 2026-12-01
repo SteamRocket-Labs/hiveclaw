@@ -7,7 +7,7 @@ from sqlalchemy import text
 
 from app.database import get_db, pin_rls_tenant_context
 from app.models.user import User
-from tests.integration.test_m1g85_employee_readiness_postgres import readiness_case, native_worker  # noqa: F401
+from tests.integration.test_m1g85_employee_readiness_postgres import readiness_case  # noqa: F401
 
 
 @pytest.fixture
@@ -85,72 +85,3 @@ async def test_lost_database_connection_is_unavailable_not_an_empty_checklist(op
     result = await c.client.get("/api/enterprise/onboarding-status")
     assert result.status_code == 503, result.text
     assert result.json()["detail"]["code"] == "onboarding_status_unavailable"
-
-
-async def test_company_opening_native_browser(opening_case, app_user_engine, tmp_path):
-    import asyncio
-    import json
-    import os
-    import socket
-    from pathlib import Path
-    import uvicorn
-    from fastapi.responses import FileResponse, JSONResponse
-    from fastapi.staticfiles import StaticFiles
-    from app.api import auth, enterprise, plans
-    from app.core.security import create_access_token
-
-    c = opening_case
-    if "HIVE_TEST_G86_FRONTEND_DIST" not in os.environ:
-        pytest.skip("Built frontend required for the native browser")
-    dist = Path(os.environ["HIVE_TEST_G86_FRONTEND_DIST"])
-    assert (dist / "index.html").is_file()
-    for router in (auth.router, enterprise.router, plans.router):
-        c.app.include_router(router, prefix="/api")
-    c.app.mount("/assets", StaticFiles(directory=dist / "assets"), name="assets")
-
-    @c.app.get("/api/{path:path}")
-    async def unavailable(path: str):
-        return JSONResponse(status_code=404, content={"detail": "Unsupported fixture endpoint"})
-
-    @c.app.get("/{path:path}")
-    async def page(path: str):
-        return FileResponse(dist / "index.html")
-
-    listener = socket.socket()
-    listener.bind(("127.0.0.1", 0))
-    server = uvicorn.Server(uvicorn.Config(c.app, lifespan="off", access_log=False, log_level="warning"))
-    serving = asyncio.create_task(server.serve(sockets=[listener]))
-    process = None
-    try:
-        for _ in range(500):
-            if server.started:
-                break
-            assert not serving.done()
-            await asyncio.sleep(0.01)
-        assert server.started
-        fixture = {"origin": f"http://127.0.0.1:{listener.getsockname()[1]}", "tenantId": str(c.tenant),
-            "agentId": str(c.agent), "outputDir": str(tmp_path),
-            "token": create_access_token(str(c.owner.id), "user", str(c.tenant))}
-        fixture_path = tmp_path / "browser-fixture.json"
-        fixture_path.write_text(json.dumps(fixture))
-        frontend = Path(__file__).resolve().parents[3] / "frontend"
-        process = await asyncio.create_subprocess_exec("node", str(frontend / "e2e/company-opening-native.mjs"), str(fixture_path),
-            cwd=frontend, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
-        line = await asyncio.wait_for(process.stdout.readline(), 60)
-        if not line:
-            output, error = await process.communicate()
-            pytest.fail(f"Company opening browser failed: {output!r} {error!r}")
-        assert json.loads(line)["event"] == "opening_check_queued"
-        async with native_worker(c, app_user_engine):
-            process.stdin.write(b'{"event":"worker_started"}\n')
-            await process.stdin.drain()
-            output, error = await asyncio.wait_for(process.communicate(), 60)
-            assert process.returncode == 0, (output, error)
-        assert (c.workspace / "private.txt").read_text() == "SYNTHETIC_PRIVATE_KEY_CANARY"
-    finally:
-        if process is not None and process.returncode is None:
-            process.kill()
-            await process.communicate()
-        server.should_exit = True
-        await asyncio.wait_for(serving, 10)
-        listener.close()

@@ -11,6 +11,7 @@ from sqlalchemy import select
 from app.models.mcp_server import AgentMCPServerAssignment, AgentMCPToolOverride, MCPServer, MCPServerTool
 from app.models.tool import AgentTool, Tool
 from app.services import mcp_oauth
+from app.services.governed_egress import destination_host
 from app.services.mcp_metadata_trust import current_mcp_fingerprint, is_mcp_metadata_runtime_approved
 
 
@@ -113,7 +114,7 @@ async def mcp_configuration_snapshot(db, *, target, server_id, user=None, accoun
         ).encode()
     ).hexdigest()
     return {
-        "server": {"id": str(server.id), "name": server.name},
+        "server": {"id": str(server.id), "name": server.name, "host": destination_host(server.server_url)},
         "revision": revision,
         "authorization": authorization,
         "usage": usage,

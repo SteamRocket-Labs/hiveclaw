@@ -34,14 +34,14 @@ export function WorkspaceGuard({ children }: { children: React.ReactNode }) {
     const user = useAuthStore((s) => s.user);
     if (!user) return <Navigate to="/login" replace />;
     const allowed = ['org_admin', 'platform_admin'];
-    if (!allowed.includes(user.role)) return <Navigate to="/dashboard" replace />;
+    if (!allowed.includes(user.role)) return <Navigate to="/" replace />;
     return <>{children}</>;
 }
 
 export function ScopedAdminGuard({ children }: { children: React.ReactNode }) {
     const user = useAuthStore((s) => s.user);
     if (!user) return <Navigate to="/login" replace />;
-    if (!isAdministratorRole(user.role)) return <Navigate to="/enterprise/dashboard" replace />;
+    if (!isAdministratorRole(user.role)) return <Navigate to="/" replace />;
     return <>{children}</>;
 }
 
@@ -54,6 +54,6 @@ export function CompanyBusinessGuard({ children }: { children: React.ReactNode }
 export function AdminGuard({ children }: { children: React.ReactNode }) {
     const user = useAuthStore((s) => s.user);
     if (!user) return <Navigate to="/login" replace />;
-    if (user.role !== 'platform_admin') return <Navigate to="/dashboard" replace />;
+    if (user.role !== 'platform_admin') return <Navigate to="/" replace />;
     return <>{children}</>;
 }

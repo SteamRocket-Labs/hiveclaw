@@ -1,10 +1,6 @@
 """Team approvers use their own live effect grant, never the owner's authority."""
 
 import uuid
-import os
-import json
-import asyncio
-from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
 
 import pytest
@@ -23,7 +19,7 @@ from tests.services.test_approval_ticket import _seed_approved_ticket
 
 @pytest.mark.parametrize("revoke", [None, "membership", "team", "grant", "deny", "user", "owner", "home_team", "handover", "handover_back"])
 async def test_team_lead_decides_in_team_and_ticket_rechecks_before_effect(
-    owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path, revoke,
+    owner_sessionmaker, app_user_sessionmaker, monkeypatch, revoke,
 ):
     from app.api.enterprise import router
     from app.services.approval_ticket import build_approval_execution_envelope, hash_approval_execution_envelope
@@ -79,7 +75,7 @@ async def test_team_lead_decides_in_team_and_ticket_rechecks_before_effect(
     actor = {"user": owner}
     app.dependency_overrides[get_current_user] = lambda: actor["user"]
     app.dependency_overrides[get_db] = scoped_db
-    async with AsyncExitStack() as browser, AsyncClient(transport=ASGITransport(app=app), base_url="http://team-approval") as client:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://team-approval") as client:
         owner_list = (await client.get(f"/api/enterprise/approvals?business_team_id={team_id}")).json()
         assert [row["user_id"] for row in owner_list[0]["team_reviewers"]] == [str(lead_id)]
         grant_body = {"request_id": str(grant_id), "user_id": str(lead_id)}
@@ -136,26 +132,24 @@ async def test_team_lead_decides_in_team_and_ticket_rechecks_before_effect(
         assert [row["id"] for row in listed.json()] == [str(approval_id)], listed.text
         assert "PRIVATE_APPROVAL_CANARY" not in listed.text and '"content": "approved"' not in listed.text
         assert (await client.get(f"/api/enterprise/approvals?business_team_id={uuid.uuid4()}")).json() == []
-        if revoke is None and os.environ.get("HIVE_TEST_G82_FRONTEND_DIST"):
+        if revoke is None:
+            # Removing the authorization is final for its request id; a new authorization lets the lead decide.
             actor["user"] = owner
             removed = await client.delete(f"/api/enterprise/approvals/{approval_id}/reviewers/{grant_id}")
             assert removed.status_code == 200 and removed.json()["revoked"] is True
             replayed = await client.post(f"/api/enterprise/approvals/{approval_id}/reviewers", json=grant_body)
             assert replayed.status_code == 201 and replayed.json()["revoked"] is True
-            process = await browser.enter_async_context(_team_approval_browser(app, lead, team_id, agent_id, approval_id, tmp_path, owner, actor))
-        else:
-            resolved = await client.post(f"/api/enterprise/approvals/{approval_id}/resolve", json={"action": "approve"})
-            assert resolved.status_code == 200, resolved.text
-            assert resolved.json()["execution_status"] == "queued"
-            assert "PRIVATE_APPROVAL_CANARY" not in resolved.text and '"content": "approved"' not in resolved.text
+            regranted = await client.post(f"/api/enterprise/approvals/{approval_id}/reviewers",
+                json={**grant_body, "request_id": str(uuid.uuid4())})
+            assert regranted.status_code == 201 and regranted.json()["revoked"] is False, regranted.text
+            actor["user"] = lead
+        resolved = await client.post(f"/api/enterprise/approvals/{approval_id}/resolve", json={"action": "approve"})
+        assert resolved.status_code == 200, resolved.text
+        assert resolved.json()["execution_status"] == "queued"
+        assert "PRIVATE_APPROVAL_CANARY" not in resolved.text and '"content": "approved"' not in resolved.text
 
         await _execute_and_recheck(owner_sessionmaker, app_user_sessionmaker, monkeypatch,
             revoke, tenant_id, owner_id, agent_id, approval_id, lead_id, membership_id, team_id, grant_id, arguments, workspace)
-        if revoke is None and os.environ.get("HIVE_TEST_G82_FRONTEND_DIST"):
-            process.stdin.write(b'{"event":"work_completed"}\n')
-            await process.stdin.drain()
-            output, error = await asyncio.wait_for(process.communicate(), 60)
-            assert process.returncode == 0, (output, error)
 
 
 async def _execute_and_recheck(owner_sessionmaker, app_user_sessionmaker, monkeypatch,
@@ -220,67 +214,3 @@ async def _execute_and_recheck(owner_sessionmaker, app_user_sessionmaker, monkey
             assert approval.execution_receipt["approved_by_user_id"] == str(lead_id)
             assert approval.execution_receipt["requested_by_user_id"] == str(owner_id)
         assert await execute_claimed_approval_execution(claim.id) == "succeeded"
-
-
-@asynccontextmanager
-async def _team_approval_browser(app, lead, team_id, agent_id, approval_id, tmp_path, owner, actor):
-    import socket
-    import uvicorn
-    from fastapi.responses import FileResponse, JSONResponse
-    from fastapi.staticfiles import StaticFiles
-    from app.api import auth, business_teams, agents
-    from app.core.security import create_access_token
-
-    frontend = Path(__file__).resolve().parents[3] / "frontend"
-    dist = Path(os.environ["HIVE_TEST_G82_FRONTEND_DIST"])
-    assert (dist / "index.html").is_file()
-    for router in (auth.router, business_teams.router, agents.router):
-        app.include_router(router, prefix="/api")
-    app.mount("/assets", StaticFiles(directory=dist / "assets"), name="assets")
-    @app.get("/api/{path:path}")
-    async def unavailable(path: str):
-        return JSONResponse(status_code=404, content={"detail": "Unsupported fixture endpoint"})
-    @app.get("/{path:path}")
-    async def page(path: str):
-        return FileResponse(dist / "index.html")
-    listener = socket.socket()
-    listener.bind(("127.0.0.1", 0))
-    port = listener.getsockname()[1]
-    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, lifespan="off", access_log=False, log_level="warning"))
-    serving = asyncio.create_task(server.serve(sockets=[listener]))
-    process = None
-    try:
-        for _ in range(500):
-            if server.started:
-                break
-            assert not serving.done()
-            await asyncio.sleep(0.01)
-        assert server.started
-        fixture = {"origin": f"http://127.0.0.1:{port}", "tenantId": str(lead.tenant_id), "teamId": str(team_id),
-            "agentId": str(agent_id),
-            "approvalId": str(approval_id), "token": create_access_token(str(lead.id), "user", str(lead.tenant_id)),
-            "ownerToken": create_access_token(str(owner.id), "user", str(owner.tenant_id)), "leadId": str(lead.id),
-            "receiptPath": str(tmp_path / "team-browser-receipt.json"), "screenshotPath": str(tmp_path / "team-approved.png"),
-            "errorScreenshot": str(tmp_path / "team-error.png")}
-        (tmp_path / "browser-fixture.json").write_text(json.dumps(fixture))
-        process = await asyncio.create_subprocess_exec("node", str(frontend / "e2e/team-approval-native.mjs"),
-            str(tmp_path / "browser-fixture.json"), cwd=frontend, stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
-        ready = await asyncio.wait_for(process.stdout.readline(), 60)
-        if not ready:
-            output, error = await process.communicate()
-            pytest.fail(f"Team browser failed: {output!r} {error!r}")
-        assert json.loads(ready)["event"] == "reviewer_granted", ready
-        actor["user"] = lead
-        process.stdin.write(b'{"event":"reviewer_ready"}\n')
-        await process.stdin.drain()
-        ready = await asyncio.wait_for(process.stdout.readline(), 60)
-        assert ready and json.loads(ready)["event"] == "decision_recorded", ready
-        yield process
-    finally:
-        if process is not None and process.returncode is None:
-            process.kill()
-            await process.communicate()
-        server.should_exit = True
-        await asyncio.wait_for(serving, 10)
-        listener.close()

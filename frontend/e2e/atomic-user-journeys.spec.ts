@@ -944,37 +944,41 @@ async function exerciseDomain(
       break;
     }
     case 'J-05': {
-      // Governed one-shot delivery: a DISABLED schedule (unique marker in its
-      // instruction), a Plan Mode recommendation that is exactly declined, a
-      // manual run queued through the declined-recommendation path, and the
-      // real trigger lifecycle to terminal — trigger RuntimeTask completed,
-      // the trigger turn's exact receipt in this session, one integration
-      // notification bound to the trigger task, the schedule still disabled,
-      // and exactly one fire of the one-shot trigger.
+      // Governed one-shot delivery through the triggers API: a DISABLED routine
+      // (unique marker in its reason), a Plan Mode recommendation that is
+      // exactly declined, a one-shot trigger created enabled ONLY through the
+      // declined-recommendation path, and the real trigger lifecycle to
+      // terminal — trigger RuntimeTask completed, the trigger turn's exact
+      // receipt in this session, one integration notification bound to the
+      // trigger task, the routine still disabled, and exactly one fire of the
+      // one-shot trigger.
       const marker = `j05-${suffix}`;
-      const schedule = await responseJson<Record<string, unknown>>(
-        await context.ownerApi.post(`/api/agents/${context.agentId}/schedules/`, {
+      const instruction = `J-05 exercise the production journey contract with unique marker ${marker}.`;
+      const routine = await responseJson<Record<string, unknown>>(
+        await context.ownerApi.post(`/api/agents/${context.agentId}/triggers`, {
           data: {
-            name: `J-05 controlled schedule ${suffix}`,
-            instruction: `J-05 exercise the production journey contract with unique marker ${marker}.`,
-            cron_expr: '0 9 * * *',
+            name: `J-05 controlled routine ${suffix}`,
+            type: 'cron',
+            config: { expr: '0 9 * * *' },
+            reason: instruction,
             is_enabled: false,
           },
         }),
-        'create disabled governed schedule',
+        'create disabled governed routine',
       );
-      const schedules = await responseJson<Array<Record<string, unknown>>>(
-        await context.ownerApi.get(`/api/agents/${context.agentId}/schedules/`),
-        'list schedules',
+      expect(Boolean(routine.is_enabled)).toBe(false);
+      const routines = await responseJson<Array<Record<string, unknown>>>(
+        await context.ownerApi.get(`/api/agents/${context.agentId}/triggers`),
+        'list routines',
       );
-      expect(schedules.some((item) => item.id === schedule.id)).toBe(true);
+      expect(routines.some((item) => item.id === routine.id)).toBe(true);
       const recommendation = await responseJson<Record<string, unknown>>(
         await context.ownerApi.post(`/api/agents/${context.agentId}/plan-recommendations`, {
           data: {
-            original_request: `J-05 manual schedule run ${suffix}`,
+            original_request: `J-05 one-shot routine run ${suffix}`,
             session_id: sessionId,
-            source: 'schedules_api_manual_run',
-            title: `J-05 schedule run ${suffix}`,
+            source: 'triggers_api_one_shot',
+            title: `J-05 routine run ${suffix}`,
             intent_type: 'autonomous_wake',
             action_kind: 'create_enabled_trigger',
             tool_name: 'set_trigger',
@@ -991,17 +995,24 @@ async function exerciseDomain(
       );
       expect(String(declined.status)).toBe('declined');
       const queued = await responseJson<Record<string, unknown>>(
-        await context.ownerApi.post(`/api/agents/${context.agentId}/schedules/${schedule.id}/run`, {
+        await context.ownerApi.post(`/api/agents/${context.agentId}/triggers`, {
           data: {
+            name: `J-05 one-shot run ${suffix}`,
+            type: 'once',
+            config: { at: new Date().toISOString().replace('Z', '+00:00') },
+            reason: instruction,
+            is_enabled: true,
+            max_fires: 1,
             plan_mode_decision: 'declined',
             plan_recommendation_id: String(recommendation.id),
             confirmed_plan_session_id: sessionId,
           },
         }),
-        'queue one-shot schedule run',
+        'create one-shot trigger',
       );
-      expect(String(queued.status)).toBe('queued');
-      const triggerId = String(queued.trigger_id || '');
+      expect(String(queued.type)).toBe('once');
+      expect(Boolean(queued.is_enabled)).toBe(true);
+      const triggerId = String(queued.id || '');
       expect(UUID_PATTERN.test(triggerId)).toBe(true);
       // The REAL one-shot trigger lifecycle: the trigger RuntimeTask reaches
       // terminal completed (discovered through the agent runtime-task read
@@ -1133,19 +1144,14 @@ async function exerciseDomain(
       expect(Boolean(triggerRow?.is_enabled)).toBe(false);
       expect(Number(triggerRow?.fire_count || 0)).toBe(1);
       expect(Number(triggerRow?.max_fires || 0)).toBe(1);
-      // The disabled schedule stays disabled. The legacy activity-log history
-      // endpoint is NOT an acceptance source: the modern trigger executor
-      // writes no schedule_run/trigger_run activity rows (verified in
-      // fresh_2041/fresh_2102), so it carries no run-bound evidence for this
-      // path — do not fake one with string matching.
-      const schedulesAfter = await responseJson<Array<Record<string, unknown>>>(
-        await context.ownerApi.get(`/api/agents/${context.agentId}/schedules/`),
-        'reread schedules after trigger',
-      );
-      const scheduleRow = schedulesAfter.find((item) => item.id === schedule.id);
-      expect(scheduleRow).toBeTruthy();
-      expect(Boolean(scheduleRow?.is_enabled)).toBe(false);
-      domain.schedule = schedule;
+      // The disabled routine stays disabled. No activity-log history is an
+      // acceptance source: the modern trigger executor writes no
+      // schedule_run/trigger_run activity rows, so it carries no run-bound
+      // evidence for this path — do not fake one with string matching.
+      const routineRow = triggers.find((row) => String(row.id) === String(routine.id));
+      expect(routineRow).toBeTruthy();
+      expect(Boolean(routineRow?.is_enabled)).toBe(false);
+      domain.routine = routine;
       domain.recommendation = recommendation;
       domain.queued = queued;
       domain.triggerTaskId = triggerTaskId;

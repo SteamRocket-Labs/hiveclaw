@@ -14,7 +14,7 @@ import type {
 import MarkdownRenderer from './MarkdownRenderer';
 import FileVersionHistoryPanel from './FileVersionHistoryPanel';
 import { saveBlob } from '../utils/authenticatedResource';
-import { buildNewSkillFilePath } from './fileBrowserPaths';
+import { buildNewSkillFilePath, formatFileSize } from './fileBrowserPaths';
 import { FILE_LIST_PAGE_SIZE, visibleFileWindow } from './fileBrowserWindow';
 import { useFileVersionHistory } from './useFileVersionHistory';
 import { ApiError } from '../api/core/errors';
@@ -440,6 +440,9 @@ export default function FileBrowser({
     const pathParts = currentPath ? currentPath.split('/').filter(Boolean) : [];
     const visibleFiles = visibleFileWindow(files, visibleLimit);
 
+    // The root folder is shown by what it holds, not by its path on disk (「workspace」 read as English in a Chinese UI).
+    // Only the bot's workspace folder is renamed; the read-only memory and evolution roots keep their folder names.
+    const rootLabel = rootPath === 'workspace' ? t('agent.workspace.rootFiles', 'Files') : rootPath || t('agent.workspace.rootDir', 'Root');
     const renderBreadcrumbs = () => {
         if (!directoryNavigation || singleFile) return null;
         return (
@@ -448,7 +451,7 @@ export default function FileBrowser({
                     className="file-browser-crumb file-browser-crumb-root"
                     onClick={() => { setCurrentPath(rootPath); setViewing(null); setEditing(false); }}
                 >
-                    📁 {rootPath || 'root'}
+                    📁 {rootLabel}
                 </span>
                 {pathParts.slice(rootPath ? rootPath.split('/').filter(Boolean).length : 0).map((part, i) => {
                     const upTo = pathParts.slice(0, (rootPath ? rootPath.split('/').filter(Boolean).length : 0) + i + 1).join('/');
@@ -738,7 +741,7 @@ export default function FileBrowser({
                 {renderBreadcrumbs()}
                 <div className="file-browser-toolbar-actions">
                     {upload && api.upload && (
-                        <button className="btn btn-secondary" onClick={handleUpload}>⬆ Upload</button>
+                        <button className="btn btn-secondary" onClick={handleUpload}>⬆ {t('agent.workspace.uploadFile', 'Upload File')}</button>
                     )}
                     {newFolder && (
                         <button className="btn btn-secondary"
@@ -817,7 +820,7 @@ export default function FileBrowser({
                                 <span className="file-browser-row-name">{fileFilter?.includes('.md') ? f.name.replace('.md', '') : f.name}</span>
                             </div>
                             <div className="file-browser-row-main">
-                                {f.size != null && <span className="u-meta u-tertiary">{(f.size / 1024).toFixed(1)} KB</span>}
+                                {f.size != null && <span className="u-meta u-tertiary">{formatFileSize(f.size)}</span>}
                                 {!f.is_dir && api.download && (
                                     <button type="button"
                                         onClick={(e) => {

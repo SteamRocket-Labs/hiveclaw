@@ -2,6 +2,7 @@ import { useId, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { AgentTool } from '../../api/domains/tools';
 import { useAuthStore } from '../../stores';
+import { isMailboxSchema, mailboxFieldLabel, mailboxProviderLabel } from './mailboxFormLabels';
 import './ToolsManager.css';
 
 const MASKED_SECRET = '__HIVE_SECRET_SET__';
@@ -15,6 +16,7 @@ export default function ToolConfigurationForm({ tool, onSave, onCancel, submitLa
   const { t } = useTranslation();
   const formId = useId();
   const fields = (tool.config_schema?.fields || []).filter((field: any) => tool.type !== 'mcp' || field.key !== 'api_key');
+  const mailbox = isMailboxSchema(fields as any[]);
   const inherited = { ...tool.global_config, ...tool.agent_config };
   const structuredFields = (fields as any[]).filter((field: any) => ['object', 'array'].includes(field.type));
   const structuredValue = (field: any) => [MASKED_SECRET, ''].includes(inherited[field.key] as string) ? '' : JSON.stringify(inherited[field.key] ?? (field.type === 'array' ? [] : {}), null, 2);
@@ -65,7 +67,7 @@ export default function ToolConfigurationForm({ tool, onSave, onCancel, submitLa
             return (
               <div key={field.key}>
                 <label className="tools-manager-field-label" htmlFor={`${formId}-${field.key}`}>
-                  {field.label}
+                  {mailbox ? mailboxFieldLabel(field, t) : field.label}
                   {isReadOnly && <span className="tools-manager-field-note">(Admin only)</span>}
                 </label>
                 {['object', 'array'].includes(field.type) ? (
@@ -93,7 +95,7 @@ export default function ToolConfigurationForm({ tool, onSave, onCancel, submitLa
                     {data[field.key] === MASKED_SECRET && <option value={MASKED_SECRET}>••••••</option>}
                     {(field.options || []).map((option: any) => (
                       <option key={option.value} value={option.value}>
-                        {option.label}
+                        {mailbox && field.key === 'email_provider' ? mailboxProviderLabel(option, t) : option.label}
                       </option>
                     ))}
                   </select>

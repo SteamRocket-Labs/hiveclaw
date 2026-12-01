@@ -125,7 +125,7 @@ export default function HistorySection({ agent }: HistorySectionProps) {
           <span className="v3-meta">{t('v3Settings.colleague.history.statUsage', 'Monthly usage')}</span>
           <b>
             {t('v3Settings.colleague.history.usageAmount', {
-              defaultValue: '{{value}} text units',
+              defaultValue: '{{value}}',
               value: formatTokens(monthUsed, locale),
             })}
           </b>

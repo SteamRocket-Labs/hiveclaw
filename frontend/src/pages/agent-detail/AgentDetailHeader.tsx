@@ -8,7 +8,7 @@ import { AGENT_TAB_LABELS, AGENT_WORKBENCH_AREAS, isLocalAgentRuntimeType, type 
 import EmployeeRoleEditor from '../../components/EmployeeRoleEditor';
 import { Avatar } from '../../components/ui';
 import { useAuthStore } from '../../stores';
-import { assistantNameForDisplay, assistantRoleForDisplay, useAssistantAgentId, wearsAssistantFace } from '../assistant/assistantScope';
+import { assistantNameForDisplay, assistantNameForViewer, assistantRoleForDisplay, useAssistantAgentId, wearsAssistantFace } from '../assistant/assistantScope';
 import { AgentIdentityContext } from '../session-workbench/SessionWorkbenchChrome';
 import { agentDuty } from '../../utils/agentDuty';
 
@@ -50,7 +50,7 @@ export function AgentIdentityProvider({ agent, agentId, children }: { agent: any
   const isAssistant = wearsAssistantFace(agentId, assistantAgentId, agent.name);
   const name = isAssistant
     ? assistantNameForDisplay(agent.name, t('assistant.title')) || t('assistant.title')
-    : assistantNameForDisplay(agent.name, t('assistant.title', 'My Assistant'));
+    : assistantNameForViewer({ name: agent.name, agentId, assistantAgentId, t });
   const role = dutyLine(agent, t('assistant.role', "The user's assistant"));
   const identity = React.useMemo(() => ({ id: agentId, name, role, isAssistant }), [agentId, name, role, isAssistant]);
   return <AgentIdentityContext.Provider value={identity}>{children}</AgentIdentityContext.Provider>;
@@ -77,7 +77,7 @@ export default function AgentDetailHeader({
   const assistantAgentId = useAssistantAgentId(user);
   const name = agentId === assistantAgentId
     ? assistantNameForDisplay(agent.name, t('assistant.title')) || t('assistant.title')
-    : assistantNameForDisplay(agent.name, t('assistant.title', 'My Assistant'));
+    : assistantNameForViewer({ name: agent.name, agentId, assistantAgentId, t });
   const role = dutyLine(agent, t('assistant.role', "The user's assistant"));
   // The editor localizes only the exact stored default, just like the header.
   // Waiting for a binding must not expose English or reset a member's draft.

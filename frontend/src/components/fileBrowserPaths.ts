@@ -15,3 +15,10 @@ export function buildNewSkillFilePath(currentPath: string, value: string): strin
   const base = currentPath.trim().replace(/\/+$/g, '');
   return base ? `${base}/${folderName}/SKILL.md` : `${folderName}/SKILL.md`;
 }
+
+/** Size shown beside a file row: bytes below 1 KB so an 8-byte file does not read 0.0 KB. */
+export function formatFileSize(size: number): string {
+  if (size < 1024) return `${size} B`;
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
+  return `${(size / 1024 / 1024).toFixed(1)} MB`;
+}

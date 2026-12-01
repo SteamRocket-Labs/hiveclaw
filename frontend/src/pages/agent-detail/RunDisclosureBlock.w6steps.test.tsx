@@ -235,8 +235,31 @@ describe('v3 w6: finished successful tool steps fold when they read the same', (
     const rows = stepSentences(container);
     expect(rows).toHaveLength(2);
     expect(rows[0]).toBe('查找公司资料，没有找到相关内容（3 次）');
-    expect(rows[1]).toMatch(/（2 次）$/);
+    expect(rows[1]).toBe('运行命令。失败（2 次）');
     expect(new Set(rows).size).toBe(rows.length);
     expect(container.querySelectorAll('.v3-step.is-bad')).toHaveLength(1);
+  });
+
+  // v3 w7 review: a row the member sees between two identical failures keeps them apart.
+  it('keeps two identical failures apart when a drawn row sits between them', () => {
+    const { container } = view([commandStep('c1', 1, 1), companyKb('ck1', false, 2), commandStep('c2', 3, 1)]);
+    openRun(container);
+    expect(stepSentences(container)).toEqual(['运行命令。失败', '查找公司资料，没有找到相关内容', '运行命令。失败']);
+    expect(container.querySelectorAll('.v3-step.is-bad')).toHaveLength(2);
+  });
+
+  // v3 w7 review: after a failure drops a tool's fold target, the next success is drawn and separates the next failure.
+  it('keeps failures apart when a success after a failure of the same tool is drawn between them', () => {
+    const failedKb = (id: string, second: number) =>
+      summarizedStep(id, 'search_company_kb', { kind: 'company_kb_search', state: 'not_done' }, second, { eventStatus: 'failed' });
+    const { container } = view([companyKb('ck1', false, 1), failedKb('f1', 2), companyKb('ck2', false, 3), failedKb('f2', 4)]);
+    openRun(container);
+    expect(stepSentences(container)).toEqual([
+      '查找公司资料，没有找到相关内容',
+      '查找公司资料，这次没有成功',
+      '查找公司资料，没有找到相关内容',
+      '查找公司资料，这次没有成功',
+    ]);
+    expect(container.querySelectorAll('.v3-step.is-bad')).toHaveLength(2);
   });
 });

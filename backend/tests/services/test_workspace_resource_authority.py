@@ -210,9 +210,19 @@ def test_workspace_manifest_upsert_never_reassigns_a_live_path_without_authorize
         allow_owner_rebind=False,
     )
     compiled = str(statement.compile())
+    update_set = compiled.split("DO UPDATE SET", 1)[-1]
 
     assert "ON CONFLICT" in compiled
-    assert "owner_user_id" not in compiled.split("DO UPDATE SET", 1)[-1]
+    # A live row keeps its owner, root session and authority state: each is written back from the existing row unless
+    # the row being revived is a deleted one, which only reserved its path (then the new writer's file is the writer's).
+    # Changed from "owner_user_id never appears in the SET" when that deleted-row rule was added; the live-row guarantee
+    # this test pins is unchanged and is asserted exactly here.
+    table = "workspace_resource_manifests"
+    for column in ("owner_user_id", "root_session_id", "authority_state"):
+        assert (
+            f"{column} = CASE WHEN ({table}.deleted_at IS NOT NULL) THEN excluded.{column} ELSE {table}.{column} END"
+        ) in update_set
+        assert update_set.count(f"{column} =") == 1
 
 
 @pytest.mark.asyncio

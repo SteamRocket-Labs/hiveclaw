@@ -101,6 +101,15 @@ async def handed_over_files(owner_sessionmaker, app_user_sessionmaker, monkeypat
         await upload(leaver, bot, "quote-L.md", b"Quote for ACME: 42 units")
         await upload(peer, bot, "peer-notes.md", b"Peer private notes")
         await upload(leaver, other_bot, "L-elsewhere.md", b"Leaver file in a bot that stays")
+        # A chat attachment: its original keeps a second copy of the owner next to the workspace copy.
+        from app.api import upload as upload_api
+
+        monkeypatch.setattr(upload_api, "WORKSPACE_ROOT", root)
+        async with rls() as app_db:
+            state.chat_upload = await upload_api.save_upload_for_agent(file=UploadFile(io.BytesIO(b"L price list"),
+                filename="prices-L.txt"), agent_id=bot.id, tenant_id=tenant.id, user_id=leaver.id, db=app_db,
+                skip_personal_kb=True)
+            await app_db.commit()
         # A file the bot produced inside the leaver's own private conversation.
         (root / str(bot.id) / OUTPUT).write_bytes(b"Draft produced in L's conversation")
         await register_workspace_path(db, tenant_id=tenant.id, agent_id=bot.id, path=OUTPUT, owner_user_id=leaver.id,
@@ -211,11 +220,33 @@ async def test_audit_counts_the_files_that_moved(handed_over_files):
     async with state.rls() as db:
         owners = {row.path: row.owner_user_id for row in await db.scalars(
             select(WorkspaceResourceManifest).where(WorkspaceResourceManifest.agent_id == state.bot.id))}
-    assert owners[QUOTE] == owners[OUTPUT] == state.successor.id
+    assert owners[QUOTE] == owners[OUTPUT] == owners[state.chat_upload["workspace_path"]] == state.successor.id
     audit = (await state.db.scalars(select(AuditLog).where(AuditLog.tenant_id == state.tenant.id,
         AuditLog.action == "user:offboarded"))).one()
-    assert audit.details["workspace_files_reowned"] == 2
+    # Three leaver files in the moved bot: the panel upload, the conversation output and the chat attachment.
+    assert audit.details["workspace_files_reowned"] == 3
     assert audit.details["transferred_agent_ids"] == [str(state.bot.id)]
+
+
+async def test_a_chat_attachments_original_moves_with_its_workspace_copy(handed_over_files):
+    """Every read or reuse of an original requires its recorded owner to equal the workspace manifest owner, so the
+    original moves with the file; otherwise it would turn unreadable after offboarding (for an admin too)."""
+    from app.models.storage_blob import StorageBlobRef
+    from app.services.upload_originals import resolve_original_download
+
+    state = handed_over_files
+    ref_id = state.chat_upload["original_attachment"]["id"]
+    async with state.rls() as db:
+        ref = await db.get(StorageBlobRef, ref_id)
+        manifest = (await db.scalars(select(WorkspaceResourceManifest).where(
+            WorkspaceResourceManifest.agent_id == state.bot.id,
+            WorkspaceResourceManifest.path == state.chat_upload["workspace_path"]))).one()
+        assert ref.metadata_json["owner_user_id"] == str(manifest.owner_user_id) == str(state.successor.id)
+        assert ref.metadata_json["workspace_manifest_id"] == str(manifest.id)
+        for reader in (state.successor, state.admin):
+            await resolve_original_download(db, reader, ref.id)
+        with pytest.raises(HTTPException):
+            await resolve_original_download(db, state.peer, ref.id)
 
 
 async def test_successor_sees_bot_memory_but_not_the_leavers_private_conversation_memory(handed_over_files):
@@ -229,6 +260,47 @@ async def test_successor_sees_bot_memory_but_not_the_leavers_private_conversatio
         facts = (await get_agent_memory(state.bot.id, current_user=state.successor, db=db))["facts"]
         assert PROFILE_ENTRY in [fact["id"] for fact in facts]
         assert await list_member_memory(state.bot.id, current_user=state.successor, db=db) == []
+
+
+async def test_a_chat_upload_that_reuses_a_deleted_files_name_belongs_to_the_uploader(handed_over_files, tmp_path,
+        monkeypatch):
+    """A deleted file only reserves its path. Pasted images share one name, so a member's later chat upload often lands
+    on the path of an earlier, deleted upload. Offboarding re-owns the leaver's deleted rows to the successor too; the
+    peer's new upload must still be the peer's, not the successor's (and not the deleted file's former owner's)."""
+    from app.api import upload
+    from app.api.upload import save_upload_for_agent
+    from app.services.workspace_resource_authority import mark_workspace_path_deleted
+
+    state = handed_over_files
+    monkeypatch.setattr(upload, "WORKSPACE_ROOT", Path(tmp_path))
+    pasted = "workspace/uploads/image.png"
+    async with state.rls() as db:
+        # What offboarding leaves behind for an upload the leaver made in their conversation and then deleted.
+        await register_workspace_path(db, tenant_id=state.tenant.id, agent_id=state.bot.id, path=pasted,
+            owner_user_id=state.successor.id, root_session_id=state.conversation.id, source="chat_upload")
+        await mark_workspace_path_deleted(db, agent_id=state.bot.id, path=pasted)
+        await db.commit()
+    async with state.rls() as db:
+        published = await save_upload_for_agent(file=UploadFile(io.BytesIO(b"peer screenshot"), filename="image.png"),
+            agent_id=state.bot.id, tenant_id=state.tenant.id, user_id=state.peer.id, db=db, skip_personal_kb=True)
+        await db.commit()
+    assert published["workspace_path"] == pasted
+    async with state.rls() as db:
+        row = (await db.scalars(select(WorkspaceResourceManifest).where(
+            WorkspaceResourceManifest.agent_id == state.bot.id, WorkspaceResourceManifest.path == pasted))).one()
+        assert (row.owner_user_id, row.root_session_id, row.deleted_at) == (state.peer.id, None, None)
+        await authorize_workspace_path(db, state.peer, agent_id=state.bot.id, path=pasted, action="read",
+            path_exists=True)
+        with pytest.raises((HTTPException, WorkspaceAuthorityError)):
+            await authorize_workspace_path(db, state.successor, agent_id=state.bot.id, path=pasted, action="read",
+                path_exists=True)
+        # Control: a live file keeps its owner when another writer's upsert reaches it without an owner check.
+        await register_workspace_path(db, tenant_id=state.tenant.id, agent_id=state.bot.id, path=QUOTE,
+            owner_user_id=state.peer.id, root_session_id=None, source="chat_upload")
+        assert (await db.scalars(select(WorkspaceResourceManifest.owner_user_id).where(
+            WorkspaceResourceManifest.agent_id == state.bot.id, WorkspaceResourceManifest.path == QUOTE))).one() == (
+            state.successor.id)
+        await db.rollback()
 
 
 @pytest.mark.parametrize("handed_over_files", ["rls"], indirect=True)

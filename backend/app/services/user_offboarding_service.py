@@ -10,7 +10,8 @@ from typing import Any
 
 from fastapi import HTTPException, status
 from loguru import logger
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import cast, delete, func, select, update
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.permissions import agent_owned_by_clause
@@ -27,6 +28,7 @@ from app.models.local_bridge import LocalAgentBridgeConnection, LocalAgentBridge
 from app.models.refresh_token import RefreshToken
 from app.models.runtime_task import RuntimeTask
 from app.models.security_audit import ResourcePermission
+from app.models.storage_blob import StorageBlobRef
 from app.models.task import Task
 from app.models.user import User
 from app.models.workspace_resource import WorkspaceResourceManifest
@@ -624,8 +626,9 @@ async def offboard_loaded_user(
     # Files inside a bot are company assets and move with it (plan 3.2). A workspace file's owner lives only in its
     # manifest, so re-own the leaver's manifests in the bots that moved. root_session_id stays: the conversation is a
     # company record with its own privacy, and file ownership never opens it.
-    workspace_files_reowned = _rowcount(
-        await db.execute(
+    reowned_manifest_ids = [
+        str(manifest_id)
+        for manifest_id in (await db.scalars(
             update(WorkspaceResourceManifest)
             .where(
                 WorkspaceResourceManifest.tenant_id == target_user.tenant_id,
@@ -633,8 +636,31 @@ async def offboard_loaded_user(
                 WorkspaceResourceManifest.owner_user_id == target_user.id,
             )
             .values(owner_user_id=successor.id)
+            .returning(WorkspaceResourceManifest.id)
+            .execution_options(synchronize_session=False)
+        )).all()
+    ]
+    workspace_files_reowned = len(reowned_manifest_ids)
+    if reowned_manifest_ids:
+        # An uploaded file's original attachment keeps its own copy of the owner, and every read or reuse of the
+        # original requires it to equal the manifest owner (channel_originals, original_input_refs). Move it with the
+        # file, or the original turns unreadable after offboarding, for an admin too. Same links as original_input_refs.
+        await db.execute(
+            update(StorageBlobRef)
+            .where(
+                StorageBlobRef.tenant_id == target_user.tenant_id,
+                StorageBlobRef.purpose == "original_attachment",
+                StorageBlobRef.metadata_json["owner_user_id"].astext == str(target_user.id),
+                ((StorageBlobRef.owner_type == "channel_upload") & StorageBlobRef.owner_id.in_(reowned_manifest_ids))
+                | (
+                    (StorageBlobRef.owner_type == "chat_upload")
+                    & StorageBlobRef.metadata_json["workspace_manifest_id"].astext.in_(reowned_manifest_ids)
+                ),
+            )
+            .values(metadata_json=StorageBlobRef.metadata_json.op("||")(
+                cast({"owner_user_id": str(successor.id)}, JSONB)))
+            .execution_options(synchronize_session=False)
         )
-    )
 
     now = datetime.now(timezone.utc)
     grants = (await db.scalars(select(KnowledgeGrant).where(KnowledgeGrant.tenant_id == target_user.tenant_id,

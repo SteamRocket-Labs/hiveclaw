@@ -5908,7 +5908,7 @@
     },
     "jobResult": {
       "ready": "已就绪",
-      "degraded": "只能搜到部分内容",
+      "degraded": "可搜索，未整理关联",
       "failed": "失败",
       "cancelled": "已取消",
       "unknown": "状态不可用"
@@ -5930,7 +5930,7 @@
     "documentStatus": {
       "queued": "排队中",
       "ready": "已就绪",
-      "degraded": "只能搜到部分内容",
+      "degraded": "可搜索，未整理关联",
       "failed": "失败",
       "archived": "已归档",
       "unknown": "状态不可用"
@@ -6910,7 +6910,7 @@
         "link": "保存的网页",
         "other": "我的资料"
       },
-      "statusPartial": "只能搜到部分内容"
+      "statusPartial": "可搜索，未整理关联"
     },
     "promotion": {
       "title": "提交到公司知识库",

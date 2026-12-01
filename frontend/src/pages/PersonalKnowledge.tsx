@@ -77,7 +77,7 @@ function jobResultLabel(resultStatus: string | null, t: TFunction): string | nul
     case 'ready':
       return t('personalKnowledge.jobResult.ready', 'Ready');
     case 'degraded':
-      return t('personalKnowledge.jobResult.degraded', 'Only partly searchable');
+      return t('personalKnowledge.jobResult.degraded', 'Searchable; links not built');
     case 'failed':
       return t('personalKnowledge.jobResult.failed', 'Failed');
     case 'cancelled':
@@ -125,7 +125,7 @@ function documentStatusLabel(status: string, t: TFunction): string {
     case 'ready':
       return t('personalKnowledge.documentStatus.ready', 'Ready');
     case 'degraded':
-      return t('personalKnowledge.documentStatus.degraded', 'Only partly searchable');
+      return t('personalKnowledge.documentStatus.degraded', 'Searchable; links not built');
     case 'failed':
       return t('personalKnowledge.documentStatus.failed', 'Failed');
     case 'archived':

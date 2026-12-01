@@ -53,7 +53,7 @@ function sourceText(sourceKind: string, t: ReturnType<typeof useTranslation>['t'
 function statusCue(status: string, t: ReturnType<typeof useTranslation>['t']): string | null {
   if (status === 'ready') return null;
   if (status === 'queued') return t('personalKnowledge.documentStatus.queued', 'Queued');
-  if (status === 'degraded') return t('v3Library.mine.statusPartial', 'Only partly searchable');
+  if (status === 'degraded') return t('v3Library.mine.statusPartial', 'Searchable; links not built');
   if (status === 'failed') return t('personalKnowledge.documentStatus.failed', 'Failed');
   if (status === 'archived') return t('personalKnowledge.documentStatus.archived', 'Archived');
   return t('personalKnowledge.documentStatus.unknown', 'Status unavailable');

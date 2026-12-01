@@ -39,12 +39,12 @@ const detail = (sensitivity: string, status: string) => renderToStaticMarkup(
 
 // G8 run, shots/13-S-knowledge-open-D.png: a page that says 「别人看不到」 headed the document 「公开」 and 「部分索引」.
 describe('the personal document detail reads plainly (G8 items 2 and 6)', () => {
-  it('calls the lowest sensitivity 普通, not 公开, and the partial status 只能搜到部分内容', () => {
+  it('calls the lowest sensitivity 普通, not 公开, and a degraded document 可搜索，未整理关联 (full-text search works; only the relation graph was skipped or failed)', () => {
     catalog.current = zh;
     for (const sensitivity of ['public', 'PL1_public']) {
       const html = detail(sensitivity, 'degraded');
       expect(html).toContain('>普通<');
-      expect(html).toContain('只能搜到部分内容');
+      expect(html).toContain('可搜索，未整理关联');
       expect(html).not.toContain('公开');
       expect(html).not.toContain('部分索引');
     }
@@ -61,7 +61,7 @@ describe('the personal document detail reads plainly (G8 items 2 and 6)', () => 
     catalog.current = en;
     const html = detail('PL1_public', 'degraded');
     expect(html).toContain('>Standard<');
-    expect(html).toContain('Only partly searchable');
+    expect(html).toContain('Searchable; links not built');
     expect(html).not.toContain('>Public<');
   });
 });

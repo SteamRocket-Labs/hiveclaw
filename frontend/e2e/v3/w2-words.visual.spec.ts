@@ -186,7 +186,7 @@ const STATES: StateSpec[] = [
     ready: async (page) => {
       await expect(page.getByRole('heading', { name: '我的资料' })).toBeVisible();
       await expect(page.getByText('市场部 Q4 客户资料.pdf')).toBeVisible();
-      await expect(page.getByText(/只能搜到部分内容/)).toBeVisible();
+      await expect(page.getByText(/可搜索，未整理关联/)).toBeVisible();
       await expect(page.getByText(/1 段落/)).toHaveCount(0);
       await expect(page.getByText(/部分索引/)).toHaveCount(0);
     },

@@ -186,7 +186,7 @@ function AgentDetailInner() {
     const requestedSessionId = routeSessionId ?? querySessionId;
     const isManageMode = new URLSearchParams(location.search).has('manage');
     const consumedNewSessionDraftRequestRef = useRef<string | null>(null);
-    const draftTextRef = useRef<string | null>(null); // a new conversation's untouched started words (dropUntouchedDraftText)
+    const draftTextRef = useRef<{ agentId: string; text: string } | null>(null); // a new conversation's started words (dropUntouchedDraftText)
     // The route still names the conversation 新建对话 left until the router's transition commits; the effect that follows the route must not re-open it meanwhile.
     const leftRouteSessionRef = useRef<string | null>(null);
     const newSessionDraftRequest = readNewSessionDraftRequest(location.state, id);
@@ -1627,13 +1627,13 @@ function AgentDetailInner() {
         },
     });
 
-    useEffect(() => dropUntouchedDraftText(draftTextRef, setChatInput), [id]);
+    useEffect(() => dropUntouchedDraftText(draftTextRef, setChatInput, id), [id]);
     useEffect(() => {
         if (!newSessionDraftRequest || !id) return;
         if (consumedNewSessionDraftRequestRef.current === newSessionDraftRequest.requestId) return;
         consumedNewSessionDraftRequestRef.current = newSessionDraftRequest.requestId;
         void createNewSession();
-        if (newSessionDraftRequest.draftText) { draftTextRef.current = newSessionDraftRequest.draftText; setChatInput(newSessionDraftRequest.draftText); } // 新同事 (v3 w8), after the switch above
+        if (newSessionDraftRequest.draftText) { draftTextRef.current = { agentId: id, text: newSessionDraftRequest.draftText }; setChatInput(newSessionDraftRequest.draftText); } // 新同事 (v3 w8), after the switch above
         // The request id is the exact-once navigation authority. createNewSession deliberately consumes the current route
         // and clears its state. This effect must run after the Agent reset above and before the default Session selection
         // below so cross-Agent drafts remain active.
@@ -1673,7 +1673,7 @@ function AgentDetailInner() {
             }
             if (data && data.length > 0 && !activeSessionIdRef.current) selectSession(data.find((session: any) => session.read_only !== true) || data[0]);
             // B5: a confirmed-empty bot opens a fresh conversation (never for managed/local channels).
-            else if (data && !data.length && !operatorSessionBrowserMode
+            else if (data && !data.length && !operatorSessionBrowserMode && !activeSessionIdRef.current // not over a conversation opened meanwhile (v3 w8)
                 && (agent as any)?.agent_type !== 'local_agent') void createNewSession();
         });
     }, [canLoadAgentScopedData, id, token, activeTab, requestedSessionId, operatorSessionBrowserMode, isOperatorOnly]);

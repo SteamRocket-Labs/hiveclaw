@@ -49,17 +49,25 @@ export function buildNewSessionDraftNavigation(agentId: string, draftText?: stri
   };
 }
 
-/** A conversation's started words (draftText) stay with that conversation: once the member leaves it, they are
- * cleared if still untouched. Anything the member typed is kept across conversations as before (v3 w8 review: the
- * 新同事 「帮我建一位同事：」 followed the member into 新建对话 and into another colleague's input). */
+/** A conversation's started words (draftText) and the colleague they were started with. */
+export interface StartedDraftText {
+  agentId: string;
+  text: string;
+}
+
+/** A conversation's started words stay with that conversation: once the member leaves it, they are cleared if still
+ * untouched. Anything the member typed is kept across conversations as before (v3 w8 review: the 新同事
+ * 「帮我建一位同事：」 followed the member into 新建对话 and into another colleague's input). With `currentAgentId`
+ * (an agent change), staying on the same colleague is not leaving: React StrictMode replays mount effects. */
 export function dropUntouchedDraftText(
-  draftTextRef: { current: string | null },
+  draftTextRef: { current: StartedDraftText | null },
   setChatInput: (update: (value: string) => string) => void,
+  currentAgentId?: string,
 ) {
-  const draftText = draftTextRef.current;
-  if (!draftText) return;
+  const started = draftTextRef.current;
+  if (!started || started.agentId === currentAgentId) return;
   draftTextRef.current = null;
-  setChatInput((value) => (value === draftText ? '' : value));
+  setChatInput((value) => (value === started.text ? '' : value));
 }
 
 /** Where 新建对话 lands: the bot's chat with no /sessions/:sid, which would otherwise re-open that conversation. */

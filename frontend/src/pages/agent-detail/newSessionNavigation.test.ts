@@ -77,19 +77,31 @@ describe('new Session draft navigation', () => {
   });
 
   it('clears untouched started words once, and keeps words the member changed (v3 w8 review)', () => {
-    const apply = (ref: { current: string | null }, value: string) => {
+    const apply = (ref: { current: { agentId: string; text: string } | null }, value: string, agentId?: string) => {
       let next = value;
-      dropUntouchedDraftText(ref, (update) => { next = update(next); });
+      dropUntouchedDraftText(ref, (update) => { next = update(next); }, agentId);
       return next;
     };
-    const untouched = { current: '帮我建一位同事：' };
+    const started = () => ({ current: { agentId: 'a1', text: '帮我建一位同事：' } });
+    const untouched = started();
     expect(apply(untouched, '帮我建一位同事：')).toBe('');
     expect(untouched.current).toBeNull();
     expect(apply(untouched, '帮我建一位同事：')).toBe('帮我建一位同事：');
 
-    const changed = { current: '帮我建一位同事：' };
+    const changed = started();
     expect(apply(changed, '帮我建一位同事：周报助手')).toBe('帮我建一位同事：周报助手');
     expect(changed.current).toBeNull();
     expect(apply({ current: null }, '自己打的字')).toBe('自己打的字');
+  });
+
+  it('keeps started words while the colleague stays the same, and clears them on another colleague (v3 w8 recheck)', () => {
+    const ref = { current: { agentId: 'a1', text: '帮我建一位同事：' } };
+    let value = '帮我建一位同事：';
+    dropUntouchedDraftText(ref, (update) => { value = update(value); }, 'a1');
+    expect(value).toBe('帮我建一位同事：');
+    expect(ref.current).not.toBeNull();
+    dropUntouchedDraftText(ref, (update) => { value = update(value); }, 'a2');
+    expect(value).toBe('');
+    expect(ref.current).toBeNull();
   });
 });

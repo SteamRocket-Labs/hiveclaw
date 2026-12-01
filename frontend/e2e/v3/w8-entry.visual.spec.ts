@@ -122,3 +122,29 @@ test('the started words stay with the hire conversation', async ({ page }) => {
   await expect(input, 'another colleague does not get the hire words').toHaveValue('');
   expect(mock.unmocked).toEqual([]);
 });
+
+// v3 w8 recheck (agy, new 2): a member with no conversations yet clicks 新同事 while the conversation list is still
+// loading. The empty list then arrives; it must not open a second new conversation over the hire one.
+test('新同事 while an empty conversation list is loading keeps the started words', async ({ page }) => {
+  const mock = await open(page, viewports[0]);
+  let listsAnswered = 0;
+  await page.route(new RegExp(`/api/agents/${ASSISTANT_ID}/sessions(\\?.*)?$`), async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    listsAnswered += 1;
+    await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }).catch(() => undefined);
+  });
+  await page.goto(`/agents/${ASSISTANT_ID}#chat`);
+  const foot = page.locator('.v3-roster-foot-item', { hasText: '新同事' });
+  await expect(foot).toBeVisible();
+  // Wait for the binding so 新同事 opens the hire conversation (before it, 新同事 goes to '/', a recorded limit).
+  await expect(page.locator('.v3-roster-row .ui-avatar-ink').first()).toBeVisible();
+  expect(listsAnswered, 'the first list must still be loading').toBe(0);
+  await foot.click();
+  const input = page.getByTestId('session-composer-input');
+  await expect(input).toHaveValue('帮我建一位同事：');
+  await expect.poll(() => listsAnswered, { timeout: 10_000 }).toBeGreaterThan(0);
+  await page.waitForTimeout(1000);
+  await expect(input, 'the empty list did not replace the hire conversation').toHaveValue('帮我建一位同事：');
+  expect(mock.unmocked).toEqual([]);
+});

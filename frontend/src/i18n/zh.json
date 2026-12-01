@@ -1475,7 +1475,8 @@
       "useChannel": "使用此配置并继续",
       "channelMissing": "请先配置渠道，再核查已保存的结果。",
       "title": "为当前工作配置",
-      "private": "请在此保存账号配置，凭据不会发送到会话中。",
+      "private": "{{colleague}}看不到你填的值，由系统在用到时代为使用。",
+      "colleague": "同事",
       "saveContinue": "保存并继续",
       "saved": "配置已保存，连接是否可用将在员工实际使用时验证。",
       "continue": "继续原工作",
@@ -3845,6 +3846,8 @@
       "title": "连接",
       "reason": "连接{{name}}，我就能用它完成这件事。",
       "scope": "你的账号可供你使用的所有数字员工使用，其他成员不能使用。",
+      "destination": "这个账号用来连 {{host}}，{{colleague}}看不到它的值。",
+      "hidden": "{{colleague}}看不到它的值。",
       "connect": "连接我的账号",
       "token": "访问令牌（安全保存，不会交给数字员工）",
       "continued": "已继续原来的工作",
@@ -3928,6 +3931,7 @@
     },
     "apiAccounts": {
       "title": "HTTP/API 账户",
+      "sendsTo": "只发往 {{host}}",
       "confirm": "在原工作中使用此 API 账户"
     },
     "mailboxAccounts": {

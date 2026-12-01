@@ -9,6 +9,35 @@ from types import SimpleNamespace
 import pytest
 
 
+@pytest.mark.parametrize(
+    ("base_url", "host"),
+    [
+        ("https://CRM.Fixture.test:8443/v1?key=abc", "crm.fixture.test"),
+        ("https://straße.example/v1", "strasse.example"),  # the host the sender connects to, not a re-parse
+        ("https://[2606:4700:4700::1111]/v1", "2606:4700:4700::1111"),
+        ("https://host_name.example/v1", "host_name.example"),
+        # The sender refuses these base URLs, so no host is named on the account card.
+        ("https://user:pw@crm.fixture.test/v1", None),
+        ("https://exa%6dple.com/v1", None),
+        ("http://2130706433/v1", None),
+        ("https://intranet/v1", None),
+        ("not a url", None),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_account_card_payload_names_only_the_host_the_connector_sends_to(base_url, host) -> None:
+    import uuid
+
+    from app.services.custom_api_accounts import account_public
+
+    tool = SimpleNamespace(id=uuid.uuid4(), config_schema={}, parameters_schema={},
+        config={"base_url": base_url, "action": {"method": "GET", "path": "/contacts"}})
+    connection = account_public(None, tool)["connection"]
+    assert connection["host"] == host
+    assert (connection["method"], connection["path"]) == ("GET", "/contacts")
+
+
 def test_custom_api_tool_name_slugifies_connector_and_action() -> None:
     from app.services.custom_api_connectors import build_custom_api_tool_name
 

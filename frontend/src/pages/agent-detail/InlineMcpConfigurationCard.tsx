@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { toolsApi, type SessionMcpConfiguration } from '../../api/domains/tools';
 import { extensionsApi } from '../../api/domains/extensions';
 import McpOAuthSettings from '../../components/McpOAuthSettings';
+import { assistantNameForDisplay } from '../assistant/assistantScope';
 
 export default function InlineMcpConfigurationCard({ agentId, sessionId, questionId, answered, onAnswer }: {
   agentId: string; sessionId: string; questionId: string;
@@ -20,6 +21,7 @@ export default function InlineMcpConfigurationCard({ agentId, sessionId, questio
   const autoContinued = useRef(false);
   const creationId = useRef(crypto.randomUUID());
   const interactive = !!onAnswer;
+  const colleague = assistantNameForDisplay(configuration?.target_agent_name ?? '', t('assistant.title', 'My Assistant')) || t('agent.configuration.colleague');
   const review = () => setRevision((value) => value + 1);
   useEffect(() => {
     if (answered || !interactive) return;
@@ -68,6 +70,7 @@ export default function InlineMcpConfigurationCard({ agentId, sessionId, questio
   return <section className="card" aria-label={t('agent.mcpConnect.title')}>
     {configuration && <>
       <p>{t('agent.mcpConnect.reason', { name: configuration.server.name })}</p>
+      <p>{configuration.server.host ? t('agent.mcpConnect.destination', { host: configuration.server.host, colleague }) : t('agent.mcpConnect.hidden', { colleague })}</p>
       <p>{t('agent.mcpConnect.scope')}</p>
       {!configuration.usage.enabled || !(configuration.permitted_tool_count ?? configuration.usable_tool_count)
         ? <p role="alert">{t('agent.mcpConnect.unavailable')}</p>

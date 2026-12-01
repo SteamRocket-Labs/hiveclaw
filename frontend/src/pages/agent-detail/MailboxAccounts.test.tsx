@@ -6,7 +6,9 @@ import ToolAccounts from './ToolAccounts';
 import InlineToolConfigurationCard from './InlineToolConfigurationCard';
 
 vi.mock('react-i18next', () => {
-  const t = (key: string, value: unknown) => typeof value === 'string' ? value : key;
+  // D9 card wording: a line that names a host renders as `key:host`, so the test sees which host the member is told about.
+  const t = (key: string, value: unknown) => typeof value === 'string' ? value
+    : value && typeof value === 'object' && 'host' in value ? `${key}:${(value as { host: string }).host}` : key;
   return { useTranslation: () => ({ t }) };
 });
 vi.mock('../../stores', () => {
@@ -24,16 +26,19 @@ const tool = { id: 'email', name: 'send_email', display_name: 'Email', agent_con
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
 
 it('uses the API account editor and preserves its reviewed connector revision', async () => {
-  const account = { ...personal, connection_revision: 'reviewed-connector', connection: { base_url: 'https://crm.fixture.test', method: 'GET', path: '/contacts' } };
+  const account = { ...personal, connection_revision: 'reviewed-connector', connection: { base_url: 'https://crm.fixture.test', method: 'GET', path: '/contacts', host: 'crm.fixture.test' } };
   const apiTool = { ...tool, id: 'crm', name: 'custom_api__crm__read', type: 'custom_api', config_schema: { fields: [{ key: 'bearer_token', label: 'Bearer Token', type: 'password' }] } };
   api.listApiAccounts.mockResolvedValue([company, account]);
   api.getApiAccount.mockResolvedValue({ ...account, connection_revision: 'reviewed-editor-connector',
-    connection: { ...account.connection, base_url: 'https://updated.crm.fixture.test' }, config: { bearer_token: '__HIVE_SECRET_SET__' } });
+    connection: { ...account.connection, base_url: 'https://updated.crm.fixture.test', host: 'updated.crm.fixture.test' }, config: { bearer_token: '__HIVE_SECRET_SET__' } });
   api.saveApiAccount.mockResolvedValue({});
   render(<ToolAccounts agentId="employee" tool={apiTool as any} canManageCompany={false} initialAccountId="personal" onSaveCompany={vi.fn()} />);
-  await screen.findByText('GET · https://crm.fixture.test/contacts');
+  // D9 card wording: the raw `GET · {base_url}{path}` line became `only sent to {host}`, read from the backend's `connection.host`;
+  // the line still follows the reviewed connector after an edit.
+  await screen.findByText('agent.apiAccounts.sendsTo:crm.fixture.test');
+  expect(document.body.textContent).not.toContain('/contacts');
   fireEvent.click(screen.getByRole('button', { name: 'common.edit' }));
-  await screen.findByText('GET · https://updated.crm.fixture.test/contacts');
+  await screen.findByText('agent.apiAccounts.sendsTo:updated.crm.fixture.test');
   fireEvent.change(await screen.findByLabelText('Bearer Token'), { target: { value: 'synthetic-private-api-key' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(api.saveApiAccount).toHaveBeenCalledWith('personal', 2, { bearer_token: 'synthetic-private-api-key' }, 'reviewed-editor-connector'));

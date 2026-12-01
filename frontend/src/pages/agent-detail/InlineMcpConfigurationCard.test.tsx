@@ -113,6 +113,18 @@ it('refetches a refused answer and collapses when another tab has already contin
   expect(screen.queryByRole('button')).toBeNull();
 });
 
+it.each([
+  ['a known host', 'docs.example.test', 'This account is used to connect to docs.example.test. Research colleague cannot see its value.'],
+  ['no known host', null, 'Research colleague cannot see its value.'],
+])('D9: the connect card says who cannot see the value, and the host only when it is known (%s)', async (_label, host, line) => {
+  mocks.get.mockResolvedValue({ ...configured, authorization: 'required', server: { ...configured.server, host } });
+  render(<InlineMcpConfigurationCard {...props} onAnswer={vi.fn()} />);
+  await screen.findByText(line);
+  expect(screen.queryByText(/used to connect to/) !== null).toBe(host !== null);
+  // The card never prints a URL, a port, a path or a query: only the bare host.
+  for (const raw of ['https://', '/sse', '?', ':8443']) expect(document.body.textContent).not.toContain(raw);
+});
+
 it('shows the connection explanation without raw model question text', async () => {
   mocks.get.mockResolvedValue({ ...configured, authorization: 'required' });
   const value = normalizeToolCallResult('ask_user_question', { status: 'awaiting_user_clarification',

@@ -1475,7 +1475,8 @@
       "useChannel": "Use this configuration and continue",
       "channelMissing": "Configure the channel, then review its saved settings.",
       "title": "Configure for this work",
-      "private": "Save account settings here. Credentials are not sent to the conversation.",
+      "private": "{{colleague}} cannot see what you enter; the system uses it on their behalf when needed.",
+      "colleague": "A colleague",
       "saveContinue": "Save and continue",
       "saved": "Configuration saved. Connection will be verified when the employee uses it.",
       "continue": "Continue original work",
@@ -3845,6 +3846,8 @@
       "title": "Connections",
       "reason": "Connect {{name}} so I can use it for this task.",
       "scope": "Your account works with every colleague you ask. Other members cannot use it.",
+      "destination": "This account is used to connect to {{host}}. {{colleague}} cannot see its value.",
+      "hidden": "{{colleague}} cannot see its value.",
       "connect": "Connect my account",
       "token": "Access token (stored securely and hidden from colleagues)",
       "continued": "Continued your work",
@@ -3928,6 +3931,7 @@
     },
     "apiAccounts": {
       "title": "HTTP/API accounts",
+      "sendsTo": "Only sent to {{host}}",
       "confirm": "Use this API account for the original work"
     },
     "mailboxAccounts": {

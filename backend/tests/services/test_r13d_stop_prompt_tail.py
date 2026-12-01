@@ -9,6 +9,7 @@ import pytest
 from sqlalchemy import select
 
 from app.models.agent import Agent
+from app.models.chat_session import ChatSession as _ChatSession
 from app.models.runtime_task import RuntimeTask
 from app.models.session_v2 import SessionModelResult
 from app.models.user import User
@@ -222,6 +223,10 @@ async def test_web_stop_question_has_bound_tail_until_normal_completion(owner_se
 
     client = Client()
     monkeypatch.setattr(invoker, "create_llm_client", lambda **kwargs: client)
+    async with factory() as db:
+        row = await db.get(_ChatSession, session_id)
+        row.transcript_metadata_json = {**dict(row.transcript_metadata_json or {}), "permission_mode": "bypassPermissions"}
+        await db.commit()
     current_run = await start("hello", permission_mode="bypassPermissions")
     await execute(current_run, "completed")
     assert len(requests) == 1

@@ -1150,7 +1150,17 @@ def fingerprint_rls_bypass_scopes(app_root: Path) -> str:
 # shared approval_waiting_conditions) and the module source and complete_tool_invocation
 # of app/services/session_tool_runtime.py (a denied result keeps the decision's reason
 # codes; update/reconcile memory writes carry `remembered`). No new bypass scope or write.
-RLS_BYPASS_SCOPES_SHA256 = "ede2cd8bd467ed69360eda321b4c60ef3ec55807d9823d86d11dc10bd4edfa01"
+# Version-two wave (p1-land74) on top: 124 callsites and 819 entries unchanged. The only
+# changed hashes are the module sources of app/services/session_input_dispatch.py (a
+# message sent while the assistant is busy waits for its own turn),
+# app/services/user_offboarding_service.py (a leaver's files in a transferred bot move to
+# the successor, tenant-scoped updates), app/services/workspace_resource_authority.py (a
+# new file on a deleted file's path is its writer's), app/services/web_chat_runtime.py (a
+# turn does not inherit another turn's permission inputs), and the module source and
+# produce_terminal_task_completion_notification of
+# app/services/runtime_notification_outbox.py (the summary goes through
+# published_result_summary). No new bypass scope or write.
+RLS_BYPASS_SCOPES_SHA256 = "5ebdd94cadb9a545357a5d37169afcfca32125a31131567be5f19b43ddbba1e1"
 
 
 def scan_rls_bypass_callsites(app_root: Path) -> list[RLSBypassCallsite]:

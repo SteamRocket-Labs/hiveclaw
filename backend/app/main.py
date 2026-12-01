@@ -84,7 +84,6 @@ from app.api.assistant import router as assistant_router
 from app.api.advanced_plan import router as advanced_plan_router
 from app.api.role_templates import router as role_templates_router
 from app.api.runtime_budgets import router as runtime_budgets_router
-from app.api.schedules import router as schedules_router
 from app.api.session_goals import router as session_goals_router
 from app.api.skills import router as skills_router
 from app.api.slack import router as slack_router
@@ -920,7 +919,6 @@ _api_routers = [
     dashboard_router,
     messages_router,
     tenants_router,
-    schedules_router,
     files_upload_router,
     skills_router,
     users_router,

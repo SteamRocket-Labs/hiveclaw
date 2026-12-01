@@ -17,7 +17,6 @@ async def test_trigger_fire_delete_order_and_config_updates_preserve_canonical_m
     monkeypatch,
     owner_sessionmaker,
 ):
-    from app.api import schedules as schedules_api
     from app.api import triggers as triggers_api
     from app.models.agent import Agent
     from app.models.runtime_task import RuntimeTask
@@ -133,8 +132,6 @@ async def test_trigger_fire_delete_order_and_config_updates_preserve_canonical_m
 
     monkeypatch.setattr(triggers_api, "check_agent_access", allow_access)
     monkeypatch.setattr(triggers_api, "authorize_trigger_action", allow_authority)
-    monkeypatch.setattr(schedules_api, "require_agent_manage_access", allow_access)
-    monkeypatch.setattr(schedules_api, "_authorize_schedule", allow_authority)
     monkeypatch.setattr(trigger_tools, "authorize_trigger_action", allow_authority)
     monkeypatch.setattr(trigger_tools, "resolve_tenant_for_agent", resolve_tenant)
     monkeypatch.setattr(trigger_tools, "tenant_scoped_session", scoped)
@@ -186,7 +183,7 @@ async def test_trigger_fire_delete_order_and_config_updates_preserve_canonical_m
         primary.is_enabled = True
         await db.commit()
 
-    # Mark wins: both delete surfaces fail with a typed, recoverable conflict.
+    # Mark wins: delete fails with a typed, recoverable conflict.
     async with tenant_scoped_session(tenant_id, session_factory=owner_sessionmaker) as db:
         primary = await db.get(AgentTrigger, trigger_id)
     assert primary is not None
@@ -203,33 +200,22 @@ async def test_trigger_fire_delete_order_and_config_updates_preserve_canonical_m
         "started_at": now.isoformat(),
     }
 
-    for delete_call in (
-        lambda db: triggers_api.delete_trigger(
-            agent_id=agent_id,
-            trigger_id=trigger_id,
-            operator_view=False,
-            operator_reason=None,
-            current_user=owner,
-            db=db,
-        ),
-        lambda db: schedules_api.delete_schedule(
-            agent_id=agent_id,
-            schedule_id=trigger_id,
-            operator_view=False,
-            operator_reason=None,
-            current_user=owner,
-            db=db,
-        ),
-    ):
-        with pytest.raises(HTTPException) as exc_info:
-            async with tenant_scoped_session(tenant_id, session_factory=owner_sessionmaker) as db:
-                await delete_call(db)
-        assert exc_info.value.status_code == 409
-        assert exc_info.value.detail == {
-            "ok": False,
-            "status": "trigger_fire_inflight",
-            "runtime_task_id": str(task_id),
-        }
+    with pytest.raises(HTTPException) as exc_info:
+        async with tenant_scoped_session(tenant_id, session_factory=owner_sessionmaker) as db:
+            await triggers_api.delete_trigger(
+                agent_id=agent_id,
+                trigger_id=trigger_id,
+                operator_view=False,
+                operator_reason=None,
+                current_user=owner,
+                db=db,
+            )
+    assert exc_info.value.status_code == 409
+    assert exc_info.value.detail == {
+        "ok": False,
+        "status": "trigger_fire_inflight",
+        "runtime_task_id": str(task_id),
+    }
 
     forged = {
         "expr": "0 11 * * *",
@@ -247,16 +233,6 @@ async def test_trigger_fire_delete_order_and_config_updates_preserve_canonical_m
             agent_id=agent_id,
             trigger_id=trigger_id,
             body=triggers_api.TriggerUpdate(config=forged),
-            operator_view=False,
-            operator_reason=None,
-            current_user=owner,
-            db=db,
-        )
-    async with tenant_scoped_session(tenant_id, session_factory=owner_sessionmaker) as db:
-        await schedules_api.update_schedule(
-            agent_id=agent_id,
-            schedule_id=trigger_id,
-            data=schedules_api.ScheduleUpdate(name="race-schedule-updated"),
             operator_view=False,
             operator_reason=None,
             current_user=owner,

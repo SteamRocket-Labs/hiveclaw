@@ -209,67 +209,6 @@ async def test_activity_limit_is_applied_after_resource_authority_filter(monkeyp
 
 
 @pytest.mark.asyncio
-async def test_schedule_list_filters_config_owner_and_exposes_authority_marker(monkeypatch):
-    import app.api.schedules as schedules_api
-    from app.models.trigger import AgentTrigger
-
-    agent_id = uuid4()
-    tenant_id = uuid4()
-    owner_id = uuid4()
-    now = datetime.now(UTC)
-    mine = AgentTrigger(
-        id=uuid4(),
-        agent_id=agent_id,
-        tenant_id=tenant_id,
-        name="mine",
-        type="cron",
-        config={"expr": "0 9 * * *", "created_by": str(owner_id), "authority_state": "owned"},
-        reason="mine",
-        is_enabled=True,
-        fire_count=0,
-        created_at=now,
-    )
-    foreign = AgentTrigger(
-        id=uuid4(),
-        agent_id=agent_id,
-        tenant_id=tenant_id,
-        name="foreign",
-        type="cron",
-        config={"expr": "0 10 * * *", "created_by": str(uuid4()), "authority_state": "owned"},
-        reason="foreign",
-        is_enabled=True,
-        fire_count=0,
-        created_at=now,
-    )
-    user = SimpleNamespace(id=owner_id, role="member", tenant_id=tenant_id, department_id=None)
-    agent = SimpleNamespace(id=agent_id, tenant_id=tenant_id)
-
-    async def fake_access(*_args):
-        return agent, "use"
-
-    async def fake_filter(_db, _user, **kwargs):
-        assert kwargs["owner_user_id_of"](mine) == owner_id
-        assert kwargs["authority_state_of"](mine) == "owned"
-        decision = SimpleNamespace(authority_source="resource_owner", operator_view=False)
-        return [(mine, decision)]
-
-    monkeypatch.setattr(schedules_api, "check_agent_access", fake_access)
-    monkeypatch.setattr(schedules_api, "filter_authorized_resources", fake_filter, raising=False)
-
-    payload = await schedules_api.list_schedules(
-        agent_id=agent_id,
-        operator_view=False,
-        operator_reason=None,
-        current_user=user,
-        db=_QueueDB([mine, foreign], [SimpleNamespace(id=owner_id, username="owner")]),
-    )
-
-    assert [row.id for row in payload] == [mine.id]
-    assert payload[0].authority_source == "resource_owner"
-    assert payload[0].operator_view is False
-
-
-@pytest.mark.asyncio
 async def test_chat_history_filters_foreign_sessions_before_loading_messages(monkeypatch):
     import app.api.activity as activity_api
 

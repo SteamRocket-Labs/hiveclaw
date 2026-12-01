@@ -167,6 +167,23 @@ describe('AppSidebar bot-list authority (B3: the bot is the way in)', () => {
     expect(harness.navigate).toHaveBeenCalledWith('/');
   });
 
+  it('opens a fresh conversation with the assistant, its input started, once the assistant is known (v3 w8)', async () => {
+    harness.location.pathname = '/knowledge';
+    const { fireEvent } = await import('@testing-library/react');
+    const { container } = renderSidebar(
+      <AppSidebar {...baseProps} user={{ id: 'user-1', role: 'member' }}
+        agents={[{ id: 'agent-assistant', name: 'My Assistant', is_owner: true }]} />,
+    );
+    await waitFor(() => expect(container.querySelector('.ui-avatar-ink')).toBeTruthy());
+
+    fireEvent.click(screen.getByRole('button', { name: 'New colleague' }));
+
+    expect(harness.navigate).toHaveBeenCalledTimes(1);
+    expect(harness.navigate).toHaveBeenCalledWith('/agents/agent-assistant#chat', {
+      state: { newSessionDraft: { agent_id: 'agent-assistant', request_id: expect.any(String), draft_text: 'Set up a new colleague for me: ' } },
+    });
+  });
+
   it('keeps operator-only rows as manage links without conversation affordances', () => {
     harness.location.pathname = '/agents/operator-agent';
     renderSidebar(

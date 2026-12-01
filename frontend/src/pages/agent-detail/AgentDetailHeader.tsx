@@ -8,7 +8,7 @@ import { AGENT_TAB_LABELS, AGENT_WORKBENCH_AREAS, isLocalAgentRuntimeType, type 
 import EmployeeRoleEditor from '../../components/EmployeeRoleEditor';
 import { Avatar } from '../../components/ui';
 import { useAuthStore } from '../../stores';
-import { assistantNameForDisplay, assistantRoleForDisplay, useAssistantAgentId } from '../assistant/assistantScope';
+import { assistantNameForDisplay, assistantRoleForDisplay, useAssistantAgentId, wearsAssistantFace } from '../assistant/assistantScope';
 import { AgentIdentityContext } from '../session-workbench/SessionWorkbenchChrome';
 import { agentDuty } from '../../utils/agentDuty';
 
@@ -47,7 +47,7 @@ export function AgentIdentityProvider({ agent, agentId, children }: { agent: any
   const { t } = useTranslation();
   const user = useAuthStore((state) => state.user);
   const assistantAgentId = useAssistantAgentId(user);
-  const isAssistant = agentId === assistantAgentId;
+  const isAssistant = wearsAssistantFace(agentId, assistantAgentId, agent.name);
   const name = isAssistant
     ? assistantNameForDisplay(agent.name, t('assistant.title')) || t('assistant.title')
     : assistantNameForDisplay(agent.name, t('assistant.title', 'My Assistant'));
@@ -137,7 +137,7 @@ export default function AgentDetailHeader({
     <>
     <div className="page-header">
       <div className="agent-detail-header-main">
-        <Avatar id={agentId} name={name} size="lg" tone={agentId === assistantAgentId ? 'ink' : undefined} />
+        <Avatar id={agentId} name={name} size="lg" tone={wearsAssistantFace(agentId, assistantAgentId, agent.name) ? 'ink' : undefined} />
         <div className="agent-detail-header-text">
           {canManage && editingName ? (
             <input

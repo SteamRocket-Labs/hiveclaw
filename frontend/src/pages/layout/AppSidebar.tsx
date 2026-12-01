@@ -20,7 +20,8 @@ import { isActiveCompany } from '../../api/domains/admin';
 import { Avatar } from '../../components/ui';
 import { isManagedEmployeeAgent } from '../../roles';
 import { pairedComputerShortName } from '../../utils/agentNameForDisplay';
-import { assistantBindingQuery, assistantNameForDisplay, sidebarAgentLink, sortSidebarAgents } from '../assistant/assistantScope';
+import { assistantBindingQuery, assistantNameForDisplay, sidebarAgentLink, sortSidebarAgents, wearsAssistantFace } from '../assistant/assistantScope';
+import { buildNewSessionDraftNavigation } from '../agent-detail/newSessionNavigation';
 import { useSidebarConversations } from './useSidebarConversations';
 import './AppSidebar.css';
 
@@ -394,7 +395,7 @@ export default function AppSidebar({
               style={{ visibility: isAssistantLoading && orderedAgents.length > 1 ? 'hidden' : undefined }}
             >
               <span className="v3-roster-avatar">
-                <Avatar id={String(agent.id)} name={name} tone={isAssistant ? 'ink' : undefined} />
+                <Avatar id={String(agent.id)} name={name} tone={wearsAssistantFace(String(agent.id), assistantAgentId, agent.name) ? 'ink' : undefined} />
                 {badge && <span className={`v3-roster-avatar-badge ${badge}`} />}
               </span>
               <span className="v3-roster-main">
@@ -432,7 +433,11 @@ export default function AppSidebar({
               title={t('v3Shell.newColleagueTitle', 'Create a new colleague')}
               onClick={() => {
                 closePanelOnChoose?.();
-                navigate('/');
+                // A new colleague is set up by talking to 我的助理 (design.html hire flow): a fresh conversation with it,
+                // its input already started, never its last conversation (v3 w8, run 56).
+                if (!assistantAgentId) { navigate('/'); return; }
+                const request = buildNewSessionDraftNavigation(assistantAgentId, t('v3Shell.newColleagueDraft', 'Set up a new colleague for me: '));
+                navigate(request.to, { state: request.state });
               }}
             >
               <IconUsers size={16} stroke={1.75} aria-hidden="true" />

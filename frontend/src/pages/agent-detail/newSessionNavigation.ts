@@ -1,6 +1,8 @@
 export interface NewSessionDraftRequest {
   agentId: string;
   requestId: string;
+  /** Words the new conversation's input box starts with; nothing is sent until the member sends it. */
+  draftText?: string;
 }
 
 export interface NewSessionDraftNavigation {
@@ -9,6 +11,7 @@ export interface NewSessionDraftNavigation {
     newSessionDraft: {
       agent_id: string;
       request_id: string;
+      draft_text?: string;
     };
   };
 }
@@ -33,16 +36,38 @@ function createRequestId(): string {
   return `new-session:${Date.now()}:${Math.random().toString(36).slice(2)}`;
 }
 
-export function buildNewSessionDraftNavigation(agentId: string): NewSessionDraftNavigation {
+export function buildNewSessionDraftNavigation(agentId: string, draftText?: string): NewSessionDraftNavigation {
   return {
     to: `/agents/${encodeURIComponent(agentId)}#chat`,
     state: {
       newSessionDraft: {
         agent_id: agentId,
         request_id: createRequestId(),
+        ...(draftText ? { draft_text: draftText } : {}),
       },
     },
   };
+}
+
+/** A conversation's started words (draftText) and the colleague they were started with. */
+export interface StartedDraftText {
+  agentId: string;
+  text: string;
+}
+
+/** A conversation's started words stay with that conversation: once the member leaves it, they are cleared if still
+ * untouched. Anything the member typed is kept across conversations as before (v3 w8 review: the 新同事
+ * 「帮我建一位同事：」 followed the member into 新建对话 and into another colleague's input). With `currentAgentId`
+ * (an agent change), staying on the same colleague is not leaving: React StrictMode replays mount effects. */
+export function dropUntouchedDraftText(
+  draftTextRef: { current: StartedDraftText | null },
+  setChatInput: (update: (value: string) => string) => void,
+  currentAgentId?: string,
+) {
+  const started = draftTextRef.current;
+  if (!started || started.agentId === currentAgentId) return;
+  draftTextRef.current = null;
+  setChatInput((value) => (value === started.text ? '' : value));
 }
 
 /** Where 新建对话 lands: the bot's chat with no /sessions/:sid, which would otherwise re-open that conversation. */
@@ -94,5 +119,6 @@ export function readNewSessionDraftRequest(
   const agentId = typeof request.agent_id === 'string' ? request.agent_id.trim() : '';
   const requestId = typeof request.request_id === 'string' ? request.request_id.trim() : '';
   if (!agentId || !requestId || !expectedAgentId || agentId !== String(expectedAgentId)) return null;
-  return { agentId, requestId };
+  const draftText = typeof request.draft_text === 'string' ? request.draft_text : '';
+  return draftText.trim() ? { agentId, requestId, draftText } : { agentId, requestId };
 }

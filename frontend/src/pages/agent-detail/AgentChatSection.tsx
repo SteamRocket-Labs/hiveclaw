@@ -20,7 +20,7 @@ import ThinkingDisclosure from './ThinkingDisclosure';
 import { createTurnGrouper, formatMessageTime } from './ConversationTurn';
 import { useShowProcessDetail } from '../../utils/processDetailPreference';
 import type { AgentPermissions } from '../../api/domains/agents';
-import { assistantNameForDisplay, useAssistantAgentId } from '../assistant/assistantScope';
+import { assistantNameForDisplay, useAssistantAgentId, wearsAssistantFace } from '../assistant/assistantScope';
 import AskUserQuestionCard from './AskUserQuestionCard';
 import PlanModeRequestCard from './PlanModeRequestCard';
 import CopyMessageButton from './CopyMessageButton';
@@ -1477,7 +1477,7 @@ function AgentChatSection({
     // v3: everything one colleague says in a row (the process line, the answer,
     // the cards) sits in one turn with one face, one name and one time.
     const colleagueName = assistantNameForDisplay(agent?.name || '', t('assistant.title', 'My Assistant'));
-    const colleagueTone = effectiveAgentId && effectiveAgentId === assistantAgentId ? 'ink' as const : undefined;
+    const colleagueTone = wearsAssistantFace(effectiveAgentId, assistantAgentId, agent?.name) ? 'ink' as const : undefined;
     const { join: joinTurn, flush: flushTurn } = createTurnGrouper(nodes, { id: effectiveAgentId || colleagueName, name: colleagueName, tone: colleagueTone });
 
     const lastRunCell = [...model.cells].reverse().find((cell) => cell.kind === 'active_run'); // only the latest stopped run offers 接着做

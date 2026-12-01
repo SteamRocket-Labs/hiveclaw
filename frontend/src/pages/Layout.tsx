@@ -18,7 +18,7 @@ import NotificationCenter from './layout/NotificationCenter';
 import RosterOpener from './layout/RosterOpener';
 import { ShellContext, type InflightItem, type ShellContextValue } from './layout/shellContext';
 import { useSidebarConversations } from './layout/useSidebarConversations';
-import { assistantNameForDisplay, useAssistantAgentId } from './assistant/assistantScope';
+import { assistantNameForDisplay, useAssistantAgentId, wearsAssistantFace } from './assistant/assistantScope';
 import { TenantFeishuIdentity } from '../components/TenantFeishuSettings';
 import TenantCompanyIdentity from '../components/TenantCompanyIdentity';
 import './Layout.css';
@@ -359,7 +359,7 @@ export default function Layout() {
         for (const row of sidebarConversations ?? []) {
             if (!visibleAgentIds.has(row.agent_id) || (row.state !== 'running' && row.state !== 'waiting')) continue;
             const agent = visibleAgents.find((candidate) => String(candidate.id) === row.agent_id);
-            const isAssistant = row.agent_id === assistantAgentId;
+            const isAssistant = wearsAssistantFace(row.agent_id, assistantAgentId, agent?.name); // v3 w8 review: the 在办 list too
             items.push({
                 agentId: row.agent_id,
                 agentName: isAssistant

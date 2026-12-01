@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import html
 from html.parser import HTMLParser
 import itertools
@@ -1289,14 +1290,16 @@ def _filename_for_fetched_content(normalized_url: str, content_type: str) -> str
     return re.sub(r"[^A-Za-z0-9._-]+", "_", name)
 
 
-def _convert_fetched_content(
+async def _convert_fetched_content(
     *,
     data: bytes,
     filename: str,
     normalized_url: str,
     content_type: str,
 ) -> DocumentConversionResult:
-    return DocumentConversionService().convert_bytes(
+    # Conversion is CPU and file work; keep it off the loop shared by every conversation.
+    return await asyncio.to_thread(
+        DocumentConversionService().convert_bytes,
         data=data,
         filename=filename,
         workspace_root=_WEB_FETCH_CONVERSION_ROOT,
@@ -1369,7 +1372,7 @@ async def _web_fetch(arguments: dict) -> str:
         raw_bytes = resp.content or b""
         if "application/pdf" in content_type or raw_bytes[:5].startswith(b"%PDF"):
             try:
-                converted = _convert_fetched_content(
+                converted = await _convert_fetched_content(
                     data=raw_bytes,
                     filename=_filename_for_fetched_content(fetched_url, "application/pdf"),
                     normalized_url=fetched_url,
@@ -1406,7 +1409,7 @@ async def _web_fetch(arguments: dict) -> str:
                 or text.lstrip().startswith("<html")
             ):
                 markup = text
-                converted = _convert_fetched_content(
+                converted = await _convert_fetched_content(
                     data=raw_bytes or markup.encode("utf-8"),
                     filename=_filename_for_fetched_content(fetched_url, content_type or "text/html"),
                     normalized_url=fetched_url,

@@ -1,5 +1,6 @@
 """Read a named original through current native source authority and verified bytes."""
 
+import asyncio
 from dataclasses import replace
 import json
 from pathlib import Path
@@ -26,6 +27,21 @@ async def read_original_for_tool(workspace, arguments, tenant_id, *, execution_c
             metadata={"original_read_status": "denied"})
         await record_original_tool_result(context=execution_context, arguments=arguments, tool_name=tool_name, result=result)
     return result
+
+
+async def _convert_off_loop(convert, request):
+    """Run the blocking conversion in a thread; a cancel waits for the worker so the lease cleanup never races its writes."""
+    worker = asyncio.ensure_future(asyncio.to_thread(convert, request))
+    try:
+        return await asyncio.shield(worker)
+    except asyncio.CancelledError:
+        while not worker.done():
+            try:
+                await asyncio.wait([worker])
+            except asyncio.CancelledError:
+                pass  # a repeated cancel must not release the lease while the worker still writes
+        worker.cancelled() or worker.exception()  # the cancelled read drops the outcome; mark it retrieved
+        raise
 
 
 async def _read_original_for_tool(workspace, arguments, tenant_id, *, execution_context, tool_name, document=False):
@@ -80,10 +96,11 @@ async def _read_original_for_tool(workspace, arguments, tenant_id, *, execution_
             if document:
                 from app.services.document_conversion import DocumentConversionRequest, DocumentConversionService
 
-                result = DocumentConversionService().convert(DocumentConversionRequest(source_path=source,
+                # The db session above is closed; conversion is CPU and file work, so keep it off the shared loop.
+                result = (await _convert_off_loop(DocumentConversionService().convert, DocumentConversionRequest(source_path=source,
                     workspace_root=source.parent, source_uri=f"original-attachment:{ref_id}", tenant_id=tenant_id,
                     agent_id=context.agent_id, user_id=context.user_id, mode="auto" if tool_name == "fs_read" else arguments.get("mode") or "auto",
-                    max_pages=arguments.get("max_pages"), expected_source_sha256=metadata["content_sha256"])).markdown
+                    max_pages=arguments.get("max_pages"), expected_source_sha256=metadata["content_sha256"]))).markdown
             else:
                 result = _read_file(source.parent, source.name, tenant_id, tool_name=tool_name, typed_errors=True)
                 if isinstance(result, ToolContentEnvelope) and result.metadata.get("filesystem_read_error") is True:

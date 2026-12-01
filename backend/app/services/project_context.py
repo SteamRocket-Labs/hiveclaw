@@ -1,5 +1,6 @@
 """Explicit Session inputs bind project readers; project membership grants no source access."""
 
+import asyncio
 from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
@@ -224,7 +225,9 @@ async def _source(db, *, tenant_id, user, entry, runtime_request, body):
         from app.services.document_conversion import DocumentConversionRequest, DocumentConversionService
 
         try:
-            converted = DocumentConversionService().convert(DocumentConversionRequest(source_path=root / manifest.path,
+            # Only the pure conversion leaves the loop; db stays on it. Conversion is CPU and file work.
+            converted = await asyncio.to_thread(DocumentConversionService().convert, DocumentConversionRequest(
+                source_path=root / manifest.path,
                 workspace_root=root, source_uri=manifest.path, tenant_id=tenant_id, agent_id=manifest.agent_id, user_id=user.id,
                 mode="fast", expected_source_sha256=receipt.content_sha256, input_read=observed))
         except (OSError, ValueError, RuntimeError, ImportError) as exc:

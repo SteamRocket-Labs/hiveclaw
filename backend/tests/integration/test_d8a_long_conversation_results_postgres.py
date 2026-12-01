@@ -541,7 +541,36 @@ async def _start_member_turn(owner, seed, content):
     return UUID(str(outcome.receipt["run_id"]))
 
 
-async def _returned_result_successor(owner, app_factory, monkeypatch, seed):
+def _stored_session_frames():
+    """Session rows as the product writes them: POST /sessions (default frame) and a changed mode with a granted tool."""
+    from app.api.chat_sessions import _session_permission_metadata
+
+    grant = {"scope": "session", "status": "active", "tool_name": "write_file", "input_hash": "a" * 64}
+    return {
+        "none": None,
+        "session_frame": lambda session: _session_permission_metadata("default", session),
+        "mode_and_grants": lambda session: {
+            **_session_permission_metadata("auto", session), "session_permission_grants": [grant]},
+    }
+
+
+async def _store_session_frame(owner, seed, frame):
+    async with owner() as db:
+        session = await db.get(ChatSession, seed["session_id"])
+        session.transcript_metadata_json = {**(session.transcript_metadata_json or {}), **frame(session)}
+        await db.commit()
+
+
+def _write_inline_skill(seed):
+    """A skill with its own tool list: loading it puts a plan into the shared session context."""
+    skill_dir = seed["data_root"] / str(seed["agent_id"]) / "skills" / "review"
+    skill_dir.mkdir(parents=True)
+    (skill_dir / "SKILL.md").write_text("\n".join([
+        "---", "name: Review", "description: Review work before the final response.", "allowed-tools:", "  - read_file",
+        "---", "# Review", "Check evidence before answering."]), encoding="utf-8")
+
+
+async def _returned_result_successor(owner, app_factory, monkeypatch, seed, *, stored_frame=None, member_rounds=()):
     """A member turn runs; both colleague results return while it finishes; their steer rolls over into a FIFO turn."""
     import app.runtime.invoker as invoker
     import app.services.web_chat_runtime as web_chat_runtime
@@ -553,6 +582,8 @@ async def _returned_result_successor(owner, app_factory, monkeypatch, seed):
     await _complete_child(owner, monkeypatch, seed["running_id"], "T04 Mondays: 7, 14, 21, 28", worker="d8a-second")
     service, pages = await _prepare_pages(app_factory, seed, expected=2)
     assert len(pages) == 1, pages
+    if stored_frame is not None:
+        await _store_session_frame(owner, seed, stored_frame)
     member_run = await _start_member_turn(owner, seed, "T03: write one spring sentence.")
     native_invoke = web_chat_runtime.invoke_agent
 
@@ -564,7 +595,9 @@ async def _returned_result_successor(owner, app_factory, monkeypatch, seed):
         return result
 
     monkeypatch.setattr(web_chat_runtime, "invoke_agent", invoke_then_return_results)
-    client = kernel_cases.ScriptedLLMClient([{"content": "Noted."}])
+    client = kernel_cases.ScriptedLLMClient([
+        {"tool_calls": [_call(name, arguments, f"member-{index}")], "finish_reason": "tool_calls"}
+        for index, (name, arguments) in enumerate(member_rounds)] + [{"content": "Noted."}])
     monkeypatch.setattr(invoker, "create_llm_client", lambda **_kwargs: client)
     await _execute(owner, member_run, "d8a-member")
     monkeypatch.setattr(web_chat_runtime, "invoke_agent", native_invoke)
@@ -584,13 +617,18 @@ async def _returned_result_successor(owner, app_factory, monkeypatch, seed):
     return successor
 
 
+@pytest.mark.parametrize("stored", ["none", "session_frame", "mode_and_grants"])
 async def test_delegation_in_the_turn_started_by_a_returned_result_is_not_refused(
-    owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path, auxiliary_models,
+    owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path, auxiliary_models, stored,
 ):
-    """(k) Run 59: colleague results return while the assistant is busy; their steer rolls over into a FIFO turn."""
+    """(k) Run 59: colleague results return while the assistant is busy; their steer rolls over into a FIFO turn.
+
+    The session row may already store a permission frame (POST /sessions, a changed mode, a session grant).
+    """
     seed, _ = await _failed_child(owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path,
         second_child=True, child_success=True, deliver=False, before_parent=_native_context(monkeypatch))
-    successor = await _returned_result_successor(owner_sessionmaker, app_user_sessionmaker, monkeypatch, seed)
+    successor = await _returned_result_successor(owner_sessionmaker, app_user_sessionmaker, monkeypatch, seed,
+        stored_frame=_stored_session_frames()[stored])
     run, results = await _read_in_run(owner_sessionmaker, monkeypatch, successor.id, [
         [("delegate_to_agent", {"agent_name": "Weekly colleague", "message": "T06: compute 1234+5678."})],
     ])
@@ -601,6 +639,49 @@ async def test_delegation_in_the_turn_started_by_a_returned_result_is_not_refuse
             RuntimeTask.task_type == "delegation", RuntimeTask.id.not_in((seed["child_id"], seed["running_id"])))))
     assert len(children) == 1, [(c.status, c.metadata_json) for c in children]
     fresh = await _run_child(owner_sessionmaker, monkeypatch, children[0].id, "T06 = 6912", worker="d8a-child-k")
+    assert fresh.status == "completed", (fresh.status, fresh.metadata_json.get("terminal_reason"))
+
+
+@pytest.mark.parametrize("next_turn", ["returned_result_successor", "member_message"])
+async def test_delegation_after_a_turn_that_loaded_a_skill_is_not_refused(
+    owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path, auxiliary_models, next_turn,
+):
+    """(k3) A skill plan stays in the shared session context after load_skill; the next turn must not inherit it."""
+    from app.models.session_v2 import SessionTurnInput  # noqa: F401  (imported where the helper reads it)
+
+    seed, _ = await _failed_child(owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path,
+        second_child=True, child_success=True, deliver=False, before_parent=_native_context(monkeypatch))
+    _write_inline_skill(seed)
+    delegate = [[("delegate_to_agent", {"agent_name": "Weekly colleague", "message": "T06: compute 1234+5678."})]]
+    if next_turn == "returned_result_successor":
+        turn = await _returned_result_successor(owner_sessionmaker, app_user_sessionmaker, monkeypatch, seed,
+            member_rounds=[("load_skill", {"name": "Review"})])
+    else:
+        import app.runtime.invoker as invoker
+
+        await _complete_child(owner_sessionmaker, monkeypatch, seed["running_id"], "T04 Mondays: 7, 14, 21, 28",
+            worker="d8a-second")
+        await _prepare_pages(app_user_sessionmaker, seed, expected=2)
+        first = await _start_member_turn(owner_sessionmaker, seed, "T03: review it.")
+        client = kernel_cases.ScriptedLLMClient([
+            {"tool_calls": [_call("load_skill", {"name": "Review"}, "load-skill")], "finish_reason": "tool_calls"},
+            {"content": "Noted."}])
+        monkeypatch.setattr(invoker, "create_llm_client", lambda **_kwargs: client)
+        await _execute(owner_sessionmaker, first, "d8a-skill-turn")
+        turn_id = await _start_member_turn(owner_sessionmaker, seed, "T06: compute 1234+5678.")
+        async with owner_sessionmaker() as db:
+            turn = await db.get(RuntimeTask, turn_id)
+    async with owner_sessionmaker() as db:
+        plans = (await db.get(RuntimeTask, turn.id)).metadata_json.get("skill_execution_plans")
+    assert plans is None  # the plan lives in the shared context only, never in the run's own record
+    run, results = await _read_in_run(owner_sessionmaker, monkeypatch, turn.id, delegate)
+    assert run.status == "completed", (run.status, run.metadata_json)
+    assert results[0]["status"] == "queued", results[0]
+    async with owner_sessionmaker() as db:
+        children = list(await db.scalars(select(RuntimeTask).where(RuntimeTask.parent_session_id == str(seed["session_id"]),
+            RuntimeTask.task_type == "delegation", RuntimeTask.id.not_in((seed["child_id"], seed["running_id"])))))
+    assert len(children) == 1, [(c.status, c.metadata_json) for c in children]
+    fresh = await _run_child(owner_sessionmaker, monkeypatch, children[0].id, "T06 = 6912", worker="d8a-child-k3")
     assert fresh.status == "completed", (fresh.status, fresh.metadata_json.get("terminal_reason"))
 
 

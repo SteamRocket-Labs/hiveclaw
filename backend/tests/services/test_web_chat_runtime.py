@@ -410,6 +410,32 @@ def test_runtime_session_permission_metadata_never_keeps_another_turns_frame():
     assert "writable_roots" not in context.metadata and "permission_profile" not in context.metadata
 
 
+def test_runtime_session_permission_metadata_sync_clears_every_leftover_permission_input_but_plan_mode():
+    """Skill plans and handoffs are permission inputs too; a later run must not inherit them (plan_mode clears itself)."""
+    import app.services.web_chat_runtime as runtime
+    from app.runtime.session import SessionContext
+    from app.services.delegation_context_sources import PERMISSION_INPUT_KEYS
+
+    context = SessionContext(session_id="session-1", source="web", channel="web")
+    leftovers = {key: f"previous-{key}" for key in PERMISSION_INPUT_KEYS if key != "plan_mode"}
+    context.metadata.update({**leftovers, "plan_mode": {"active": True}, "tenant_id": "tenant-1"})
+    context.discovered_tools.append("exa_search")
+    context.file_snapshots["workspace/a.md"] = {"sha256": "x"}
+
+    runtime._sync_runtime_session_permission_metadata(context, {"source": "runtime_result_integration"})
+
+    for key in leftovers:
+        assert key not in context.metadata, key
+    assert context.metadata["plan_mode"] == {"active": True}
+    assert context.metadata["tenant_id"] == "tenant-1"
+    assert context.discovered_tools == ["exa_search"] and context.file_snapshots == {"workspace/a.md": {"sha256": "x"}}
+
+    runtime._sync_runtime_session_permission_metadata(
+        context, {"permission_mode": "default", "skill_execution_plans": [{"skill_slug": "own"}]})
+    assert context.metadata["permission_mode"] == "default"
+    assert "skill_execution_plans" not in context.metadata  # only the four synced keys are mirrored, never other state
+
+
 def test_runtime_session_permission_metadata_preserves_exact_scope_profile():
     import app.services.web_chat_runtime as runtime
     from app.runtime.session import SessionContext

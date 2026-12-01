@@ -157,7 +157,12 @@ async def test_delivered_snapshot_queries_do_not_grow_with_later_runs(
 
 
 @pytest.fixture
-async def original_request_report(native_workspace, app_user_sessionmaker, owner_sessionmaker, monkeypatch):  # noqa: F811
+async def original_request_report(request, native_workspace, app_user_sessionmaker, owner_sessionmaker, monkeypatch):  # noqa: F811
+    # Default: the member's original request in the state production gives it
+    # inside its own run. "waiting_steer": a steer input that was admitted but
+    # not yet queued, the only kind that is still prior context while unbound
+    # and can therefore be revised after a retained request cited it.
+    waiting_steer = getattr(request, "param", None) == "waiting_steer"
     from app.api import files, upload
     from app.database import pin_rls_tenant_context
     from app.kernel.engine import _context_message
@@ -185,7 +190,13 @@ async def original_request_report(native_workspace, app_user_sessionmaker, owner
     async with app_user_sessionmaker() as db:
         await pin_rls_tenant_context(db, n.tenant)
         authority = await _authority(db, user_id=n.user, agent_id=n.agent, session_id=n.session)
-        accepted = await _accepted_input(db, authority=authority, session_id=n.session, content=original_text)
+        accepted = await _accepted_input(
+            db,
+            authority=authority,
+            session_id=n.session,
+            content=original_text,
+            **({"kind": "steer_current_turn", "run_id": n.run} if waiting_steer else {}),
+        )
         from app.runtime.hooks import HookResult
 
         async def allow(**_kwargs):
@@ -198,6 +209,15 @@ async def original_request_report(native_workspace, app_user_sessionmaker, owner
             worker_id="original-request-admission",
             hook_executor=allow,
         )
+        # D8b: an admitted start_turn input whose own turn has not started is not
+        # prior context, so the original request must be inside n.run, as it is in
+        # production: start_web_chat_run moves it accepted -> queued on its own
+        # turn and run (web_chat_runtime.py, session_v2_input_id branch) and the
+        # round binding below binds it.
+        if not waiting_steer:
+            started = await db.get(SessionTurnInput, accepted.input_id)
+            started.status, started.target_turn_id, started.target_run_id = "queued", f"turn-{n.run.hex}", n.run
+            started.version = int(started.version) + 1
         await db.commit()
 
     prepare, source_read, clock = session_model_round.prepare_model_request, None, None
@@ -218,9 +238,16 @@ async def original_request_report(native_workspace, app_user_sessionmaker, owner
             if source is not None
         ]
         legacy = source_read is not None and clock is None
+        # The first round's own bound messages already carry the original request
+        # (bind_round_inputs); later rounds carry it forward as the model would.
+        carried = (
+            []
+            if source_read is None and not waiting_steer
+            else [LLMMessage(role="user", content=original_text, source_ref=f"session-input:{accepted.input_id}")]
+        )
         messages = [
             old_prefix if legacy else prefix,
-            LLMMessage(role="user", content=original_text, source_ref=f"session-input:{accepted.input_id}"),
+            *carried,
             *prior,
             *kwargs.pop("messages"),
         ]
@@ -279,7 +306,13 @@ async def original_request_report(native_workspace, app_user_sessionmaker, owner
         )
         assert snapshot["wire_request"]["messages"][selected["message_index"]]["content"] == original_text
         row = await db.get(SessionTurnInput, accepted.input_id)
-        assert row.status == "accepted" and row.bound_round_id is None
+        if waiting_steer:
+            assert row.status == "accepted" and row.bound_round_id is None
+        else:
+            # D8b: the original request is no longer an accepted, unstarted input;
+            # it started n.run and the first round bound it.
+            assert row.status in {"bound", "applied"} and row.target_run_id == n.run
+            assert row.bound_round_id == f"{n.run}:round:1"
     return SimpleNamespace(
         n=n,
         artifact=artifact,
@@ -351,6 +384,11 @@ async def test_original_request_read_ignores_later_unrelated_history_failure(
     await _assert_original_read_survives_upstream_revocation(h, owner_sessionmaker)
 
 
+# D8b: an admitted start_turn input that has not started its turn is not prior context,
+# and once the round binding binds the original request, revise_unbound_human_input
+# refuses it (human_input_already_bound). So a start_turn input cannot be cited while
+# unbound and then revised; a waiting steer input still can.
+@pytest.mark.parametrize("original_request_report", ["waiting_steer"], indirect=True)
 async def test_original_request_read_keeps_pre_revision_unbound_input_bytes(
     original_request_report,
     app_user_sessionmaker,

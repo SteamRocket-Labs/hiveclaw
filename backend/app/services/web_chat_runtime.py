@@ -531,6 +531,9 @@ def _sync_runtime_session_permission_metadata(runtime_session_context: Any, meta
     for key in _PERMISSION_METADATA_KEYS:
         if key in metadata:
             context_metadata[key] = metadata[key]
+        else:
+            # The context outlives the turn; a run without this input must not inherit the previous turn's.
+            context_metadata.pop(key, None)
 
 
 def _is_web_origin_turn(metadata: dict[str, Any], runtime_session_context: Any) -> bool:

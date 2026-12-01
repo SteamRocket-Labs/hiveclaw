@@ -453,10 +453,15 @@ describe('returning to a bot after a bot switch (B5-fix2)', () => {
       sessionOf('agent-a', 's-a-2', 'Older A'),
     ];
     botBSessions = [sessionOf('agent-b', 's-b-1', 'Latest B')];
+    // v3 w9: changed from opening A's page with no conversation in the address, because an A2A conversation is no
+    // longer the default pick (the member cannot write in it; run 57 hire-s3, contract ①). It is opened by its
+    // address instead, and the sidebar click to B carries no conversation, so the switch under test is the same.
+    mocks.sessionId = 's-a-1';
 
     const view = render(<AgentDetail />);
     await waitFor(() => expect(mocks.chatProps?.activeSession?.id).toBe('s-a-1'), { timeout: 10000 });
 
+    mocks.sessionId = undefined;
     switchToBot(view, 'agent-b');
     await waitFor(() => expect(mocks.chatProps?.activeSession?.id).toBe('s-b-1'), { timeout: 3000 });
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });

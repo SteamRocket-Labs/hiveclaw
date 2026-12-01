@@ -471,6 +471,31 @@ async def test_result_that_depends_on_an_older_workers_file_survives_a_framing_c
     assert _page(listing, writer_id)["result"] == "Three sales points: quality, service, value."
 
 
+async def test_colleague_results_stay_readable_after_the_member_renames_their_assistant(
+    owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path, auxiliary_models,
+):
+    """(j) A display name is not authority: renaming the parent assistant (AgentUpdate.name) must not strand results."""
+    seed, _ = await _failed_child(owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path,
+        second_child=True, child_success=True, deliver=False)
+    first_id, second_id = seed["child_id"], seed["running_id"]
+    await _complete_child(owner_sessionmaker, monkeypatch, second_id, "T04 Mondays: 7, 14, 21, 28", worker="d8a-renamed")
+    refs, returned = await _deliver_completions(owner_sessionmaker, app_user_sessionmaker, seed, expected=2)
+    async with owner_sessionmaker() as db:
+        parent = await db.get(Agent, seed["agent_id"])
+        parent.name = f"{parent.name} (renamed by the member)"
+        await db.commit()
+
+    run, results = await _read_in_run(owner_sessionmaker, monkeypatch, returned[0], [
+        [("read_runtime_result", {"result_ref": refs[first_id]}), ("read_runtime_result", {"result_ref": refs[second_id]})],
+        [("list_async_tasks", {})],
+    ])
+    assert run.status == "completed", (run.status, run.metadata_json)
+    read_first, read_second, listing = results
+    assert read_first["status"] == "ok" and "Three sales points" in read_first["content"], read_first
+    assert read_second["status"] == "ok" and "T04 Mondays" in read_second["content"], read_second
+    assert _page(listing, second_id)["result"] == "T04 Mondays: 7, 14, 21, 28"
+
+
 @pytest.mark.parametrize("interject", [False, True], ids=["same_turn", "queued_member_message"])
 async def test_delegation_after_a_framing_refused_read_is_not_refused(
     owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path, auxiliary_models, interject,
@@ -549,7 +574,7 @@ async def _context_refusal(owner, seed, dependency):
 async def test_recorded_delegation_context_is_still_refused_when_authority_changes(
     owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path, auxiliary_models, framing_changed,
 ):
-    """(h) Harness wording may change; every real authority change of the recorded colleague run is refused."""
+    """(h) Harness wording and display names may change; every real authority change of the recorded run is refused."""
     from datetime import datetime, timezone
     from uuid import uuid4
 
@@ -597,16 +622,14 @@ async def test_recorded_delegation_context_is_still_refused_when_authority_chang
     async def parent_deleted(db):
         await on_parent(db, deleted_at=datetime.now(timezone.utc))
 
-    async def parent_renamed(db):
-        await on_parent(db, name="A different parent")
-
     async with owner_sessionmaker() as db:
         task = await db.get(RuntimeTask, seed["child_id"])
         session = await db.get(ChatSession, child_session_id)
         parent = await db.get(Agent, seed["agent_id"])
-        original = {"task": (task.root_user_id, task.metadata_json), "session": (session.runtime_task_id,
-            session.user_id, session.peer_agent_id, session.parent_session_id), "parent": (parent.deleted_at, parent.name)}
-        # The recorded facts were captured under this name; keep the name check meaningful.
+        original = {"task": (task.root_user_id, task.metadata_json, task.parent_agent_id), "session": (
+            session.runtime_task_id, session.user_id, session.peer_agent_id, session.parent_session_id),
+            "parent": (parent.deleted_at, parent.name)}
+        # The recorded framing carries this name; the live check must not depend on it staying the same.
         assert stored.get("parent_agent_name") == parent.name
 
     cases = {
@@ -615,7 +638,7 @@ async def test_recorded_delegation_context_is_still_refused_when_authority_chang
         "child session peer is another agent": on_session(peer_agent_id=seed["child_agent_id"]),
         "child session detached from the parent session": on_session(parent_session_id=child_session_id),
         "parent agent deleted": parent_deleted,
-        "parent agent renamed": parent_renamed,
+        "parent agent replaced by another agent": on_task(parent_agent_id=seed["child_agent_id"]),
         "task owner changed": on_task(root_user_id=other_user_id),
         "authority snapshot changed": on_task(metadata_json=changed_task_metadata),
         "authority snapshot changed without its hash": on_task(metadata_json={**stored,
@@ -630,7 +653,7 @@ async def test_recorded_delegation_context_is_still_refused_when_authority_chang
         refusal = await _context_refusal(owner_sessionmaker, seed, dependency)
         async with owner_sessionmaker() as db:
             task = await db.get(RuntimeTask, seed["child_id"])
-            task.root_user_id, task.metadata_json = original["task"]
+            task.root_user_id, task.metadata_json, task.parent_agent_id = original["task"]
             session = await db.get(ChatSession, child_session_id)
             (session.runtime_task_id, session.user_id, session.peer_agent_id,
                 session.parent_session_id) = original["session"]
@@ -639,3 +662,10 @@ async def test_recorded_delegation_context_is_still_refused_when_authority_chang
             await db.commit()
         assert refusal == ("content_source_changed", 403), (label, refusal)
         assert await _context_refusal(owner_sessionmaker, seed, dependency) is None, label
+
+    # A display name is not authority: a member can rename their own assistant (AgentUpdate.name), and the results
+    # their colleagues already returned must stay readable (was refused before D8a round 3; run 59 harm).
+    async with owner_sessionmaker() as db:
+        await on_parent(db, name="A different parent")
+        await db.commit()
+    assert await _context_refusal(owner_sessionmaker, seed, dependency) is None, "parent agent renamed"

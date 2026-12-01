@@ -6,7 +6,7 @@ import uuid
 from collections import defaultdict
 from pathlib import Path
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.agent import Agent
@@ -482,72 +482,6 @@ async def get_agent_packs(db: AsyncSession, agent_id: uuid.UUID) -> dict:
         "available_packs": available,
         "channel_backed_packs": channel_backed,
         "skill_declared_packs": skill_declared_packs,
-    }
-
-
-async def get_capability_summary(db: AsyncSession, agent_id: uuid.UUID) -> dict:
-    """Build comprehensive capability summary for an agent.
-
-    Returns:
-        {
-            "kernel_tools": [...],
-            "capability_policies": [...],
-            "pending_approvals": int,
-        }
-    """
-    from app.models.audit import ApprovalRequest
-    from app.models.capability_policy import CapabilityPolicy
-    from app.services.enterprise_approval_visibility import enterprise_visible_approval_filter
-
-    # Get agent info
-    agent_result = await db.execute(select(Agent).where(Agent.id == agent_id))
-    agent = agent_result.scalar_one_or_none()
-    if not agent:
-        return {
-            "kernel_tools": list(KERNEL_TOOLS),
-            "capability_policies": [],
-            "pending_approvals": 0,
-        }
-
-    # Get capability policies for this agent + tenant defaults
-    policies = []
-    if agent.tenant_id:
-        tenant_uuid = uuid.UUID(agent.tenant_id) if isinstance(agent.tenant_id, str) else agent.tenant_id
-        policy_result = await db.execute(
-            select(CapabilityPolicy)
-            .where(
-                CapabilityPolicy.tenant_id == tenant_uuid,
-                (CapabilityPolicy.agent_id == agent_id) | (CapabilityPolicy.agent_id.is_(None)),
-            )
-            .order_by(CapabilityPolicy.capability)
-        )
-        for p in policy_result.scalars().all():
-            policies.append(
-                {
-                    "id": str(p.id),
-                    "capability": p.capability,
-                    "allowed": p.allowed,
-                    "requires_approval": p.requires_approval,
-                    "scope": "agent" if p.agent_id else "tenant",
-                }
-            )
-
-    # Count pending approvals
-    pending_result = await db.execute(
-        select(func.count())
-        .select_from(ApprovalRequest)
-        .where(
-            ApprovalRequest.agent_id == agent_id,
-            ApprovalRequest.status == "pending",
-            enterprise_visible_approval_filter(ApprovalRequest),
-        )
-    )
-    pending_count = pending_result.scalar() or 0
-
-    return {
-        "kernel_tools": list(KERNEL_TOOLS),
-        "capability_policies": policies,
-        "pending_approvals": pending_count,
     }
 
 

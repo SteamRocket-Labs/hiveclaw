@@ -24,7 +24,7 @@ from app.services.capability_factor_intake import (
     list_capability_factors,
     list_promotion_proposals,
 )
-from app.services.pack_service import get_capability_summary, get_session_runtime_summary
+from app.services.pack_service import get_session_runtime_summary
 
 logger = logging.getLogger(__name__)
 
@@ -330,17 +330,6 @@ async def reject_capability_promotion_proposal(
         )
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-
-
-@router.get("/agents/{agent_id}/capability-summary")
-async def get_agent_capability_summary(
-    agent_id: uuid.UUID,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    """Comprehensive capability summary: kernel tools, plugins, policies, pending approvals."""
-    await check_agent_access(db, current_user, agent_id)
-    return await get_capability_summary(db, agent_id)
 
 
 @router.get("/chat/sessions/{session_id}/runtime-summary")

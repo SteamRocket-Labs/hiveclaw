@@ -1634,10 +1634,9 @@ function AgentDetailInner() {
         consumedNewSessionDraftRequestRef.current = newSessionDraftRequest.requestId;
         void createNewSession();
         if (newSessionDraftRequest.draftText) { draftTextRef.current = newSessionDraftRequest.draftText; setChatInput(newSessionDraftRequest.draftText); } // 新同事 (v3 w8), after the switch above
-        // The request id is the exact-once navigation authority. createNewSession
-        // deliberately consumes the current route and clears its state.
-        // This effect must run after the Agent reset above and before the
-        // default Session selection below so cross-Agent drafts remain active.
+        // The request id is the exact-once navigation authority. createNewSession deliberately consumes the current route
+        // and clears its state. This effect must run after the Agent reset above and before the default Session selection
+        // below so cross-Agent drafts remain active.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [id, newSessionDraftRequest?.requestId]);
 

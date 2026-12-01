@@ -45,7 +45,10 @@ export interface AutonomyQuery {
 export interface RuntimeTaskQuery {
   taskType?: string;
   triggerId?: string;
+  /** One status, or a comma list ("pending,running") for the work still in hand. */
   status?: string;
+  /** Only the tasks started from this conversation (the requester's own). */
+  rootSessionId?: string;
   limit?: number;
   diagnostics?: boolean;
 }
@@ -160,6 +163,7 @@ export const autonomyApi = {
       task_type: query.taskType,
       trigger_id: query.triggerId,
       status: query.status,
+      root_session_id: query.rootSessionId,
       limit: query.limit,
       diagnostics: query.diagnostics,
     })),

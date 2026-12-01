@@ -17,6 +17,7 @@ import AppSidebar, {
 import NotificationCenter from './layout/NotificationCenter';
 import RosterOpener from './layout/RosterOpener';
 import { ShellContext, type InflightItem, type ShellContextValue } from './layout/shellContext';
+import { useDelegatedTasks, withDelegatedTasks } from './layout/useDelegatedTasks';
 import { useSidebarConversations } from './layout/useSidebarConversations';
 import { assistantNameForDisplay, useAssistantAgentId, wearsAssistantFace } from './assistant/assistantScope';
 import { TenantFeishuIdentity } from '../components/TenantFeishuSettings';
@@ -354,8 +355,9 @@ export default function Layout() {
     const visibleAgentIds = useMemo(() => new Set(visibleAgents.map((agent) => String(agent.id))), [visibleAgents]);
     const { data: sidebarConversations } = useSidebarConversations(user, currentTenant, visibleAgentIds);
     const assistantAgentId = useAssistantAgentId(user, currentTenant || undefined);
+    const { open: openConversation, tasks: delegatedTasks } = useDelegatedTasks(user?.id);
     const inflight = useMemo<ShellContextValue['inflight']>(() => {
-        const items: InflightItem[] = [];
+        let items: InflightItem[] = [];
         for (const row of sidebarConversations ?? []) {
             if (!visibleAgentIds.has(row.agent_id) || (row.state !== 'running' && row.state !== 'waiting')) continue;
             const agent = visibleAgents.find((candidate) => String(candidate.id) === row.agent_id);
@@ -372,13 +374,25 @@ export default function Layout() {
                 lastMessageAt: row.last_message_at,
             });
         }
+        // The tasks the open conversation handed to colleagues: one row each, named by the live colleague name when the member has it.
+        items = withDelegatedTasks(items, delegatedTasks.map((task) => ({
+            agentId: task.agentId,
+            agentName: assistantNameForDisplay(
+                visibleAgents.find((candidate) => String(candidate.id) === task.agentId)?.name || task.agentName, t('assistant.title', 'My Assistant')),
+            isAssistant: false,
+            sessionId: '',
+            taskId: task.taskId,
+            state: 'running' as const,
+            preview: task.label,
+            lastMessageAt: task.createdAt,
+        })), openConversation);
         items.sort((a, b) => Number(b.state === 'waiting') - Number(a.state === 'waiting'));
         return {
             running: items.filter((item) => item.state === 'running').length,
             waiting: items.filter((item) => item.state === 'waiting').length,
             items,
         };
-    }, [sidebarConversations, visibleAgentIds, visibleAgents, assistantAgentId, t]);
+    }, [sidebarConversations, visibleAgentIds, visibleAgents, assistantAgentId, delegatedTasks, openConversation, t]);
     const shell = useMemo<ShellContextValue>(() => ({
         rosterEntry: isCompactSidebar ? (hasRoster ? 'list' : 'menu') : (hasRoster ? null : 'menu'),
         openRoster: openPanel,

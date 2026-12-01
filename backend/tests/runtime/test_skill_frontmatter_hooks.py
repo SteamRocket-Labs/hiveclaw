@@ -138,6 +138,30 @@ def test_loaded_skill_frontmatter_records_execution_plan_and_permission_profile(
     ]
 
 
+def test_loaded_skill_in_a_context_without_a_frame_keeps_the_platform_default_mode(tmp_path: Path) -> None:
+    """A skill plan adds its tools to the session; it must not also lift the session to the plan's own auto mode."""
+    from uuid import uuid4
+
+    from app.runtime.ccplus_contracts import DEFAULT_CCPLUS_PERMISSION_MODE
+    from app.runtime.invoker import _permission_profile_from_session_context
+    from app.runtime.session import SessionContext
+    from app.runtime.skill_hooks import register_loaded_skill_hooks
+    from app.tools import governance
+
+    workspace = tmp_path / "agent"
+    _write_fork_skill(workspace)
+    session = SessionContext(session_id="session-1", metadata={"tenant_id": "tenant-1"})  # no permission frame
+
+    register_loaded_skill_hooks(workspace, "research", session_context=session, agent_id="agent-1")
+
+    profile = _permission_profile_from_session_context(session)
+    assert profile is not None and profile.mode.value == DEFAULT_CCPLUS_PERMISSION_MODE.value
+    assert set(profile.allowed_tools) == {"web_search", "read_file"}
+    ask = governance.ToolGovernanceContext(agent_id=uuid4(), user_id=uuid4(), tenant_id=str(uuid4()),
+        tool_name="write_file", arguments={"path": "workspace/a.md", "content": "x"}, permission_profile=profile)
+    assert governance._session_no_policy_action(ask) == "ask"
+
+
 def test_loaded_skill_frontmatter_cannot_widen_exact_session_scope(tmp_path: Path) -> None:
     from app.runtime.session import SessionContext
     from app.runtime.skill_hooks import register_loaded_skill_hooks

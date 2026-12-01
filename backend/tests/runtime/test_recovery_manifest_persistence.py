@@ -210,6 +210,31 @@ def test_recovery_manifest_hydrates_session_context_runtime_state(tmp_path) -> N
     assert session.metadata["recovered_from_manifest"] is True
 
 
+def test_recovery_hydrates_skill_state_after_the_run_start_cleared_the_shared_context() -> None:
+    """A reclaimed run re-configures its context (clearing leftovers) and then restores its own skill state."""
+    import app.services.web_chat_runtime as runtime
+
+    manifest = manifest_from_payload(
+        {
+            "session_id": "session-1",
+            "permission_profile": {"mode": "default", "allowed_tools": ["web_search"]},
+            "pending_skill_handoffs": [{"skill_slug": "research", "execution_tool": "spawn_subagent"}],
+        }
+    )
+    session = SessionContext(session_id="session-1", metadata={
+        "skill_execution_plans": [{"skill_slug": "research"}],
+        "pending_skill_handoffs": [{"skill_slug": "research", "execution_tool": "spawn_subagent"}],
+        "permission_profile": {"mode": "default", "allowed_tools": ["web_search"]},
+    })
+
+    runtime._sync_runtime_session_permission_metadata(session, {"source": "web"})
+    assert "pending_skill_handoffs" not in session.metadata and "skill_execution_plans" not in session.metadata
+
+    assert hydrate_session_context_from_recovery_manifest(session, manifest) is True
+    assert session.metadata["pending_skill_handoffs"] == [{"skill_slug": "research", "execution_tool": "spawn_subagent"}]
+    assert session.metadata["permission_profile"]["allowed_tools"] == ["web_search"]
+
+
 def test_recovery_manifest_never_leaks_runtime_state_into_another_session() -> None:
     from app.runtime.recovery_manifest import RecoveryManifest
 

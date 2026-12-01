@@ -528,9 +528,16 @@ def _sync_runtime_session_permission_metadata(runtime_session_context: Any, meta
     context_metadata = getattr(runtime_session_context, "metadata", None)
     if not isinstance(context_metadata, dict):
         return
+    from app.services.delegation_context_sources import PERMISSION_INPUT_KEYS
+
     for key in _PERMISSION_METADATA_KEYS:
         if key in metadata:
             context_metadata[key] = metadata[key]
+    # The context outlives the turn: a run must not inherit the previous turn's permission inputs, including the
+    # skill plans and handoffs that load_skill leaves behind. plan_mode clears itself (clear_stale_plan_mode).
+    for key in {*_PERMISSION_METADATA_KEYS, *PERMISSION_INPUT_KEYS} - {"plan_mode"}:
+        if key not in metadata:
+            context_metadata.pop(key, None)
 
 
 def _is_web_origin_turn(metadata: dict[str, Any], runtime_session_context: Any) -> bool:

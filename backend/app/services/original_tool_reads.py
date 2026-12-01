@@ -1,5 +1,6 @@
 """Read a named original through current native source authority and verified bytes."""
 
+import asyncio
 from dataclasses import replace
 import json
 from pathlib import Path
@@ -80,10 +81,11 @@ async def _read_original_for_tool(workspace, arguments, tenant_id, *, execution_
             if document:
                 from app.services.document_conversion import DocumentConversionRequest, DocumentConversionService
 
-                result = DocumentConversionService().convert(DocumentConversionRequest(source_path=source,
+                # The db session above is closed; conversion is CPU and file work, so keep it off the shared loop.
+                result = (await asyncio.to_thread(DocumentConversionService().convert, DocumentConversionRequest(source_path=source,
                     workspace_root=source.parent, source_uri=f"original-attachment:{ref_id}", tenant_id=tenant_id,
                     agent_id=context.agent_id, user_id=context.user_id, mode="auto" if tool_name == "fs_read" else arguments.get("mode") or "auto",
-                    max_pages=arguments.get("max_pages"), expected_source_sha256=metadata["content_sha256"])).markdown
+                    max_pages=arguments.get("max_pages"), expected_source_sha256=metadata["content_sha256"]))).markdown
             else:
                 result = _read_file(source.parent, source.name, tenant_id, tool_name=tool_name, typed_errors=True)
                 if isinstance(result, ToolContentEnvelope) and result.metadata.get("filesystem_read_error") is True:

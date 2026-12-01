@@ -3,14 +3,19 @@
 All conversations of a backend process share one asyncio loop. Each case replaces
 the conversion with a synchronous function that sleeps, runs one tool-path caller,
 and requires a concurrent ticker coroutine to keep making progress meanwhile.
+A cancelled original-attachment read must also leave nothing of the conversion behind.
 """
 
 from __future__ import annotations
 
 import asyncio
+import shutil
+import tempfile
+import threading
 import time
 import uuid
 from contextlib import asynccontextmanager
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -130,10 +135,9 @@ async def test_web_fetch_conversion_does_not_freeze_the_loop(
     assert ticks >= _MIN_TICKS, f"event loop was blocked during the conversion: {ticks} ticks"
 
 
-@pytest.mark.asyncio
-async def test_original_attachment_document_read_conversion_does_not_freeze_the_loop(
-    slow_service_convert, monkeypatch, tmp_path
-):
+@pytest.fixture
+def staged_original_read(monkeypatch, tmp_path):
+    """Fake everything around one document read of an original except the lease directory and the read itself."""
     from app.services import original_tool_reads
 
     tenant_id = uuid.uuid4()
@@ -143,9 +147,9 @@ async def test_original_attachment_document_read_conversion_does_not_freeze_the_
     digest = "a" * 64
     workspace = tmp_path / "agent"
     workspace.mkdir()
-    body_dir = tmp_path / "captured"
-    body_dir.mkdir()
-    captured_body = body_dir / "body"
+    # The real lease is a TemporaryDirectory holding the captured body; the read cleans it up in its finally.
+    lease = tempfile.TemporaryDirectory(prefix="hive-upload-download-")
+    captured_body = Path(lease.name) / "body"
     captured_body.write_bytes(b"docx")
     metadata = {
         "agent_id": str(agent_id),
@@ -155,7 +159,6 @@ async def test_original_attachment_document_read_conversion_does_not_freeze_the_
         "content_sha256": digest,
     }
     blob = SimpleNamespace(state="available", size_bytes=4, content_sha256=digest)
-    lease = SimpleNamespace(cleanup=lambda: None)
 
     @asynccontextmanager
     async def fake_session(*args, **kwargs):
@@ -186,13 +189,28 @@ async def test_original_attachment_document_read_conversion_does_not_freeze_the_
         workspace_authority_scope=scope,
         permission_profile=None,
     )
+    yield SimpleNamespace(
+        workspace=workspace,
+        arguments={"original_attachment_id": str(ref_id), "path": "workspace/report.docx"},
+        tenant_id=str(tenant_id),
+        context=context,
+        lease=lease,
+    )
+    shutil.rmtree(lease.name, ignore_errors=True)  # a leaked lease directory must not outlive the test
+
+
+@pytest.mark.asyncio
+async def test_original_attachment_document_read_conversion_does_not_freeze_the_loop(
+    slow_service_convert, staged_original_read
+):
+    from app.services import original_tool_reads
 
     result, ticks = await _ticks_while(
         original_tool_reads._read_original_for_tool(
-            workspace,
-            {"original_attachment_id": str(ref_id), "path": "workspace/report.docx"},
-            str(tenant_id),
-            execution_context=context,
+            staged_original_read.workspace,
+            staged_original_read.arguments,
+            staged_original_read.tenant_id,
+            execution_context=staged_original_read.context,
             tool_name="fs_read",
             document=True,
         )
@@ -200,6 +218,60 @@ async def test_original_attachment_document_read_conversion_does_not_freeze_the_
 
     assert "# Converted" in result.text
     assert ticks >= _MIN_TICKS, f"event loop was blocked during the conversion: {ticks} ticks"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("cancels", [1, 2], ids=["cancelled_once", "cancelled_twice"])
+async def test_cancelled_original_read_leaves_no_converted_bytes_behind(
+    monkeypatch, staged_original_read, cancels
+):
+    """The worker keeps writing under the lease directory after a cancel; cleanup must wait for it."""
+    from app.services import original_tool_reads
+
+    started, finished = threading.Event(), threading.Event()
+
+    def convert(self, request):
+        started.set()
+        result = _slow_result()
+        # The real service writes its artifacts under request.workspace_root, which is the lease directory.
+        hive = request.workspace_root / ".hive"
+        hive.mkdir(parents=True, exist_ok=True)
+        (hive / "content.md").write_text("converted bytes of a private original")
+        (hive / "metadata.json").write_text("{}")
+        finished.set()
+        return result
+
+    recorded: list[dict] = []
+
+    async def record(**kwargs):
+        recorded.append(kwargs)
+
+    monkeypatch.setattr("app.services.document_conversion.DocumentConversionService.convert", convert)
+    monkeypatch.setattr("app.services.original_tool_sources.record_original_tool_result", record)
+
+    task = asyncio.create_task(
+        original_tool_reads.read_original_for_tool(
+            staged_original_read.workspace,
+            staged_original_read.arguments,
+            staged_original_read.tenant_id,
+            execution_context=staged_original_read.context,
+            tool_name="fs_read",
+            document=True,
+        )
+    )
+    assert await asyncio.to_thread(started.wait, 5), "the conversion never started"
+    for _ in range(cancels):
+        task.cancel()
+        await asyncio.sleep(0.05)
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert await asyncio.to_thread(finished.wait, 5), "the conversion worker never finished"
+
+    assert task.cancelled()
+    lease_dir = Path(staged_original_read.lease.name)
+    left = sorted(p.relative_to(lease_dir).as_posix() for p in lease_dir.rglob("*")) if lease_dir.exists() else []
+    assert not lease_dir.exists(), f"lease directory survived the cancelled read with {left}"
+    assert recorded == [], "a cancelled read must not be recorded as a tool result"
 
 
 @pytest.mark.asyncio

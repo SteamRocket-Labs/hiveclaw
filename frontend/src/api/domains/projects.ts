@@ -1,4 +1,4 @@
-import { get, post, patch } from '../core';
+import { get } from '../core';
 
 export interface ProjectScope { userId: string; tenantId: string }
 export interface ProjectSummary {
@@ -24,17 +24,4 @@ export const projectsApi = {
       offset: String(offset), include_archived: String(includeArchived) })),
   read: (scope: ProjectScope, id: string, offset = 0, includeRemoved = false) =>
     get<ProjectDetail>(url(scope, `/${id}`, { offset: String(offset), include_removed: String(includeRemoved) })),
-  readEntry: (scope: ProjectScope, id: string, entryId: string) =>
-    get<ProjectEntry>(url(scope, `/${id}/entries/${entryId}`)),
-  create: (scope: ProjectScope, body: { id: string; title: string }) => post<ProjectSummary>(url(scope), body),
-  edit: (scope: ProjectScope, id: string, body: { expected_revision: number; title?: string; archived?: boolean; owner_email?: string }) =>
-    patch(url(scope, `/${id}`), body),
-  add: (scope: ProjectScope, id: string, body: { id: string; expected_revision: number; target_kind: 'workspace_file' | 'session';
-    agent_id: string; path?: string; session_id?: string; section: string }) => post(url(scope, `/${id}/entries`), body),
-  editEntry: (scope: ProjectScope, id: string, entryId: string, body: { expected_revision: number; section?: string; removed?: boolean }) =>
-    patch(url(scope, `/${id}/entries/${entryId}`), body),
-  grant: (scope: ProjectScope, id: string, body: { id: string; expected_revision: number; email: string; role: 'reader' | 'editor' }) =>
-    post(url(scope, `/${id}/grants`), body),
-  revoke: (scope: ProjectScope, id: string, grantId: string, revision: number) =>
-    post(url(scope, `/${id}/grants/${grantId}/revoke`), { expected_revision: revision }),
 };

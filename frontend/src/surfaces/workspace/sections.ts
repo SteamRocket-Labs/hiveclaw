@@ -1,5 +1,4 @@
 export type WorkspaceSectionTab =
-  | 'dashboard'
   | 'info'
   | 'llm'
   | 'memory'
@@ -16,7 +15,7 @@ export type WorkspaceSectionTab =
   | 'guard_policy'
   | 'invites';
 
-export type WorkspaceSettingsSectionTab = Exclude<WorkspaceSectionTab, 'dashboard' | 'knowledge'>;
+export type WorkspaceSettingsSectionTab = Exclude<WorkspaceSectionTab, 'knowledge'>;
 
 export interface WorkspaceSection {
   tab: WorkspaceSectionTab;
@@ -27,7 +26,6 @@ export interface WorkspaceSection {
 }
 
 export const WORKSPACE_SECTIONS: WorkspaceSection[] = [
-  { tab: 'dashboard', slug: 'dashboard', path: '/enterprise/dashboard', labelKey: 'enterprise.tabs.dashboard', fallbackLabel: 'Workbench' },
   { tab: 'info', slug: 'info', path: '/enterprise/info', labelKey: 'enterprise.tabs.info', fallbackLabel: 'Company Info' },
   { tab: 'llm', slug: 'llm', path: '/enterprise/llm', labelKey: 'enterprise.tabs.llm', fallbackLabel: 'Models' },
   { tab: 'memory', slug: 'memory', path: '/enterprise/memory', labelKey: 'enterprise.tabs.memory', fallbackLabel: 'Memory' },
@@ -47,7 +45,7 @@ export const WORKSPACE_SECTIONS: WorkspaceSection[] = [
 
 export const WORKSPACE_SETTINGS_SECTIONS = WORKSPACE_SECTIONS.filter(
   (section): section is WorkspaceSection & { tab: WorkspaceSettingsSectionTab } =>
-    section.tab !== 'dashboard' && section.tab !== 'knowledge',
+    section.tab !== 'knowledge',
 );
 
 // v3 company console navigation (RESULT.md §12–13): seven main areas plus

@@ -15,28 +15,7 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 
-vi.mock('@tanstack/react-query', () => ({
-  useQuery: ({ queryKey }: { queryKey: unknown[] }) => {
-    if (String(queryKey[0]) === 'enterprise-stats') {
-      return {
-        data: {
-          total_users: 7,
-          total_agents: 5,
-          running_agents: 3,
-          pending_approvals: 2,
-        },
-      };
-    }
-    return { data: [] };
-  },
-}));
-
 vi.mock('react-router-dom', () => ({
-  Link: ({ to, children, className }: any) => (
-    <a href={to} className={className}>
-      {children}
-    </a>
-  ),
   Navigate: ({ to }: { to: string }) => <div data-navigate={to} />,
 }));
 
@@ -55,31 +34,6 @@ describe('ControlPlane', () => {
     auth.role = 'org_admin';
   });
 
-  it('renders a real control-plane overview that links every old admin capability into the new shell', () => {
-    const markup = renderToStaticMarkup(<ControlPlane />);
-
-    expect(markup).toContain('Control Plane');
-    expect(markup).toContain('Agent Governance');
-    expect(markup).toContain('Digital Employees');
-    expect(markup).toContain('Models &amp; Budget');
-    expect(markup).toContain('Extension Catalog');
-    expect(markup).toContain('Memory Governance');
-    expect(markup).toContain('Company Knowledge');
-    expect(markup).toContain('Channels &amp; Integrations');
-    expect(markup).toContain('Approval Center');
-    expect(markup).toContain('Audit Log');
-    expect(markup).toContain('Action Guardrails');
-    expect(markup).toContain('Local Agent Channel');
-    expect(markup).toContain('href="/enterprise/hr"');
-    expect(markup).toContain('href="/enterprise/digital-employees"');
-    expect(markup).toContain('href="/enterprise/action-guardrails"');
-    expect(markup).toContain('href="/enterprise/knowledge"');
-    expect(markup).toContain('href="/local-agents"');
-    expect(markup).not.toContain('Company Knowledge Base is not implemented in this release');
-    expect(markup).toContain('Tenant identity, timezone, presentation, and role-appropriate company actions.');
-    expect(markup).toContain('Review, publish, authorize, retire, and restore governed knowledge for employees.');
-  });
-
   it('embeds legacy workspace sections inside the new control-plane shell', () => {
     // v3: extensions is a primary v3 admin page (公司连接) and owns its own page title inside WorkspaceExtensionsSection.
     const markup = renderToStaticMarkup(<ControlPlane tab="extensions" />);
@@ -96,36 +50,12 @@ describe('ControlPlane', () => {
     expect(markup).toContain('Enterprise section runtime_budgets chrome=embedded');
   });
 
-  it('shows the full selected-company business console to platform administrators', () => {
-    auth.role = 'platform_admin';
-
-    const markup = renderToStaticMarkup(<ControlPlane />);
-
-    expect(markup).toContain('Models &amp; Budget');
-    expect(markup).toContain('Extension Catalog');
-    expect(markup).toContain('Memory Governance');
-    expect(markup).toContain('Audit Log');
-    // PDEC-013: inside the selected company the platform administrator holds
-    // the same business sections as a company administrator.
-    expect(markup).toContain('Users</span>');
-    expect(markup).toContain('Employees</span>');
-    expect(markup).toContain('Pending approvals</span>');
-    expect(markup).toContain('Digital Employees');
-    expect(markup).toContain('Company Knowledge');
-    expect(markup).toContain('Members &amp; Roles');
-    expect(markup).toContain('Organization Structure');
-    expect(markup).toContain('Approval Center');
-    expect(markup).toContain('Action Guardrails');
-    expect(markup).toContain('Invitation Codes');
-    expect(markup).toContain('Local Agent Channel');
-  });
-
   it('mounts a direct platform-admin company section URL inside the selected company', () => {
     auth.role = 'platform_admin';
 
     const markup = renderToStaticMarkup(<ControlPlane tab="users" />);
 
-    expect(markup).not.toContain('data-navigate="/enterprise/dashboard"');
+    expect(markup).not.toContain('data-navigate="/enterprise/users"');
     expect(markup).toContain('Enterprise section users');
   });
 

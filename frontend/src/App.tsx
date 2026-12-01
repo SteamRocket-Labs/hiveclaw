@@ -23,12 +23,9 @@ const DesignGallery = import.meta.env.DEV
     : null;
 const SsoEntry = lazy(() => import('./pages/SsoEntry'));
 const CompanySetup = lazy(() => import('./pages/CompanySetup'));
-const Dashboard = lazy(() => import('./pages/Dashboard'));
 const DigitalEmployees = lazy(() => import('./pages/DigitalEmployees'));
-const WorkspaceFeatureHub = lazy(() => import('./pages/WorkspaceFeatureHub'));
 const Connections = lazy(() => import('./pages/Connections'));
 const ScheduledWork = lazy(() => import('./pages/ScheduledWork'));
-const Projects = lazy(() => import('./pages/Projects'));
 const PersonalKnowledge = lazy(() => import('./pages/PersonalKnowledge'));
 const CompanyKnowledgeLibrary = lazy(() => import('./pages/CompanyKnowledgeLibrary'));
 const CompanyKnowledgeControlPlane = lazy(() => import('./pages/CompanyKnowledgeControlPlane'));
@@ -36,7 +33,6 @@ const Plaza = lazy(() => import('./pages/Plaza'));
 const AgentDetail = lazy(() => import('./pages/AgentDetail'));
 const LocalAgents = lazy(() => import('./pages/LocalAgents'));
 const Chat = lazy(() => import('./pages/Chat'));
-const Messages = lazy(() => import('./pages/Messages'));
 const AssistantEntry = lazy(() => import('./pages/assistant/AssistantEntry'));
 const ControlPlane = lazy(() => import('./pages/ControlPlane'));
 const AdminCompanies = lazy(() => import('./pages/AdminCompanies'));
@@ -279,22 +275,25 @@ export default function App() {
 
                         <Route index element={<AssistantEntry mode="entry" />} />
                         <Route path="assistant" element={<AssistantEntry mode="assistant" />} />
-                        <Route path="home" element={<Dashboard />} />
-                        <Route path="dashboard" element={<Navigate to="/home" replace />} />
+                        {/* P3 item 6: the v3 interface no longer links to these pages, so they are
+                            deleted; old bookmarks and notification links land on the entry. */}
+                        <Route path="home" element={<Navigate to="/" replace />} />
+                        <Route path="dashboard" element={<Navigate to="/" replace />} />
+                        <Route path="plans" element={<Navigate to="/" replace />} />
+                        <Route path="automations" element={<Navigate to="/" replace />} />
+                        <Route path="memory" element={<Navigate to="/" replace />} />
+                        <Route path="documents" element={<Navigate to="/" replace />} />
+                        <Route path="projects" element={<Navigate to="/" replace />} />
+                        <Route path="projects/:projectId" element={<Navigate to="/" replace />} />
+                        <Route path="approvals" element={<Navigate to="/" replace />} />
+                        <Route path="team" element={<Navigate to="/" replace />} />
+                        <Route path="messages" element={<Navigate to="/" replace />} />
                         <Route path="agents" element={<DigitalEmployees />} />
-                        <Route path="plans" element={<WorkspaceFeatureHub kind="plans" />} />
-                        <Route path="automations" element={<WorkspaceFeatureHub kind="automations" />} />
                         <Route path="knowledge" element={<PersonalKnowledge />} />
                         <Route path="connections" element={<Connections />} />
                         <Route path="scheduled-work" element={<ScheduledWork />} />
                         <Route path="knowledge/company" element={<CompanyKnowledgeLibrary />} />
                         <Route path="workspace/knowledge" element={<Navigate to="/knowledge" replace />} />
-                        <Route path="memory" element={<WorkspaceFeatureHub kind="memory" />} />
-                        <Route path="documents" element={<WorkspaceFeatureHub kind="documents" />} />
-                        <Route path="projects" element={<Projects />} />
-                        <Route path="projects/:projectId" element={<Projects />} />
-                        <Route path="approvals" element={<WorkspaceFeatureHub kind="approvals" />} />
-                        <Route path="team" element={<WorkspaceFeatureHub kind="team" />} />
                         <Route path="plaza" element={<CompanyBusinessGuard><Plaza /></CompanyBusinessGuard>} />
                         <Route path="local-agents" element={<LocalAgents />} />
                         <Route path="local-bridge/activate" element={<LocalAgents />} />
@@ -304,7 +303,6 @@ export default function App() {
                             query-string disguise inside Agent Detail. */}
                         <Route path="agents/:id/sessions/:sessionId" element={<AgentDetail />} />
                         <Route path="agents/:id/chat" element={<Chat />} />
-                        <Route path="messages" element={<Messages />} />
                         {/* v3-settings routes start */}
                         <Route path="settings" element={<MySettings />} />
                         <Route path="settings/:section" element={<MySettings />} />
@@ -316,7 +314,7 @@ export default function App() {
                     {/* ─── Workspace surface ─── */}
                     <Route path="/enterprise" element={<ProtectedRoute><WorkspaceGuard><WorkspaceLayout /></WorkspaceGuard></ProtectedRoute>}>
                         <Route index element={<Navigate to="users" replace />} />
-                        <Route path="dashboard" element={<ControlPlane />} />
+                        <Route path="dashboard" element={<Navigate to="/enterprise/users" replace />} />
                         <Route path="knowledge" element={<ScopedAdminGuard><CompanyKnowledgeControlPlane /></ScopedAdminGuard>} />
                         {WORKSPACE_SETTINGS_SECTIONS.map((section) => (
                             <Route

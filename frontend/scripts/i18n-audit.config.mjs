@@ -53,16 +53,6 @@ export const DYNAMIC_KEY_RULES = [
     reason: 'The finite Agent detail area registry owns its label keys and fallbacks.',
   },
   {
-    source: 'src/pages/ControlPlane.tsx',
-    expression: '`controlPlane.card.${card.title}`',
-    reason: 'Legacy control-plane cards intentionally retain their reviewed title as fallback.',
-  },
-  {
-    source: 'src/pages/ControlPlane.tsx',
-    expression: '`controlPlane.card.${card.title}.desc`',
-    reason: 'Legacy control-plane cards intentionally retain their reviewed description as fallback.',
-  },
-  {
     source: 'src/pages/admin-companies/PlatformFeatureFlagsSection.tsx',
     expression: 'key',
     reason: 'The typed rollout-audience presenter supplies a reviewed fallback for every runtime key.',

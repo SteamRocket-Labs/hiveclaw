@@ -7,9 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import zh from '../../i18n/zh.json';
 import { translateFromCatalog } from '../../test/i18nMock';
 import type { Agent } from '../../types';
-import { ProjectWorkbench } from '../Projects';
 import ScheduledWork from '../ScheduledWork';
-import Messages from '../Messages';
 import AgentA2ASection from '../agent-detail/AgentA2ASection';
 import AgentAwareSection from '../agent-detail/AgentAwareSection';
 import RulesSection from '../colleague-settings/RulesSection';
@@ -27,10 +25,7 @@ vi.mock('react-i18next', () => ({
 const mocks = vi.hoisted(() => ({
   agentList: vi.fn(),
   assistantGet: vi.fn(),
-  projectsList: vi.fn(),
-  projectsRead: vi.fn(),
   triggerList: vi.fn(),
-  inbox: vi.fn(),
   a2aListCollaborators: vi.fn(),
   a2aGetManagement: vi.fn(),
   listWorkflowDefinitions: vi.fn(),
@@ -49,14 +44,7 @@ vi.mock('../../api/domains/agents', () => ({
   },
 }));
 vi.mock('../../api/domains/assistant', () => ({ assistantApi: { get: mocks.assistantGet } }));
-vi.mock('../../api/domains/projects', () => ({
-  projectsApi: {
-    list: mocks.projectsList,
-    read: mocks.projectsRead,
-  },
-}));
 vi.mock('../../api/domains/triggers', () => ({ triggerApi: { list: mocks.triggerList, update: vi.fn() } }));
-vi.mock('../../api/domains/messages', () => ({ messageApi: { inbox: mocks.inbox, markRead: vi.fn(), markAllRead: vi.fn() } }));
 vi.mock('../../api/domains/a2a', () => ({
   a2aApi: {
     listCollaborators: mocks.a2aListCollaborators,
@@ -102,22 +90,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.assistantGet.mockResolvedValue({ state: 'active', agent: { id: 'agent-own', name: 'My Assistant' } });
   mocks.agentList.mockResolvedValue(ownAndColleagueAgents);
-  mocks.projectsList.mockResolvedValue({
-    projects: [{ id: 'p-1', title: '研究项目', revision: 1, archived: false }],
-    next_offset: null,
-  });
-  mocks.projectsRead.mockResolvedValue({
-    id: 'p-1',
-    title: '研究项目',
-    revision: 1,
-    owner_user_id: 'u-admin',
-    can_manage: true,
-    can_write: true,
-    archived: false,
-    next_offset: null,
-    grants: [],
-    entries: [],
-  });
   mocks.listWorkflowDefinitions.mockResolvedValue([]);
   mocks.agentApprovals.mockResolvedValue([]);
   mocks.agentCompanyRules.mockResolvedValue([]);
@@ -131,18 +103,6 @@ afterEach(() => {
 });
 
 describe('v3 w4 r2: shared-view helper on lists that can include other people\'s assistants', () => {
-  it('Projects source picker shows 我的助理 once and other assistants with owner or neutral label', async () => {
-    wrap(<ProjectWorkbench scope={{ userId: 'u-admin', tenantId: 't-1' }} projectId="p-1" />);
-    const select = await screen.findByRole('combobox', { name: translate('projects.employee') });
-    await waitFor(() => {
-      const labels = Array.from(select.querySelectorAll('option')).map((opt) => opt.textContent);
-      expect(labels).toContain('我的助理');
-      expect(labels).toContain('张三的助理');
-      expect(labels).toContain('助理');
-      expect(labels.filter((label) => label === '我的助理')).toHaveLength(1);
-    });
-  });
-
   it('AgentAwareSection wake-rule agent picker shows 我的助理 once and other assistants not as 我的助理', async () => {
     wrap(
       <AgentAwareSection
@@ -213,25 +173,6 @@ describe('v3 w4 r2: shared-view helper on lists that can include other people\'s
     const alert = container.querySelector('[role="alert"]');
     expect(alert?.textContent).toContain('助理');
     expect(alert?.textContent).not.toContain('我的助理');
-  });
-
-  it('Messages inbox uses shared display so peer assistants without viewer match never read 我的助理', async () => {
-    mocks.inbox.mockResolvedValue([
-      {
-        id: 'm-1',
-        msg_type: 'text',
-        sender_name: 'My Assistant',
-        receiver_name: 'My Assistant',
-        content: '同步进展',
-        created_at: '2026-11-30T00:00:00Z',
-      },
-    ]);
-
-    const { container } = wrap(<Messages />);
-    await screen.findByText('同步进展');
-    expect(container.querySelector('.messages-page-sender')?.textContent).toBe('助理');
-    expect(container.textContent).not.toContain('我的助理');
-    expect(container.textContent).not.toContain('My Assistant');
   });
 
   it('RulesSection access modal labels a colleague\'s assistant as 张三的助理 instead of 我的助理 when an admin opens it', async () => {

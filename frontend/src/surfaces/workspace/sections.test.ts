@@ -36,7 +36,6 @@ describe('workspace section routing', () => {
 
   it('defines stable enterprise subroutes for the main workspace sections', () => {
     expect(WORKSPACE_SECTIONS.map((section) => section.path)).toEqual([
-      '/enterprise/dashboard',
       '/enterprise/info',
       '/enterprise/llm',
       '/enterprise/memory',

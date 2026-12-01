@@ -34,7 +34,7 @@ async def _allow(**_kwargs):
     return HookResult()
 
 
-async def _admit_start_turn(owner_sessionmaker, ids, *, content: str):
+async def _admit_start_turn(owner_sessionmaker, ids, *, content: str, hook_executor=None):
     from app.services.session_input_admission import run_user_prompt_admission
 
     _tenant_id, user_id, agent_id, session_id = ids
@@ -46,7 +46,7 @@ async def _admit_start_turn(owner_sessionmaker, ids, *, content: str):
             authority=authority,
             input_id=accepted.input_id,
             worker_id="start-race-admission",
-            hook_executor=_allow,
+            hook_executor=hook_executor or _allow,
         )
     return accepted, admitted
 
@@ -242,20 +242,23 @@ async def _waiting_then_cancelled_start_turn(owner_sessionmaker):
 
 
 async def test_cancelled_waiting_input_is_never_read_by_a_later_turn(owner_sessionmaker) -> None:
-    """A cancelled input was never bound to a model round, so it is never prior context.
+    """A member-cancelled input was never bound to a model round, so it is not prior context.
 
-    Code check: ``status=cancelled`` is written only by ``cancel_unbound_human_input``
-    (it refuses a bound input) and by a prevented prompt admission (never admitted).
+    Code check: ``cancel_unbound_human_input`` refuses a bound input.  The other
+    writer of ``status=cancelled`` is a hook-prevented prompt, which is different:
+    it stays prior context (see the test below).
     """
 
-    from app.models.session_v2 import SessionTurnInput
+    from app.models.session_v2 import SessionInputAdmission, SessionTurnInput
     from app.services.session_semantic_history import load_session_semantic_history
 
-    tenant_id, _user, agent_id, session_id, accepted, _admitted, active_run_id = (
+    tenant_id, _user, agent_id, session_id, accepted, admitted, active_run_id = (
         await _waiting_then_cancelled_start_turn(owner_sessionmaker)
     )
     async with owner_sessionmaker() as db:
         assert (await db.get(SessionTurnInput, accepted.input_id)).status == "cancelled"
+        # The field that tells a member cancel from a hook-prevented prompt.
+        assert (await db.get(SessionInputAdmission, admitted.admission_id)).carry_forward == "none"
         for run_id in (active_run_id, uuid.uuid4(), None):
             history = await load_session_semantic_history(
                 db, tenant_id=tenant_id, agent_id=agent_id, session_id=session_id, current_run_id=run_id
@@ -284,6 +287,38 @@ async def test_cancelled_waiting_input_dispatch_settles_and_starts_no_turn(owner
         assert await db.scalar(
             select(func.count()).select_from(RuntimeTask).where(RuntimeTask.tenant_id == tenant_id, RuntimeTask.prompt == CONTENT)
         ) == 0
+
+
+async def test_hook_prevented_prompt_stays_prior_context_for_a_later_turn(owner_sessionmaker) -> None:
+    """A prevented prompt is ``cancelled`` too, but the contract keeps it in context.
+
+    session-v2-cc-codex-alignment-contract-2026-07-14.md (preventContinuation):
+    the input is ``cancelled`` with the admission's ``carry_forward=next_admitted_turn``
+    so the prompt stays in context for the next legal Round.  The carry-forward
+    only carries the hook's additional contexts, so the raw text lives on the
+    ``human_input.accepted`` checkpoint, which semantic history must keep reading.
+    """
+
+    from app.models.session_v2 import SessionInputAdmission, SessionTurnInput
+    from app.runtime.hooks import HookResult
+    from app.services.session_semantic_history import load_session_semantic_history
+
+    async def prevent(**_kwargs):
+        return HookResult(prevent_continuation=True, stop_reason="keep for later")
+
+    tenant_id, user_id, agent_id, session_id, _ = await _seed_session(owner_sessionmaker)
+    accepted, admitted = await _admit_start_turn(
+        owner_sessionmaker, (tenant_id, user_id, agent_id, session_id), content=CONTENT, hook_executor=prevent
+    )
+    async with owner_sessionmaker() as db:
+        assert (await db.get(SessionTurnInput, accepted.input_id)).status == "cancelled"
+        admission = await db.get(SessionInputAdmission, admitted.admission_id)
+        assert admission.state == "cancelled" and admission.carry_forward == "next_admitted_turn"
+        for run_id in (uuid.uuid4(), None):
+            history = await load_session_semantic_history(
+                db, tenant_id=tenant_id, agent_id=agent_id, session_id=session_id, current_run_id=run_id
+            )
+            assert [m.content for m in history.messages] == [CONTENT]
 
 
 async def _assert_deferred_not_started(owner_sessionmaker, *, tenant_id, accepted, admitted, outcome) -> None:

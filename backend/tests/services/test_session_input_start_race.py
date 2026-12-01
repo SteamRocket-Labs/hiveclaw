@@ -188,3 +188,166 @@ async def test_rejected_input_never_reaches_a_later_model_context(owner_sessionm
             )
             # The rejected text was never delivered, so no later turn may read it.
             assert [m.content for m in history.messages] == [delivered_text]
+
+
+async def _sweep(owner_sessionmaker, tenant_id):
+    from app.services.runtime_task_worker import recover_session_input_dispatches_once
+
+    return await recover_session_input_dispatches_once(
+        worker_id="start-race-dispatch", tenant_id=tenant_id, session_factory=owner_sessionmaker
+    )
+
+
+async def _add_active_run(owner_sessionmaker, *, tenant_id, user_id, agent_id, session_id) -> uuid.UUID:
+    from app.models.runtime_task import RuntimeTask
+
+    run_id = uuid.uuid4()
+    async with owner_sessionmaker() as db:
+        db.add(
+            RuntimeTask(
+                id=run_id,
+                task_type="web_chat_turn",
+                status="running",
+                parent_agent_id=agent_id,
+                child_agent_id=agent_id,
+                tenant_id=tenant_id,
+                parent_session_id=str(session_id),
+                child_session_id=str(session_id),
+                root_user_id=user_id,
+                root_session_id=str(session_id),
+                root_runtime_task_id=run_id,
+                prompt="the run that is already active",
+                metadata_json={"turn_id": f"turn-{run_id.hex}"},
+            )
+        )
+        await db.commit()
+    return run_id
+
+
+async def _waiting_then_cancelled_start_turn(owner_sessionmaker):
+    """A start_turn input waits behind an active run, then the member cancels it."""
+
+    from app.services.session_human_input import cancel_unbound_human_input
+
+    tenant_id, user_id, agent_id, session_id, accepted, admitted = await _admitted_start_turn(owner_sessionmaker)
+    active_run_id = await _add_active_run(
+        owner_sessionmaker, tenant_id=tenant_id, user_id=user_id, agent_id=agent_id, session_id=session_id
+    )
+    assert await _sweep(owner_sessionmaker, tenant_id) == {"claimed": 1, "dispatched": 0, "deferred": 1, "retried": 0}
+    async with owner_sessionmaker() as db:
+        authority = await _authority(db, user_id=user_id, agent_id=agent_id, session_id=session_id)
+        await cancel_unbound_human_input(db, authority=authority, input_id=accepted.input_id, expected_revision=1)
+        await db.commit()
+    return tenant_id, user_id, agent_id, session_id, accepted, admitted, active_run_id
+
+
+async def test_cancelled_waiting_input_is_never_read_by_a_later_turn(owner_sessionmaker) -> None:
+    """A cancelled input was never bound to a model round, so it is never prior context.
+
+    Code check: ``status=cancelled`` is written only by ``cancel_unbound_human_input``
+    (it refuses a bound input) and by a prevented prompt admission (never admitted).
+    """
+
+    from app.models.session_v2 import SessionTurnInput
+    from app.services.session_semantic_history import load_session_semantic_history
+
+    tenant_id, _user, agent_id, session_id, accepted, _admitted, active_run_id = (
+        await _waiting_then_cancelled_start_turn(owner_sessionmaker)
+    )
+    async with owner_sessionmaker() as db:
+        assert (await db.get(SessionTurnInput, accepted.input_id)).status == "cancelled"
+        for run_id in (active_run_id, uuid.uuid4(), None):
+            history = await load_session_semantic_history(
+                db, tenant_id=tenant_id, agent_id=agent_id, session_id=session_id, current_run_id=run_id
+            )
+            assert CONTENT not in [m.content for m in history.messages]
+
+
+async def test_cancelled_waiting_input_dispatch_settles_and_starts_no_turn(owner_sessionmaker) -> None:
+    from app.models.runtime_task import RuntimeTask
+
+    tenant_id, _user, agent_id, session_id, accepted, _admitted, active_run_id = (
+        await _waiting_then_cancelled_start_turn(owner_sessionmaker)
+    )
+    async with owner_sessionmaker() as db:
+        active = await db.get(RuntimeTask, active_run_id)
+        active.status = "completed"
+        active.completed_at = datetime.now(timezone.utc)
+        await _mark_web_terminal_boundary_delivered(db, task=active, agent_id=agent_id, session_id=session_id)
+        await db.commit()
+
+    # The cancelled input is not claimed again, and nothing starts for it.
+    assert await _sweep(owner_sessionmaker, tenant_id) == {"claimed": 0, "dispatched": 0, "deferred": 0, "retried": 0}
+    assert await _sweep(owner_sessionmaker, tenant_id) == {"claimed": 0, "dispatched": 0, "deferred": 0, "retried": 0}
+    async with owner_sessionmaker() as db:
+        assert await db.get(RuntimeTask, uuid.uuid5(accepted.input_id, "session-v2-runtime-run")) is None
+        assert await db.scalar(
+            select(func.count()).select_from(RuntimeTask).where(RuntimeTask.tenant_id == tenant_id, RuntimeTask.prompt == CONTENT)
+        ) == 0
+
+
+async def _assert_deferred_not_started(owner_sessionmaker, *, tenant_id, accepted, admitted, outcome) -> None:
+    from app.models.runtime_task import RuntimeTask
+    from app.models.session_v2 import SessionInputAdmission, SessionTurnInput
+
+    async with owner_sessionmaker() as db:
+        row = await db.get(SessionTurnInput, accepted.input_id)
+        receipt = dict((await db.get(SessionInputAdmission, admitted.admission_id)).dispatch_receipt_json or {})
+        assert row.status == "accepted"
+        assert receipt.get("kind") == "deferred" and receipt.get("code") == "active_turn_busy_after_admission"
+        assert await db.get(RuntimeTask, uuid.uuid5(accepted.input_id, "session-v2-runtime-run")) is None
+    assert outcome == {"claimed": 1, "dispatched": 0, "deferred": 1, "retried": 0}
+
+
+async def test_start_race_lost_at_the_unique_index_is_deferred_too(owner_sessionmaker, monkeypatch) -> None:
+    """The check-then-insert race: no active run is seen, then the insert loses to the unique index.
+
+    The violation is raised by the autoflush of an earlier query in
+    ``start_web_chat_run``, so dispatch sees the raw ``IntegrityError`` (not the
+    409).  Before the fix that fell to the generic retry and the POST carried no
+    deferred receipt; it must take the same deferred receipt as "already active".
+    """
+
+    from app.services import web_chat_runtime
+
+    tenant_id, user_id, agent_id, session_id, accepted, admitted = await _admitted_start_turn(owner_sessionmaker)
+    await _add_active_run(
+        owner_sessionmaker, tenant_id=tenant_id, user_id=user_id, agent_id=agent_id, session_id=session_id
+    )
+    real_find_active_run = web_chat_runtime._find_active_run
+    calls = {"count": 0}
+
+    async def blind_once(*args, **kwargs):
+        calls["count"] += 1
+        return None if calls["count"] == 1 else await real_find_active_run(*args, **kwargs)
+
+    monkeypatch.setattr(web_chat_runtime, "_find_active_run", blind_once)
+    outcome = await _sweep(owner_sessionmaker, tenant_id)
+    assert calls["count"] >= 1
+    await _assert_deferred_not_started(
+        owner_sessionmaker, tenant_id=tenant_id, accepted=accepted, admitted=admitted, outcome=outcome
+    )
+
+
+async def test_became_active_before_staged_is_deferred_like_already_active(owner_sessionmaker, monkeypatch) -> None:
+    """``start_web_chat_run``'s second 409 detail takes the same deferred receipt.
+
+    That detail is raised when the unique violation is caught by the guarded
+    flush; with the default autoflush the violation usually surfaces earlier
+    (see the test above), so this pins the mapping directly.
+    """
+
+    from fastapi import HTTPException
+
+    from app.services import session_input_dispatch
+
+    tenant_id, _user, _agent, _session, accepted, admitted = await _admitted_start_turn(owner_sessionmaker)
+
+    async def lost_the_race(*_args, **_kwargs):
+        raise HTTPException(status_code=409, detail="A web chat run became active before this turn was staged")
+
+    monkeypatch.setattr(session_input_dispatch, "_start_input_runtime", lost_the_race)
+    outcome = await _sweep(owner_sessionmaker, tenant_id)
+    await _assert_deferred_not_started(
+        owner_sessionmaker, tenant_id=tenant_id, accepted=accepted, admitted=admitted, outcome=outcome
+    )

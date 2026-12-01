@@ -89,6 +89,7 @@ def _json_receipt(value: Any) -> Any:
 _TOOL_EFFECT_RECONCILIATION_CODE = "tool_effect_reconciliation_required"
 _TOOL_EFFECT_DISPATCH_RECOVERY_OWNER = "platform_admin:tool_effect_reconciliation"
 _TERMINAL_BOUNDARY_ACK_PENDING_CODE = "terminal_boundary_ack_pending"
+_ACTIVE_TURN_BUSY_CODE = "active_turn_busy_after_admission"
 _EXECUTION_DENIED_CODE = "agent_execute_denied"
 _DISPATCH_EXECUTION_EXEMPT_SOURCES = frozenset(
     {
@@ -666,16 +667,22 @@ async def _dispatch_one(
                 )
             if exc.status_code != 409 or exc.detail != "A web chat run is already active for this branch":
                 raise
-            from app.services.session_human_input import reject_admitted_human_input
-
-            rejected = await reject_admitted_human_input(
-                db,
-                authority=authority,
-                input_id=row.id,
-                reason_code="active_turn_conflict_after_admission",
+            # A run became active after intent resolution saw none (the member
+            # sent while the assistant was busy; run 59).  The input is valid
+            # and admitted: wait for that run and start this input's own turn
+            # on a later sweep, as the FIFO successor lane does.  The run id is
+            # derived from the input id, so the start stays exactly-once.
+            return (
+                {
+                    "kind": "deferred",
+                    "status": "waiting_for_active_turn",
+                    "code": _ACTIVE_TURN_BUSY_CODE,
+                    "retryable": True,
+                    "input_id": str(row.id),
+                    "session_id": str(session.id),
+                },
+                True,
             )
-            await db.commit()
-            return (_json_receipt({"kind": "rejected", **asdict(rejected)}), False)
     if row.intent in {"steer_current_turn", "queue_next_turn", "answer_request"}:
         from app.services.session_human_input import queue_admitted_human_input
 

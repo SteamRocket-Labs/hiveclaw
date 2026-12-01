@@ -315,7 +315,18 @@ async def _excluded_input_ids(
     session_id: uuid.UUID,
     run_id: uuid.UUID | None,
 ) -> tuple[set[uuid.UUID], set[uuid.UUID]]:
-    exclusions = [and_(SessionTurnInput.intent == "queue_next_turn", SessionTurnInput.status != "applied")]
+    # Not prior context: unapplied successor inputs (queued work), a start_turn
+    # input still waiting to start its own turn (``accepted`` until its run
+    # starts; it may wait behind an active run, which must not read it early),
+    # and rejected inputs.  A rejected input was never delivered, but its
+    # ``accepted`` checkpoint stays in the transcript, so without this a later
+    # turn would read and act on text the member was told was not sent (run 59).
+    # All kinds are reported under ``excluded_queued_input_ids`` in the receipt.
+    exclusions = [
+        and_(SessionTurnInput.intent == "queue_next_turn", SessionTurnInput.status != "applied"),
+        and_(SessionTurnInput.intent == "start_turn", SessionTurnInput.status == "accepted"),
+        SessionTurnInput.status == "rejected",
+    ]
     if run_id is not None:
         exclusions.append(SessionTurnInput.target_run_id == run_id)
     rows = (

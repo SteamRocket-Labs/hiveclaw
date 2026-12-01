@@ -385,7 +385,8 @@ describe('PersonalKnowledge', () => {
     expect(inboxHtml).not.toContain('csv · html');
     expect(inboxHtml).toContain('URL 导入');
     expect(inboxHtml).toContain('upload.pdf');
-    expect(inboxHtml).toContain('部分索引');
+    expect(inboxHtml).toContain('只能搜到部分内容');
+    expect(inboxHtml).not.toContain('部分索引');
     expect(inboxHtml).not.toContain('knowledge_extraction_failed');
     expect(inboxHtml).not.toContain('>degraded<');
 
@@ -573,7 +574,8 @@ describe('PersonalKnowledge', () => {
     expect(html).toContain('>会话中协作<');
     expect(html).toContain('>转派给其他 Agent<');
     expect(html).toContain('>转派给子 Agent<');
-    expect(html).toContain('>公开<');
+    expect(html).toContain('>普通<');
+    expect(html).not.toContain('>公开<');
     expect(html).toContain('>个人信息<');
     expect(html).toContain('>敏感<');
     expect(html).toContain('>凭据（仅引用）<');
@@ -1075,7 +1077,8 @@ describe('PersonalKnowledge action error visibility', () => {
       />,
     );
     expect(completed).toContain('已完成');
-    expect(completed).toContain('部分索引');
+    expect(completed).toContain('只能搜到部分内容');
+    expect(completed).not.toContain('部分索引');
   });
 });
 

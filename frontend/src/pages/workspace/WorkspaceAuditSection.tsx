@@ -150,6 +150,8 @@ export default function WorkspaceAuditSection({ selectedTenantId }: WorkspaceAud
     'ai_asset.update': t('enterprise.audit.assetUpdated', 'Resource updated'),
     'ai_asset.revoke': t('enterprise.audit.assetRevoked', 'Resource deactivated'),
     'ai_asset.rollback': t('enterprise.audit.assetRollback', 'Resource restored to earlier version'),
+    // Written by agent_ownership_service for every digital employee an offboarding hands over (G8 run: two rows read 「操作记录」).
+    'ai_asset.owner_transfer': t('enterprise.audit.assetOwnerTransferred', 'Resource owner updated'),
     create_agent: t('enterprise.audit.agentCreated', 'Digital employee created'),
     'agent.created': t('enterprise.audit.agentCreated', 'Digital employee created'),
     'employee.create.policy_direct': t('enterprise.audit.agentCreated', 'Digital employee created'),

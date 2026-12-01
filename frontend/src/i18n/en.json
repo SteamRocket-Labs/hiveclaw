@@ -662,7 +662,7 @@
     "settings": "Settings"
   },
   "employees": {
-    "eyebrow": "Agent control surface",
+    "eyebrow": "Colleague directory",
     "title": "Digital Employees",
     "subtitle": "Manage employee identity, sessions, memory, capabilities, workflow, delegation, and workspace from one directory.",
     "create": "Create employee",
@@ -677,7 +677,7 @@
       "managed": "Managed",
       "recommended": "Recommended",
       "coordinator": "Coordinator",
-      "local": "Local runtime",
+      "local": "Local computer",
       "running": "Running",
       "attention": "Needs attention"
     },
@@ -689,7 +689,7 @@
       "running": "Running",
       "coordinator": "Coordinator",
       "attention": "Needs attention",
-      "local": "Local runtime"
+      "local": "Local computer"
     },
     "chips": {
       "mine": "Owned by me",
@@ -697,7 +697,7 @@
       "managed": "Managed",
       "recommended": "Recommended",
       "coordinator": "Coordinator",
-      "local": "Local runtime"
+      "local": "Local computer"
     },
     "actions": {
       "chat": "Chat",
@@ -1464,6 +1464,20 @@
     "configuration": {
       "configContent": "Configuration",
       "valuePlaceholder": "Enter a value",
+      "mailbox": {
+        "provider": "Email provider",
+        "address": "Email address",
+        "password": "App password",
+        "providers": {
+          "qq": "QQ Mail",
+          "163": "163 Mail",
+          "gmail": "Gmail",
+          "outlook": "Outlook / Microsoft 365",
+          "qq_enterprise": "Tencent Enterprise Mail",
+          "aliyun": "Alibaba Enterprise Mail",
+          "custom": "Company mail server"
+        }
+      },
       "editChannel": "Edit channel configuration",
       "channelTitle": "Configure channel for this work",
       "companyChannel": "Existing company channel",
@@ -2478,6 +2492,7 @@
       "sharedMemorySyncError": "Shared memory error",
       "sharedMemorySyncIdle": "Shared memory idle",
       "rootDir": "Root",
+      "rootFiles": "Files",
       "uploadFile": "Upload File",
       "newFolder": "New Folder",
       "newFile": "New File",
@@ -5027,6 +5042,7 @@
       "loginFailed": "Sign-in failed",
       "ssoLogin": "SSO sign-in",
       "assetRollback": "Resource restored to earlier version",
+      "assetOwnerTransferred": "Resource owner updated",
       "agentCreated": "Digital employee created",
       "agentUpdated": "Digital employee settings updated",
       "agentStarted": "Digital employee started",
@@ -5212,9 +5228,21 @@
     "offboardingSummary": "{{name}} will be unable to sign in. {{count}} digital employee(s) will move to the selected member.",
     "directPermissions": "direct permissions",
     "knowledgeGrants": "knowledge grants",
-    "loginSessions": "refresh tokens",
+    "loginSessions": "sign-in sessions",
     "identityBindings": "identity bindings",
-    "inFlightAuthority": "in-flight tasks and approvals",
+    "inFlightAuthority": "unfinished work",
+    "revokeCount": {
+      "directPermissions": "{{count}} direct permission(s)",
+      "knowledgeGrants": "{{count}} knowledge grant(s)",
+      "loginSessions": "{{count}} sign-in session(s)",
+      "identityBindings": "{{count}} identity binding(s)",
+      "inFlightAuthority": "{{count}} unfinished item(s)"
+    },
+    "revokeSummary": {
+      "both": "Will revoke {{revoked}}; no {{none}}",
+      "revokedOnly": "Will revoke {{revoked}}",
+      "noneOnly": "No {{none}}"
+    },
     "successorAdmin": "Receiving member",
     "selectSuccessor": "Select an active company member",
     "offboardingReason": "Reason",
@@ -5880,7 +5908,7 @@
     },
     "jobResult": {
       "ready": "Ready",
-      "degraded": "Partially indexed",
+      "degraded": "Only partly searchable",
       "failed": "Failed",
       "cancelled": "Cancelled",
       "unknown": "Status unavailable"
@@ -5902,7 +5930,7 @@
     "documentStatus": {
       "queued": "Queued",
       "ready": "Ready",
-      "degraded": "Partially indexed",
+      "degraded": "Only partly searchable",
       "failed": "Failed",
       "archived": "Archived",
       "unknown": "Status unavailable"
@@ -5933,11 +5961,11 @@
       "subagent_delegation": "Delegated to a sub-Agent"
     },
     "sensitivityLabel": {
-      "public": "Public",
+      "public": "Standard",
       "internal": "Internal",
       "private": "Private",
       "confidential": "Confidential",
-      "PL1_public": "Public",
+      "PL1_public": "Standard",
       "PL2_pii": "Personal details",
       "PL3_sensitive": "Sensitive",
       "PL4_credential": "Credentials (reference only)"
@@ -6882,7 +6910,7 @@
         "link": "Saved link",
         "other": "Saved item"
       },
-      "statusPartial": "Partially readable"
+      "statusPartial": "Only partly searchable"
     },
     "promotion": {
       "title": "Submit to company knowledge",
@@ -7168,7 +7196,7 @@
         "statHandoffsSub": "Last 30 days, started by you",
         "statUsage": "Monthly usage",
         "statUsageToday": "Today {{today}}",
-        "usageAmount": "{{value}} text units",
+        "usageAmount": "{{value}}",
         "usageMemberLimit": "Your monthly allowance: {{limit}} (all work you start, combined)",
         "usageUnitExplain": "Counted by text read and written",
         "statSchedules": "Scheduled tasks",

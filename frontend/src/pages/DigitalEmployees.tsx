@@ -18,7 +18,7 @@ import { isAdministratorRole, isManagedEmployeeAgent } from '../roles';
 import { useAuthStore } from '../stores';
 import type { Agent } from '../types';
 import HrCreationRecoveryPanel from './employee-directory/HrCreationRecoveryPanel';
-import { assistantNameForDisplay, assistantRoleForDisplay } from './assistant/assistantScope';
+import { assistantNameForViewer, assistantRoleForDisplay, useAssistantAgentId } from './assistant/assistantScope';
 
 function formatAgentStatus(status: Agent['status'] | string | undefined) {
   if (!status) return 'idle';
@@ -47,6 +47,8 @@ export default function DigitalEmployees() {
   const { t } = useTranslation();
   const currentUser = useAuthStore((s) => s.user);
   const adminViewer = isAdministratorRole(currentUser?.role);
+  const assistantAgentId = useAssistantAgentId(currentUser);
+  const displayNameOf = (agent: Agent) => assistantNameForViewer({ name: agent.name, agentId: agent.id, assistantAgentId, t });
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'all' | 'mine' | 'shared' | 'recommended' | 'running' | 'needs_attention' | 'local'>('all');
   const { data: agents = [], isLoading } = useQuery({
@@ -89,7 +91,7 @@ export default function DigitalEmployees() {
     <div className="workbench-page">
       <div className="workbench-hero">
         <div>
-          <span className="workbench-eyebrow">{t('employees.eyebrow', 'Agent control surface')}</span>
+          <span className="workbench-eyebrow">{t('employees.eyebrow', 'Colleague directory')}</span>
           <h1 className="page-title">{t('employees.title', 'Digital Employees')}</h1>
           <p className="page-subtitle">
             {t('employees.subtitle', 'Manage employee identity, sessions, memory, capabilities, workflow, delegation, and workspace from one directory.')}
@@ -123,7 +125,7 @@ export default function DigitalEmployees() {
           <strong>{attentionCount}</strong>
         </div>
         <div className="workbench-metric">
-          <span>{t('employees.metrics.local', 'Local runtime')}</span>
+          <span>{t('employees.metrics.local', 'Local computer')}</span>
           <strong>{localCount}</strong>
         </div>
       </div>
@@ -144,7 +146,7 @@ export default function DigitalEmployees() {
               ['recommended', t('employees.filters.recommended', 'Recommended')],
               ['running', t('employees.filters.running', 'Running')],
               ['needs_attention', t('employees.filters.attention', 'Needs attention')],
-              ['local', t('employees.filters.local', 'Local runtime')],
+              ['local', t('employees.filters.local', 'Local computer')],
             ].map(([value, label]) => (
               <button key={value} className={filter === value ? 'active' : ''} onClick={() => setFilter(value as typeof filter)}>
                 {label}
@@ -163,11 +165,11 @@ export default function DigitalEmployees() {
               <div className="employee-card-body">
                 <div className="employee-card-header">
                   <span className="employee-avatar">
-                    {(Array.from(assistantNameForDisplay(agent.name, t('assistant.title')) || 'A')[0] as string || 'A').toUpperCase()}
+                    {(Array.from(displayNameOf(agent) || 'A')[0] as string || 'A').toUpperCase()}
                   </span>
                   <div className="employee-card-copy">
                     <div className="employee-card-title-row">
-                      <h2>{assistantNameForDisplay(agent.name, t('assistant.title'))}</h2>
+                      <h2>{displayNameOf(agent)}</h2>
                       <span className={`employee-status ${formatAgentStatus(agent.status)}`}>{agentStatusLabel(agent.status, t)}</span>
                     </div>
                     <p>{assistantRoleForDisplay(agent.role_description, t('assistant.role')) || t('employees.noRole', 'No role description yet')}</p>
@@ -180,7 +182,7 @@ export default function DigitalEmployees() {
                             : t('employees.chips.shared', 'Company shared')}
                       </span>
                       {agent.status === 'running' && agent.last_active_at && <span>{t('employees.chips.recommended', 'Recommended')}</span>}
-                      {isLocalAgentRuntime(agent) && <span>{t('employees.chips.local', 'Local runtime')}</span>}
+                      {isLocalAgentRuntime(agent) && <span>{t('employees.chips.local', 'Local computer')}</span>}
                     </div>
                   </div>
                 </div>

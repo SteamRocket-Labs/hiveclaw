@@ -43,6 +43,24 @@ export function wearsAssistantFace(agentId: string | null | undefined, assistant
   return storedName === 'My Assistant';
 }
 
+/** A colleague's name for the signed-in viewer on the member surfaces (roster, conversation header, composer, directory).
+ * Only the viewer's own bound assistant is 「我的助理」 (the same decision as wearsAssistantFace). Another bot that still
+ * carries the stored default name, such as an assistant handed over by offboarding, reads 「助理」: the agent list does not
+ * carry the previous owner's name, so the owner-named form assistantNameForSharedDisplay uses (「离职测试 L的助理」 in the
+ * offboarding preview and the handover notice, whose payloads name the owner) cannot be built here. */
+export function assistantNameForViewer(input: {
+  name: string;
+  agentId: string | null | undefined;
+  assistantAgentId: string | null | undefined;
+  t: (key: string, fallback: string) => string;
+}): string {
+  const { name, agentId, assistantAgentId, t } = input;
+  if (name !== 'My Assistant') return name;
+  return wearsAssistantFace(agentId, assistantAgentId, name)
+    ? t('assistant.title', 'My Assistant')
+    : t('assistant.neutralLabel', 'Assistant');
+}
+
 /**
  * Name a default assistant on a surface other viewers also read.
  * The viewer's own bound assistant keeps the possessive label; someone else's

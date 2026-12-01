@@ -85,7 +85,8 @@ describe('HistorySection usage unit and limit (v3 w2 item 3)', () => {
     expect(screen.getByText('本月用量')).toBeTruthy();
     // v3 w2: was '11.6M' / '今日 85.1K'; K/M letters inside Chinese text read as engineering output, so the card uses 万.
     expect(container.textContent).toContain('1160万');
-    expect(container.textContent).toContain('文本单位');
+    // G8 item 6: 「文本单位」 is a made-up unit; the number stands alone and the line below says what is counted.
+    expect(container.textContent).not.toContain('文本单位');
     expect(container.textContent).toContain('按读写文本量计');
     expect(container.textContent).toContain('今日 8.5万');
     expect(container.textContent).not.toMatch(/\d\s?[KM]\b/);

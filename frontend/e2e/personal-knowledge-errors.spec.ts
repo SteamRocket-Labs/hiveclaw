@@ -541,7 +541,7 @@ test('lane tabs are keyboard operable with a visible, high-contrast focus indica
   await expect(page.getByText('stays until you revoke it', { exact: false })).toBeVisible();
   await expect(page.getByText('always read and change everything', { exact: false })).toHaveCount(0);
   const ceilingOptions = page.locator('select[aria-label="Sensitivity ceiling"] option');
-  await expect(ceilingOptions).toHaveText(['Public', 'Personal details', 'Sensitive', 'Credentials (reference only)']);
+  await expect(ceilingOptions).toHaveText(['Standard', 'Personal details', 'Sensitive', 'Credentials (reference only)']);
   await expect(ceilingOptions.nth(3)).toHaveAttribute('value', 'PL4_credential');
   const purposeOptions = page.locator('select[aria-label="Grant purpose"] option');
   await expect(purposeOptions).toHaveText(['Runs on its own', 'In a session with you', 'Delegated to another Agent', 'Delegated to a sub-Agent']);

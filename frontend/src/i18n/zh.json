@@ -637,7 +637,7 @@
     "settings": "设置"
   },
   "employees": {
-    "eyebrow": "Agent 控制面",
+    "eyebrow": "同事目录",
     "title": "数字员工",
     "subtitle": "在一个目录中管理员工身份、会话、记忆、能力、工作流、委派和工作区。",
     "create": "创建员工",
@@ -654,7 +654,7 @@
       "running": "运行中",
       "attention": "需关注",
       "coordinator": "协调者",
-      "local": "本地运行时"
+      "local": "本地电脑"
     },
     "metrics": {
       "total": "总数",
@@ -664,7 +664,7 @@
       "running": "运行中",
       "coordinator": "协调者",
       "attention": "需关注",
-      "local": "本地运行时"
+      "local": "本地电脑"
     },
     "chips": {
       "mine": "我拥有的",
@@ -672,7 +672,7 @@
       "managed": "受管",
       "recommended": "推荐",
       "coordinator": "协调者",
-      "local": "本地运行时"
+      "local": "本地电脑"
     },
     "actions": {
       "chat": "对话",
@@ -1464,6 +1464,20 @@
     "configuration": {
       "configContent": "配置内容",
       "valuePlaceholder": "输入配置值",
+      "mailbox": {
+        "provider": "邮箱服务商",
+        "address": "邮箱地址",
+        "password": "应用密码",
+        "providers": {
+          "qq": "QQ 邮箱",
+          "163": "163 邮箱",
+          "gmail": "Gmail",
+          "outlook": "Outlook / Microsoft 365",
+          "qq_enterprise": "腾讯企业邮箱",
+          "aliyun": "阿里企业邮箱",
+          "custom": "公司邮件服务器"
+        }
+      },
       "editChannel": "编辑渠道配置",
       "channelTitle": "为当前工作配置渠道",
       "companyChannel": "已有公司渠道",
@@ -2478,6 +2492,7 @@
       "sharedMemorySyncError": "共享记忆错误",
       "sharedMemorySyncIdle": "共享记忆空闲",
       "rootDir": "根目录",
+      "rootFiles": "文件",
       "uploadFile": "上传文件",
       "newFolder": "新建文件夹",
       "newFile": "新建文件",
@@ -5027,6 +5042,7 @@
       "loginFailed": "登录失败",
       "ssoLogin": "单点登录",
       "assetRollback": "恢复资源历史版本",
+      "assetOwnerTransferred": "资源负责人已更新",
       "agentCreated": "新建数字员工",
       "agentUpdated": "更新数字员工设置",
       "agentStarted": "启动数字员工",
@@ -5214,7 +5230,19 @@
     "knowledgeGrants": "知识授权",
     "loginSessions": "登录会话",
     "identityBindings": "身份绑定",
-    "inFlightAuthority": "在途任务与待审批",
+    "inFlightAuthority": "没做完的事",
+    "revokeCount": {
+      "directPermissions": "{{count}} 项直接权限",
+      "knowledgeGrants": "{{count}} 项知识授权",
+      "loginSessions": "{{count}} 个登录会话",
+      "identityBindings": "{{count}} 个身份绑定",
+      "inFlightAuthority": "{{count}} 件没做完的事"
+    },
+    "revokeSummary": {
+      "both": "会收回 {{revoked}}；没有{{none}}",
+      "revokedOnly": "会收回 {{revoked}}",
+      "noneOnly": "没有{{none}}"
+    },
     "successorAdmin": "接收成员",
     "selectSuccessor": "选择同一公司的在职成员",
     "offboardingReason": "离职原因",
@@ -5880,7 +5908,7 @@
     },
     "jobResult": {
       "ready": "已就绪",
-      "degraded": "部分索引",
+      "degraded": "只能搜到部分内容",
       "failed": "失败",
       "cancelled": "已取消",
       "unknown": "状态不可用"
@@ -5902,7 +5930,7 @@
     "documentStatus": {
       "queued": "排队中",
       "ready": "已就绪",
-      "degraded": "部分索引",
+      "degraded": "只能搜到部分内容",
       "failed": "失败",
       "archived": "已归档",
       "unknown": "状态不可用"
@@ -5933,11 +5961,11 @@
       "subagent_delegation": "转派给子 Agent"
     },
     "sensitivityLabel": {
-      "public": "公开",
+      "public": "普通",
       "internal": "内部",
       "private": "私密",
       "confidential": "机密",
-      "PL1_public": "公开",
+      "PL1_public": "普通",
       "PL2_pii": "个人信息",
       "PL3_sensitive": "敏感",
       "PL4_credential": "凭据（仅引用）"
@@ -6882,7 +6910,7 @@
         "link": "保存的网页",
         "other": "我的资料"
       },
-      "statusPartial": "部分内容可查"
+      "statusPartial": "只能搜到部分内容"
     },
     "promotion": {
       "title": "提交到公司知识库",
@@ -7168,7 +7196,7 @@
         "statHandoffsSub": "近 30 天，你发起的",
         "statUsage": "本月用量",
         "statUsageToday": "今日 {{today}}",
-        "usageAmount": "{{value}} 文本单位",
+        "usageAmount": "{{value}}",
         "usageMemberLimit": "你的本月额度上限 {{limit}}（你发起的所有工作合计）",
         "usageUnitExplain": "按读写文本量计",
         "statSchedules": "定时任务",

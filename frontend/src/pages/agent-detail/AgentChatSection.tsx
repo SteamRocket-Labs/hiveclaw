@@ -20,7 +20,7 @@ import ThinkingDisclosure from './ThinkingDisclosure';
 import { createTurnGrouper, formatMessageTime } from './ConversationTurn';
 import { useShowProcessDetail } from '../../utils/processDetailPreference';
 import type { AgentPermissions } from '../../api/domains/agents';
-import { assistantNameForDisplay, useAssistantAgentId, wearsAssistantFace } from '../assistant/assistantScope';
+import { assistantNameForDisplay, assistantNameForViewer, useAssistantAgentId, wearsAssistantFace } from '../assistant/assistantScope';
 import AskUserQuestionCard from './AskUserQuestionCard';
 import PlanModeRequestCard from './PlanModeRequestCard';
 import CopyMessageButton from './CopyMessageButton';
@@ -1127,7 +1127,7 @@ function AgentChatSection({
     ? t('agentCreate.hrAgentName', 'HR Agent')
     : effectiveAgentId === assistantAgentId
       ? assistantNameForDisplay(agent?.name || '', t('assistant.title')) || t('assistant.title')
-      : assistantNameForDisplay(agent?.name || '', t('assistant.title', 'My Assistant'));
+      : assistantNameForViewer({ name: agent?.name || '', agentId: effectiveAgentId, assistantAgentId, t });
   const permissionModeLabel = getSessionPermissionModeLabel(sessionPermissionMode, t);
   const permissionModeVisible = sessionPermissionModeVisible(agent, sessionPermissionMode, planModeRequested, goalModeRequested);
   const projectContextAvailable = !operatorView && !isDraftSession && activeSession?.audience_kind !== 'group' && Boolean(currentUser?.id && activeSessionId);
@@ -1476,7 +1476,7 @@ function AgentChatSection({
 
     // v3: everything one colleague says in a row (the process line, the answer,
     // the cards) sits in one turn with one face, one name and one time.
-    const colleagueName = assistantNameForDisplay(agent?.name || '', t('assistant.title', 'My Assistant'));
+    const colleagueName = assistantNameForViewer({ name: agent?.name || '', agentId: effectiveAgentId, assistantAgentId, t });
     const colleagueTone = wearsAssistantFace(effectiveAgentId, assistantAgentId, agent?.name) ? 'ink' as const : undefined;
     const { join: joinTurn, flush: flushTurn } = createTurnGrouper(nodes, { id: effectiveAgentId || colleagueName, name: colleagueName, tone: colleagueTone });
 

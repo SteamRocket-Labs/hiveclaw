@@ -18,7 +18,7 @@ import NotificationCenter from './layout/NotificationCenter';
 import RosterOpener from './layout/RosterOpener';
 import { ShellContext, type InflightItem, type ShellContextValue } from './layout/shellContext';
 import { useSidebarConversations } from './layout/useSidebarConversations';
-import { assistantNameForDisplay, useAssistantAgentId, wearsAssistantFace } from './assistant/assistantScope';
+import { assistantNameForDisplay, assistantNameForViewer, useAssistantAgentId, wearsAssistantFace } from './assistant/assistantScope';
 import { TenantFeishuIdentity } from '../components/TenantFeishuSettings';
 import TenantCompanyIdentity from '../components/TenantCompanyIdentity';
 import './Layout.css';
@@ -364,7 +364,7 @@ export default function Layout() {
                 agentId: row.agent_id,
                 agentName: isAssistant
                     ? assistantNameForDisplay(agent?.name || '', t('assistant.title')) || t('assistant.title')
-                    : assistantNameForDisplay(agent?.name || '', t('assistant.title', 'My Assistant')),
+                    : assistantNameForViewer({ name: agent?.name || '', agentId: row.agent_id, assistantAgentId, t }),
                 isAssistant,
                 sessionId: row.session_id,
                 state: row.state,

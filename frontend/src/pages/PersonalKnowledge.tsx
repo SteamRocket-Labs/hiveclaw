@@ -77,7 +77,7 @@ function jobResultLabel(resultStatus: string | null, t: TFunction): string | nul
     case 'ready':
       return t('personalKnowledge.jobResult.ready', 'Ready');
     case 'degraded':
-      return t('personalKnowledge.jobResult.degraded', 'Partially indexed');
+      return t('personalKnowledge.jobResult.degraded', 'Only partly searchable');
     case 'failed':
       return t('personalKnowledge.jobResult.failed', 'Failed');
     case 'cancelled':
@@ -125,7 +125,7 @@ function documentStatusLabel(status: string, t: TFunction): string {
     case 'ready':
       return t('personalKnowledge.documentStatus.ready', 'Ready');
     case 'degraded':
-      return t('personalKnowledge.documentStatus.degraded', 'Partially indexed');
+      return t('personalKnowledge.documentStatus.degraded', 'Only partly searchable');
     case 'failed':
       return t('personalKnowledge.documentStatus.failed', 'Failed');
     case 'archived':
@@ -177,7 +177,7 @@ function grantPurposeLabel(value: string, t: TFunction): string {
 function sensitivityLabel(value: string, t: TFunction): string {
   switch (value) {
     case 'public':
-      return t('personalKnowledge.sensitivityLabel.public', 'Public');
+      return t('personalKnowledge.sensitivityLabel.public', 'Standard');
     case 'internal':
       return t('personalKnowledge.sensitivityLabel.internal', 'Internal');
     case 'private':
@@ -185,7 +185,7 @@ function sensitivityLabel(value: string, t: TFunction): string {
     case 'confidential':
       return t('personalKnowledge.sensitivityLabel.confidential', 'Confidential');
     case 'PL1_public':
-      return t('personalKnowledge.sensitivityLabel.PL1_public', 'Public');
+      return t('personalKnowledge.sensitivityLabel.PL1_public', 'Standard');
     case 'PL2_pii':
       return t('personalKnowledge.sensitivityLabel.PL2_pii', 'Personal details');
     case 'PL3_sensitive':

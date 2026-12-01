@@ -121,7 +121,7 @@ const STATES: StateSpec[] = [
     },
     ready: async (page) => {
       await expect(page.getByRole('heading', { name: '它做过什么' })).toBeVisible();
-      await expect(page.getByText(/文本单位/)).toBeVisible();
+      await expect(page.getByText(/文本单位/)).toHaveCount(0);
       await expect(page.getByText(/9\.6万/)).toBeVisible();
       await expect(page.getByText('按读写文本量计')).toBeVisible();
       await expect(page.getByText('你的本月额度上限 2000万（你发起的所有工作合计）')).toBeVisible();
@@ -186,7 +186,7 @@ const STATES: StateSpec[] = [
     ready: async (page) => {
       await expect(page.getByRole('heading', { name: '我的资料' })).toBeVisible();
       await expect(page.getByText('市场部 Q4 客户资料.pdf')).toBeVisible();
-      await expect(page.getByText(/部分内容可查/)).toBeVisible();
+      await expect(page.getByText(/只能搜到部分内容/)).toBeVisible();
       await expect(page.getByText(/1 段落/)).toHaveCount(0);
       await expect(page.getByText(/部分索引/)).toHaveCount(0);
     },

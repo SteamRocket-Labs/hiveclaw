@@ -17,6 +17,7 @@ import { Modal } from '../components/ui';
 import { useAuthStore } from '../stores';
 import { assistantNameForSharedDisplay } from './assistant/assistantScope';
 import ExternalPrincipalBindingsPanel from './ExternalPrincipalBindingsPanel';
+import { offboardingRevocationSummary } from './offboardingRevocationSummary';
 
 import './UserManagement.css';
 
@@ -36,7 +37,7 @@ function formatCompactTokens(value: number): string {
 }
 
 export default function UserManagement() {
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
     const queryClient = useContext(QueryClientContext);
     const { user: currentUser, setUser } = useAuthStore();
     const [users, setUsers] = useState<ManagedUser[]>([]);
@@ -216,6 +217,8 @@ export default function UserManagement() {
             setOffboardingPreview(null);
             setOffboardingRequestId('');
             void queryClient?.invalidateQueries({ queryKey: ['admin-pending-counts'] });
+            // The company console header counts active members from this query; without it, it kept 「在用 4 人」 after the list read 3.
+            void queryClient?.invalidateQueries({ queryKey: ['enterprise-stats'] });
             await Promise.all([loadUsers(), loadExternalPrincipals()]);
         } catch (error: any) {
             const retryable = error?.status === 409 && error?.data?.code === 'offboarding_knowledge_processing'
@@ -630,15 +633,7 @@ export default function UserManagement() {
                                     <b>{t('v3Admin.users.offboardRevokeTitle', 'Revoked, never transferred')}</b>
                                     <span>{t('userManagement.handoverCredentials', 'Personal connections and tool keys are revoked and are not passed to the receiving member.')}</span>
                                     <span className="v3a-meta">
-                                        {offboardingPreview.revocations.agent_permissions + offboardingPreview.revocations.resource_permissions} {t('userManagement.directPermissions', 'direct permissions')}
-                                        {' · '}
-                                        {offboardingPreview.revocations.knowledge_grants} {t('userManagement.knowledgeGrants', 'knowledge grants')}
-                                        {' · '}
-                                        {offboardingPreview.revocations.refresh_tokens} {t('userManagement.loginSessions', 'refresh tokens')}
-                                        {' · '}
-                                        {offboardingPreview.revocations.external_principals + offboardingPreview.revocations.local_bridge_connections} {t('userManagement.identityBindings', 'identity bindings')}
-                                        {' · '}
-                                        {offboardingPreview.revocations.runtime_tasks + offboardingPreview.revocations.pending_approvals} {t('userManagement.inFlightAuthority', 'in-flight tasks and approvals')}
+                                        {offboardingRevocationSummary(offboardingPreview.revocations, t, i18n?.language)}
                                     </span>
                                 </div>
                             </div>

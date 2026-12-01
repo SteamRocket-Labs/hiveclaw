@@ -127,12 +127,22 @@ async def test_destination_host_is_the_host_the_sender_connects_to(url, host):
     async def resolves_publicly(_host, _port): return (PUBLIC_V4,)
 
     assert destination_host(url) == host
-    # One source: the sender's own validation agrees, so a card never names a host the sender would refuse.
+    # The sender's own validation agrees on the host. This resolver is always public, so the later address-range
+    # checks (private, loopback, metadata) are not covered here: such a host is shown and refused at send time.
     if host is None:
         with pytest.raises(GovernedEgressError):
             await validate_public_http_url(str(url or ""), resolver=resolves_publicly)
     else:
         assert (await validate_public_http_url(url, resolver=resolves_publicly)).hostname == host
+
+
+@pytest.mark.parametrize("url", ["example.com/v1", "//example.com/v1", "ftp://example.com/v1", "HTTPS://"])
+def test_destination_host_names_no_host_without_an_explicit_http_scheme(url):
+    # The normalizer would add https:// to a scheme-less address, but the custom API connector refuses it before
+    # sending (custom_api_connectors._validate_base_url), so the card must not name a destination.
+    from app.services.governed_egress import destination_host
+
+    assert destination_host(url) is None
 
 
 @pytest.mark.asyncio

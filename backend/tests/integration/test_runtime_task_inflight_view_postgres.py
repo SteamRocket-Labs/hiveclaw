@@ -123,3 +123,20 @@ async def test_another_member_with_access_to_the_agent_gets_none_of_the_tasks(ow
 
     async with _client(member, tenant, app_user_sessionmaker) as client:
         assert [view["label"] for view in await _read(client, assistant, session)] == ["成员甲交代的一件"]
+
+
+async def test_newer_tasks_of_other_conversations_do_not_push_this_conversations_tasks_out(
+        owner_sessionmaker, app_user_sessionmaker, world):
+    """The bar asks for 50. A member's other conversations can hold more, newer tasks in hand (a stuck suspended task
+    stays in hand for weeks); the conversation's own older tasks must still be listed."""
+    tenant, member, _other, assistant, _child = world
+    session, busy_session = uuid4(), uuid4()
+    async with owner_sessionmaker() as db:
+        db.add_all([_task(world, status="suspended", root_user=member, session=session, prompt="这场对话的一件")]
+            + [_task(world, status="suspended", root_user=member, session=busy_session, prompt=f"别处第 {index} 件",
+                minutes=index + 1) for index in range(60)])
+        await db.commit()
+
+    async with _client(member, tenant, app_user_sessionmaker) as client:
+        assert [view["label"] for view in await _read(client, assistant, session, limit=50)] == ["这场对话的一件"]
+        assert len(await _read(client, assistant, busy_session, limit=50)) == 50

@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
@@ -400,6 +400,7 @@ async def _query_agent_runtime_tasks(
     status: str | None = None,
     limit: int = 100,
     root_user_id: uuid.UUID | None = None,
+    root_session_id: str | None = None,
 ) -> list[RuntimeTask]:
     cutoff = datetime.now(timezone.utc) - timedelta(hours=lookback_hours)
     stmt = (
@@ -417,6 +418,11 @@ async def _query_agent_runtime_tasks(
         stmt = stmt.where(RuntimeTask.status.in_([item.strip() for item in status.split(",") if item.strip()]))
     if root_user_id is not None:
         stmt = stmt.where(RuntimeTask.root_user_id == root_user_id)
+    if root_session_id is not None:
+        # Narrow in SQL so the limit counts this conversation's tasks, not newer ones of other conversations that the
+        # authority check below would drop. An empty column stays for that check: it falls back to task metadata.
+        stmt = stmt.where(or_(RuntimeTask.root_session_id == root_session_id, RuntimeTask.root_session_id.is_(None),
+            RuntimeTask.root_session_id == ""))
     result = await db.execute(stmt)
     return list(result.scalars().all())
 
@@ -536,6 +542,7 @@ async def list_agent_runtime_task_views(
         limit=max(limit, 1),
         lookback_hours=720,
         root_user_id=None if allow_operator_override else principal.requester_user_id,
+        root_session_id=None if allow_operator_override else principal.root_session_id,
     )
     filtered: list[Any] = []
     for task in tasks:

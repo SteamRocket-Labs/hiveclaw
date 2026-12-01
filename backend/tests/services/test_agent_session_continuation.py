@@ -661,3 +661,40 @@ async def test_ordinary_web_session_continuation_stays_plain_web_chat_turn(monke
     assert result["status"] == "started"
     assert captured["start"]["runtime_task_type"] == "web_chat_turn"
     assert captured["start"]["extra_metadata"]["parent_agent_id"] is None
+
+
+def _returned_result_session(transcript_metadata):
+    return SimpleNamespace(
+        session_kind="",
+        runtime_source="",
+        source_channel="web",
+        audience_kind="private",
+        transcript_metadata_json=transcript_metadata,
+    )
+
+
+def test_returned_result_steer_carries_the_members_session_frame():
+    from app.services.agent_session_continuation import _returned_result_permission_frame
+
+    frame = _returned_result_permission_frame(
+        _returned_result_session({"permission_mode": "auto"}), "runtime_result_integration"
+    )
+    assert frame is not None and frame["permission_mode"] == "auto"
+
+
+def test_returned_result_steer_carries_no_exact_scope_frame_so_a_later_narrowing_wins():
+    """An exact-scope frame on a run overrides the session row, so a steer that rolls over after the member
+    narrows the scope would run with the old, wider tools. It carries no frame and fails closed instead."""
+    from app.services.agent_session_continuation import _returned_result_permission_frame
+
+    session = _returned_result_session(
+        {
+            "permission_mode": "default",
+            "permission_profile": {
+                "mode": "default",
+                "allowed_tools": ["read_file", "write_file"],
+                "capability_policy_snapshot": {"session_exact_scope": True},
+            },
+        }
+    )
+    assert _returned_result_permission_frame(session, "runtime_result_integration") is None

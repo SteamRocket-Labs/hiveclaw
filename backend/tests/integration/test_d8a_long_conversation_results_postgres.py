@@ -15,6 +15,7 @@ import pytest
 from sqlalchemy import select
 
 from app.models.agent import Agent
+from app.models.capability_policy import CapabilityPolicy
 from app.models.chat_session import ChatSession
 from app.models.chat_transcript_event import ChatTranscriptEvent
 from app.models.runtime_notification_outbox import RuntimeNotificationOutbox
@@ -27,8 +28,11 @@ from tests.integration.test_r19a_consumed_result import auxiliary_models  # noqa
 pytestmark = pytest.mark.usefixtures("migrated_pg_url")
 
 
-async def _run_child(owner, monkeypatch, task_id, content, *, worker):
-    """Run one queued delegation through the real orchestrator; return its final row."""
+async def _run_child(owner, monkeypatch, task_id, content, *, worker, rounds=()):
+    """Run one queued delegation through the real orchestrator; return its final row.
+
+    ``rounds`` are (tool, arguments) calls the colleague makes, one per round, before it answers ``content``.
+    """
     import app.runtime.invoker as invoker
     from app.agents import orchestrator
     from app.services.runtime_task_fence import reset_runtime_task_fence, set_runtime_task_fence
@@ -38,7 +42,9 @@ async def _run_child(owner, monkeypatch, task_id, content, *, worker):
         child.status, child.claimed_by, child.claim_version, child.attempt_count = "running", worker, 1, 1
         child.claim_expires_at = datetime.now(timezone.utc) + timedelta(minutes=10)
         await db.commit()
-    client = kernel_cases.ScriptedLLMClient([{"content": content}])
+    client = kernel_cases.ScriptedLLMClient([
+        {"tool_calls": [_call(name, arguments, f"{name}-{index}")], "finish_reason": "tool_calls"}
+        for index, (name, arguments) in enumerate(rounds)] + [{"content": content}])
     monkeypatch.setattr(invoker, "create_llm_client", lambda **_kwargs: client)
     token = set_runtime_task_fence(task_id=task_id, worker_id=worker, claim_version=1)
     try:
@@ -49,8 +55,8 @@ async def _run_child(owner, monkeypatch, task_id, content, *, worker):
         return await db.get(RuntimeTask, task_id)
 
 
-async def _complete_child(owner, monkeypatch, task_id, content, *, worker):
-    child = await _run_child(owner, monkeypatch, task_id, content, worker=worker)
+async def _complete_child(owner, monkeypatch, task_id, content, *, worker, rounds=()):
+    child = await _run_child(owner, monkeypatch, task_id, content, worker=worker, rounds=rounds)
     assert child.status == "completed" and child.result_summary == content, (
         child.status, child.metadata_json.get("terminal_reason"), child.result_summary)
 
@@ -396,3 +402,240 @@ async def test_delegation_while_another_colleague_task_is_still_running(
     assert len(children) == 1, [(c.status, c.metadata_json) for c in children]
     fresh = await _run_child(owner_sessionmaker, monkeypatch, children[0].id, "T06 = 6912", worker="d8a-child-7")
     assert fresh.status == "completed", (fresh.status, fresh.metadata_json.get("terminal_reason"))
+
+
+async def _tool_results(owner, run_id):
+    """The stored tool result of each call in a run, by provider call id."""
+    from app.models.session_v2 import SessionToolInvocation
+
+    async with owner() as db:
+        calls = list(await db.scalars(select(SessionToolInvocation).where(SessionToolInvocation.run_id == run_id)))
+        out = {}
+        for call in calls:
+            event = await db.get(ChatTranscriptEvent, call.result_event_id) if call.result_event_id else None
+            if event is not None:
+                payload = event.metadata_json["v2_payload"]
+                out[call.provider_tool_use_id] = json.loads(payload.get("model_visible_content", payload["content"]))
+        return out
+
+
+async def _grant_workspace_files(owner, tenant_id):
+    async with owner() as db:
+        for capability in ("workspace.file.read", "workspace.file.write"):
+            db.add(CapabilityPolicy(tenant_id=tenant_id, capability=capability, allowed=True, requires_approval=False))
+        await db.commit()
+
+
+def _change_framing(monkeypatch):
+    """A later release rewords the colleague framing text; recorded runs keep the old wording."""
+    from app.agents import orchestrator
+
+    original = orchestrator._build_delegated_worker_prompt
+    monkeypatch.setattr(orchestrator, "_build_delegated_worker_prompt",
+        lambda profile, parent_name=None: original(profile, parent_name=parent_name) + "\nA later release sentence.")
+
+
+async def _older_worker_file_setup(owner, app_factory, monkeypatch, tmp_path):
+    """A colleague writes a file; a later colleague reads it; both results are delivered to the parent."""
+    note = "Mondays in December 2026: 7, 14, 21, 28"
+
+    async def grant(seed):
+        await _grant_workspace_files(owner, seed["tenant_id"])
+
+    seed, _ = await _failed_child(owner, app_factory, monkeypatch, tmp_path,
+        second_child=True, child_success=True, deliver=False, before_parent=_native_context(monkeypatch),
+        before_child_completion=grant, child_rounds=[("write_file", {"path": "workspace/mondays.md", "content": note})])
+    _change_framing(monkeypatch)
+    await _complete_child(owner, monkeypatch, seed["running_id"], "T04 " + note, worker="d8a-reader",
+        rounds=[("read_file", {"path": "workspace/mondays.md"})])
+    refs, returned = await _deliver_completions(owner, app_factory, seed, expected=2)
+    return seed, note, refs, returned
+
+
+async def test_result_that_depends_on_an_older_workers_file_survives_a_framing_change(
+    owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path, auxiliary_models,
+):
+    """(g) Run 59: a colleague wrote a file under older framing text; a later colleague reads it; the parent reads."""
+    seed, note, refs, returned = await _older_worker_file_setup(
+        owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path)
+    writer_id, reader_id = seed["child_id"], seed["running_id"]
+    run, results = await _read_in_run(owner_sessionmaker, monkeypatch, returned[0], [
+        [("read_runtime_result", {"result_ref": refs[reader_id]}), ("read_runtime_result", {"result_ref": refs[writer_id]})],
+        [("list_async_tasks", {})],
+    ])
+    assert run.status == "completed", (run.status, run.metadata_json)
+    read_reader, read_writer, listing = results
+    assert read_reader["status"] == "ok" and "T04 " + note in read_reader["content"], read_reader
+    assert read_writer["status"] == "ok" and "Three sales points" in read_writer["content"], read_writer
+    assert _page(listing, reader_id)["result"] == "T04 " + note
+    assert _page(listing, writer_id)["result"] == "Three sales points: quality, service, value."
+
+
+@pytest.mark.parametrize("interject", [False, True], ids=["same_turn", "queued_member_message"])
+async def test_delegation_after_a_framing_refused_read_is_not_refused(
+    owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path, auxiliary_models, interject,
+):
+    """(i) The parent holds a result that framing drift made unreadable on main, then delegates (also after a 202)."""
+    import app.runtime.invoker as invoker
+    from app.services.web_chat_runtime import ActiveWebChatRunExists, start_web_chat_run
+
+    seed, _note, refs, returned = await _older_worker_file_setup(
+        owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path)
+    reader_id = seed["running_id"]
+
+    async def member_message():
+        async with owner_sessionmaker() as db:
+            with pytest.raises(ActiveWebChatRunExists):
+                await start_web_chat_run(db=db, agent=await db.get(Agent, seed["agent_id"]),
+                    user=await db.get(User, seed["user_id"]), session=await db.get(ChatSession, seed["session_id"]),
+                    content="T03 change: write autumn instead of spring.", extra_metadata={"source": "websocket_message"})
+            await db.commit()
+
+    delegate = _call("delegate_to_agent", {"agent_name": "Weekly colleague", "message": "T06: compute 1234+5678."}, "delegate-late")
+    client = _InterjectingClient([
+        {"tool_calls": [_call("read_runtime_result", {"result_ref": refs[reader_id]}, "read-reader")],
+            "finish_reason": "tool_calls"},
+        {"content": "Read it."},
+        {"tool_calls": [delegate], "finish_reason": "tool_calls"},
+        {"content": "Dispatched."},
+    ] if interject else [
+        {"tool_calls": [_call("read_runtime_result", {"result_ref": refs[reader_id]}, "read-reader")],
+            "finish_reason": "tool_calls"},
+        {"tool_calls": [delegate], "finish_reason": "tool_calls"},
+        {"content": "Dispatched."},
+    ], interject_at=2 if interject else 0, interject=member_message)
+    monkeypatch.setattr(invoker, "create_llm_client", lambda **_kwargs: client)
+    await _execute(owner_sessionmaker, returned[0], "d8a-refused-parent")
+    results = await _tool_results(owner_sessionmaker, returned[0])
+    assert results["read-reader"]["status"] == "ok", results["read-reader"]
+    async with owner_sessionmaker() as db:
+        run = await db.get(RuntimeTask, returned[0])
+        children = list(await db.scalars(select(RuntimeTask).where(RuntimeTask.parent_session_id == str(seed["session_id"]),
+            RuntimeTask.task_type == "delegation", RuntimeTask.id.not_in((seed["child_id"], reader_id)))))
+    assert run.status == "completed", (run.status, run.metadata_json)
+    assert len(children) == 1
+    fresh = await _run_child(owner_sessionmaker, monkeypatch, children[0].id, "T06 = 6912", worker="d8a-child-late")
+    assert fresh.status == "completed", (fresh.status, fresh.metadata_json.get("terminal_reason"))
+
+
+async def _context_dependency(owner, task_id):
+    """The delegation_context source a colleague's run recorded, as a model-input dependency."""
+    from app.models.invocation_span import InvocationSpan
+    from app.services.session_model_inputs import _hash
+
+    async with owner() as db:
+        span = await db.scalar(select(InvocationSpan).where(
+            InvocationSpan.runtime_task_id == task_id, InvocationSpan.span_type == "delegation_context"))
+        assert span is not None
+        return {"source_kind": "delegation_context", "source_id": str(span.id),
+            "source_version": _hash(span.metadata_json["delegation_context"])}
+
+
+async def _context_refusal(owner, seed, dependency):
+    """(code, status) the recorded delegation context is refused with, or None when it is accepted."""
+    from app.services.content_input_receipts import ContentInputReceiptError
+    from app.services.delegation_context_sources import validate_delegation_context_source
+
+    async with owner() as db:
+        user = await db.get(User, seed["user_id"])
+        try:
+            await validate_delegation_context_source(db, seed["tenant_id"], dependency, user=user, runtime_request=None)
+        except ContentInputReceiptError as exc:
+            return exc.code, exc.status_code
+    return None
+
+
+@pytest.mark.parametrize("framing_changed", [False, True], ids=["same_framing", "later_framing"])
+async def test_recorded_delegation_context_is_still_refused_when_authority_changes(
+    owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path, auxiliary_models, framing_changed,
+):
+    """(h) Harness wording may change; every real authority change of the recorded colleague run is refused."""
+    from datetime import datetime, timezone
+    from uuid import uuid4
+
+    from app.services.session_model_inputs import _hash
+
+    seed, _ = await _failed_child(owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path,
+        child_success=True, deliver=False)
+    dependency = await _context_dependency(owner_sessionmaker, seed["child_id"])
+    assert await _context_refusal(owner_sessionmaker, seed, dependency) is None
+    if framing_changed:
+        _change_framing(monkeypatch)
+        assert await _context_refusal(owner_sessionmaker, seed, dependency) is None  # wording is not authority
+
+    async with owner_sessionmaker() as db:
+        task = await db.get(RuntimeTask, seed["child_id"])
+        child_session_id = UUID(task.child_session_id)
+        other_user = User(id=uuid4(), username=f"d8a-{uuid4().hex[:8]}", email=f"{uuid4().hex[:8]}@d8a.test",
+            password_hash="x", display_name="Other member", tenant_id=seed["tenant_id"])
+        db.add(other_user)
+        await db.commit()
+        other_user_id, stored = other_user.id, task.metadata_json
+        changed = {**stored["authority_snapshot"], "depth": stored["authority_snapshot"].get("depth", 0) + 1}
+        changed_task_metadata = {**stored, "authority_snapshot": changed, "authority_snapshot_hash": _hash(changed),
+            "execution_receipt": {**stored["execution_receipt"], "capability_snapshot_hash": _hash(changed)}}
+
+    def on_task(**values):
+        async def apply(db):
+            task = await db.get(RuntimeTask, seed["child_id"])
+            for key, value in values.items():
+                setattr(task, key, value)
+        return apply
+
+    def on_session(**values):
+        async def apply(db):
+            session = await db.get(ChatSession, child_session_id)
+            for key, value in values.items():
+                setattr(session, key, value)
+        return apply
+
+    async def on_parent(db, **values):
+        parent = await db.get(Agent, seed["agent_id"])
+        for key, value in values.items():
+            setattr(parent, key, value)
+
+    async def parent_deleted(db):
+        await on_parent(db, deleted_at=datetime.now(timezone.utc))
+
+    async def parent_renamed(db):
+        await on_parent(db, name="A different parent")
+
+    async with owner_sessionmaker() as db:
+        task = await db.get(RuntimeTask, seed["child_id"])
+        session = await db.get(ChatSession, child_session_id)
+        parent = await db.get(Agent, seed["agent_id"])
+        original = {"task": (task.root_user_id, task.metadata_json), "session": (session.runtime_task_id,
+            session.user_id, session.peer_agent_id, session.parent_session_id), "parent": (parent.deleted_at, parent.name)}
+        # The recorded facts were captured under this name; keep the name check meaningful.
+        assert stored.get("parent_agent_name") == parent.name
+
+    cases = {
+        "child session no longer bound to the task": on_session(runtime_task_id=seed["run_id"]),
+        "child session owned by another member": on_session(user_id=other_user_id),
+        "child session peer is another agent": on_session(peer_agent_id=seed["child_agent_id"]),
+        "child session detached from the parent session": on_session(parent_session_id=child_session_id),
+        "parent agent deleted": parent_deleted,
+        "parent agent renamed": parent_renamed,
+        "task owner changed": on_task(root_user_id=other_user_id),
+        "authority snapshot changed": on_task(metadata_json=changed_task_metadata),
+        "authority snapshot changed without its hash": on_task(metadata_json={**stored,
+            "authority_snapshot": changed}),
+        "tool profile changed without the snapshot": on_task(metadata_json={**stored,
+            "tool_profile": "research_readonly"}),
+    }
+    for label, mutate in cases.items():
+        async with owner_sessionmaker() as db:
+            await mutate(db)
+            await db.commit()
+        refusal = await _context_refusal(owner_sessionmaker, seed, dependency)
+        async with owner_sessionmaker() as db:
+            task = await db.get(RuntimeTask, seed["child_id"])
+            task.root_user_id, task.metadata_json = original["task"]
+            session = await db.get(ChatSession, child_session_id)
+            (session.runtime_task_id, session.user_id, session.peer_agent_id,
+                session.parent_session_id) = original["session"]
+            parent = await db.get(Agent, seed["agent_id"])
+            parent.deleted_at, parent.name = original["parent"]
+            await db.commit()
+        assert refusal == ("content_source_changed", 403), (label, refusal)
+        assert await _context_refusal(owner_sessionmaker, seed, dependency) is None, label

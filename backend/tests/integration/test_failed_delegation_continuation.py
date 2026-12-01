@@ -46,7 +46,7 @@ async def _execute(owner, run_id, worker):
 async def _failed_child(owner, app_factory, monkeypatch, tmp_path, *, parent_rounds=8, parent_tokens=30,
     child_terminal_reader=None, second_child=False, nested_running=False, child_success=False,
     before_notification=None, deliver=True, before_child_completion=None, before_page_delivery=None,
-    target_artifact_path=None, child_skipped=False, before_parent=None):
+    target_artifact_path=None, child_skipped=False, before_parent=None, child_rounds=()):
     import app.database as database
     import app.runtime.invoker as invoker
     import app.services.tenant_resolver as tenant_resolver
@@ -181,7 +181,11 @@ async def _failed_child(owner, app_factory, monkeypatch, tmp_path, *, parent_rou
         "usage": {"total_tokens": 1_000_001}, "finish_reason": "tool_calls",
     }])
     if child_success:
-        child_client = kernel_cases.ScriptedLLMClient([{"content": "Three sales points: quality, service, value."}])
+        # child_rounds: (tool, arguments) calls the colleague makes, one per round, before it answers.
+        child_client = kernel_cases.ScriptedLLMClient([
+            {"tool_calls": [_call(name, arguments, f"child-round-{index}")], "finish_reason": "tool_calls"}
+            for index, (name, arguments) in enumerate(child_rounds)
+        ] + [{"content": "Three sales points: quality, service, value."}])
     if child_terminal_reader:
         from functools import wraps
 
@@ -252,7 +256,7 @@ async def _failed_child(owner, app_factory, monkeypatch, tmp_path, *, parent_rou
                 assert "PRIVATE_PARTIAL_BODY" not in content
         elif child_success:
             assert child.status == "completed" and child.result_summary == "Three sales points: quality, service, value."
-            assert len(child_client.requests) == 1
+            assert len(child_client.requests) == 1 + len(child_rounds)
         else:
             assert child.status == "failed" and child.metadata_json["terminal_reason"] == "tool_budget", child.metadata_json
             assert len(child_client.requests) == 1

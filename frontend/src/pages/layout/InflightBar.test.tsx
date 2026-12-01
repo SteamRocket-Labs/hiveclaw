@@ -7,6 +7,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { InflightBar } from './InflightBar';
 import { ShellContext, type InflightItem, type ShellContextValue } from './shellContext';
+import { withDelegatedTasks } from './useDelegatedTasks';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({
   t: (_key: string, fallback: string, options?: Record<string, number>) => (
@@ -99,4 +100,50 @@ it('caps the list height and scrolls it on its own', () => {
   const block = /\.v3-inflight-pop\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
   expect(block).toMatch(/max-height:/);
   expect(block).toMatch(/overflow-y:\s*auto/);
+});
+
+// Run 59: a task the open conversation handed to a colleague is a row of its own (name, label, state), and opens the colleague.
+const task = (taskId: string, agentId: string, name: string, label: string | null): InflightItem => ({
+  agentId, agentName: name, isAssistant: false, sessionId: '', taskId, state: 'running', preview: label, lastMessageAt: null,
+});
+
+it('lists one row per handed-off task, two to the same colleague included, and opens the colleague\'s conversation', () => {
+  const tasks = [task('t1', 'c1', '周报助手', '写本周销售周报'), task('t2', 'c1', '周报助手', '复核合同付款条款'), task('t3', 'c2', '数据核对', null)];
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+  renderBar({ running: 3, waiting: 0, items: tasks });
+  fireEvent.click(screen.getByRole('button', { name: /Working 3/ }));
+  const rows = within(screen.getByRole('dialog')).getAllByRole('button');
+  expect(rows).toHaveLength(3);
+  expect(rows[0].textContent).toContain('写本周销售周报');
+  expect(rows[0].textContent).toContain('周报助手');
+  expect(rows[0].textContent).toContain('Working');
+  expect(rows[1].textContent).toContain('复核合同付款条款');
+  expect(rows[2].textContent).toContain('数据核对'); // no label: the state word stands in, as for any row without a preview
+  expect(errors).not.toHaveBeenCalled(); // no duplicate key for two tasks of one colleague
+  errors.mockRestore();
+  fireEvent.click(rows[1]);
+  expect(screen.getByTestId('where').textContent).toBe('/agents/c1#chat');
+});
+
+it('does not navigate from a task row that names no colleague', () => {
+  renderBar({ running: 1, waiting: 0, items: [task('t1', '', '', '写本周销售周报')] });
+  fireEvent.click(screen.getByRole('button', { name: /Working 1/ }));
+  fireEvent.click(within(screen.getByRole('dialog')).getAllByRole('button')[0]);
+  expect(screen.getByTestId('where').textContent).toBe('/');
+});
+
+// The sidebar calls the open conversation running because of its handoffs, so the tasks replace that row; nothing else changes.
+it('replaces the open conversation\'s own running row with its tasks, and keeps every other row', () => {
+  const open = { agentId: 'a1', sessionId: 's-a1' };
+  const own = { ...item('running', 'a1', '我的助理', 'T11-T15 已派出'), isAssistant: true };
+  const waiting = { ...item('waiting', 'a1', '我的助理', '发到公司广场前确认'), isAssistant: true };
+  const elsewhere = item('running', 'a2', '周报助手', '写本周销售周报');
+  const older = { ...item('running', 'a1', '我的助理', '更早的一场'), sessionId: 'an-older-conversation' };
+  const tasks = [task('t1', 'c1', '数据核对', '核对'), task('t2', 'c2', '翻译', '翻译')];
+
+  expect(withDelegatedTasks([own, elsewhere], tasks, open)).toEqual([elsewhere, ...tasks]);
+  expect(withDelegatedTasks([waiting, elsewhere, older], tasks, open)).toEqual([waiting, elsewhere, older, ...tasks]);
+  const none = [own, elsewhere];
+  expect(withDelegatedTasks(none, [], open)).toBe(none);
+  expect(withDelegatedTasks(none, tasks, null)).toBe(none);
 });

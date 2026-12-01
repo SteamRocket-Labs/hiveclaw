@@ -10,7 +10,8 @@ import './InflightBar.css';
  * "在办 N · 等你 M" above the composer (design.html .inflight and .pop). It exists only while something is
  * running or waiting; clicking it lists that work across all colleagues, waiting first. The numbers count
  * colleagues whose latest conversation is running or waiting (the sidebar read), because that is the
- * only cross-colleague work data the product has today.
+ * only cross-colleague work data the product has today; and, in the member's own open conversation, each task it
+ * handed to a colleague that is still in hand, one row per task (the Layout merges them in: useDelegatedTasks).
  */
 export function InflightBar() {
   const shell = useShell();
@@ -52,12 +53,14 @@ function InflightBarInner({ running, waiting, items }: { running: number; waitin
           <div className="v3-inflight-pop-title">{t('v3Shell.inflight.popTitle', 'What every colleague has in hand')}</div>
           {items.map((item) => (
             <button
-              key={`${item.agentId}:${item.sessionId}`}
+              key={item.taskId ?? `${item.agentId}:${item.sessionId}`}
               type="button"
               className="v3-inflight-row"
               onClick={() => {
                 setOpen(false);
-                navigate(`/agents/${encodeURIComponent(item.agentId)}?session_id=${encodeURIComponent(item.sessionId)}#chat`);
+                // A handed-off task opens the colleague's own conversation (its child session is not the member's to open).
+                if (!item.agentId) return;
+                navigate(`/agents/${encodeURIComponent(item.agentId)}${item.sessionId ? `?session_id=${encodeURIComponent(item.sessionId)}` : ''}#chat`);
               }}
             >
               <Avatar id={item.agentId} name={item.agentName} size="sm" tone={item.isAssistant ? 'ink' : undefined} />

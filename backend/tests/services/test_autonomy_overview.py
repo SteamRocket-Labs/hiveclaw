@@ -415,3 +415,94 @@ def test_enabled_once_trigger_and_other_types_keep_existing_states():
         disabled_cron, attempts=[_attempt_for(disabled_cron.id, status="completed")], include_diagnostics=False
     )
     assert view["attention_state"] == "paused"
+
+
+def _delegation_task(*, tenant_id, parent_agent_id, root_user_id, prompt="写本周销售周报\n第二行"):
+    return SimpleNamespace(
+        id=uuid4(),
+        task_type="delegation",
+        status="running",
+        result_summary=None,
+        metadata_json={},
+        created_at=datetime.now(timezone.utc),
+        started_at=None,
+        completed_at=None,
+        child_session_id="child-session",
+        child_agent_id=uuid4(),
+        child_agent_name="周报助手",
+        prompt=prompt,
+        tenant_id=tenant_id,
+        parent_agent_id=parent_agent_id,
+        root_user_id=root_user_id,
+        root_session_id="root-session",
+        delegation_chain_json=[str(parent_agent_id)],
+    )
+
+
+def test_delegation_label_is_the_first_line_collapsed_and_cut():
+    from app.services.autonomy_overview import DELEGATION_LABEL_MAX_CHARS, _delegation_label
+
+    assert _delegation_label(None) is None
+    assert _delegation_label(" \n\t ") is None
+    assert _delegation_label("\n\n  写本周   销售周报 \n第二行") == "写本周 销售周报"
+    cut = _delegation_label("字" * 200)
+    assert len(cut) == DELEGATION_LABEL_MAX_CHARS and cut.endswith("…")
+    assert _delegation_label("字" * DELEGATION_LABEL_MAX_CHARS) == "字" * DELEGATION_LABEL_MAX_CHARS
+
+
+def test_runtime_task_view_carries_delegation_display_fields_only_when_asked():
+    from app.services.autonomy_overview import build_runtime_task_view
+
+    task = _delegation_task(tenant_id=uuid4(), parent_agent_id=uuid4(), root_user_id=uuid4())
+
+    plain = build_runtime_task_view(task)
+    assert not {"child_agent_id", "child_agent_name", "label"} & set(plain)
+
+    named = build_runtime_task_view(task, include_delegation=True)
+    assert named["child_agent_name"] == "周报助手" and named["child_agent_id"] == str(task.child_agent_id)
+    assert named["label"] is None
+
+    labelled = build_runtime_task_view(task, include_delegation=True, include_label=True)
+    assert labelled["label"] == "写本周销售周报"
+
+
+@pytest.mark.asyncio
+async def test_operator_override_reads_the_colleague_name_but_never_the_members_instruction(monkeypatch):
+    import app.services.autonomy_overview as overview
+    from app.core.execution_context import ExecutionPrincipal
+
+    tenant_id, agent_id, member_id, operator_id = uuid4(), uuid4(), uuid4(), uuid4()
+    members_task = _delegation_task(tenant_id=tenant_id, parent_agent_id=agent_id, root_user_id=member_id)
+    seen = {}
+
+    async def fake_query(_db, **kwargs):
+        seen.update(kwargs)
+        return [members_task]
+
+    monkeypatch.setattr(overview, "_query_agent_runtime_tasks", fake_query)
+
+    def principal(user_id):
+        return ExecutionPrincipal(
+            tenant_id=tenant_id, source_agent_id=agent_id, requester_user_id=user_id,
+            root_session_id="root-session", origin="rest",
+        )
+
+    # The member who asked gets the label, and the read is limited to their own root tasks.
+    own = await overview.list_agent_runtime_task_views(
+        db=None, agent_id=agent_id, task_type="delegation", status="pending,running", principal=principal(member_id),
+    )
+    assert seen["root_user_id"] == member_id and seen["status"] == "pending,running"
+    assert [view["label"] for view in own] == ["写本周销售周报"]
+
+    # A different member of the same company with access to the agent reads none of it.
+    assert await overview.list_agent_runtime_task_views(
+        db=None, agent_id=agent_id, task_type="delegation", principal=principal(uuid4()),
+    ) == []
+
+    # An audited operator reads the task but only the colleague's name, not the instruction.
+    operator = await overview.list_agent_runtime_task_views(
+        db=None, agent_id=agent_id, task_type="delegation", principal=principal(operator_id),
+        allow_operator_override=True, operator_user_id=operator_id, operator_reason="support ticket 42",
+    )
+    assert seen["root_user_id"] is None
+    assert [(view["child_agent_name"], view["label"]) for view in operator] == [("周报助手", None)]

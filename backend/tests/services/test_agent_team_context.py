@@ -380,3 +380,129 @@ async def test_default_gateway_scope_writes_mailbox_signal_read_by_team_context(
     assert "subagent_completed" in rendered
     assert "researcher completed market scan" in rendered
     assert shared_session.commits == 1
+
+
+class _CompletedOnlyTeamSession:
+    """DB double for a session whose only delegation is completed: task rows first, then empty signal/team rows."""
+
+    def __init__(self, *, task, chat_session):
+        self._task, self._chat_session = task, chat_session
+        self.execute_calls, self.added, self.commits = 0, [], 0
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc, tb):
+        return False
+
+    async def execute(self, _stmt):
+        self.execute_calls += 1
+        return _ScalarsResult([self._task] if self.execute_calls == 1 else [])
+
+    async def get(self, model, _key, **_kwargs):
+        return self._chat_session if model.__name__ == "ChatSession" else None
+
+    def add(self, row):
+        self.added.append(row)
+
+    async def commit(self):
+        self.commits += 1
+
+
+async def _completed_only_block(monkeypatch, *, principal_agent_matches):
+    """Build the team block of a private session holding one completed, published delegation."""
+    from app.services import agent_team_context, content_input_receipts, runtime_result_sources
+
+    agent_id, session_id, user_id, result_id = uuid4(), uuid4(), uuid4(), uuid4()
+    task = SimpleNamespace(id=uuid4(), task_type="delegation", status="completed", child_agent_id=uuid4(),
+        child_agent_name="Weekly colleague", prompt="List three points.", result_summary="Three points.",
+        parent_session_id=str(session_id), child_session_id=str(uuid4()))
+    chat_session = SimpleNamespace(audience_kind="private", user_id=user_id, tenant_id=uuid4(), agent_id=agent_id)
+    db = _CompletedOnlyTeamSession(task=task, chat_session=chat_session)
+    result_ref = {"source_kind": "runtime_result", "source_id": f"{agent_id}\n{session_id}\n{result_id}",
+        "source_version": "a" * 64}
+
+    async def published_result(*_args, **_kwargs):
+        return result_ref
+
+    async def actor(_db, _tenant_id, _request):
+        principal = SimpleNamespace(agent_id=agent_id if principal_agent_matches else uuid4(),
+            session_id=session_id, runtime_task_id=uuid4())
+        return principal, SimpleNamespace(id=user_id)
+
+    monkeypatch.setattr(agent_team_context, "tenant_scoped_session", lambda _tenant_id: db)
+    monkeypatch.setattr(runtime_result_sources, "result_source_reference", published_result)
+    monkeypatch.setattr(content_input_receipts, "_runtime_input_actor", actor)
+    source_refs, unbound = [], []
+    rendered = await agent_team_context.build_prompt_facing_team_context(
+        agent_id=agent_id, tenant_id=chat_session.tenant_id, session_id=session_id, source_refs=source_refs,
+        source_unbound=unbound, runtime_principal=object())
+    return rendered, source_refs, unbound, db, (agent_id, session_id, result_ref)
+
+
+@pytest.mark.asyncio
+async def test_completed_only_team_block_is_recorded_for_its_own_principal(monkeypatch) -> None:
+    rendered, source_refs, unbound, db, (agent_id, session_id, result_ref) = await _completed_only_block(
+        monkeypatch, principal_agent_matches=True)
+
+    assert "Weekly colleague" in rendered and not unbound
+    assert source_refs[0] == result_ref
+    team_ref = source_refs[-1]
+    assert team_ref["source_kind"] == "runtime_team_context"
+    assert len(team_ref["source_id"].split("\n")) == 3 and team_ref["source_id"].startswith(f"{agent_id}\n{session_id}\n")
+    assert db.commits == 1 and len(db.added) == 1
+    assert db.added[0].metadata_json["observation"]["pending_task_ids"] == []
+
+
+@pytest.mark.asyncio
+async def test_completed_only_team_block_keeps_the_two_part_ref_when_the_principal_is_another_agent(monkeypatch) -> None:
+    """A principal of another agent must not drop the block: a completed-only block never needed a principal."""
+    from app.services.session_model_inputs import _hash
+
+    rendered, source_refs, unbound, db, (agent_id, session_id, result_ref) = await _completed_only_block(
+        monkeypatch, principal_agent_matches=False)
+
+    assert "Weekly colleague" in rendered and not unbound
+    assert source_refs == [result_ref, {"source_kind": "runtime_team_context",
+        "source_id": f"{agent_id}\n{session_id}", "source_version": _hash(rendered)}]
+    assert db.commits == 0 and db.added == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("raised", "expected"), [
+    ("typed_503", ("content_source_unavailable", 503)),
+    ("value_error", ("content_source_changed", 403)),
+    ("attribute_error", ("content_source_changed", 403)),
+])
+async def test_two_part_team_context_refusal_keeps_its_typed_status(monkeypatch, raised, expected) -> None:
+    """Re-deriving the team block may fail in code (403 changed) or refuse with its own typed status (kept as is)."""
+    from app.services import agent_team_context, content_input_receipts, runtime_result_sources
+    from app.services.content_input_receipts import ContentInputReceiptError
+    from app.services.runtime_result_sources import validate_runtime_return_dependency
+
+    agent_id, session_id, tenant_id = uuid4(), uuid4(), uuid4()
+    chat_session = SimpleNamespace(tenant_id=tenant_id, agent_id=agent_id)
+
+    class Db:
+        async def get(self, _model, _key, **_kwargs):
+            return chat_session
+
+    async def no_checkpoint(*_args, **_kwargs):
+        return None
+
+    async def authorized(*_args, **_kwargs):
+        return None
+
+    async def rebuilt(**_kwargs):
+        raise {"typed_503": ContentInputReceiptError("content_source_unavailable", "Not available.", 503),
+            "value_error": ValueError("changed"), "attribute_error": AttributeError("no principal")}[raised]
+
+    monkeypatch.setattr(runtime_result_sources, "_return_session_checkpoint", no_checkpoint)
+    monkeypatch.setattr(content_input_receipts, "_authorize_session_input_source", authorized)
+    monkeypatch.setattr(agent_team_context, "build_prompt_facing_team_context", rebuilt)
+
+    with pytest.raises(ContentInputReceiptError) as refusal:
+        await validate_runtime_return_dependency(Db(), tenant_id, {"source_kind": "runtime_team_context",
+            "source_id": f"{agent_id}\n{session_id}", "source_version": "b" * 64},
+            user=SimpleNamespace(id=uuid4()), runtime_request=None)
+    assert (refusal.value.code, refusal.value.status_code) == expected

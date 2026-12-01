@@ -2,12 +2,19 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 describe('application surface routes', () => {
-  it('mounts a real user home instead of redirecting members to the employee list', () => {
+  it('sends the URLs of the pages deleted in P3 item 6 to the entry instead of mounting them', () => {
     const source = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
 
-    expect(source).toContain("const Dashboard = lazy(() => import('./pages/Dashboard'))");
-    expect(source).toContain('<Route path="home" element={<Dashboard />} />');
-    expect(source).not.toContain('<Route path="home" element={<Navigate to="/agents" replace />} />');
+    for (const page of ['Dashboard', 'WorkspaceFeatureHub', 'Projects', 'Messages']) {
+      expect(source).not.toContain(`import('./pages/${page}')`);
+    }
+    for (const path of [
+      'home', 'dashboard', 'plans', 'automations', 'memory', 'documents',
+      'projects', 'projects/:projectId', 'approvals', 'team', 'messages',
+    ]) {
+      expect(source).toContain(`<Route path="${path}" element={<Navigate to="/" replace />} />`);
+    }
+    expect(source).toContain('<Route path="dashboard" element={<Navigate to="/enterprise/users" replace />} />');
   });
 
   it('keeps the design gallery out of the production public surface', () => {

@@ -12,16 +12,12 @@ import { useAuthStore } from '../../stores';
 import { runtimeBudgetApi } from '../../api/domains/runtimeBudgets';
 import { agentApi } from '../../api/domains/agents';
 import { assistantApi } from '../../api/domains/assistant';
-import { dashboardApi } from '../../api/domains/dashboard';
 import { hrCreationApi } from '../../api/domains/hrCreation';
-import { businessTeamsApi } from '../../api/domains/businessTeams';
 import { a2aApi } from '../../api/domains/a2a';
 import { machineIdentitiesApi } from '../../api/domains/machineIdentities';
 import { remoteA2AApi } from '../../api/domains/remoteA2A';
 import DigitalEmployees from '../DigitalEmployees';
-import Dashboard from '../Dashboard';
 import AssistantPanel from '../assistant/AssistantPanel';
-import WorkspaceFeatureHub from '../WorkspaceFeatureHub';
 import AgentA2ASection from './AgentA2ASection';
 import AgentChatSection from './AgentChatSection';
 import AgentStatusSection from './AgentStatusSection';
@@ -342,26 +338,6 @@ it('localizes the stopped employee badge instead of showing the stored English s
   expect(container.textContent).not.toMatch(/\bidle\b|\bstopped\b/);
 });
 
-it('localizes the dashboard work card, activity, failure summary and employee selection without changing ids', async () => {
-  memberAgentList();
-  vi.spyOn(dashboardApi, 'getOverview').mockResolvedValue({ recent_sessions: [{ id: 'pair', agent_id: 'bot',
-    title: 'My Assistant ↔ 周报助手', session_kind: 'agent_chat', updated_at: '2026-11-07T00:00:00Z' }], session_count: 1,
-    query_evidence: { failure_rows_truncated: false },
-    recent_activities: [{ id: 'activity', agent_id: 'bot', summary: '已整理资料', created_at: '2026-11-07T00:00:00Z' }],
-    tool_failures: { bot: { total_errors: 1, by_tool: [], by_provider: [], by_error_class: [], by_http_status: [], recent_errors: [] } },
-  } as never);
-  const { container } = mount(<Dashboard />);
-  await screen.findByText('为你处理工作的助理');
-  await waitFor(() => expect(container.querySelector('.dashboard-pill-btn')?.textContent).toContain('我的助理'));
-  expect.soft(container.querySelector('.dashboard-tag')?.textContent).toBe('我的助理');
-  expect.soft(container.querySelector('.workspace-list-row strong')?.textContent).toBe('我的助理 ↔ 周报助手');
-  expect.soft(container.querySelector('.workspace-list-row small')?.textContent).toBe('我的助理');
-  fireEvent.click(screen.getByRole('button', { name: new RegExp(zh.dashboard.home.assignWork) }));
-  expect.soft(screen.getByRole('option', { name: '我的助理' }).getAttribute('value')).toBe('bot');
-  expect.soft(storedAssistant.name).toBe('My Assistant');
-  expect(container.textContent).not.toMatch(untranslatedMemberText);
-});
-
 it('localizes the assistant settings identity and candidates while preserving custom names', () => {
   const payload = { state: 'active', agent: storedAssistant, entry: { kind: 'employee', agent_id: 'bot' },
     candidates: [storedAssistant, { id: 'custom', name: '周报助手' }] };
@@ -370,19 +346,6 @@ it('localizes the assistant settings identity and candidates while preserving cu
   expect.soft(container.querySelector('strong')?.textContent).toBe('我的助理');
   expect.soft(screen.getByRole('radio', { name: '我的助理' }).getAttribute('value')).toBe('bot');
   expect.soft(screen.getByRole('radio', { name: '周报助手' })).toBeTruthy();
-  expect(container.textContent).not.toMatch(untranslatedMemberText);
-});
-
-it('renders the team hub title, subtitle, cards, employee identity and actions in Chinese', async () => {
-  memberAgentList();
-  vi.spyOn(businessTeamsApi, 'list').mockResolvedValue({ tenant_id: 'company', teams: [],
-    caller: { user_id: 'member', role: 'member' } } as never);
-  const { container } = mount(<WorkspaceFeatureHub kind="team" />);
-  await waitFor(() => expect(screen.getAllByText('为你处理工作的助理')).toHaveLength(2));
-  expect.soft(screen.getByRole('heading', { level: 1, name: '团队协作' })).toBeTruthy();
-  expect.soft(container.querySelector('.workbench-page .page-subtitle')?.textContent).toBe(zh.featureHub.team.subtitle);
-  expect.soft(screen.getAllByText('我的助理')).toHaveLength(2);
-  expect.soft(container.querySelector('.employee-avatar')?.textContent).toBe('我');
   expect(container.textContent).not.toMatch(untranslatedMemberText);
 });
 

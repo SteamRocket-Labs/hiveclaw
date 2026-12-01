@@ -26,7 +26,7 @@ describe('AdminLayout navigation', () => {
 
     expect(markup).toContain('data-heading-key="nav.platformSettings"');
     expect(markup).toContain('href="/admin/platform-settings"');
-    expect(markup).toContain('href="/home"');
+    expect(markup).toContain('href="/"');
     expect(markup).toContain('Back to App');
   });
 
@@ -35,6 +35,6 @@ describe('AdminLayout navigation', () => {
 
     expect(appSource).toContain('<Route path="/admin" element={<ProtectedRoute><AdminGuard><AdminLayout /></AdminGuard></ProtectedRoute>}>');
     expect(appSource).toContain('<Route path="platform-settings" element={<AdminCompanies />} />');
-    expect(appSource).toContain('<Route path="home" element={<Dashboard />} />');
+    expect(appSource).toContain('<Route index element={<AssistantEntry mode="entry" />} />');
   });
 });

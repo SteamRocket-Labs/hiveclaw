@@ -30,7 +30,7 @@ async function bootstrapApp(page: Page, options: {
   theme?: string;
   path?: string;
 }) {
-  const { role, collapsed = false, lang = 'en', theme = 'light', path = '/home' } = options;
+  const { role, collapsed = false, lang = 'en', theme = 'light', path = '/' } = options;
   // v3 fix: "expanded" is a docked list, which needs two colleagues; "collapsed" is a closed panel (no colleagues).
   const colleagues = collapsed ? [] : ['Alpha', 'Beta'].map((name) => ({
     id: `agent-${name.toLowerCase()}`, name, role_description: '', status: 'idle', created_at: '2026-11-01T00:00:00Z',
@@ -64,22 +64,6 @@ async function bootstrapApp(page: Page, options: {
     }
     // v3 fix: the colleague list reads `/api/agents/` (trailing slash), the member shell's only source for the list.
     if (/^\/api\/agents\/?$/.test(path) && route.request().method() === 'GET') return route.fulfill({ json: colleagues });
-    // v3 fix: with colleagues the /home page reads the dashboard overview, an object (backend/app/api/dashboard.py
-    // `_empty_overview`); the blanket `[]` below crashed it. Only the docked-list tests have colleagues.
-    if (path === '/api/dashboard/overview' && route.request().method() === 'GET') {
-      return route.fulfill({
-        json: {
-          recent_sessions: [],
-          session_count: 0,
-          recent_activities: [],
-          tool_failures: {},
-          query_evidence: {
-            agent_count: colleagues.length, session_limit: 4, activity_limit: 8, failure_hours: 24,
-            failure_limit: 500, failure_rows_scanned: 0, failure_rows_truncated: false,
-          },
-        },
-      });
-    }
     if (route.request().method() === 'GET') return route.fulfill({ json: [] });
     return route.fulfill({ json: {} });
   });
@@ -253,7 +237,7 @@ test('narrow compact sidebar Settings opens a visible actionable menu', async ({
 });
 
 for (const role of ['platform_admin', 'org_admin'] as const) {
-  for (const path of ['/enterprise/dashboard', '/enterprise/info']) {
+  for (const path of ['/enterprise/users', '/enterprise/info']) {
     test(`Back to App returns ${role} from ${path} with context intact`, async ({ page }) => {
       await page.setViewportSize({ width: 1280, height: 720 });
       await bootstrapApp(page, { role, path });
@@ -288,5 +272,5 @@ test('shipped platform-settings Back to App keeps working', async ({ page }) => 
   const backToApp = page.locator('nav.sidebar').getByRole('link', { name: 'Back to App' });
   await expect(backToApp).toBeVisible();
   await backToApp.click();
-  await expect(page).toHaveURL(/\/home$/);
+  await expect(page).toHaveURL(/\/$/);
 });

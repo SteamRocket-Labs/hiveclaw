@@ -1,4 +1,4 @@
-import { del, get, patch, post } from '../core';
+import { get, patch, post } from '../core';
 
 export type BudgetLimitName = 'max_tokens' | 'max_cache_miss_tokens' | 'max_subagents' | 'max_team_sessions'
   | 'max_delegations' | 'max_background_tasks' | 'max_continuation_wakes' | 'max_provider_calls';
@@ -27,20 +27,6 @@ export interface TeamBudgetRun {
   limits: Record<BudgetLimitName, number | null>;
   usage: Record<string, { used: number; reserved: number }>;
   increase_requests: BudgetIncreaseRequest[];
-}
-
-export interface TeamBudgetRuns {
-  tenant_id: string;
-  business_team_id: string;
-  runs: TeamBudgetRun[];
-  next_offset: number | null;
-}
-
-export interface BudgetIncreaseInput {
-  request_id: string;
-  approval_episode_id: string;
-  limits: Partial<Record<BudgetLimitName, number>>;
-  reason: string;
 }
 
 export interface RuntimeBudgetPolicy {
@@ -146,14 +132,8 @@ export interface BudgetTransitionDelivery {
 }
 
 export const runtimeBudgetApi = {
-  listTeamRuns: (teamId: string, offset = 0, limit = 10) =>
-    get<TeamBudgetRuns>(`/business-teams/${teamId}/runtime-budget-runs?offset=${offset}&limit=${limit}`),
   getTeamRun: (teamId: string, runId: string) =>
     get<TeamBudgetRun>(`/business-teams/${teamId}/runtime-budget-runs/${runId}`),
-  requestIncrease: (teamId: string, runId: string, body: BudgetIncreaseInput) =>
-    post<BudgetIncreaseRequest>(`/business-teams/${teamId}/runtime-budget-runs/${runId}/increase-requests`, body),
-  withdrawIncrease: (teamId: string, runId: string, requestId: string) =>
-    del<BudgetIncreaseRequest>(`/business-teams/${teamId}/runtime-budget-runs/${runId}/increase-requests/${requestId}`),
   listPolicies: () => get<RuntimeBudgetPolicy[]>('/runtime-budgets/policies'),
   createPolicy: (payload: RuntimeBudgetPolicyWrite) =>
     post<RuntimeBudgetPolicy>('/runtime-budgets/policies', payload),

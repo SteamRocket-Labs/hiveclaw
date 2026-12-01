@@ -16,7 +16,7 @@ export default function AdminLayout() {
           end: true,
         },
         {
-          to: '/home',
+          to: '/',
           labelKey: 'nav.backToApp',
           fallbackLabel: 'Back to App',
           icon: <IconArrowLeft size={16} stroke={1.5} />,

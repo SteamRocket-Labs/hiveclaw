@@ -437,6 +437,7 @@ async def test_readiness_native_browser(readiness_case, app_user_engine, tmp_pat
     from app.core.security import create_access_token
 
     c = readiness_case
+    c.holder["user"] = c.owner
     if "HIVE_TEST_G85_FRONTEND_DIST" not in os.environ:
         pytest.skip("Built frontend required for the native browser")
     dist = Path(os.environ["HIVE_TEST_G85_FRONTEND_DIST"])
@@ -469,9 +470,7 @@ async def test_readiness_native_browser(readiness_case, app_user_engine, tmp_pat
             "origin": f"http://127.0.0.1:{listener.getsockname()[1]}",
             "tenantId": str(c.tenant),
             "agentId": str(c.agent),
-            "teamId": str(c.team),
             "outputDir": str(tmp_path),
-            "leadToken": create_access_token(str(c.lead.id), "user", str(c.tenant)),
             "ownerToken": create_access_token(str(c.owner.id), "user", str(c.tenant)),
         }
         fixture_path = tmp_path / "browser-fixture.json"
@@ -498,12 +497,11 @@ async def test_readiness_native_browser(readiness_case, app_user_engine, tmp_pat
             process.stdin.write((json.dumps({"event": event}) + "\n").encode())
             await process.stdin.drain()
 
-        await receive("team_check_queued")
+        await receive("check_queued")
         async with native_worker(c, app_user_engine):
             await send("worker_started")
-            await receive("team_check_recorded")
-        c.holder["user"] = c.owner
-        await send("owner_ready")
+            await receive("check_recorded")
+        await send("worker_stopped")
         output, error = await asyncio.wait_for(process.communicate(), 60)
         assert process.returncode == 0, (output, error)
         assert (c.workspace / "private.txt").read_text() == "SYNTHETIC_PRIVATE_KEY_CANARY"

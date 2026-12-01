@@ -386,6 +386,30 @@ def test_runtime_session_permission_metadata_prefers_latest_session_override():
     }
 
 
+def test_runtime_session_permission_metadata_never_keeps_another_turns_frame():
+    """The session context outlives a turn: a later turn without a permission frame must not inherit the last one."""
+    import app.services.web_chat_runtime as runtime
+    from app.runtime.session import SessionContext
+
+    context = SessionContext(session_id="session-1", source="web", channel="web")
+    member_frame = {
+        "permission_mode": "default",
+        "writable_roots": ["workspace/"],
+        "permission_profile": {"mode": "default", "allowed_tools": [], "writable_roots": ["workspace/"]},
+        "session_permission_grants": [{"tool": "write_file"}],
+    }
+    runtime._sync_runtime_session_permission_metadata(context, {**member_frame, "unrelated": "kept"})
+    assert context.metadata["permission_mode"] == "default"
+
+    runtime._sync_runtime_session_permission_metadata(context, {"source": "runtime_result_integration"})
+    for key in member_frame:
+        assert key not in context.metadata, key
+
+    runtime._sync_runtime_session_permission_metadata(context, {"permission_mode": "plan"})
+    assert context.metadata["permission_mode"] == "plan"
+    assert "writable_roots" not in context.metadata and "permission_profile" not in context.metadata
+
+
 def test_runtime_session_permission_metadata_preserves_exact_scope_profile():
     import app.services.web_chat_runtime as runtime
     from app.runtime.session import SessionContext

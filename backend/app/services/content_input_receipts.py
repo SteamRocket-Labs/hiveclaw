@@ -26,20 +26,6 @@ _ACTIVE_GROUP_TOOL_SOURCES = ContextVar("active_group_tool_sources", default=fro
 _DISCLOSURE_SOURCE_VALIDATIONS = ContextVar("disclosure_source_validations", default=None)
 _NATIVE_CLOCK_READ = ContextVar("native_clock_read", default=None)
 _NATIVE_DIRECTORY_READ = ContextVar("native_directory_read", default=None)
-_OWN_HISTORY_RECORDS = ContextVar("own_history_records", default=frozenset())
-
-
-@contextmanager
-def own_history_records(records):
-    """Source records (kind, id, version) the caller proved to be the reader's own earlier private work.
-
-    A walk under this scope does not re-prove those records; every other source is still walked and checked.
-    """
-    token = _OWN_HISTORY_RECORDS.set(frozenset(records))
-    try:
-        yield
-    finally:
-        _OWN_HISTORY_RECORDS.reset(token)
 
 
 class NativeClockRead:
@@ -816,8 +802,6 @@ async def _walk_input_dependencies(db, tenant_id, dependencies, *, scope, recipi
     for dependency in dependencies:
         try:
             source_key = (dependency["source_kind"], dependency["source_id"], dependency["source_version"])
-            if source_key in _OWN_HISTORY_RECORDS.get():
-                continue  # Never enters scope.verified: it was not validated.
             transaction = db.get_transaction()
             reader_key = (
                 transaction,

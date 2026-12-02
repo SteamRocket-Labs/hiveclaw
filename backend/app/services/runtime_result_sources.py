@@ -1195,11 +1195,10 @@ async def _validate_runtime_result_sources(db, request, result_object, *, user=N
                 db, result=result_object, agent_id=reader_agent, session_id=reader_session, user_id=requester.id
             )
         )
-        if (parent_read and published_return and (child.owner_user_id or child.creator_id) == requester.id
-            and not any(item["source_kind"] in {"explicit_memory", "team_memory"} for item in dependencies)):
-            # Only the parent's own direct read (check_async_task, read_runtime_result) of its own colleague's result in
-            # its own private session, with no recalled memory (11-10): present facts only (decision 2026-12-02).
-            return True
+        if parent_read and published_return and (child.owner_user_id or child.creator_id) == requester.id:
+            # The parent's own direct read (check_async_task, read_runtime_result) of its own colleague's result in its
+            # own private session (decision 2026-12-02): present facts and recalled memory (11-10), not other history.
+            dependencies = [item for item in dependencies if item["source_kind"] in {"explicit_memory", "team_memory"}]
     # Native file reads retain their exact carrier in this inventory even when
     # no file is returned. Its sources still pass the member reader below.
     input_receipt_ids = frozenset(

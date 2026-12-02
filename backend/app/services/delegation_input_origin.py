@@ -518,19 +518,19 @@ async def authorize_delegation_instruction(invocation, request):
                 from app.core.permissions import require_agent_execution_access
 
                 await require_agent_execution_access(db, requester, request.parent_agent_id)
+                sources = list(origin.sources)
                 target = await db.get(Agent, request.target.id, populate_existing=True)
                 parent = await db.get(ChatSession, uuid.UUID(str(request.parent_session_id)), populate_existing=True)
                 if (target is not None and (target.owner_user_id or target.creator_id) == requester.id
-                    and parent is not None and parent.user_id == requester.id and parent.audience_kind in {None, "private"}
-                    and not any(item["source_kind"] in {"explicit_memory", "team_memory"} for item in origin.sources)):
-                    # Own colleague, requester's own private conversation, no recalled memory (11-10 keeps derived
-                    # memory withheld): present facts only (decision 2026-12-02).
+                    and parent is not None and parent.user_id == requester.id and parent.audience_kind in {None, "private"}):
+                    # Own colleague, requester's own private conversation (decision 2026-12-02): its execution access
+                    # and recalled memory (11-10), not the rest of the history.
                     await require_agent_execution_access(db, requester, target.id)
-                else:
-                    # The canonical parent call above proves this exact instruction's
-                    # upstream inputs. Recheck its real requester on those sources;
-                    # the child does not become the owner of the parent's context.
-                    await _validate_input_dependencies(db, invocation.tenant_id, list(origin.sources), user=requester)
+                    sources = [item for item in sources if item["source_kind"] in {"explicit_memory", "team_memory"}]
+                # The canonical parent call above proves this exact instruction's
+                # upstream inputs. Recheck its real requester on those sources;
+                # the child does not become the owner of the parent's context.
+                await _validate_input_dependencies(db, invocation.tenant_id, sources, user=requester)
         except (ContentInputReceiptError, HTTPException) as exc:
             if isinstance(exc, ContentInputReceiptError):
                 log_source_refusal(exc, operation="delegation_instruction")

@@ -203,7 +203,7 @@ async def send_message_to_agent(agent_id: uuid.UUID, arguments: dict, *, executi
             "- For cross-workspace artifact work, pass `target_artifacts` (or `target_artifact_path` shorthand) "
             "so the worker updates/delivers the exact target path instead of inventing a replacement artifact.\n"
             "- Completion automatically returns to this conversation and resumes you to use the result. Tell the member in one line that the colleague is working, then end the turn if no independent work remains. Do not sleep, poll, or resend to wait.\n"
-            "- The result includes session_id/child_session_id. Use `send_agent_session_message` only to send additional instructions to the colleague.\n"
+            "- To change or redo this task, hand the colleague a new task with the full instruction; a colleague's delegated task takes no follow-up messages.\n"
             "- To authorize or resume an employee's recorded first task, pass first_task_draft_id, agent_name exactly as given in the creation receipt, and the exact message. "
             "The existing creation receipt supplies these values; do not rewrite the task or supply worker overrides. "
             "Approval and retries resume the same durable task.\n"

@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.models.agent import Agent
 from app.models.capability_policy import CapabilityPolicy
@@ -214,10 +214,10 @@ async def test_long_result_is_read_in_pages(
     assert _page(results[5], long_id)["result"] == story
 
 
-async def test_follow_up_into_a_completed_colleague_session_keeps_the_original_result(
+async def test_follow_up_into_a_completed_colleague_session_is_refused_and_keeps_the_original_result(
     owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path, auxiliary_models,
 ):
-    """(c) A follow-up instruction goes into a completed child session; the original result is still read."""
+    """(c) A follow-up into a completed colleague session is refused; the original result is still read."""
     from app.services.web_chat_runtime import start_web_chat_run
 
     seed, _ = await _failed_child(owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path,
@@ -230,7 +230,11 @@ async def test_follow_up_into_a_completed_colleague_session_keeps_the_original_r
         [("send_agent_session_message", {"child_session_id": child_session, "message": "Also add the totals."})],
     ])
     assert first_run.status == "completed", (first_run.status, first_run.metadata_json)
+    # Decision 2026-12-02 (E2E run 61): a colleague's delegated task takes no follow-ups; amend = new hand-off.
+    assert first[1]["ok"] is False and first[1]["error_code"] == "colleague_follow_up_unsupported", first[1]
     async with owner_sessionmaker() as db:
+        assert await db.scalar(select(func.count()).select_from(RuntimeTask).where(
+            RuntimeTask.tenant_id == seed["tenant_id"], RuntimeTask.task_type == "a2a_continuation")) == 0
         queued = await start_web_chat_run(db=db, agent=await db.get(Agent, seed["agent_id"]),
             user=await db.get(User, seed["user_id"]), session=await db.get(ChatSession, seed["session_id"]),
             content="What did the colleague return?", extra_metadata={"source": "websocket_message"})

@@ -1218,7 +1218,7 @@ async def test_send_agent_session_message_budget_denial_does_not_append_mailbox(
 
 
 @pytest.mark.asyncio
-async def test_send_agent_session_message_accepts_a2a_peer_child_session(monkeypatch):
+async def test_send_agent_session_message_refuses_a2a_peer_child_session(monkeypatch):
     import app.tools.handlers.subagent as handler_mod
     from app.models.agent import Agent
     from app.models.chat_session import ChatSession
@@ -1314,11 +1314,80 @@ async def test_send_agent_session_message_accepts_a2a_peer_child_session(monkeyp
     out = await handler_mod.send_agent_session_message(request)
     data = json.loads(out)
 
+    # Decision 2026-12-02 (E2E run 61): a colleague's delegated task takes no follow-ups; amend = new hand-off.
+    assert data["ok"] is False
+    assert data["error_code"] == "colleague_follow_up_unsupported"
+    assert captured == {}
+
+
+@pytest.mark.asyncio
+async def test_send_agent_session_message_still_admits_a_spawn_subagent_child_session(monkeypatch):
+    """Decision 2026-12-02 (E2E run 61) refuses only a colleague's delegation session; a subagent child takes follow-ups."""
+    import app.tools.handlers.subagent as handler_mod
+
+    class _ScalarResult:
+        def __init__(self, row):
+            self._row = row
+
+        def scalar_one_or_none(self):
+            return self._row
+
+    class _FakeDB:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+        async def execute(self, _stmt):
+            return _ScalarResult(fake_session)
+
+    agent_id = uuid.uuid4()
+    user_id = uuid.uuid4()
+    tenant_id = uuid.uuid4()
+    child_session_id = uuid.uuid4()
+    parent_session_id = uuid.uuid4()
+    fake_session = SimpleNamespace(
+        id=child_session_id,
+        agent_id=agent_id,
+        tenant_id=tenant_id,
+        user_id=user_id,
+        parent_session_id=parent_session_id,
+        root_session_id=parent_session_id,
+        source_channel="subagent",
+        session_kind="subagent",
+        runtime_source="subagent",
+        visibility_scope="team",
+        listed_surface="parent",
+    )
+    captured: dict = {}
+
+    async def fake_continue_agent_session_from_mailbox(**kwargs):
+        captured.update(kwargs)
+        return {"ok": True, "status": "queued", "consumer": "mid_run_message_drain", "run_id": "run-sub"}
+
+    monkeypatch.setattr(handler_mod, "tenant_scoped_session", lambda _tenant_id: _FakeDB())
+    monkeypatch.setattr(handler_mod, "continue_agent_session_from_mailbox", fake_continue_agent_session_from_mailbox)
+
+    request = ToolExecutionRequest(
+        tool_name="send_agent_session_message",
+        arguments={"child_session_id": str(child_session_id), "message": "please inspect the new evidence"},
+        context=ToolExecutionContext(
+            agent_id=agent_id,
+            user_id=user_id,
+            tenant_id=str(tenant_id),
+            workspace=Path("/tmp"),
+            session_id=str(parent_session_id),
+        ),
+    )
+
+    data = json.loads(await handler_mod.send_agent_session_message(request))
+
     assert data["ok"] is True
     assert data["child_session_id"] == str(child_session_id)
-    assert captured["agent"] is target_agent
     assert captured["session"] is fake_session
-    assert captured["message"] == "continue from the peer handoff"
+    assert captured["message"] == "please inspect the new evidence"
+    assert captured.get("a2a_peer_agent_id") is None
 
 
 @pytest.mark.asyncio

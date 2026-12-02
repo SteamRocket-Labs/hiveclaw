@@ -1,7 +1,6 @@
 """Member stops cover colleague follow-ups and suppress late parent wakes on PostgreSQL."""
 
 import asyncio
-import json
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -26,8 +25,7 @@ member_work = approvals.member_work
 @asynccontextmanager
 async def _family(owner, app_user, monkeypatch, tmp_path, *, continuation=True):
     import app.runtime.invoker as invoker
-    from app.tools.handlers.subagent import send_agent_session_message
-    from app.tools.runtime import ToolExecutionContext, ToolExecutionRequest
+    from tests.integration.test_a2a_delegation_session_message_authority import _continue_delegation_child_as_parent
 
     seed, parent, provider = await colleagues._setup(
         owner, app_user, monkeypatch, tmp_path, tool="delegate_to_agent", paused=True
@@ -42,15 +40,14 @@ async def _family(owner, app_user, monkeypatch, tmp_path, *, continuation=True):
             await asyncio.wait_for(
                 colleagues._execute(child.id, owner, worker="r29a-original", delegation=True), timeout=20
             )
-            result = json.loads(await send_agent_session_message(ToolExecutionRequest(
-                tool_name="send_agent_session_message",
-                arguments={"child_session_id": child.child_session_id, "message": "Also verify the supplied totals."},
-                context=ToolExecutionContext(
-                    agent_id=seed["agent_id"], user_id=seed["user_id"], tenant_id=str(seed["tenant_id"]),
-                    session_id=str(seed["session_id"]), runtime_task_id=str(seed["run_id"]),
-                    workspace=seed["data_root"],
-                ),
-            )))
+            # Decision 2026-12-02 (E2E run 61): the handler takes no follow-up into a colleague's delegation
+            # session; amend = new hand-off. This file tests the continuation machinery (stop, late result), so
+            # the stored continuation is seeded through the lower-level call the handler used to make.
+            result = await _continue_delegation_child_as_parent(
+                tenant_id=seed["tenant_id"], child_session_id=UUID(child.child_session_id),
+                parent_agent_id=seed["agent_id"], user_id=seed["user_id"], parent_session_id=str(seed["session_id"]),
+                message="Also verify the supplied totals.", root_runtime_task_id=str(seed["run_id"]),
+            )
             assert result["ok"] and result["status"] == "started", result
             async with owner() as db:
                 child = await db.get(RuntimeTask, UUID(result["run_id"]))

@@ -450,7 +450,7 @@ async def read_runtime_result(request: ToolExecutionRequest) -> str:
             from app.services.runtime_result_sources import validate_runtime_result_sources
 
             try:
-                source_complete = await validate_runtime_result_sources(db, request, result_object)
+                source_complete = await validate_runtime_result_sources(db, request, result_object, parent_read=True)
                 if source_complete:
                     from app.services.runtime_result_sources import approved_workspace_connector_sources
 

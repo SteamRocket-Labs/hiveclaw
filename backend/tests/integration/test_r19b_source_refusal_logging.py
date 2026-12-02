@@ -75,7 +75,7 @@ async def test_source_refusal_logs_leaf_without_changing_response(
                 await db.commit()
                 result_ref = (await db.get(RuntimeNotificationOutbox, outbox_id)).result_ref
 
-            async def check_sources(db, _request, _result):
+            async def check_sources(db, _request, _result, **_kwargs):
                 # Isolate the boundary dispatch; the nested receipt/byte refusal
                 # below runs the real dependency validator in its scoped DB.
                 reader = await db.get(User, user)

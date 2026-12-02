@@ -293,10 +293,13 @@ async def test_published_result_refuses_a_later_revoked_source(
     readable = await _read(seed)
     assert readable["status"] == "ok" and RESULT in readable["content"], readable
     await _revoke_source(owner_sessionmaker, seed)
-    denied = await _read(seed)
-    print("R22A_REVOKED_ACTIVE_READ", json.dumps(denied, ensure_ascii=False))
-    assert denied["status"] == "source_access_denied" and denied["reason_code"] == "content_source_access_denied", denied
-    assert RESULT not in json.dumps(denied) and "Gamma,150" not in json.dumps(denied)
+    still = await _read(seed)
+    print("R22A_REVOKED_ACTIVE_READ", json.dumps(still, ensure_ascii=False))
+    # Owner decision 2026-12-02 (tracker decision table): the parent's own read of its own colleague's result in its own
+    # private session checks present facts only, so a source grant revoked behind the result no longer refuses it. The
+    # revoked source itself stays unreadable (next test).
+    assert still["status"] == "ok" and RESULT in still["content"], still
+    assert "Gamma,150" not in json.dumps(still)
 
 
 async def test_child_file_receipt_keeps_the_members_current_source_grant(
@@ -326,15 +329,16 @@ async def test_child_file_receipt_keeps_the_members_current_source_grant(
         assert denied_source.value.code == "content_source_access_denied" and denied_source.value.status_code == 403
     sink = logger.add(caplog.handler, level="WARNING")
     try:
-        denied = await _read(seed)
+        still = await _read(seed)
     finally:
         logger.remove(sink)
-    assert any(all(marker in message for marker in (
-        "operation=read_runtime_result", "source_kind=knowledge_document", f"source_id={seed['document_id']}",
-    )) for message in caplog.messages), caplog.messages
-    print("R22A_UNREADABLE_RECEIPT_SOURCE", json.dumps(denied, ensure_ascii=False))
-    assert denied["status"] == "source_access_denied" and denied["reason_code"] == "content_source_access_denied", denied
-    assert RESULT not in json.dumps(denied) and "Gamma,150" not in json.dumps(denied)
+    # Owner decision 2026-12-02 (tracker decision table): the parent's own read of its own colleague's result in its own
+    # private session checks present facts only, so the result reads and nothing is refused or logged; the source
+    # itself stayed unreadable above.
+    print("R22A_UNREADABLE_RECEIPT_SOURCE", json.dumps(still, ensure_ascii=False))
+    assert still["status"] == "ok" and RESULT in still["content"], still
+    assert "Gamma,150" not in json.dumps(still)
+    assert not any("Source refusal" in message for message in caplog.messages), caplog.messages
 
 
 async def _deliver_continuation(owner, app_factory, seed):
@@ -398,5 +402,7 @@ async def test_revoked_handback_summary_is_not_copied_into_continuation_or_later
                 snapshot = model.model_request_snapshot_json
                 assert RESULT not in json.dumps(snapshot["wire_request"])
                 assert snapshot["input_bindings"]["dependency_coverage"]["complete"] is True
-    denied = await _read(seed)
-    assert denied["status"] == "source_access_denied", denied
+    # Owner decision 2026-12-02 (tracker decision table): the continuation and later model inputs above stay
+    # reference-only; the parent's own read of its own colleague's result in its own private session checks present facts.
+    read = await _read(seed)
+    assert read["status"] == "ok" and RESULT in read["content"], read

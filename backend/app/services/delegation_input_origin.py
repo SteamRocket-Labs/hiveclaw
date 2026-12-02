@@ -519,14 +519,12 @@ async def authorize_delegation_instruction(invocation, request):
 
                 await require_agent_execution_access(db, requester, request.parent_agent_id)
                 target = await db.get(Agent, request.target.id, populate_existing=True)
-                sessions = [await db.get(ChatSession, uuid.UUID(str(session_id)), populate_existing=True)
-                    for session_id in (request.parent_session_id, invocation.session_context.session_id)]
-                if (target is not None and (target.owner_user_id or target.creator_id) == requester.id and all(
-                    row is not None and row.user_id == requester.id and row.audience_kind in {None, "private"}
-                    for row in sessions) and not any(
-                    item["source_kind"] in {"explicit_memory", "team_memory"} for item in origin.sources)):
-                    # Own colleague in the requester's own private conversations, no recalled memory (11-10 keeps
-                    # derived memory withheld): present facts only (decision 2026-12-02).
+                parent = await db.get(ChatSession, uuid.UUID(str(request.parent_session_id)), populate_existing=True)
+                if (target is not None and (target.owner_user_id or target.creator_id) == requester.id
+                    and parent is not None and parent.user_id == requester.id and parent.audience_kind in {None, "private"}
+                    and not any(item["source_kind"] in {"explicit_memory", "team_memory"} for item in origin.sources)):
+                    # Own colleague, requester's own private conversation, no recalled memory (11-10 keeps derived
+                    # memory withheld): present facts only (decision 2026-12-02).
                     await require_agent_execution_access(db, requester, target.id)
                 else:
                     # The canonical parent call above proves this exact instruction's

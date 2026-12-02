@@ -15,6 +15,7 @@ import pytest
 from sqlalchemy import select
 
 from app.models.agent import Agent
+from app.models.capability_policy import CapabilityPolicy
 from app.models.chat_session import ChatSession
 from app.models.runtime_task import RuntimeTask
 from app.models.user import User
@@ -52,10 +53,33 @@ async def _add_colleague(owner, seed, name):
         return agent.id
 
 
-async def _two_conversations(owner, app_factory, monkeypatch, tmp_path, *, retired_colleague=False, reads_first=True):
+def _run_code_locally(monkeypatch):
+    """The suite already runs inside an OS sandbox; replace only the nested sandbox startup and run the real code on the
+    real admitted workspace. The code must see the version C just wrote."""
+    import asyncio
+
+    from app.services.agent_tool_domains import code_exec
+    from app.services.code_execution.contracts import CodeExecutionResult
+
+    async def local_command(command, *, work_dir, env, **_kwargs):
+        process = await asyncio.create_subprocess_exec(*command, cwd=work_dir, env=env,
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+        stdout, stderr = await process.communicate()
+        assert process.returncode == 0 and stdout.decode().strip() == str(len(SECOND_RESULT)), (stdout, stderr)
+        return CodeExecutionResult(stdout=stdout.decode(), stderr=stderr.decode(), exit_code=process.returncode)
+
+    monkeypatch.setattr(code_exec, "execute_agent_command", local_command)
+
+
+async def _two_conversations(owner, app_factory, monkeypatch, tmp_path, *, retired_colleague=False, reads_first=True,
+    reads_back=False):
     """P1: C lists its collaborators and writes the file. P2 (a new session of A for the same human): A hands C another
-    task; C reads and rewrites the same path; the result returns to P2. Returns the seed plus P2's identifiers."""
+    task; C reads and rewrites the same path (with ``reads_back``, then runs code that reads the version it just wrote);
+    the result returns to P2. Returns the seed plus P2's identifiers."""
     from app.services.web_chat_runtime import start_web_chat_run
+
+    if reads_back:
+        _run_code_locally(monkeypatch)
 
     restore_native_context = _native_context(monkeypatch)
 
@@ -66,6 +90,11 @@ async def _two_conversations(owner, app_factory, monkeypatch, tmp_path, *, retir
 
     async def grant(seed):
         await _grant_workspace_files(owner, seed["tenant_id"])
+        if reads_back:
+            async with owner() as db:
+                db.add(CapabilityPolicy(tenant_id=seed["tenant_id"], capability="workspace.code.execute",
+                    allowed=True, requires_approval=False))
+                await db.commit()
 
     seed, _ = await _failed_child(owner, app_factory, monkeypatch, tmp_path, child_success=True, deliver=False,
         before_parent=before_parent, before_child_completion=grant,
@@ -96,22 +125,28 @@ async def _two_conversations(owner, app_factory, monkeypatch, tmp_path, *, retir
     assert second is not None
     await _complete_child(owner, monkeypatch, second.id, SECOND_RESULT, worker="d8d-c2", rounds=[
         *([("read_file", {"path": PATH})] if reads_first else []),
-        ("write_file", {"path": PATH, "content": SECOND_RESULT})])
+        ("write_file", {"path": PATH, "content": SECOND_RESULT}),
+        *([("execute_code", {"language": "python",
+            "code": f"print(len(open({PATH.removeprefix('workspace/')!r}, encoding='utf-8').read()))"})]
+            if reads_back else [])])
     refs, returned = await _deliver_completions(owner, app_factory, {**seed, "session_id": p2_id}, expected=1)
     return {**seed, "p2_session_id": p2_id, "p2_task_id": second.id, "p2_result_ref": refs[second.id],
         "p2_return_run": returned[-1]}
 
 
-@pytest.mark.parametrize("retired_colleague, reads_first", [(False, True), (True, True), (True, False)],
-    ids=["history_intact", "old_history_cannot_be_reproved", "rewritten_without_reading_it"])
+@pytest.mark.parametrize("retired_colleague, reads_first, reads_back",
+    [(False, True, False), (True, True, False), (True, False, False), (False, True, True), (True, True, True)],
+    ids=["history_intact", "old_history_cannot_be_reproved", "rewritten_without_reading_it",
+        "reads_the_new_version_back_in_code", "old_history_cannot_be_reproved_and_reads_it_back"])
 async def test_colleague_result_from_its_own_earlier_file_is_readable_and_the_next_delegation_starts(
     owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path, auxiliary_models, retired_colleague, reads_first,
+    reads_back,
 ):
     """(a) A reads C's result and (b) A hands the next task to another colleague, although C rewrote a file that its
     own earlier conversation of the same person produced. With ``retired_colleague`` one colleague listed in C's old
     collaborator directory is gone, so that old observation can no longer be re-proved by anyone."""
     seed = await _two_conversations(owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path,
-        retired_colleague=retired_colleague, reads_first=reads_first)
+        retired_colleague=retired_colleague, reads_first=reads_first, reads_back=reads_back)
     await _add_colleague(owner_sessionmaker, seed, "Second colleague")
     run, results = await _read_in_run(owner_sessionmaker, monkeypatch, seed["p2_return_run"], [
         [("check_async_task", {"task_id": str(seed["p2_task_id"])})],
@@ -208,3 +243,41 @@ async def test_a_refused_delegation_instruction_source_is_named_in_the_log(
     assert any("Source refusal operation=delegation_instruction code=content_source_" in line
         and "source_kind=agent_directory_observation" in line and "source_id=unknown" not in line
         for line in lines), lines
+
+
+@pytest.mark.parametrize("reads_back", [False, True], ids=["plain", "reads_the_new_version_back_in_code"])
+async def test_a_returned_version_whose_own_recorded_inputs_reach_itself_is_still_refused(
+    owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path, auxiliary_models, reads_back,
+):
+    """Reading a version again after writing it is not a cycle, but a receipt that lists itself among its own recorded
+    inputs is one: neither the result nor the next delegation passes, and the code stays ``content_source_unavailable``."""
+    from app.models.chat_artifact import ChatArtifact
+    from app.models.organization_identity import ContentInputReceipt
+
+    seed = await _two_conversations(owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path,
+        reads_back=reads_back)
+    await _add_colleague(owner_sessionmaker, seed, "Second colleague")
+    async with owner_sessionmaker() as db:
+        artifact = await db.scalar(select(ChatArtifact).where(ChatArtifact.runtime_task_id == seed["p2_task_id"],
+            ChatArtifact.path == PATH))
+        pin = await db.get(ContentInputReceipt, UUID(artifact.snapshot_json["content_input_receipt_id"]))
+        pin.dependencies_json = [*pin.dependencies_json, {
+            "source_kind": "workspace_artifact", "source_id": str(pin.id), "source_version": pin.content_sha256}]
+        await db.commit()
+    run, results = await _read_in_run(owner_sessionmaker, monkeypatch, seed["p2_return_run"], [
+        [("check_async_task", {"task_id": str(seed["p2_task_id"])})],
+        [("read_runtime_result", {"result_ref": seed["p2_result_ref"]})],
+        [("delegate_to_agent", {"agent_name": "Second colleague", "message": "T06: compute 1234+5678."})],
+    ])
+    assert run.status == "completed", (run.status, run.metadata_json)
+    check, read, delegation = results
+    assert _page(check, seed["p2_task_id"]).get("result") is None, check
+    assert read.get("status") == "source_unavailable" and read.get("reason_code") == "content_source_unavailable", read
+    assert SECOND_RESULT not in read.get("content", ""), read
+    assert delegation["status"] == "queued", delegation
+    async with owner_sessionmaker() as db:
+        third = await db.scalar(select(RuntimeTask).where(RuntimeTask.parent_session_id == str(seed["p2_session_id"]),
+            RuntimeTask.task_type == "delegation", RuntimeTask.id != seed["p2_task_id"]))
+    refused = await _run_child(owner_sessionmaker, monkeypatch, third.id, "T06 = 6912", worker="d8d-c5")
+    assert (refused.status, refused.metadata_json.get("terminal_reason")) == (
+        "failed", "delegation_instruction_source_unavailable")

@@ -26,20 +26,20 @@ _ACTIVE_GROUP_TOOL_SOURCES = ContextVar("active_group_tool_sources", default=fro
 _DISCLOSURE_SOURCE_VALIDATIONS = ContextVar("disclosure_source_validations", default=None)
 _NATIVE_CLOCK_READ = ContextVar("native_clock_read", default=None)
 _NATIVE_DIRECTORY_READ = ContextVar("native_directory_read", default=None)
-_OWN_FILE_HISTORY = ContextVar("own_file_history", default=False)
+_OWN_HISTORY_RECORDS = ContextVar("own_history_records", default=frozenset())
 
 
 @contextmanager
-def own_file_history():
-    """The caller judged the file version being read the member's own derivative in their own private work.
+def own_history_records(records):
+    """Source records (kind, id, version) the caller proved to be the reader's own earlier private work.
 
-    The file itself is still checked live; the records of the conversation that made it are not re-proved.
+    A walk under this scope does not re-prove those records; every other source is still walked and checked.
     """
-    token = _OWN_FILE_HISTORY.set(True)
+    token = _OWN_HISTORY_RECORDS.set(frozenset(records))
     try:
         yield
     finally:
-        _OWN_FILE_HISTORY.reset(token)
+        _OWN_HISTORY_RECORDS.reset(token)
 
 
 class NativeClockRead:
@@ -816,6 +816,8 @@ async def _walk_input_dependencies(db, tenant_id, dependencies, *, scope, recipi
     for dependency in dependencies:
         try:
             source_key = (dependency["source_kind"], dependency["source_id"], dependency["source_version"])
+            if source_key in _OWN_HISTORY_RECORDS.get():
+                continue  # Never enters scope.verified: it was not validated.
             transaction = db.get_transaction()
             reader_key = (
                 transaction,
@@ -2988,9 +2990,8 @@ async def _validate_workspace_node(db, tenant_id, dependency, *, user, runtime_r
         point.observed.append(observation)
     user = await _validate_workspace_live(db, tenant_id, **arguments)
     # A later write is not a source of the previously observed version.
-    if not _OWN_FILE_HISTORY.get():
-        await _validate_workspace_receipt_inputs(db, receipt, user=user, runtime_request=runtime_request,
-            active_receipts=active_receipts | {receipt.id})
+    await _validate_workspace_receipt_inputs(db, receipt, user=user, runtime_request=runtime_request,
+        active_receipts=active_receipts | {receipt.id})
     if observation is not None:
         observation.passed = True
 

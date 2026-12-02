@@ -52,7 +52,7 @@ async def _add_colleague(owner, seed, name):
         return agent.id
 
 
-async def _two_conversations(owner, app_factory, monkeypatch, tmp_path, *, retired_colleague=False):
+async def _two_conversations(owner, app_factory, monkeypatch, tmp_path, *, retired_colleague=False, reads_first=True):
     """P1: C lists its collaborators and writes the file. P2 (a new session of A for the same human): A hands C another
     task; C reads and rewrites the same path; the result returns to P2. Returns the seed plus P2's identifiers."""
     from app.services.web_chat_runtime import start_web_chat_run
@@ -95,21 +95,23 @@ async def _two_conversations(owner, app_factory, monkeypatch, tmp_path, *, retir
             RuntimeTask.task_type == "delegation"))
     assert second is not None
     await _complete_child(owner, monkeypatch, second.id, SECOND_RESULT, worker="d8d-c2", rounds=[
-        ("read_file", {"path": PATH}), ("write_file", {"path": PATH, "content": SECOND_RESULT})])
+        *([("read_file", {"path": PATH})] if reads_first else []),
+        ("write_file", {"path": PATH, "content": SECOND_RESULT})])
     refs, returned = await _deliver_completions(owner, app_factory, {**seed, "session_id": p2_id}, expected=1)
     return {**seed, "p2_session_id": p2_id, "p2_task_id": second.id, "p2_result_ref": refs[second.id],
         "p2_return_run": returned[-1]}
 
 
-@pytest.mark.parametrize("retired_colleague", [False, True], ids=["history_intact", "old_history_cannot_be_reproved"])
+@pytest.mark.parametrize("retired_colleague, reads_first", [(False, True), (True, True), (True, False)],
+    ids=["history_intact", "old_history_cannot_be_reproved", "rewritten_without_reading_it"])
 async def test_colleague_result_from_its_own_earlier_file_is_readable_and_the_next_delegation_starts(
-    owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path, auxiliary_models, retired_colleague,
+    owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path, auxiliary_models, retired_colleague, reads_first,
 ):
     """(a) A reads C's result and (b) A hands the next task to another colleague, although C rewrote a file that its
     own earlier conversation of the same person produced. With ``retired_colleague`` one colleague listed in C's old
     collaborator directory is gone, so that old observation can no longer be re-proved by anyone."""
     seed = await _two_conversations(owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path,
-        retired_colleague=retired_colleague)
+        retired_colleague=retired_colleague, reads_first=reads_first)
     await _add_colleague(owner_sessionmaker, seed, "Second colleague")
     run, results = await _read_in_run(owner_sessionmaker, monkeypatch, seed["p2_return_run"], [
         [("check_async_task", {"task_id": str(seed["p2_task_id"])})],
@@ -154,6 +156,31 @@ async def test_the_same_lineage_is_still_refused_for_a_colleague_another_human_o
     assert _page(check, seed["p2_task_id"]).get("result") is None, check
     assert (_page(check, seed["p2_task_id"]).get("result_publication") or {}).get("status") == "source_access_denied", check
     assert read.get("status") == "source_access_denied" and read.get("reason_code") == "content_source_access_denied", read
+
+
+async def test_records_of_an_earlier_version_made_in_another_humans_conversation_are_still_refused(
+    owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path, auxiliary_models,
+):
+    """Only the reader's own earlier private work is skipped: if the first version came out of a conversation of
+    another human, the reader gets no free pass on its records."""
+    seed = await _two_conversations(owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path,
+        retired_colleague=True)
+    async with owner_sessionmaker() as db:
+        stranger = User(id=uuid4(), username=f"d8d-{uuid4().hex[:8]}", email=f"{uuid4().hex[:8]}@d8d.test",
+            password_hash="x", display_name="Another member", tenant_id=seed["tenant_id"])
+        db.add(stranger)
+        await db.flush()
+        earlier = await db.get(RuntimeTask, seed["child_id"])
+        (await db.get(ChatSession, UUID(earlier.child_session_id))).user_id = stranger.id
+        await db.commit()
+    run, results = await _read_in_run(owner_sessionmaker, monkeypatch, seed["p2_return_run"], [
+        [("check_async_task", {"task_id": str(seed["p2_task_id"])})],
+        [("read_runtime_result", {"result_ref": seed["p2_result_ref"]})],
+    ])
+    assert run.status == "completed", (run.status, run.metadata_json)
+    check, read = results
+    assert _page(check, seed["p2_task_id"]).get("result") is None, check
+    assert read.get("status") == "source_access_denied", read
 
 
 async def test_a_refused_delegation_instruction_source_is_named_in_the_log(

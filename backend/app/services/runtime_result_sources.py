@@ -21,7 +21,7 @@ from app.services.content_input_receipts import (
     _runtime_input_actor,
     _validate_input_dependencies,
     group_source_read,
-    own_file_history,
+    own_history_records,
 )
 from app.services.runtime_result_store import published_result_summary
 from app.services.session_model_inputs import _model_dependencies, _stored_dependencies
@@ -1201,63 +1201,81 @@ async def _validate_runtime_result_sources(db, request, result_object, *, user=N
     input_receipt_ids = frozenset(
         uuid.UUID(ref["source_id"]) for ref in dependencies if ref["source_kind"] == "workspace_artifact"
     )
-    own_files, own_records = await _own_file_history(db, task, input_receipt_ids) if own_work else (set(), set())
-    for dependency in dependencies:
-        published = (first_task or published_return) and (
-            dependency["source_kind"] == "workspace_artifact"
-            or await _published_owned_delegation_input(
-                db, dependency, task, receipt_ids=receipt_ids, input_receipt_ids=input_receipt_ids
+    own = await _own_history(db, task, requester, receipt_ids | input_receipt_ids) if own_work else frozenset()
+    with own_history_records(own):
+        for dependency in dependencies:
+            if _dependency_key(dependency) in own:
+                continue
+            published = (first_task or published_return) and (
+                dependency["source_kind"] == "workspace_artifact"
+                or await _published_owned_delegation_input(
+                    db, dependency, task, receipt_ids=receipt_ids, input_receipt_ids=input_receipt_ids
+                )
             )
-        )
-        if (not published and dependency["source_kind"] in _FILE_HISTORY_KINDS
-            and _dependency_key(dependency) in own_records):
-            continue
-        own_file = dependency["source_kind"] == "workspace_artifact" and uuid.UUID(dependency["source_id"]) in own_files
-        with (source_recipient_read(session_id=reader_session, user_id=requester.id) if published else nullcontext(),
-            own_file_history() if own_file else nullcontext()):
-            await _validate_input_dependencies(
-                db,
-                task.tenant_id,
-                [dependency],
-                user=requester if published else user,
-                runtime_request=None if published else request,
-                active_workspace_receipts=frozenset(receipt_ids),
-            )
+            with source_recipient_read(session_id=reader_session, user_id=requester.id) if published else nullcontext():
+                await _validate_input_dependencies(
+                    db,
+                    task.tenant_id,
+                    [dependency],
+                    user=requester if published else user,
+                    runtime_request=None if published else request,
+                    active_workspace_receipts=frozenset(receipt_ids),
+                )
     return True
 
 
-# Records of a colleague's own conversations that its file versions carry into a later result.
-_FILE_HISTORY_KINDS = frozenset({
-    "agent_directory_observation", "delegation_context", "session_actor_identity", "session_command",
-    "session_tool_invocation",
-})
+# Records a colleague's file versions carry from its other conversations, and the table holding each.
+_FILE_HISTORY_MODELS = {
+    "agent_directory_observation": InvocationSpan, "delegation_context": InvocationSpan,
+    "session_actor_identity": InvocationSpan, "session_command": SessionCommand,
+    "session_tool_invocation": SessionToolInvocation,
+}
 
 
 def _dependency_key(item):
     return item["source_kind"], item["source_id"], item["source_version"]
 
 
-async def _own_file_history(db, task, receipt_ids):
-    """The colleague's own file versions among ``receipt_ids`` and the earlier-conversation records they carry.
+async def _own_history(db, task, requester, receipt_ids):
+    """Records carried by the colleague's own file versions that were made in the requester's own private sessions.
 
     Owner decision 2026-11-18 (RL1 group 3, option A): a member's own derivative stays usable in their own private
-    work. Each file is still checked live by the caller; what was recorded when an earlier version was made is not
-    re-proved here, because those records belong to the colleague's other conversations and the reading agent can
-    never prove them. Reading such a record itself, sending outward and sharing keep their own checks.
+    work. Each file version is still checked live; what was recorded when an earlier version was made is not
+    re-proved for the reading agent, who can never prove another conversation's records. A record whose session
+    is a group's, another human's, or unknown is left to the normal walk. Reading such a record itself, sending
+    outward and sharing keep their own checks.
     """
-    files, records, pending = set(), set(), set(receipt_ids)
+    from app.models.chat_session import ChatSession
+
+    seen, pending, records = set(), set(receipt_ids), set()
     while pending:
         receipt = await _input_row(db, ContentInputReceipt, pending.pop())
-        if (receipt is None or receipt.id in files or receipt.tenant_id != task.tenant_id
+        if (receipt is None or receipt.id in seen or receipt.tenant_id != task.tenant_id
             or receipt.carrier_kind != "workspace_artifact"
             or receipt.carrier_ref.split("\n", 1)[0] != str(task.child_agent_id)):
             continue
-        files.add(receipt.id)
+        seen.add(receipt.id)
         for item in receipt.dependencies_json or []:
-            records.add(_dependency_key(item))
             if item["source_kind"] == "workspace_artifact":
                 pending.add(uuid.UUID(item["source_id"]))
-    return files, records
+            elif item["source_kind"] in _FILE_HISTORY_MODELS:
+                records.add(_dependency_key(item))
+    private, own = {}, set()
+    for key in records:
+        try:
+            row = await _input_row(db, _FILE_HISTORY_MODELS[key[0]], uuid.UUID(key[1]))
+            session_id = uuid.UUID(str(row.session_id)) if row is not None else None
+        except (ValueError, TypeError):
+            continue
+        if session_id is None:
+            continue
+        if session_id not in private:
+            session = await _input_row(db, ChatSession, session_id)
+            private[session_id] = (session is not None and session.tenant_id == task.tenant_id
+                and session.user_id == requester.id and session.audience_kind in {None, "private"})
+        if private[session_id]:
+            own.add(key)
+    return own
 
 
 async def validate_published_workspace_inputs(db, request, receipt, *, active_receipts):

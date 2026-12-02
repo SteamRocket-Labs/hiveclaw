@@ -10,6 +10,7 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.models.agent import Agent
 from app.models.chat_session import ChatSession
 from app.models.invocation_span import InvocationSpan
 from app.models.session_v2 import SessionModelResult, SessionToolInvocation
@@ -517,10 +518,19 @@ async def authorize_delegation_instruction(invocation, request):
                 from app.core.permissions import require_agent_execution_access
 
                 await require_agent_execution_access(db, requester, request.parent_agent_id)
-                # The canonical parent call above proves this exact instruction's
-                # upstream inputs. Recheck its real requester on those sources;
-                # the child does not become the owner of the parent's context.
-                await _validate_input_dependencies(db, invocation.tenant_id, list(origin.sources), user=requester)
+                target = await db.get(Agent, request.target.id, populate_existing=True)
+                sessions = [await db.get(ChatSession, uuid.UUID(str(session_id)), populate_existing=True)
+                    for session_id in (request.parent_session_id, invocation.session_context.session_id)]
+                if (target is not None and (target.owner_user_id or target.creator_id) == requester.id and all(
+                    row is not None and row.user_id == requester.id and row.audience_kind in {None, "private"}
+                    for row in sessions)):
+                    # Own colleague in the requester's own private conversations (decision 2026-12-02): present facts only.
+                    await require_agent_execution_access(db, requester, target.id)
+                else:
+                    # The canonical parent call above proves this exact instruction's
+                    # upstream inputs. Recheck its real requester on those sources;
+                    # the child does not become the owner of the parent's context.
+                    await _validate_input_dependencies(db, invocation.tenant_id, list(origin.sources), user=requester)
         except (ContentInputReceiptError, HTTPException) as exc:
             if isinstance(exc, ContentInputReceiptError):
                 log_source_refusal(exc, operation="delegation_instruction")

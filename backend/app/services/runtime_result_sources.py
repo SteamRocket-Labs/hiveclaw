@@ -7,7 +7,7 @@ from contextlib import nullcontext
 
 from sqlalchemy import select
 
-from app.core.source_read_purpose import source_recipient_read
+from app.core.source_read_purpose import business_inspection_allowed, source_recipient_read
 from app.models.agent import Agent
 from app.models.chat_artifact import ChatArtifact
 from app.models.hr_creation import HrCreationDraft
@@ -1193,6 +1193,8 @@ async def _validate_runtime_result_sources(db, request, result_object, *, user=N
                 db, result=result_object, agent_id=reader_agent, session_id=reader_session, user_id=requester.id
             )
         )
+        if published_return and (child.owner_user_id or child.creator_id) == requester.id and business_inspection_allowed():
+            return True  # Own colleague, own private session, no outward purpose: present facts only (decision 2026-12-02).
     # Native file reads retain their exact carrier in this inventory even when
     # no file is returned. Its sources still pass the member reader below.
     input_receipt_ids = frozenset(
@@ -1206,9 +1208,6 @@ async def _validate_runtime_result_sources(db, request, result_object, *, user=N
             )
         )
         with source_recipient_read(session_id=reader_session, user_id=requester.id) if published else nullcontext():
-            # The returned versions are not seeded as active: code that reads one again after writing it names
-            # it in its own inputs, which is not a cycle. A receipt listing itself still meets the per-receipt
-            # guard in _validate_workspace_node.
             await _validate_input_dependencies(
                 db,
                 task.tenant_id,

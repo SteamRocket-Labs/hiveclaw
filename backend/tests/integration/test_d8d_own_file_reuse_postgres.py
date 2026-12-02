@@ -489,3 +489,75 @@ async def test_s2_memory_written_after_reading_the_own_colleague_result_is_withh
     soul = Path(get_settings().AGENT_DATA_DIR) / str(seed["child_agent_id"]) / "soul.md"
     soul.write_text(soul.read_text() + "\nA rule added after the memory was saved.\n")
     assert marker not in await recalled()
+
+
+async def _parent_memory(owner, app_factory, monkeypatch, seed):
+    """A real explicit memory of the parent assistant A, saved before P2's returned run starts, so that run's rounds recall
+    it and name it among their sources, as in production (run60_deps_probe.out: 6 explicit_memory sources in every parent
+    round). Returns the memory context (to retire it later), its source dependency and its entry id."""
+    from pathlib import Path
+    from types import SimpleNamespace
+    from uuid import uuid5
+
+    from app.config import get_settings
+    from app.memory.write_gate import MemoryWriteDecision
+    from app.models.organization_identity import ContentInputReceipt
+    from app.services import agent_tools
+    from app.services.explicit_memory_authority import source_dependency
+    from tests.integration.test_m4c_explicit_memory_scope_postgres import memory_call, new_owner_work
+
+    n = SimpleNamespace(tenant=seed["tenant_id"], user=seed["user_id"], agent=seed["agent_id"],
+        root=Path(get_settings().AGENT_DATA_DIR) / str(seed["agent_id"]), service=agent_tools._get_tool_runtime_service())
+    n.session, n.run = await new_owner_work(n, owner)
+
+    async def review(content, *, category, **_kwargs):
+        return MemoryWriteDecision(original_content=content, content=content, category=category,
+            sensitivity="PL1_public", metadata={"threat_gate_method": "controlled_reference_reviewer"})
+
+    monkeypatch.setattr("app.memory.explicit_overlay.prepare_memory_write_with_llm", review)
+    async with owner() as db:
+        for capability in ("agent.memory.write", "agent.memory.read"):
+            db.add(CapabilityPolicy(tenant_id=seed["tenant_id"], capability=capability, allowed=True,
+                requires_approval=False))
+        await db.commit()
+    content = "Remember D8D_PARENT_MEMORY: the weekly planning meeting is on Mondays."
+    saved, written = await memory_call(n, app_factory, "save_memory", {"content": content, "category": "project"},
+        command=f"Remember this private fact: {content}")
+    assert "Saved memory" in saved and content in saved, saved
+    async with owner() as db:
+        receipt = await db.get(ContentInputReceipt, uuid5(written.id, "explicit-memory-source"))
+        return n, source_dependency(receipt), receipt.authority_json["entry_id"]
+
+
+@pytest.mark.parametrize("retired", [False, True], ids=["memory_valid", "memory_retired_before_the_child_starts"])
+async def test_the_next_delegation_starts_although_the_parents_rounds_recall_memory_and_the_history_is_unverifiable(
+    owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path, auxiliary_models, retired,
+):
+    """Run 60 shape: the parent's rounds name explicit_memory sources (production probe run60_deps_probe.out) next to the
+    colleague history that cannot be re-proved. The child start for the requester's own colleague in the requester's
+    private conversation checks the recalled memory (11-10: memory derived from a withdrawn source stays blocked, so a
+    retired memory still refuses it) and the colleague's execution access, but not the rest of the history."""
+    from app.models.session_v2 import SessionModelResult
+
+    seed = await _two_conversations(owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path,
+        retired_colleague=True)
+    await _add_colleague(owner_sessionmaker, seed, "Second colleague")
+    memory, source, entry = await _parent_memory(owner_sessionmaker, app_user_sessionmaker, monkeypatch, seed)
+    third = await _delegate_and_start(owner_sessionmaker, monkeypatch, seed)
+    async with owner_sessionmaker() as db:
+        models = list(await db.scalars(select(SessionModelResult).where(
+            SessionModelResult.run_id == seed["p2_return_run"])))
+    assert models and all(source in model.model_request_snapshot_json["input_bindings"]["dependencies"]
+        for model in models), "the parent's rounds must recall the memory"
+    if retired:
+        from tests.integration.test_m4c_explicit_memory_scope_postgres import memory_call
+
+        gone, _call_row = await memory_call(memory, app_user_sessionmaker, "retire_memory",
+            {"memory_id": entry, "reason": "privacy"}, command="Withdraw this memory for privacy")
+        assert json.loads(gone)["status"] == "completed", gone
+    child = await _run_child(owner_sessionmaker, monkeypatch, third.id, "T06 = 6912", worker="d8d-mem")
+    if retired:
+        assert child.status == "failed", (child.status, child.metadata_json.get("terminal_reason"))
+        assert str(child.metadata_json.get("terminal_reason")).startswith("delegation_instruction_source_"), child.metadata_json
+    else:
+        assert child.status == "completed", (child.status, child.metadata_json.get("terminal_reason"))

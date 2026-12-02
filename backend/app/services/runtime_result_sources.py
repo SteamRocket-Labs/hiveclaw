@@ -1193,8 +1193,11 @@ async def _validate_runtime_result_sources(db, request, result_object, *, user=N
                 db, result=result_object, agent_id=reader_agent, session_id=reader_session, user_id=requester.id
             )
         )
-        if published_return and (child.owner_user_id or child.creator_id) == requester.id and business_inspection_allowed():
-            return True  # Own colleague, own private session, no outward purpose: present facts only (decision 2026-12-02).
+        if (published_return and (child.owner_user_id or child.creator_id) == requester.id and business_inspection_allowed()
+            and not any(item["source_kind"] in {"explicit_memory", "team_memory"} for item in dependencies)):
+            # Own colleague, own private session, no outward purpose, no recalled memory (11-10 keeps derived memory
+            # withheld): present facts only (decision 2026-12-02).
+            return True
     # Native file reads retain their exact carrier in this inventory even when
     # no file is returned. Its sources still pass the member reader below.
     input_receipt_ids = frozenset(

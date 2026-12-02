@@ -523,8 +523,10 @@ async def authorize_delegation_instruction(invocation, request):
                     for session_id in (request.parent_session_id, invocation.session_context.session_id)]
                 if (target is not None and (target.owner_user_id or target.creator_id) == requester.id and all(
                     row is not None and row.user_id == requester.id and row.audience_kind in {None, "private"}
-                    for row in sessions)):
-                    # Own colleague in the requester's own private conversations (decision 2026-12-02): present facts only.
+                    for row in sessions) and not any(
+                    item["source_kind"] in {"explicit_memory", "team_memory"} for item in origin.sources)):
+                    # Own colleague in the requester's own private conversations, no recalled memory (11-10 keeps
+                    # derived memory withheld): present facts only (decision 2026-12-02).
                     await require_agent_execution_access(db, requester, target.id)
                 else:
                     # The canonical parent call above proves this exact instruction's

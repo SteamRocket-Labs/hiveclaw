@@ -217,13 +217,17 @@ def _plain_tool_results(monkeypatch):
     monkeypatch.setattr(d8a, "json", types.SimpleNamespace(**{**vars(json), "loads": tolerant_loads}))
 
 
-async def _result_check(app_factory, seed, *, direct):
+async def _result_check(app_factory, seed, *, direct, by_session=False):
     """Check C's returned result at the parent's own session, the way a real caller does.
 
     ``direct``: the parent's own read (check_async_task, read_runtime_result) calls validate_runtime_result_sources with
     its runtime request and ``parent_read=True``. Otherwise the check is the one a dependency walk makes (memory recall,
     an outward send, a child start for another colleague): the runtime_result dependency under the recipient purpose an
-    outward send sets, which never passes ``parent_read``."""
+    outward send sets, which never passes ``parent_read``.
+
+    ``by_session``: the same ``parent_read=True`` check given the session and user instead of the runtime request. It
+    skips runtime identity resolution (which already refuses a completed return in a group session), so it reaches the
+    session's own audience condition in ``published_return``."""
     from app.core.source_read_purpose import source_recipient_read
     from app.database import tenant_scoped_session
     from app.models.runtime_result import RuntimeResultObject
@@ -235,6 +239,8 @@ async def _result_check(app_factory, seed, *, direct):
     async with tenant_scoped_session(seed["tenant_id"], session_factory=app_factory) as db:
         result = await db.get(RuntimeResultObject, result_id)
         user, session = await db.get(User, seed["user_id"]), await db.get(ChatSession, seed["p2_session_id"])
+        if direct and by_session:
+            return await validate_runtime_result_sources(db, None, result, user=user, session=session, parent_read=True)
         if direct:
             principal = AgentRuntimePrincipal(agent_id=seed["agent_id"], requester_user_id=seed["user_id"],
                 session_id=str(seed["p2_session_id"]), runtime_task_id=str(seed["p2_return_run"]),
@@ -329,11 +335,16 @@ async def test_n3_a_group_conversation_keeps_the_full_walk(
         retired_colleague=True)
     await _add_colleague(owner_sessionmaker, seed, "Second colleague")
     third = await _delegate_and_start(owner_sessionmaker, monkeypatch, seed)
+    # While the conversation is private, the session-based read takes the present-facts path.
+    assert await _result_check(app_user_sessionmaker, seed, direct=True, by_session=True) is True
     async with owner_sessionmaker() as db:
         (await db.get(ChatSession, seed["p2_session_id"])).audience_kind = "group"
         await db.commit()
     with pytest.raises(ContentInputReceiptError):
         await _result_check(app_user_sessionmaker, seed, direct=True)
+    # The same read in a group conversation fails published_return's audience condition and gets the full walk.
+    with pytest.raises(ContentInputReceiptError):
+        await _result_check(app_user_sessionmaker, seed, direct=True, by_session=True)
     lines = []
     sink = logger.add(lines.append, level="WARNING", format="{message}")
     try:

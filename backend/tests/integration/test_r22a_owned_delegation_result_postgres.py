@@ -286,7 +286,7 @@ async def _revoke_source(owner, seed):
         await db.commit()
 
 
-async def test_published_result_refuses_a_later_revoked_source(
+async def test_published_result_stays_readable_by_its_owner_after_a_later_revoked_source(
     owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path,
 ):
     seed = await _file_result(owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path, source_grant=True)

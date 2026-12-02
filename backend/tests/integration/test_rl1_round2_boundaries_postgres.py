@@ -284,7 +284,7 @@ async def test_selected_saved_version_checks_all_opened_bytes(
 
 
 @pytest.mark.usefixtures("auxiliary_models")
-async def test_unpublishable_owned_chain_is_refused_when_colleague_result_returns_to_parent(
+async def test_unpublishable_owned_chain_keeps_its_source_out_when_colleague_result_returns_to_parent(
     owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path,
 ):
     from app.config import get_settings

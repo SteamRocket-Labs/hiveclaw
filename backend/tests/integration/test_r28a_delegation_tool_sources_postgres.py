@@ -254,8 +254,8 @@ async def test_tool_source_requires_current_access_and_exact_delegation_binding(
     if change in {"ordinary_session", "memory_record"}:
         # Owner decision 2026-12-02 (tracker decision table): the parent's own direct reads of its own colleague's result
         # in its own private session check present facts only, so the child's recorded session kind and the recorded
-        # memory tool-result record (history) no longer refuse them. The direct validate call above passes no
-        # parent_read, is a dependency walk, and still refuses.
+        # memory tool-result record (history) no longer refuse them. The validate call above passes no parent_read,
+        # as no dependency walk does, so it still refuses.
         assert all(ANSWER in results[call["id"]]["content"] for call in calls), results
         return
     if change not in {"parent_session", "child_agent", "child_session", "task_type", "tenant"}:

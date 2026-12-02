@@ -3,18 +3,21 @@
 Golden task 7 (run 60): one human U talks to assistant A in conversation P1; A hands a task to U's own colleague C,
 whose run records its collaborator directory and writes ``workspace/<x>.md``. In a later conversation P2 of U, A hands
 C another task; C reads and rewrites the same path. Then (a) A could not read C's P2 result and (b) every later
-delegation from A was refused at child start. The file version is U's own derivative in U's own private work
-(owner decision 2026-11-18, RL1 group 3, option A): a lost or no longer verifiable upstream source blocks only reading
-that source itself, outward sending and sharing.
+delegation from A was refused at child start. Owner decision 2026-12-02 (tracker decision table; RL1 rule A of
+2026-11-18): when a person's own assistant works with a colleague the same person owns, inside that person's private
+conversation, reading the colleague's result and starting the child check present facts only. Another person's
+colleague, group or shared audiences, and every outward send keep the full source walk.
 """
 
+import json
+import types
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import select
 
-from app.models.agent import Agent
+from app.models.agent import Agent, AgentPermission
 from app.models.capability_policy import CapabilityPolicy
 from app.models.chat_session import ChatSession
 from app.models.runtime_task import RuntimeTask
@@ -165,14 +168,18 @@ async def test_colleague_result_from_its_own_earlier_file_is_readable_and_the_ne
     assert fresh.status == "completed", (fresh.status, fresh.metadata_json.get("terminal_reason"))
 
 
-async def _hand_colleague_to_another_human(owner, seed):
+async def _hand_colleague_to_another_human(owner, seed, agent_id=None, *, company_wide=False):
+    """Another member now owns the colleague; with ``company_wide`` everyone may still use it (a public colleague)."""
     async with owner() as db:
         stranger = User(id=uuid4(), username=f"d8d-{uuid4().hex[:8]}", email=f"{uuid4().hex[:8]}@d8d.test",
             password_hash="x", display_name="Another member", tenant_id=seed["tenant_id"])
         db.add(stranger)
         await db.flush()
-        colleague = await db.get(Agent, seed["child_agent_id"])
+        colleague = await db.get(Agent, agent_id or seed["child_agent_id"])
         colleague.owner_user_id = colleague.creator_id = stranger.id
+        if company_wide:
+            db.add(AgentPermission(agent_id=colleague.id, tenant_id=seed["tenant_id"], scope_type="company",
+                access_level="use"))
         await db.commit()
 
 
@@ -193,70 +200,129 @@ async def test_the_same_lineage_is_still_refused_for_a_colleague_another_human_o
     assert read.get("status") == "source_access_denied" and read.get("reason_code") == "content_source_access_denied", read
 
 
-async def test_records_of_an_earlier_version_made_in_another_humans_conversation_are_still_refused(
-    owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path, auxiliary_models,
-):
-    """Only the reader's own earlier private work is skipped: if the first version came out of a conversation of
-    another human, the reader gets no free pass on its records."""
-    seed = await _two_conversations(owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path,
-        retired_colleague=True)
-    async with owner_sessionmaker() as db:
-        stranger = User(id=uuid4(), username=f"d8d-{uuid4().hex[:8]}", email=f"{uuid4().hex[:8]}@d8d.test",
-            password_hash="x", display_name="Another member", tenant_id=seed["tenant_id"])
-        db.add(stranger)
-        await db.flush()
-        earlier = await db.get(RuntimeTask, seed["child_id"])
-        (await db.get(ChatSession, UUID(earlier.child_session_id))).user_id = stranger.id
-        await db.commit()
-    run, results = await _read_in_run(owner_sessionmaker, monkeypatch, seed["p2_return_run"], [
-        [("check_async_task", {"task_id": str(seed["p2_task_id"])})],
-        [("read_runtime_result", {"result_ref": seed["p2_result_ref"]})],
-    ])
-    assert run.status == "completed", (run.status, run.metadata_json)
-    check, read = results
-    assert _page(check, seed["p2_task_id"]).get("result") is None, check
-    assert read.get("status") == "source_access_denied", read
+async def _result_check(app_factory, seed, *, recipient=False):
+    """The result source check at the reader's own session; with ``recipient`` it runs for an outward purpose."""
+    from contextlib import nullcontext
+
+    from app.core.source_read_purpose import source_recipient_read
+    from app.database import tenant_scoped_session
+    from app.models.runtime_result import RuntimeResultObject
+    from app.services.runtime_result_sources import validate_runtime_result_sources
+
+    result_id = UUID(seed["p2_result_ref"].split("//", 1)[1].split("/", 1)[0])
+    async with tenant_scoped_session(seed["tenant_id"], session_factory=app_factory) as db:
+        result = await db.get(RuntimeResultObject, result_id)
+        user, session = await db.get(User, seed["user_id"]), await db.get(ChatSession, seed["p2_session_id"])
+        with source_recipient_read(session_id=session.id, user_id=user.id) if recipient else nullcontext():
+            return await validate_runtime_result_sources(db, None, result, user=user, session=session)
 
 
-async def test_a_refused_delegation_instruction_source_is_named_in_the_log(
+async def _delegate_and_start(owner, monkeypatch, seed, agent_name="Second colleague"):
+    """P2's parent hands one more task to ``agent_name``; the returned child run starts it."""
+    run, results = await _read_in_run(owner, monkeypatch, seed["p2_return_run"], [
+        [("delegate_to_agent", {"agent_name": agent_name, "message": "T06: compute 1234+5678."})]])
+    assert results[0]["status"] == "queued", results[0]
+    async with owner() as db:
+        return await db.scalar(select(RuntimeTask).where(RuntimeTask.parent_session_id == str(seed["p2_session_id"]),
+            RuntimeTask.task_type == "delegation", RuntimeTask.id != seed["p2_task_id"]))
+
+
+async def test_n1_a_colleague_another_human_owns_still_gets_the_full_walk_at_child_start_and_the_refusal_is_logged(
     owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path, auxiliary_models,
 ):
-    """Run 60 left no log line naming the source that stopped 16 delegations; the refusal logs its code and source."""
+    """N1. The same unverifiable history, but the colleague the next task goes to is a public colleague that belongs
+    to another person (the requester may use it, does not own it).
+    Run 60 left no log line for the 16 refused delegations; the refusal logs its operation and code."""
     from loguru import logger
 
-    seed = await _two_conversations(owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path)
-    await _add_colleague(owner_sessionmaker, seed, "Second colleague")
-    await _hand_colleague_to_another_human(owner_sessionmaker, seed)
-    await _read_in_run(owner_sessionmaker, monkeypatch, seed["p2_return_run"], [
-        [("delegate_to_agent", {"agent_name": "Second colleague", "message": "T06: compute 1234+5678."})]])
-    async with owner_sessionmaker() as db:
-        third = await db.scalar(select(RuntimeTask).where(RuntimeTask.parent_session_id == str(seed["p2_session_id"]),
-            RuntimeTask.task_type == "delegation", RuntimeTask.id != seed["p2_task_id"]))
+    seed = await _two_conversations(owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path,
+        retired_colleague=True)
+    second = await _add_colleague(owner_sessionmaker, seed, "Second colleague")
+    third = await _delegate_and_start(owner_sessionmaker, monkeypatch, seed)
+    await _hand_colleague_to_another_human(owner_sessionmaker, seed, agent_id=second, company_wide=True)
     lines = []
     sink = logger.add(lines.append, level="WARNING", format="{message}")
     try:
-        refused = await _run_child(owner_sessionmaker, monkeypatch, third.id, "T06 = 6912", worker="d8d-c4")
+        refused = await _run_child(owner_sessionmaker, monkeypatch, third.id, "T06 = 6912", worker="d8d-n1")
     finally:
         logger.remove(sink)
     assert (refused.status, refused.metadata_json.get("terminal_reason")) == (
         "failed", "delegation_instruction_source_access_denied")
-    assert any("Source refusal operation=delegation_instruction code=content_source_" in line
-        and "source_kind=agent_directory_observation" in line and "source_id=unknown" not in line
-        for line in lines), lines
+    assert any("Source refusal operation=delegation_instruction code=content_source_" in line for line in lines), lines
 
 
-@pytest.mark.parametrize("reads_back", [False, True], ids=["plain", "reads_the_new_version_back_in_code"])
-async def test_a_returned_version_whose_own_recorded_inputs_reach_itself_is_still_refused(
-    owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path, auxiliary_models, reads_back,
+async def test_n2_n5_a_result_is_refused_when_its_present_facts_fail(
+    owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path, auxiliary_models,
 ):
-    """Reading a version again after writing it is not a cycle, but a receipt that lists itself among its own recorded
-    inputs is one: neither the result nor the next delegation passes, and the code stays ``content_source_unavailable``."""
-    from app.models.chat_artifact import ChatArtifact
-    from app.models.organization_identity import ContentInputReceipt
+    """N5. The own colleague is deactivated after the result, or the result is not published to this conversation:
+    the walk runs again and the unverifiable history refuses it. (N2, another person's colleague, is the test above.)"""
+    from app.models.runtime_notification_outbox import RuntimeNotificationOutbox
+    from app.models.runtime_result import RuntimeResultIntegrationPage
+    from app.services.content_input_receipts import ContentInputReceiptError
+    from sqlalchemy import delete
 
     seed = await _two_conversations(owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path,
-        reads_back=reads_back)
+        retired_colleague=True)
+    assert await _result_check(app_user_sessionmaker, seed) is True  # the skip applies while the facts hold
+    async with owner_sessionmaker() as db:
+        (await db.get(Agent, seed["child_agent_id"])).deactivated_at = datetime.now(timezone.utc)
+        await db.commit()
+    with pytest.raises(ContentInputReceiptError):
+        await _result_check(app_user_sessionmaker, seed)
+    async with owner_sessionmaker() as db:
+        (await db.get(Agent, seed["child_agent_id"])).deactivated_at = None
+        await db.execute(delete(RuntimeNotificationOutbox).where(RuntimeNotificationOutbox.parent_session_id == seed["p2_session_id"]))
+        await db.execute(delete(RuntimeResultIntegrationPage).where(
+            RuntimeResultIntegrationPage.parent_session_id == seed["p2_session_id"]))
+        await db.commit()
+    with pytest.raises(ContentInputReceiptError):
+        await _result_check(app_user_sessionmaker, seed)
+
+
+async def test_n3_a_group_conversation_keeps_the_full_walk(
+    owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path, auxiliary_models,
+):
+    """N3. Same unverifiable history; the parent conversation is a group conversation: result and child start."""
+    from loguru import logger
+
+    from app.services.content_input_receipts import ContentInputReceiptError
+
+    seed = await _two_conversations(owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path,
+        retired_colleague=True)
     await _add_colleague(owner_sessionmaker, seed, "Second colleague")
+    third = await _delegate_and_start(owner_sessionmaker, monkeypatch, seed)
+    async with owner_sessionmaker() as db:
+        (await db.get(ChatSession, seed["p2_session_id"])).audience_kind = "group"
+        await db.commit()
+    with pytest.raises(ContentInputReceiptError):
+        await _result_check(app_user_sessionmaker, seed)
+    lines = []
+    sink = logger.add(lines.append, level="WARNING", format="{message}")
+    try:
+        refused = await _run_child(owner_sessionmaker, monkeypatch, third.id, "T06 = 6912", worker="d8d-n3")
+    finally:
+        logger.remove(sink)
+    assert refused.status == "failed", (refused.status, refused.metadata_json.get("terminal_reason"))
+    assert str(refused.metadata_json.get("terminal_reason")).startswith("delegation_instruction_source_"), refused.metadata_json
+    # A refusal that reaches a concrete source names it (run 60 left no log line at all).
+    assert any("operation=delegation_instruction code=content_source_" in line and "source_kind=agent_directory_observation" in line
+        and "source_id=unknown" not in line for line in lines), lines
+
+
+@pytest.mark.parametrize("self_reference", [False, True], ids=["reads_the_new_version_back_in_code", "reaches_itself"])
+async def test_the_walk_that_still_runs_accepts_a_read_after_write_and_refuses_a_real_cycle(
+    owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path, auxiliary_models, self_reference,
+):
+    """For an outward purpose the source walk still runs. Code that reads the version its run just wrote names it in
+    its own inputs, which is not a cycle (D8d item C2); a receipt listing itself among its recorded inputs still is."""
+    from app.models.chat_artifact import ChatArtifact
+    from app.models.organization_identity import ContentInputReceipt
+    from app.services.content_input_receipts import ContentInputReceiptError
+
+    seed = await _two_conversations(owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path, reads_back=True)
+    if not self_reference:
+        assert await _result_check(app_user_sessionmaker, seed, recipient=True) is True
+        return
     async with owner_sessionmaker() as db:
         artifact = await db.scalar(select(ChatArtifact).where(ChatArtifact.runtime_task_id == seed["p2_task_id"],
             ChatArtifact.path == PATH))
@@ -264,20 +330,63 @@ async def test_a_returned_version_whose_own_recorded_inputs_reach_itself_is_stil
         pin.dependencies_json = [*pin.dependencies_json, {
             "source_kind": "workspace_artifact", "source_id": str(pin.id), "source_version": pin.content_sha256}]
         await db.commit()
+    with pytest.raises(ContentInputReceiptError) as refused:
+        await _result_check(app_user_sessionmaker, seed, recipient=True)
+    assert refused.value.code == "content_source_unavailable", refused.value.code
+
+
+async def test_n4_an_email_attachment_built_from_the_own_colleague_result_still_meets_the_full_walk(
+    owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path, auxiliary_models,
+):
+    """N4. The parent reads its own colleague's result (history not provable), writes a summary from it and mails that
+    file. Reading the result is allowed (present facts); the outward revalidation walks the whole chain and refuses.
+    Pattern: test_rl1_round3_boundaries_postgres.py::test_outward_effect_requires_authorized_body_and_attachment_sources."""
+    from app.models.capability_policy import CapabilityPolicy
+    from app.services import email_accounts, email_service, runtime_task_worker
+    from app.services.owner_action_policy import save_owner_action_policy
+
+    seed = await _two_conversations(owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path,
+        retired_colleague=True)
+    async with owner_sessionmaker() as db:
+        db.add(CapabilityPolicy(tenant_id=seed["tenant_id"], capability="channel.email.send", allowed=True,
+            requires_approval=False))
+        await save_owner_action_policy(db, tenant_id=seed["tenant_id"], agent_id=seed["agent_id"],
+            actions={"tool.external_effect": "full_authority", "tool.local_read": "full_authority",
+                "tool.local_write": "full_authority"}, changed_by_user_id=seed["user_id"])
+        await db.commit()
+    sent = []
+
+    async def mailbox(*args, **kwargs):
+        return {"email_address": "sender@example.test", "auth_code": "local-test-only"}
+
+    async def deliver(*, body, _prepared_attachments, **kwargs):
+        sent.append((body, _prepared_attachments))
+        return "Delivered to the local test sink"
+
+    async def notify(**kwargs):
+        pass
+
+    monkeypatch.setattr(email_accounts, "resolve_email_config", mailbox)
+    monkeypatch.setattr(email_service, "send_email", deliver)
+    monkeypatch.setattr(runtime_task_worker, "notify_runtime_task_worker", notify)
+    summary = "workspace/T05_summary.md"
+    from tests.integration import test_d8a_long_conversation_results_postgres as d8a
+
+    def tolerant_loads(text, *args, **kwargs):  # a refused tool call returns a plain sentence
+        try:
+            return json.loads(text, *args, **kwargs)
+        except ValueError:
+            return {"text": text}
+
+    monkeypatch.setattr(d8a, "json", types.SimpleNamespace(**{**vars(json), "loads": tolerant_loads}))
     run, results = await _read_in_run(owner_sessionmaker, monkeypatch, seed["p2_return_run"], [
-        [("check_async_task", {"task_id": str(seed["p2_task_id"])})],
         [("read_runtime_result", {"result_ref": seed["p2_result_ref"]})],
-        [("delegate_to_agent", {"agent_name": "Second colleague", "message": "T06: compute 1234+5678."})],
+        [("write_file", {"path": summary, "content": f"Summary: {SECOND_RESULT}"})],
+        [("send_email", {"to": "recipient@example.test", "subject": "Summary", "body": "See attached.",
+            "attachments": [summary]})],
     ])
     assert run.status == "completed", (run.status, run.metadata_json)
-    check, read, delegation = results
-    assert _page(check, seed["p2_task_id"]).get("result") is None, check
-    assert read.get("status") == "source_unavailable" and read.get("reason_code") == "content_source_unavailable", read
-    assert SECOND_RESULT not in read.get("content", ""), read
-    assert delegation["status"] == "queued", delegation
-    async with owner_sessionmaker() as db:
-        third = await db.scalar(select(RuntimeTask).where(RuntimeTask.parent_session_id == str(seed["p2_session_id"]),
-            RuntimeTask.task_type == "delegation", RuntimeTask.id != seed["p2_task_id"]))
-    refused = await _run_child(owner_sessionmaker, monkeypatch, third.id, "T06 = 6912", worker="d8d-c5")
-    assert (refused.status, refused.metadata_json.get("terminal_reason")) == (
-        "failed", "delegation_instruction_source_unavailable")
+    read, written, mailed = results
+    assert read.get("status") == "ok" and SECOND_RESULT in read.get("content", ""), read
+    assert sent == [], "UNVERIFIED_COLLEAGUE_HISTORY_REACHED_THE_EMAIL_SINK"
+    assert "could not be verified for sharing" in str(mailed), (written, mailed)

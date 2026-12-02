@@ -75,10 +75,10 @@ def _run_code_locally(monkeypatch):
 
 
 async def _two_conversations(owner, app_factory, monkeypatch, tmp_path, *, retired_colleague=False, reads_first=True,
-    reads_back=False):
+    reads_back=False, retire_now=True, p2_rounds=None):
     """P1: C lists its collaborators and writes the file. P2 (a new session of A for the same human): A hands C another
     task; C reads and rewrites the same path (with ``reads_back``, then runs code that reads the version it just wrote);
-    the result returns to P2. Returns the seed plus P2's identifiers."""
+    the result returns to P2 (``p2_rounds`` replaces C's P2 tool calls). Returns the seed plus P2's identifiers."""
     from app.services.web_chat_runtime import start_web_chat_run
 
     if reads_back:
@@ -104,7 +104,7 @@ async def _two_conversations(owner, app_factory, monkeypatch, tmp_path, *, retir
         child_rounds=[("read_context_resource", {"ref": "a2a-collaborators"}),
             ("write_file", {"path": PATH, "content": "First version of the lighthouse story."})])
     await _deliver_completions(owner, app_factory, seed, expected=1)
-    if retired_colleague:
+    if retired_colleague and retire_now:
         async with owner() as db:  # the colleague C once listed is gone now
             (await db.get(Agent, seed["retired_id"])).deleted_at = datetime.now(timezone.utc)
             await db.commit()
@@ -126,7 +126,7 @@ async def _two_conversations(owner, app_factory, monkeypatch, tmp_path, *, retir
         second = await db.scalar(select(RuntimeTask).where(RuntimeTask.parent_session_id == str(p2_id),
             RuntimeTask.task_type == "delegation"))
     assert second is not None
-    await _complete_child(owner, monkeypatch, second.id, SECOND_RESULT, worker="d8d-c2", rounds=[
+    await _complete_child(owner, monkeypatch, second.id, SECOND_RESULT, worker="d8d-c2", rounds=p2_rounds or [
         *([("read_file", {"path": PATH})] if reads_first else []),
         ("write_file", {"path": PATH, "content": SECOND_RESULT}),
         *([("execute_code", {"language": "python",
@@ -168,15 +168,18 @@ async def test_colleague_result_from_its_own_earlier_file_is_readable_and_the_ne
     assert fresh.status == "completed", (fresh.status, fresh.metadata_json.get("terminal_reason"))
 
 
-async def _hand_colleague_to_another_human(owner, seed, agent_id=None, *, company_wide=False):
-    """Another member now owns the colleague; with ``company_wide`` everyone may still use it (a public colleague)."""
+async def _hand_colleague_to_another_human(owner, seed, agent_id=None, *, company_wide=False, creator_stays=False):
+    """Another member now owns the colleague; with ``company_wide`` everyone may still use it (a public colleague), with
+    ``creator_stays`` the requester remains its creator and only the owner changes."""
     async with owner() as db:
         stranger = User(id=uuid4(), username=f"d8d-{uuid4().hex[:8]}", email=f"{uuid4().hex[:8]}@d8d.test",
             password_hash="x", display_name="Another member", tenant_id=seed["tenant_id"])
         db.add(stranger)
         await db.flush()
         colleague = await db.get(Agent, agent_id or seed["child_agent_id"])
-        colleague.owner_user_id = colleague.creator_id = stranger.id
+        colleague.owner_user_id = stranger.id
+        if not creator_stays:
+            colleague.creator_id = stranger.id
         if company_wide:
             db.add(AgentPermission(agent_id=colleague.id, tenant_id=seed["tenant_id"], scope_type="company",
                 access_level="use"))
@@ -200,21 +203,48 @@ async def test_the_same_lineage_is_still_refused_for_a_colleague_another_human_o
     assert read.get("status") == "source_access_denied" and read.get("reason_code") == "content_source_access_denied", read
 
 
-async def _result_check(app_factory, seed, *, recipient=False):
-    """The result source check at the reader's own session; with ``recipient`` it runs for an outward purpose."""
-    from contextlib import nullcontext
+def _plain_tool_results(monkeypatch):
+    """_read_in_run parses every tool result as JSON; a result that is a plain sentence (a refused or a memory call)
+    is kept as ``{"text": ...}``."""
+    from tests.integration import test_d8a_long_conversation_results_postgres as d8a
 
+    def tolerant_loads(text, *args, **kwargs):
+        try:
+            return json.loads(text, *args, **kwargs)
+        except ValueError:
+            return {"text": text}
+
+    monkeypatch.setattr(d8a, "json", types.SimpleNamespace(**{**vars(json), "loads": tolerant_loads}))
+
+
+async def _result_check(app_factory, seed, *, direct):
+    """Check C's returned result at the parent's own session, the way a real caller does.
+
+    ``direct``: the parent's own read (check_async_task, read_runtime_result) calls validate_runtime_result_sources with
+    its runtime request and ``parent_read=True``. Otherwise the check is the one a dependency walk makes (memory recall,
+    an outward send, a child start for another colleague): the runtime_result dependency under the recipient purpose an
+    outward send sets, which never passes ``parent_read``."""
     from app.core.source_read_purpose import source_recipient_read
     from app.database import tenant_scoped_session
     from app.models.runtime_result import RuntimeResultObject
+    from app.services.content_input_receipts import _validate_input_dependencies
+    from app.services.personal_knowledge_access import AgentRuntimePrincipal
     from app.services.runtime_result_sources import validate_runtime_result_sources
 
     result_id = UUID(seed["p2_result_ref"].split("//", 1)[1].split("/", 1)[0])
     async with tenant_scoped_session(seed["tenant_id"], session_factory=app_factory) as db:
         result = await db.get(RuntimeResultObject, result_id)
         user, session = await db.get(User, seed["user_id"]), await db.get(ChatSession, seed["p2_session_id"])
-        with source_recipient_read(session_id=session.id, user_id=user.id) if recipient else nullcontext():
-            return await validate_runtime_result_sources(db, None, result, user=user, session=session)
+        if direct:
+            principal = AgentRuntimePrincipal(agent_id=seed["agent_id"], requester_user_id=seed["user_id"],
+                session_id=str(seed["p2_session_id"]), runtime_task_id=str(seed["p2_return_run"]),
+                purpose="interactive_session")
+            return await validate_runtime_result_sources(db, principal, result, parent_read=True)
+        dependency = {"source_kind": "runtime_result",
+            "source_id": f"{session.agent_id}\n{session.id}\n{result.id}", "source_version": result.sha256}
+        with source_recipient_read(session_id=session.id, user_id=user.id):
+            await _validate_input_dependencies(db, seed["tenant_id"], [dependency], user=user)
+        return True
 
 
 async def _delegate_and_start(owner, monkeypatch, seed, agent_name="Second colleague"):
@@ -227,8 +257,9 @@ async def _delegate_and_start(owner, monkeypatch, seed, agent_name="Second colle
             RuntimeTask.task_type == "delegation", RuntimeTask.id != seed["p2_task_id"]))
 
 
+@pytest.mark.parametrize("creator_stays", [False, True], ids=["owned_and_created_by_another", "created_by_the_requester_owned_by_another"])
 async def test_n1_a_colleague_another_human_owns_still_gets_the_full_walk_at_child_start_and_the_refusal_is_logged(
-    owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path, auxiliary_models,
+    owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path, auxiliary_models, creator_stays,
 ):
     """N1. The same unverifiable history, but the colleague the next task goes to is a public colleague that belongs
     to another person (the requester may use it, does not own it).
@@ -239,7 +270,8 @@ async def test_n1_a_colleague_another_human_owns_still_gets_the_full_walk_at_chi
         retired_colleague=True)
     second = await _add_colleague(owner_sessionmaker, seed, "Second colleague")
     third = await _delegate_and_start(owner_sessionmaker, monkeypatch, seed)
-    await _hand_colleague_to_another_human(owner_sessionmaker, seed, agent_id=second, company_wide=True)
+    await _hand_colleague_to_another_human(owner_sessionmaker, seed, agent_id=second, company_wide=True,
+        creator_stays=creator_stays)
     lines = []
     sink = logger.add(lines.append, level="WARNING", format="{message}")
     try:
@@ -251,32 +283,38 @@ async def test_n1_a_colleague_another_human_owns_still_gets_the_full_walk_at_chi
     assert any("Source refusal operation=delegation_instruction code=content_source_" in line for line in lines), lines
 
 
-async def test_n2_n5_a_result_is_refused_when_its_present_facts_fail(
+async def test_n5_a_result_is_refused_when_its_present_facts_fail(
     owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path, auxiliary_models,
 ):
-    """N5. The own colleague is deactivated after the result, or the result is not published to this conversation:
-    the walk runs again and the unverifiable history refuses it. (N2, another person's colleague, is the test above.)"""
+    """N5. The own colleague is deactivated or deleted after the result, or the result is not published to this
+    conversation: the walk runs again and the unverifiable history refuses the read. (N2, another person's colleague,
+    is the test above.)"""
+    from sqlalchemy import delete
+
     from app.models.runtime_notification_outbox import RuntimeNotificationOutbox
     from app.models.runtime_result import RuntimeResultIntegrationPage
     from app.services.content_input_receipts import ContentInputReceiptError
-    from sqlalchemy import delete
 
     seed = await _two_conversations(owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path,
         retired_colleague=True)
-    assert await _result_check(app_user_sessionmaker, seed) is True  # the skip applies while the facts hold
+    assert await _result_check(app_user_sessionmaker, seed, direct=True) is True  # the skip applies while the facts hold
+    for column in ("deactivated_at", "deleted_at"):
+        async with owner_sessionmaker() as db:
+            setattr(await db.get(Agent, seed["child_agent_id"]), column, datetime.now(timezone.utc))
+            await db.commit()
+        with pytest.raises(ContentInputReceiptError):
+            await _result_check(app_user_sessionmaker, seed, direct=True)
+        async with owner_sessionmaker() as db:
+            setattr(await db.get(Agent, seed["child_agent_id"]), column, None)
+            await db.commit()
+    assert await _result_check(app_user_sessionmaker, seed, direct=True) is True
     async with owner_sessionmaker() as db:
-        (await db.get(Agent, seed["child_agent_id"])).deactivated_at = datetime.now(timezone.utc)
-        await db.commit()
-    with pytest.raises(ContentInputReceiptError):
-        await _result_check(app_user_sessionmaker, seed)
-    async with owner_sessionmaker() as db:
-        (await db.get(Agent, seed["child_agent_id"])).deactivated_at = None
         await db.execute(delete(RuntimeNotificationOutbox).where(RuntimeNotificationOutbox.parent_session_id == seed["p2_session_id"]))
         await db.execute(delete(RuntimeResultIntegrationPage).where(
             RuntimeResultIntegrationPage.parent_session_id == seed["p2_session_id"]))
         await db.commit()
     with pytest.raises(ContentInputReceiptError):
-        await _result_check(app_user_sessionmaker, seed)
+        await _result_check(app_user_sessionmaker, seed, direct=True)
 
 
 async def test_n3_a_group_conversation_keeps_the_full_walk(
@@ -295,7 +333,7 @@ async def test_n3_a_group_conversation_keeps_the_full_walk(
         (await db.get(ChatSession, seed["p2_session_id"])).audience_kind = "group"
         await db.commit()
     with pytest.raises(ContentInputReceiptError):
-        await _result_check(app_user_sessionmaker, seed)
+        await _result_check(app_user_sessionmaker, seed, direct=True)
     lines = []
     sink = logger.add(lines.append, level="WARNING", format="{message}")
     try:
@@ -313,7 +351,8 @@ async def test_n3_a_group_conversation_keeps_the_full_walk(
 async def test_the_walk_that_still_runs_accepts_a_read_after_write_and_refuses_a_real_cycle(
     owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path, auxiliary_models, self_reference,
 ):
-    """For an outward purpose the source walk still runs. Code that reads the version its run just wrote names it in
+    """A dependency walk (outward send, memory recall, another colleague's child start) never takes the parent's direct-read
+    skip, so the full walk still runs. Code that reads the version its run just wrote names it in
     its own inputs, which is not a cycle (D8d item C2); a receipt listing itself among its recorded inputs still is."""
     from app.models.chat_artifact import ChatArtifact
     from app.models.organization_identity import ContentInputReceipt
@@ -321,7 +360,7 @@ async def test_the_walk_that_still_runs_accepts_a_read_after_write_and_refuses_a
 
     seed = await _two_conversations(owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path, reads_back=True)
     if not self_reference:
-        assert await _result_check(app_user_sessionmaker, seed, recipient=True) is True
+        assert await _result_check(app_user_sessionmaker, seed, direct=False) is True
         return
     async with owner_sessionmaker() as db:
         artifact = await db.scalar(select(ChatArtifact).where(ChatArtifact.runtime_task_id == seed["p2_task_id"],
@@ -331,7 +370,7 @@ async def test_the_walk_that_still_runs_accepts_a_read_after_write_and_refuses_a
             "source_kind": "workspace_artifact", "source_id": str(pin.id), "source_version": pin.content_sha256}]
         await db.commit()
     with pytest.raises(ContentInputReceiptError) as refused:
-        await _result_check(app_user_sessionmaker, seed, recipient=True)
+        await _result_check(app_user_sessionmaker, seed, direct=False)
     assert refused.value.code == "content_source_unavailable", refused.value.code
 
 
@@ -370,15 +409,7 @@ async def test_n4_an_email_attachment_built_from_the_own_colleague_result_still_
     monkeypatch.setattr(email_service, "send_email", deliver)
     monkeypatch.setattr(runtime_task_worker, "notify_runtime_task_worker", notify)
     summary = "workspace/T05_summary.md"
-    from tests.integration import test_d8a_long_conversation_results_postgres as d8a
-
-    def tolerant_loads(text, *args, **kwargs):  # a refused tool call returns a plain sentence
-        try:
-            return json.loads(text, *args, **kwargs)
-        except ValueError:
-            return {"text": text}
-
-    monkeypatch.setattr(d8a, "json", types.SimpleNamespace(**{**vars(json), "loads": tolerant_loads}))
+    _plain_tool_results(monkeypatch)
     run, results = await _read_in_run(owner_sessionmaker, monkeypatch, seed["p2_return_run"], [
         [("read_runtime_result", {"result_ref": seed["p2_result_ref"]})],
         [("write_file", {"path": summary, "content": f"Summary: {SECOND_RESULT}"})],
@@ -390,3 +421,71 @@ async def test_n4_an_email_attachment_built_from_the_own_colleague_result_still_
     assert read.get("status") == "ok" and SECOND_RESULT in read.get("content", ""), read
     assert sent == [], "UNVERIFIED_COLLEAGUE_HISTORY_REACHED_THE_EMAIL_SINK"
     assert "could not be verified for sharing" in str(mailed), (written, mailed)
+
+
+async def test_b1_reading_the_own_colleague_result_does_not_waive_its_history_for_another_persons_colleague(
+    owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path, auxiliary_models,
+):
+    """B1. In the requester's private conversation the parent reads its own colleague C's result (present facts only),
+    then hands a task to a public colleague another person owns. That child start walks the instruction's sources; the
+    walk reaches C's result through validate_runtime_return_dependency, which never passes ``parent_read``, so C's
+    history, here unverifiable, still refuses the child start as on main (delegate_to_agent has no outward check)."""
+    seed = await _two_conversations(owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path,
+        retired_colleague=True)
+    second = await _add_colleague(owner_sessionmaker, seed, "Second colleague")
+    await _hand_colleague_to_another_human(owner_sessionmaker, seed, agent_id=second, company_wide=True)
+    run, results = await _read_in_run(owner_sessionmaker, monkeypatch, seed["p2_return_run"], [
+        [("read_runtime_result", {"result_ref": seed["p2_result_ref"]})],
+        [("delegate_to_agent", {"agent_name": "Second colleague", "message": "T06: compute 1234+5678."})]])
+    read, delegation = results
+    assert read.get("status") == "ok" and SECOND_RESULT in read.get("content", ""), read
+    assert delegation["status"] == "queued", delegation
+    async with owner_sessionmaker() as db:
+        third = await db.scalar(select(RuntimeTask).where(RuntimeTask.parent_session_id == str(seed["p2_session_id"]),
+            RuntimeTask.task_type == "delegation", RuntimeTask.id != seed["p2_task_id"]))
+    refused = await _run_child(owner_sessionmaker, monkeypatch, third.id, "T06 = 6912", worker="d8d-b1")
+    assert (refused.status, refused.metadata_json.get("terminal_reason")) == (
+        "failed", "delegation_instruction_source_access_denied")
+
+
+async def test_s2_memory_written_after_reading_the_own_colleague_result_is_withheld_once_a_source_behind_it_changes(
+    owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path, auxiliary_models,
+):
+    """S2. Pattern: test_a4v_revoked_document_derived_memory_postgres.py (read a source, save memory in the same session,
+    withdraw the source, recall through the automatic surface). Here the source is the own colleague's result: memory
+    saved from a round that read it is recalled through the dependency walk, which never passes ``parent_read``. Once
+    a source behind the result (the colleague's own soul file, which its run read) no longer matches what the run
+    recorded, that walk refuses and the memory is withheld, as on main
+    (owner decision 2026-12-02 keeps memory derived from a withdrawn source blocked)."""
+    from pathlib import Path
+
+    from app.config import get_settings
+    from app.services import memory_service
+
+    marker, path = "D8D_MEMORY_MARKER", "workspace/T05_other.md"
+    # C writes a new file in the one run the parent reads: a memory write walks the round's sources as the parent's
+    # runtime reader, which refuses records of other runs and of directory reads (run 59), on main as well.
+    seed = await _two_conversations(owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path,
+        p2_rounds=[("write_file", {"path": path, "content": SECOND_RESULT})])
+    async with owner_sessionmaker() as db:
+        db.add(CapabilityPolicy(tenant_id=seed["tenant_id"], capability="agent.memory.write", allowed=True,
+            requires_approval=False))
+        await db.commit()
+    _plain_tool_results(monkeypatch)
+    run, results = await _read_in_run(owner_sessionmaker, monkeypatch, seed["p2_return_run"], [
+        [("read_runtime_result", {"result_ref": seed["p2_result_ref"]})],
+        [("save_memory", {"content": f"Remember {marker}: the colleague wrote a second lighthouse story.",
+            "category": "project"})]])
+    assert len(results) == 2 and results[0].get("status") == "ok", results
+    assert "Saved memory" in str(results[1]), results[1]
+
+    async def recalled():
+        context = await memory_service.build_memory_context(seed["agent_id"], seed["tenant_id"],
+            session_id=str(seed["p2_session_id"]), runtime_task_id=str(seed["p2_return_run"]),
+            current_user_id=seed["user_id"], return_result=True)
+        return context.content
+
+    assert marker in await recalled()  # positive control: the memory is recalled while its sources verify
+    soul = Path(get_settings().AGENT_DATA_DIR) / str(seed["child_agent_id"]) / "soul.md"
+    soul.write_text(soul.read_text() + "\nA rule added after the memory was saved.\n")
+    assert marker not in await recalled()

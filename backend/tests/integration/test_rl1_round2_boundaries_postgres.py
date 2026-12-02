@@ -284,7 +284,7 @@ async def test_selected_saved_version_checks_all_opened_bytes(
 
 
 @pytest.mark.usefixtures("auxiliary_models")
-async def test_unpublishable_owned_chain_is_refused_when_colleague_result_returns_to_parent(
+async def test_unpublishable_owned_chain_keeps_its_source_out_when_colleague_result_returns_to_parent(
     owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path,
 ):
     from app.config import get_settings
@@ -324,10 +324,13 @@ async def test_unpublishable_owned_chain_is_refused_when_colleague_result_return
         {"content": "The colleague result needs authorized sources."},
     ])
     wire = json.dumps(parent.requests)
-    assert returns.RESULT not in wire and "COMPANY_SOURCE_MARKER" not in wire
+    # Owner decision 2026-12-02 (tracker decision table): the parent's own read of its own colleague's result in its own
+    # private session checks present facts only, so the result reads although the chain behind it is unpublishable. The
+    # source content itself stays out of the parent's request.
+    assert returns.RESULT in wire and "COMPANY_SOURCE_MARKER" not in wire
     async with tenant_scoped_session(seed["tenant_id"], session_factory=app_user_sessionmaker) as db:
         models = list(await db.scalars(select(SessionModelResult).where(SessionModelResult.run_id == run_id)))
         assert models
         for model in models:
             wire = json.dumps(model.model_request_snapshot_json["wire_request"])
-            assert returns.RESULT not in wire and "COMPANY_SOURCE_MARKER" not in wire
+            assert "COMPANY_SOURCE_MARKER" not in wire

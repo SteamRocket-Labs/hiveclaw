@@ -101,7 +101,7 @@ async def _task_result_refusals(db, request, results):
         try:
             # This is the A2w batched entry point also used by
             # read_runtime_result, with the same current member request.
-            await validate_runtime_result_sources(db, request, result)
+            await validate_runtime_result_sources(db, request, result, parent_read=True)
         except ContentInputReceiptError as exc:
             log_source_refusal(exc, operation=request.tool_name)
             refusals[uuid.UUID(result.source_run_id).hex] = _result_refusal(exc, result)

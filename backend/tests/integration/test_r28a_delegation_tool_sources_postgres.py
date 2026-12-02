@@ -251,6 +251,13 @@ async def test_tool_source_requires_current_access_and_exact_delegation_binding(
     ])
     results = await _tool_results(owner_sessionmaker, run_id)
     assert len(results) == 4
+    if change in {"ordinary_session", "memory_record"}:
+        # Owner decision 2026-12-02 (tracker decision table): the parent's own direct reads of its own colleague's result
+        # in its own private session check present facts only, so the child's recorded session kind and the recorded
+        # memory tool-result record (history) no longer refuse them. The validate call above passes no parent_read,
+        # as no dependency walk does, so it still refuses.
+        assert all(ANSWER in results[call["id"]]["content"] for call in calls), results
+        return
     if change not in {"parent_session", "child_agent", "child_session", "task_type", "tenant"}:
         for call in calls:
             assert ANSWER not in results[call["id"]]["content"]
@@ -613,6 +620,43 @@ async def test_published_memory_keeps_member_rules_and_invocation_binding(
         models = list(await db.scalars(select(SessionModelResult).where(SessionModelResult.run_id == run_id)))
         assert len(models) == 2
         assert all(ANSWER not in json.dumps(model.model_request_snapshot_json["wire_request"]) for model in models)
+
+
+@pytest.mark.parametrize("tool", ["search_memory", "load_memory"])
+async def test_parent_reads_a_colleague_result_whose_rounds_recall_memory_while_its_history_is_unverifiable(
+    owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path, tool,
+):
+    """Run 60 shape (production probes run60_deps_probe.out and run60_memdeps_probe.out: every completed colleague round
+    names explicit_memory sources). The parent's own direct reads of its own colleague's result in its own private session
+    check present facts and still check each recalled memory the result names (11-10), but not the rest of the history;
+    here the child session no longer reads as a delegation run (same change as the [ordinary_session] case), which
+    refuses the full walk. test_published_memory_keeps_member_rules_and_invocation_binding pins the memory checks."""
+    from app.services.content_input_receipts import ContentInputReceiptError
+    from app.services.personal_knowledge_access import AgentRuntimePrincipal
+    from app.services.runtime_result_sources import validate_runtime_result_sources
+
+    seed = await _memory_hit_result(owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path, tool)
+    async with owner_sessionmaker() as db:
+        (await db.get(ChatSession, seed["child_session_id"])).session_kind = "human_chat"
+        await db.commit()
+    principal = AgentRuntimePrincipal(agent_id=seed["agent_id"], requester_user_id=seed["user_id"],
+        session_id=str(seed["session_id"]), runtime_task_id=str(seed["run_id"]), purpose="interactive_session")
+    async with app_user_sessionmaker() as db:
+        await pin_rls_tenant_context(db, seed["tenant_id"])
+        result = await db.get(RuntimeResultObject, seed["result_id"])
+        try:  # a dependency walk (no parent_read) still refuses the unverifiable history
+            allowed = await validate_runtime_result_sources(db, principal, result)
+        except ContentInputReceiptError:
+            allowed = False
+        assert allowed is False
+    calls = [_call("read_runtime_result", {"result_ref": seed["result_ref"]}, "r28a-recalled-result")]
+    calls.extend(_call(reader, _reader_arguments(reader, seed["child_id"]), f"r28a-recalled-{reader}") for reader in READERS)
+    run_id, client = await _parent_turn(owner_sessionmaker, seed, monkeypatch, [
+        {"tool_calls": calls, "finish_reason": "tool_calls"}, {"content": "The colleague's answer is readable."},
+    ])
+    results = await _tool_results(owner_sessionmaker, run_id)
+    assert len(results) == 4
+    assert all(ANSWER in results[call["id"]]["content"] for call in calls), results
 
 
 @pytest.mark.parametrize("tool", ["load_memory", "search_memory", None], ids=["load_a", "search_limit_one", "index_only"])

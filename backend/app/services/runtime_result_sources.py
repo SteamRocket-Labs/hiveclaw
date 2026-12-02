@@ -1031,7 +1031,7 @@ async def runtime_result_publication_bound(db, *, result, agent_id, session_id, 
     )
 
 
-async def validate_runtime_result_sources(db, request, result_object, *, user=None, session=None):
+async def validate_runtime_result_sources(db, request, result_object, *, user=None, session=None, parent_read=False):
     from app.services.content_input_receipts import (
         _DISCLOSURE_SOURCE_VALIDATIONS, _preload_execution_sources, source_read_checkpoint,
     )
@@ -1039,7 +1039,8 @@ async def validate_runtime_result_sources(db, request, result_object, *, user=No
     scope = _DISCLOSURE_SOURCE_VALIDATIONS.get()
     if scope is not None and scope.active and scope.source_catalog and scope.batch_inputs:
         with source_read_checkpoint(kind="runtime_result"):
-            return await _validate_runtime_result_sources(db, request, result_object, user=user, session=session)
+            return await _validate_runtime_result_sources(
+                db, request, result_object, user=user, session=session, parent_read=parent_read)
     with group_source_read(batch_inputs=True, cache_authority=False, source_catalog=True) as frame, source_read_checkpoint(kind="runtime_result"):
         from app.services.source_read_queries import transcript_event_columns
 
@@ -1050,10 +1051,11 @@ async def validate_runtime_result_sources(db, request, result_object, *, user=No
         if agent_id is not None and session_id is not None:
             await _preload_execution_sources(db, result_object.tenant_id, [{"source_kind": "runtime_result",
                 "source_id": f"{agent_id}\n{session_id}\n{result_object.id}"}])
-        return await _validate_runtime_result_sources(db, request, result_object, user=user, session=session)
+        return await _validate_runtime_result_sources(
+            db, request, result_object, user=user, session=session, parent_read=parent_read)
 
 
-async def _validate_runtime_result_sources(db, request, result_object, *, user=None, session=None):
+async def _validate_runtime_result_sources(db, request, result_object, *, user=None, session=None, parent_read=False):
     if result_object.source_kind == "remote_a2a":
         from app.services.remote_a2a_artifacts import load_packet
 
@@ -1193,6 +1195,10 @@ async def _validate_runtime_result_sources(db, request, result_object, *, user=N
                 db, result=result_object, agent_id=reader_agent, session_id=reader_session, user_id=requester.id
             )
         )
+        if parent_read and published_return and (child.owner_user_id or child.creator_id) == requester.id:
+            # The parent's own direct read (check_async_task, read_runtime_result) of its own colleague's result in its
+            # own private session (decision 2026-12-02): present facts and recalled memory (11-10), not other history.
+            dependencies = [item for item in dependencies if item["source_kind"] in {"explicit_memory", "team_memory"}]
     # Native file reads retain their exact carrier in this inventory even when
     # no file is returned. Its sources still pass the member reader below.
     input_receipt_ids = frozenset(
@@ -1212,7 +1218,6 @@ async def _validate_runtime_result_sources(db, request, result_object, *, user=N
                 [dependency],
                 user=requester if published else user,
                 runtime_request=None if published else request,
-                active_workspace_receipts=frozenset(receipt_ids),
             )
     return True
 

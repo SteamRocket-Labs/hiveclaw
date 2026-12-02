@@ -10,6 +10,7 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.models.agent import Agent
 from app.models.chat_session import ChatSession
 from app.models.invocation_span import InvocationSpan
 from app.models.session_v2 import SessionModelResult, SessionToolInvocation
@@ -474,6 +475,7 @@ async def authorize_delegation_instruction(invocation, request):
         ContentInputReceiptError,
         _runtime_input_actor,
         _validate_input_dependencies,
+        log_source_refusal,
         validate_runtime_input_dependencies,
     )
     from app.tools.runtime import ToolExecutionRequest
@@ -516,11 +518,22 @@ async def authorize_delegation_instruction(invocation, request):
                 from app.core.permissions import require_agent_execution_access
 
                 await require_agent_execution_access(db, requester, request.parent_agent_id)
+                sources = list(origin.sources)
+                target = await db.get(Agent, request.target.id, populate_existing=True)
+                parent = await db.get(ChatSession, uuid.UUID(str(request.parent_session_id)), populate_existing=True)
+                if (target is not None and (target.owner_user_id or target.creator_id) == requester.id
+                    and parent is not None and parent.user_id == requester.id and parent.audience_kind in {None, "private"}):
+                    # Own colleague, requester's own private conversation (decision 2026-12-02): its execution access
+                    # and recalled memory (11-10), not the rest of the history.
+                    await require_agent_execution_access(db, requester, target.id)
+                    sources = [item for item in sources if item["source_kind"] in {"explicit_memory", "team_memory"}]
                 # The canonical parent call above proves this exact instruction's
                 # upstream inputs. Recheck its real requester on those sources;
                 # the child does not become the owner of the parent's context.
-                await _validate_input_dependencies(db, invocation.tenant_id, list(origin.sources), user=requester)
+                await _validate_input_dependencies(db, invocation.tenant_id, sources, user=requester)
         except (ContentInputReceiptError, HTTPException) as exc:
+            if isinstance(exc, ContentInputReceiptError):
+                log_source_refusal(exc, operation="delegation_instruction")
             denied = exc.status_code == 403 or isinstance(exc, HTTPException) and exc.status_code < 500
             raise ContextDependencyUnavailable(
                 dependency="a2a_instruction_origin",

@@ -33,11 +33,11 @@ async def test_one_runtime_result_read_reuses_only_its_exact_successful_sources(
     checking = ContextVar("runtime_result_validation_under_test", default=None)
     successful = []
 
-    async def read_sources(db, request, result_object, *, user=None, session=None):
+    async def read_sources(db, request, result_object, *, user=None, session=None, **kwargs):
         counts = Counter()
         token = checking.set(counts)
         try:
-            value = await validate(db, request, result_object, user=user, session=session)
+            value = await validate(db, request, result_object, user=user, session=session, **kwargs)
             if value is True:
                 successful.append({"result_id": str(result_object.id), "counts": counts})
             return value

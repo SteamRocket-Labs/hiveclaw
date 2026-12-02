@@ -1213,13 +1213,15 @@ async def _validate_runtime_result_sources(db, request, result_object, *, user=N
                 )
             )
             with source_recipient_read(session_id=reader_session, user_id=requester.id) if published else nullcontext():
+                # The returned versions are not seeded as active: code that reads one again after writing it names
+                # it in its own inputs, which is not a cycle. A receipt listing itself still meets the per-receipt
+                # guard in _validate_workspace_node.
                 await _validate_input_dependencies(
                     db,
                     task.tenant_id,
                     [dependency],
                     user=requester if published else user,
                     runtime_request=None if published else request,
-                    active_workspace_receipts=frozenset(receipt_ids),
                 )
     return True
 

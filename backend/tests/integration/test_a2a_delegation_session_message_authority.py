@@ -252,6 +252,68 @@ def _message_request(seeded: dict, message: str, **context_overrides) -> ToolExe
     )
 
 
+async def _continue_delegation_child_as_parent(
+    *,
+    tenant_id: uuid.UUID,
+    child_session_id: uuid.UUID,
+    parent_agent_id: uuid.UUID,
+    user_id: uuid.UUID,
+    parent_session_id: str,
+    message: str,
+    root_runtime_task_id: str | None = None,
+) -> dict:
+    """Seed a parent follow-up on the stored ``a2a_continuation`` lane.
+
+    Decision 2026-12-02 (E2E run 61): ``send_agent_session_message`` no longer admits a follow-up into a
+    colleague's delegation session; amend = new hand-off.  The continuation machinery still serves existing
+    records and recovery, so tests of that machinery seed it with the same lower-level call, and the same
+    arguments, that the handler made before the decision.  The result has the handler's old response shape.
+    """
+
+    import app.tools.handlers.subagent as handler_mod
+    from app.services.agent_session_continuation import continue_agent_session_from_mailbox
+
+    async with handler_mod.tenant_scoped_session(tenant_id) as db:
+        session = (await db.execute(select(ChatSession).where(ChatSession.id == child_session_id))).scalar_one()
+        agent = (await db.execute(select(Agent).where(Agent.id == session.agent_id))).scalar_one()
+        user = (await db.execute(select(User).where(User.id == user_id))).scalar_one()
+        inherited_budget_run_id = str((session.transcript_metadata_json or {}).get("budget_run_id") or "")
+        reservation_pair = await handler_mod._reserve_agent_session_message_budget(
+            budget_run_id=inherited_budget_run_id,
+            child_session_id=child_session_id,
+            parent_session_id=parent_session_id,
+        )
+        result = await continue_agent_session_from_mailbox(
+            db=db,
+            agent=agent,
+            user=user,
+            session=session,
+            message=message,
+            parent_session_id=parent_session_id,
+            interrupt_requested=False,
+            extra_metadata={
+                **({"budget_run_id": inherited_budget_run_id} if inherited_budget_run_id else {}),
+                **({"root_runtime_task_id": root_runtime_task_id} if root_runtime_task_id else {}),
+            },
+            a2a_peer_agent_id=parent_agent_id,
+        )
+        await handler_mod._settle_agent_session_message_budget(
+            reservation_pair,
+            status=str(result.get("status") or "queued"),
+            consumer=result.get("consumer"),
+            reason="agent_session_message_queued",
+        )
+    return {
+        "ok": bool(result.get("ok", True)),
+        "child_session_id": str(child_session_id),
+        "status": result.get("status") or "queued",
+        "interrupt_requested": False,
+        "consumer": result.get("consumer"),
+        "run_id": result.get("run_id"),
+        "reason": result.get("reason"),
+    }
+
+
 async def _terminalize_run(owner_sessionmaker, run_id: uuid.UUID) -> None:
     from app.services.runtime_terminal_boundary_outbox import enqueue_terminal_boundary
 
@@ -283,15 +345,14 @@ async def _terminalize_run(owner_sessionmaker, run_id: uuid.UUID) -> None:
 
 
 @pytest.mark.asyncio
-async def test_parent_agent_message_to_active_delegation_child_is_admitted(owner_sessionmaker, monkeypatch) -> None:
-    """A send to an ACTIVE delegation_run child must be admitted, not 409.
+async def test_parent_agent_message_to_active_delegation_child_is_refused(owner_sessionmaker, monkeypatch) -> None:
+    """A send to an ACTIVE delegation_run child is refused: amend = new hand-off.
 
-    The real ``send_agent_session_message`` handler resolves the session,
-    authenticates the parent through the durable delegation RuntimeTask, and
-    reaches the canonical active steer path.  On the defective HEAD the call
-    raises HTTP 409 ``session_read_only`` from the user-facing read-only
-    gate, even though the caller is the authenticated parent Agent bound by
-    the durable delegation RuntimeTask.
+    The real ``send_agent_session_message`` handler resolves the session and
+    authenticates the parent through the durable delegation RuntimeTask, then
+    refuses before the continuation lane.  The peer lane itself (the narrow
+    server-derived authority this file pins) still serves existing records and
+    recovery; the seeded-continuation tests below keep covering it.
     """
 
     import app.tools.handlers.subagent as handler_mod
@@ -301,6 +362,28 @@ async def test_parent_agent_message_to_active_delegation_child_is_admitted(owner
 
     result = json.loads(
         await handler_mod.send_agent_session_message(_message_request(seeded, "Also cover appendix B."))
+    )
+    # Decision 2026-12-02 (E2E run 61): a colleague's delegated task takes no follow-ups; amend = new hand-off.
+    assert result["ok"] is False, result
+    assert result["error_code"] == "colleague_follow_up_unsupported", result
+
+    # The refused message leaves no command or input on the Session V2 plane.
+    async with owner_sessionmaker() as db:
+        for model in (SessionCommand, SessionTurnInput):
+            rows = list(
+                (await db.execute(select(model).where(model.session_id == seeded["child_session_id"]))).scalars()
+            )
+            assert rows == [], (model.__name__, rows)
+
+    # Still true for stored continuations: the peer lane admits the parent's message on the canonical
+    # Session V2 plane (seeded below through the lower-level call the handler used to make).
+    result = await _continue_delegation_child_as_parent(
+        tenant_id=seeded["tenant_id"],
+        child_session_id=seeded["child_session_id"],
+        parent_agent_id=seeded["parent_agent_id"],
+        user_id=seeded["user_id"],
+        parent_session_id=str(seeded["root_session_id"]),
+        message="Also cover appendix B.",
     )
     assert result["ok"] is True, result
     assert result["status"] == "queued", result
@@ -556,15 +639,21 @@ async def test_terminal_race_rolls_into_exactly_one_a2a_continuation_successor(o
     """Terminal target after accept -> one deterministic a2a_continuation FIFO
     successor, rebuilt from durable columns in fresh sessions, replay-safe."""
 
-    import app.tools.handlers.subagent as handler_mod
     from app.services.session_input_dispatch import recover_dispatched_terminal_steers_once
     from app.services.session_v2_persistence import resolve_session_command_authority
 
     _bind_db_factories(monkeypatch, owner_sessionmaker)
     seeded = await _seed_delegation(owner_sessionmaker)
 
-    accepted = json.loads(
-        await handler_mod.send_agent_session_message(_message_request(seeded, "Wrap up the appendix."))
+    # Decision 2026-12-02 (E2E run 61): the handler takes no follow-up into a delegation session, so the stored
+    # continuation is seeded through the lower-level call it used to make; the machinery assertions are unchanged.
+    accepted = await _continue_delegation_child_as_parent(
+        tenant_id=seeded["tenant_id"],
+        child_session_id=seeded["child_session_id"],
+        parent_agent_id=seeded["parent_agent_id"],
+        user_id=seeded["user_id"],
+        parent_session_id=str(seeded["root_session_id"]),
+        message="Wrap up the appendix.",
     )
     assert accepted["ok"] is True, accepted
     assert accepted["status"] == "queued", accepted
@@ -652,14 +741,20 @@ async def test_tampered_command_stamp_is_denied_on_recovery_rebuild(owner_sessio
     """The target_json stamp only selects the revalidation lane — a forged
     stamp cannot pass the durable binding revalidation on worker recovery."""
 
-    import app.tools.handlers.subagent as handler_mod
     from app.services.session_v2_persistence import resolve_session_command_authority
 
     _bind_db_factories(monkeypatch, owner_sessionmaker)
     seeded = await _seed_delegation(owner_sessionmaker)
 
-    accepted = json.loads(
-        await handler_mod.send_agent_session_message(_message_request(seeded, "Add the summary table."))
+    # Decision 2026-12-02 (E2E run 61): the handler takes no follow-up into a delegation session, so the stored
+    # continuation is seeded through the lower-level call it used to make; the machinery assertions are unchanged.
+    accepted = await _continue_delegation_child_as_parent(
+        tenant_id=seeded["tenant_id"],
+        child_session_id=seeded["child_session_id"],
+        parent_agent_id=seeded["parent_agent_id"],
+        user_id=seeded["user_id"],
+        parent_session_id=str(seeded["root_session_id"]),
+        message="Add the summary table.",
     )
     assert accepted["ok"] is True, accepted
 
@@ -939,9 +1034,10 @@ async def _seed_nested_delegation(owner_sessionmaker) -> dict[str, uuid.UUID | s
 
 
 @pytest.mark.asyncio
-async def test_nested_delegation_peer_message_to_active_grandchild_is_admitted(owner_sessionmaker, monkeypatch) -> None:
-    """Depth-2 nested delegation: B's send to ACTIVE C must pass, and a fresh
-    worker must rebuild the same authority from durable columns.
+async def test_nested_delegation_peer_message_to_active_grandchild_is_refused(owner_sessionmaker, monkeypatch) -> None:
+    """Depth-2 nested delegation: B's send to ACTIVE C is refused (amend = new
+    hand-off), while a stored continuation still rebuilds the same authority
+    from durable columns in a fresh worker.
 
     Production facts (``_ensure_peer_delegation_session``): the nested child
     session's ``root_session_id`` is the IMMEDIATE parent delegation session
@@ -984,6 +1080,26 @@ async def test_nested_delegation_peer_message_to_active_grandchild_is_admitted(o
         ),
     )
     result = json.loads(await handler_mod.send_agent_session_message(request))
+    # Decision 2026-12-02 (E2E run 61): a colleague's delegated task takes no follow-ups; amend = new hand-off.
+    assert result["ok"] is False, result
+    assert result["error_code"] == "colleague_follow_up_unsupported", result
+    async with owner_sessionmaker() as db:
+        rows = list(
+            (await db.execute(select(SessionTurnInput).where(SessionTurnInput.session_id == seeded["child_session_id"])))
+            .scalars()
+        )
+        assert rows == [], rows
+
+    # Still true for stored continuations: seed one through the lower-level call the handler used to make; the
+    # nested-authority assertions below are unchanged.
+    result = await _continue_delegation_child_as_parent(
+        tenant_id=seeded["tenant_id"],
+        child_session_id=seeded["child_session_id"],
+        parent_agent_id=seeded["agent_b_id"],
+        user_id=seeded["user_id"],
+        parent_session_id=str(seeded["parent_session_id"]),
+        message="Leaf follow-up.",
+    )
     assert result["ok"] is True, result
     assert result["status"] == "queued", result
     assert result["consumer"] == "session_v2_round_input", result

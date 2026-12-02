@@ -696,18 +696,21 @@ async def _memory_followup_result(owner, app_factory, monkeypatch, tmp_path):
     import app.runtime.invoker as invoker
     from app.services.memory_service import build_memory_context
     from app.services.runtime_notification_outbox import produce_terminal_task_completion_notification
+    from tests.integration.test_a2a_delegation_session_message_authority import _continue_delegation_child_as_parent
 
     seed = await _memory_hit_result(owner, app_factory, monkeypatch, tmp_path, None, extra=True)
     initial_return = await _deliver_continuation(owner, app_factory, seed)
     monkeypatch.setattr(invoker, "create_llm_client", lambda **_kwargs:
         ScriptedLLMClient([{"content": "The initial colleague task is complete."}]))
     await _execute(owner, initial_return, "r28a-before-followup")
-    send_id, _client = await _parent_turn(owner, seed, monkeypatch, [
-        {"tool_calls": [_call("send_agent_session_message", {"child_session_id": str(seed["child_session_id"]),
-            "message": "Use your remembered checklist for the next release."}, "r28a-send-followup")],
-            "finish_reason": "tool_calls"}, {"content": "The colleague is preparing its follow-up."},
-    ])
-    sent = json.loads((await _tool_results(owner, send_id))["r28a-send-followup"]["content"])
+    # Decision 2026-12-02 (E2E run 61): the handler takes no follow-up into a colleague's delegation session;
+    # amend = new hand-off. This helper tests reading a stored continuation's published memory sources, so the
+    # continuation is seeded through the lower-level call the handler used to make.
+    sent = await _continue_delegation_child_as_parent(
+        tenant_id=seed["tenant_id"], child_session_id=seed["child_session_id"], parent_agent_id=seed["agent_id"],
+        user_id=seed["user_id"], parent_session_id=str(seed["session_id"]),
+        message="Use your remembered checklist for the next release.", root_runtime_task_id=str(seed["run_id"]),
+    )
     assert sent["ok"] is True and sent["status"] == "started", sent
     followup_id = UUID(sent["run_id"])
     async with owner() as db:

@@ -474,6 +474,7 @@ async def authorize_delegation_instruction(invocation, request):
         ContentInputReceiptError,
         _runtime_input_actor,
         _validate_input_dependencies,
+        log_source_refusal,
         validate_runtime_input_dependencies,
     )
     from app.tools.runtime import ToolExecutionRequest
@@ -521,6 +522,8 @@ async def authorize_delegation_instruction(invocation, request):
                 # the child does not become the owner of the parent's context.
                 await _validate_input_dependencies(db, invocation.tenant_id, list(origin.sources), user=requester)
         except (ContentInputReceiptError, HTTPException) as exc:
+            if isinstance(exc, ContentInputReceiptError):
+                log_source_refusal(exc, operation="delegation_instruction")
             denied = exc.status_code == 403 or isinstance(exc, HTTPException) and exc.status_code < 500
             raise ContextDependencyUnavailable(
                 dependency="a2a_instruction_origin",

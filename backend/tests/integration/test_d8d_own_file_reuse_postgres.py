@@ -128,12 +128,8 @@ async def test_colleague_result_from_its_own_earlier_file_is_readable_and_the_ne
     assert fresh.status == "completed", (fresh.status, fresh.metadata_json.get("terminal_reason"))
 
 
-async def test_the_same_lineage_is_still_refused_for_a_colleague_another_human_owns(
-    owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path, auxiliary_models,
-):
-    """The same file lineage under a colleague owned by someone else is not the reader's own derivative."""
-    seed = await _two_conversations(owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path)
-    async with owner_sessionmaker() as db:
+async def _hand_colleague_to_another_human(owner, seed):
+    async with owner() as db:
         stranger = User(id=uuid4(), username=f"d8d-{uuid4().hex[:8]}", email=f"{uuid4().hex[:8]}@d8d.test",
             password_hash="x", display_name="Another member", tenant_id=seed["tenant_id"])
         db.add(stranger)
@@ -141,6 +137,14 @@ async def test_the_same_lineage_is_still_refused_for_a_colleague_another_human_o
         colleague = await db.get(Agent, seed["child_agent_id"])
         colleague.owner_user_id = colleague.creator_id = stranger.id
         await db.commit()
+
+
+async def test_the_same_lineage_is_still_refused_for_a_colleague_another_human_owns(
+    owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path, auxiliary_models,
+):
+    """The same file lineage under a colleague owned by someone else is not the reader's own derivative."""
+    seed = await _two_conversations(owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path)
+    await _hand_colleague_to_another_human(owner_sessionmaker, seed)
     run, results = await _read_in_run(owner_sessionmaker, monkeypatch, seed["p2_return_run"], [
         [("check_async_task", {"task_id": str(seed["p2_task_id"])})],
         [("read_runtime_result", {"result_ref": seed["p2_result_ref"]})],
@@ -150,3 +154,30 @@ async def test_the_same_lineage_is_still_refused_for_a_colleague_another_human_o
     assert _page(check, seed["p2_task_id"]).get("result") is None, check
     assert (_page(check, seed["p2_task_id"]).get("result_publication") or {}).get("status") == "source_access_denied", check
     assert read.get("status") == "source_access_denied" and read.get("reason_code") == "content_source_access_denied", read
+
+
+async def test_a_refused_delegation_instruction_source_is_named_in_the_log(
+    owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path, auxiliary_models,
+):
+    """Run 60 left no log line naming the source that stopped 16 delegations; the refusal logs its code and source."""
+    from loguru import logger
+
+    seed = await _two_conversations(owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path)
+    await _add_colleague(owner_sessionmaker, seed, "Second colleague")
+    await _hand_colleague_to_another_human(owner_sessionmaker, seed)
+    await _read_in_run(owner_sessionmaker, monkeypatch, seed["p2_return_run"], [
+        [("delegate_to_agent", {"agent_name": "Second colleague", "message": "T06: compute 1234+5678."})]])
+    async with owner_sessionmaker() as db:
+        third = await db.scalar(select(RuntimeTask).where(RuntimeTask.parent_session_id == str(seed["p2_session_id"]),
+            RuntimeTask.task_type == "delegation", RuntimeTask.id != seed["p2_task_id"]))
+    lines = []
+    sink = logger.add(lines.append, level="WARNING", format="{message}")
+    try:
+        refused = await _run_child(owner_sessionmaker, monkeypatch, third.id, "T06 = 6912", worker="d8d-c4")
+    finally:
+        logger.remove(sink)
+    assert (refused.status, refused.metadata_json.get("terminal_reason")) == (
+        "failed", "delegation_instruction_source_access_denied")
+    assert any("Source refusal operation=delegation_instruction code=content_source_" in line
+        and "source_kind=agent_directory_observation" in line and "source_id=unknown" not in line
+        for line in lines), lines

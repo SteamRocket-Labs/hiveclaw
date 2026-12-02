@@ -26,6 +26,20 @@ _ACTIVE_GROUP_TOOL_SOURCES = ContextVar("active_group_tool_sources", default=fro
 _DISCLOSURE_SOURCE_VALIDATIONS = ContextVar("disclosure_source_validations", default=None)
 _NATIVE_CLOCK_READ = ContextVar("native_clock_read", default=None)
 _NATIVE_DIRECTORY_READ = ContextVar("native_directory_read", default=None)
+_OWN_FILE_HISTORY = ContextVar("own_file_history", default=False)
+
+
+@contextmanager
+def own_file_history():
+    """The caller judged the file version being read the member's own derivative in their own private work.
+
+    The file itself is still checked live; the records of the conversation that made it are not re-proved.
+    """
+    token = _OWN_FILE_HISTORY.set(True)
+    try:
+        yield
+    finally:
+        _OWN_FILE_HISTORY.reset(token)
 
 
 class NativeClockRead:
@@ -2974,8 +2988,9 @@ async def _validate_workspace_node(db, tenant_id, dependency, *, user, runtime_r
         point.observed.append(observation)
     user = await _validate_workspace_live(db, tenant_id, **arguments)
     # A later write is not a source of the previously observed version.
-    await _validate_workspace_receipt_inputs(db, receipt, user=user, runtime_request=runtime_request,
-        active_receipts=active_receipts | {receipt.id})
+    if not _OWN_FILE_HISTORY.get():
+        await _validate_workspace_receipt_inputs(db, receipt, user=user, runtime_request=runtime_request,
+            active_receipts=active_receipts | {receipt.id})
     if observation is not None:
         observation.passed = True
 

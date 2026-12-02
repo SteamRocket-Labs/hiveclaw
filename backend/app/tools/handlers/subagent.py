@@ -1201,6 +1201,18 @@ async def send_agent_session_message(request: ToolExecutionRequest) -> str:
         user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none() if user_id else None
         if agent is None or user is None:
             return _json({"ok": False, "error": "child agent session continuation principal could not be loaded"})
+        # Decision 2026-12-02 (E2E run 61): a colleague's delegated task takes no follow-ups; amend = new hand-off.
+        if is_a2a_delegation_child_session(session):
+            return _json(
+                {
+                    "ok": False,
+                    "error_code": "colleague_follow_up_unsupported",
+                    "error": (
+                        "A colleague's delegated task takes no follow-up messages. To change or redo it, "
+                        "hand the colleague a new task with delegate_to_agent and the full instruction."
+                    ),
+                }
+            )
 
         interrupt = bool(request.arguments.get("interrupt"))
         reservation_pair = None
@@ -1219,12 +1231,6 @@ async def send_agent_session_message(request: ToolExecutionRequest) -> str:
         except RuntimeBudgetDenied as exc:
             return _json({"ok": False, "error": str(exc), "error_code": "runtime_budget_denied"})
         try:
-            # The parent Agent was authenticated above through the durable
-            # RuntimeTask/root-session authority.  Only for a structured A2A
-            # delegation child (durable session fields, never message content)
-            # does the continuation use the narrow server-derived peer lane;
-            # subagent/team sessions keep the ordinary user authority path.
-            a2a_peer_agent_id = request.context.agent_id if is_a2a_delegation_child_session(session) else None
             result = await continue_agent_session_from_mailbox(
                 db=db,
                 agent=agent,
@@ -1233,12 +1239,7 @@ async def send_agent_session_message(request: ToolExecutionRequest) -> str:
                 message=message,
                 parent_session_id=request.context.session_id,
                 interrupt_requested=interrupt,
-                extra_metadata={
-                    **({"budget_run_id": inherited_budget_run_id} if inherited_budget_run_id else {}),
-                    **({"root_runtime_task_id": request.context.runtime_task_id}
-                        if a2a_peer_agent_id and request.context.runtime_task_id else {}),
-                },
-                a2a_peer_agent_id=a2a_peer_agent_id,
+                extra_metadata={"budget_run_id": inherited_budget_run_id} if inherited_budget_run_id else {},
             )
             await _settle_agent_session_message_budget(
                 reservation_pair,

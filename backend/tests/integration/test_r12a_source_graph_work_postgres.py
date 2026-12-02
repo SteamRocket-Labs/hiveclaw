@@ -435,6 +435,21 @@ async def test_delegated_deep_source_change_withholds_before_first_model(native_
         command = await db.get(SessionCommand, accepted.command_id)
         command.request_hash = "0" * 64
         await db.commit()
+    # Owner decision 2026-12-02 (tracker decision table): a colleague the requester owns, started from the requester's own
+    # private conversation, no longer re-proves the recorded sources. This case keeps the full walk, so the worker is a
+    # company-wide colleague that another member owns; its assertions are unchanged.
+    from app.models.agent import Agent, AgentPermission
+    from app.models.user import User
+
+    async with owner_sessionmaker() as db:
+        stranger = User(id=uuid.uuid4(), username=f"r12a-{uuid.uuid4().hex[:8]}", email=f"{uuid.uuid4().hex[:8]}@r12a.test",
+            password_hash="x", display_name="Another member", tenant_id=n.tenant)
+        db.add(stranger)
+        await db.flush()
+        worker = await db.get(Agent, n.delegation.target.id)
+        worker.owner_user_id = worker.creator_id = stranger.id
+        db.add(AgentPermission(agent_id=worker.id, tenant_id=n.tenant, scope_type="company", access_level="use"))
+        await db.commit()
     requests, result, row = await _delegated_first_model(n, monkeypatch)
     assert not row["timed_out"] and not requests, row
     assert result.failed and result.terminal_reason == "delegation_instruction_source_access_denied", result

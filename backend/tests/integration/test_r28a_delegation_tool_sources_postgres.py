@@ -241,7 +241,11 @@ async def test_tool_source_requires_current_access_and_exact_delegation_binding(
             assert exc.code == ("runtime_result_sources_unbound" if change in {"child_agent", "child_session"}
                 else "content_source_access_denied")
             allowed = False
-        assert allowed is False
+        # Owner decision 2026-12-02 (tracker decision table): for the requester's own colleague in the requester's own
+        # private session the child's recorded session kind and tool-result record are history, not present facts.
+        assert allowed is (change in {"ordinary_session", "memory_record"})
+    if change in {"ordinary_session", "memory_record"}:
+        return
 
     calls = [_call("read_runtime_result", {"result_ref": seed["result_ref"]}, "r28a-denied-result")]
     calls.extend(_call(reader, _reader_arguments(reader, seed["child_id"]), f"r28a-denied-{reader}") for reader in READERS)

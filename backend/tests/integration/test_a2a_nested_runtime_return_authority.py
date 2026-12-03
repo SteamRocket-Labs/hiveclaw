@@ -476,6 +476,94 @@ async def test_terminal_race_successor_stays_a2a_continuation(owner_sessionmaker
 
 
 @pytest.mark.asyncio
+async def test_terminal_race_result_joins_a_running_a2a_continuation(owner_sessionmaker, monkeypatch) -> None:
+    """Decision 2026-12-03 (E2E run 62): a delivered result page whose turn ended joins the turn that is running.
+
+    Beside the rollover case above: with another a2a_continuation run running on the delegation
+    parent, recovery re-targets the result input to it (queued, no successor) and the page's
+    runtime_result_integration stamp still revalidates for the re-targeted row; if that run also
+    ends unbound, the input rolls over into one a2a_continuation successor.
+    """
+
+    from app.services.session_input_dispatch import recover_dispatched_terminal_steers_once
+    from app.services.session_v2_persistence import resolve_session_command_authority
+
+    monkeypatch.setattr("app.services.runtime_budget_service.async_session", owner_sessionmaker)
+    await _clear_outbox(owner_sessionmaker)
+    seeded = await _seed_nested(owner_sessionmaker)
+    tenant_id = seeded["tenant_id"]
+
+    await _drive_terminal_seam(owner_sessionmaker, tenant_id=tenant_id, task_id=seeded["c_run_id"])
+    service = RuntimeNotificationOutboxService(session_factory=owner_sessionmaker)
+    counts = await service.drain_once(worker_id="nested-return-worker")
+    assert counts["delivered"] == 1, counts
+    async with owner_sessionmaker() as db:
+        row = (
+            await db.execute(select(SessionTurnInput).where(SessionTurnInput.session_id == seeded["parent_session_id"]))
+        ).scalar_one()
+        input_id, command_id = row.id, row.command_id
+        ended = await db.get(RuntimeTask, seeded["b_active_run_id"])
+        running_id, running_turn_id = uuid.uuid4(), f"turn-{uuid.uuid4().hex}"
+    await _terminalize_and_ack_boundary(owner_sessionmaker, seeded["b_active_run_id"])
+    async with owner_sessionmaker() as db:
+        db.add(
+            RuntimeTask(
+                id=running_id,
+                task_type="a2a_continuation",
+                status="running",
+                tenant_id=tenant_id,
+                parent_agent_id=ended.parent_agent_id,
+                child_agent_id=ended.child_agent_id,
+                prompt="The turn that is running now",
+                parent_session_id=ended.parent_session_id,
+                child_session_id=ended.child_session_id,
+                root_user_id=ended.root_user_id,
+                root_session_id=ended.root_session_id,
+                delegation_chain_json=ended.delegation_chain_json,
+                depth=ended.depth,
+                metadata_json={"turn_id": running_turn_id},
+            )
+        )
+        await db.commit()
+
+    async with owner_sessionmaker() as db:
+        recovery = await recover_dispatched_terminal_steers_once(
+            db, worker_id="nested-join-1", stale_after=timedelta(seconds=0), tenant_id=tenant_id
+        )
+        assert recovery["dispatched"] == 1, recovery
+    successor_id = uuid.uuid5(input_id, "session-v2-successor-run")
+    async with owner_sessionmaker() as db:
+        row = await db.get(SessionTurnInput, input_id)
+        assert row.status == "queued" and row.target_run_id == running_id and row.target_turn_id == running_turn_id
+        assert row.rolled_over_to_turn_id is None
+        assert await db.get(RuntimeTask, successor_id) is None
+        context = await resolve_session_command_authority(
+            db,
+            command=await db.get(SessionCommand, command_id),
+            session=await db.get(ChatSession, seeded["parent_session_id"]),
+            action="mutate_session_input",
+        )
+        assert context.authority.authority_source == "runtime_result_integration"
+        assert context.authority.principal_id == seeded["user_id"]
+    async with owner_sessionmaker() as db:
+        replay = await recover_dispatched_terminal_steers_once(
+            db, worker_id="nested-join-2", stale_after=timedelta(seconds=0), tenant_id=tenant_id
+        )
+        assert replay["claimed"] == 0, replay
+
+    await _terminalize_and_ack_boundary(owner_sessionmaker, running_id)
+    async with owner_sessionmaker() as db:
+        recovery = await recover_dispatched_terminal_steers_once(
+            db, worker_id="nested-join-3", stale_after=timedelta(seconds=0), tenant_id=tenant_id
+        )
+        assert recovery["dispatched"] == 1, recovery
+    async with owner_sessionmaker() as db:
+        assert (await db.get(SessionTurnInput, input_id)).status == "rolled_over"
+        successor = await db.get(RuntimeTask, successor_id)
+        assert successor is not None and successor.task_type == "a2a_continuation"
+
+
+@pytest.mark.asyncio
 async def test_forged_or_wrong_target_page_is_denied(owner_sessionmaker, monkeypatch) -> None:
     """Forged page ids, cross-tenant bindings, and wrong targets never mint
     the runtime result integration authority."""

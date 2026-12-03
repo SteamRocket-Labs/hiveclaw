@@ -512,3 +512,34 @@ async def test_retargeted_steer_whose_new_run_also_ends_rolls_over_once(owner_se
             )
         ) == 1
     assert await _session_runs(owner_sessionmaker, tenant_id=tenant_id, session_id=session_id) == 3
+
+
+async def test_steer_is_never_retargeted_to_the_run_it_was_aimed_at(owner_sessionmaker) -> None:
+    """"Another" run means a run other than the steer's own target.
+
+    The steer's turn id no longer matches its still-running target, so it is not a valid
+    target and rolls over exactly as before (behind that run); it must not be "re-targeted"
+    to the run it was aimed at.
+    """
+
+    from app.models.runtime_task import RuntimeTask
+    from app.models.session_v2 import SessionTurnInput
+    from app.services.session_input_admission import run_user_prompt_admission
+
+    tenant_id, user_id, agent_id, session_id, run_id = await _seed_session(owner_sessionmaker, active_run=True)
+    async with owner_sessionmaker() as db:
+        authority = await _authority(db, user_id=user_id, agent_id=agent_id, session_id=session_id)
+        steer = await _accepted_input(
+            db, authority=authority, session_id=session_id, run_id=run_id, kind="steer_current_turn", content=CONTENT
+        )
+        await run_user_prompt_admission(
+            db, authority=authority, input_id=steer.input_id, worker_id="fold1-mismatch", hook_executor=_allow
+        )
+        (await db.get(RuntimeTask, run_id)).metadata_json = {"turn_id": "turn-the-run-moved-on"}
+        await db.commit()
+
+    assert await _sweep(owner_sessionmaker, tenant_id) == {"claimed": 1, "dispatched": 0, "deferred": 1, "retried": 0}
+    async with owner_sessionmaker() as db:
+        row = await db.get(SessionTurnInput, steer.input_id)
+        assert row.status == "rolled_over" and row.target_run_id is None and row.rolled_over_to_turn_id
+        assert await db.get(RuntimeTask, uuid.uuid5(steer.input_id, "session-v2-successor-run")) is None

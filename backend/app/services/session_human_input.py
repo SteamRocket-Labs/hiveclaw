@@ -11,6 +11,7 @@ from typing import Any, Iterable
 from sqlalchemy import and_, case, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.chat_session import ChatSession
 from app.models.runtime_task import RuntimeTask
 from app.models.session_v2 import (
     SessionCommand,
@@ -25,7 +26,7 @@ from app.services.session_v2_persistence import (
     SessionEventDraft,
     append_session_events,
 )
-from app.services.web_chat_runtime import is_executable_chat_task_type
+from app.services.web_chat_runtime import EXECUTABLE_CHAT_TASK_TYPES, is_executable_chat_task_type
 
 
 # Session-targetable (active-like) run states.  The authoritative active-like
@@ -785,30 +786,32 @@ async def queue_admitted_human_input(
             tenant_id=authority.tenant_id,
             agent_id=authority.agent_id,
             session_id=authority.session_id,
-            drafts=[
-                SessionEventDraft(
-                    item_id=row.id,
-                    item_kind="human_input",
-                    lifecycle="queued",
-                    scope=_session_scope(authority.session_id),
-                    actor={"type": "runtime"},
-                    payload={
-                        "input_id": str(row.id),
-                        "intent": row.intent,
-                        "queue_priority": row.queue_priority,
-                        "queue_ordinal": row.queue_ordinal,
-                        "target_turn_id": row.target_turn_id,
-                        "target_run_id": str(row.target_run_id),
-                        "request_item_id": str(row.request_item_id) if row.request_item_id else None,
-                    },
-                    command_id=row.command_id,
-                    input_id=row.id,
-                )
-            ],
+            drafts=[_steer_queued_draft(row, authority)],
         )
         return _receipt(row)
 
     raise ValueError(f"intent {row.intent} is not a mailbox queue intent")
+
+
+def _steer_queued_draft(row: SessionTurnInput, authority: AuthenticatedSessionAuthority) -> SessionEventDraft:
+    return SessionEventDraft(
+        item_id=row.id,
+        item_kind="human_input",
+        lifecycle="queued",
+        scope=_session_scope(authority.session_id),
+        actor={"type": "runtime"},
+        payload={
+            "input_id": str(row.id),
+            "intent": row.intent,
+            "queue_priority": row.queue_priority,
+            "queue_ordinal": row.queue_ordinal,
+            "target_turn_id": row.target_turn_id,
+            "target_run_id": str(row.target_run_id),
+            "request_item_id": str(row.request_item_id) if row.request_item_id else None,
+        },
+        command_id=row.command_id,
+        input_id=row.id,
+    )
 
 
 async def rollover_terminal_steer(
@@ -822,6 +825,42 @@ async def rollover_terminal_steer(
         raise ValueError("terminal rollover is not allowed for this input")
     if row.status == "rolled_over":
         return _receipt(row, reason_code="target_run_terminal", replayed=True)
+    if row.intent == "steer_current_turn":
+        # Decision 2026-12-03 (E2E run 62): a result whose own turn has ended joins the
+        # turn that is running instead of opening another one. Same predicate as the
+        # FIFO successor's ``active`` query, for a run other than the one this input was
+        # aimed at; in a group it must also be this input's run.
+        running = await db.scalar(
+            select(RuntimeTask)
+            .where(
+                RuntimeTask.id.is_distinct_from(row.target_run_id),
+                RuntimeTask.tenant_id == authority.tenant_id,
+                RuntimeTask.parent_agent_id == authority.agent_id,
+                RuntimeTask.parent_session_id == str(authority.session_id),
+                RuntimeTask.task_type.in_(EXECUTABLE_CHAT_TASK_TYPES),
+                RuntimeTask.status.in_(SESSION_TARGETABLE_RUN_STATUSES),
+            )
+            .with_for_update()
+        )
+        session = await db.get(ChatSession, authority.session_id) if running is not None else None
+        if session is not None and session.audience_kind == "group":
+            from app.services.shared_group_authority import shared_group_input_matches_run
+
+            if not await shared_group_input_matches_run(db, session=session, authority=authority, run_id=running.id):
+                running = None
+        if running is not None:
+            row.status = "queued"
+            row.target_run_id = running.id
+            row.target_turn_id = str((running.metadata_json or {}).get("turn_id") or f"turn-{running.id.hex}")
+            row.version = int(row.version) + 1
+            await append_session_events(
+                db,
+                tenant_id=authority.tenant_id,
+                agent_id=authority.agent_id,
+                session_id=authority.session_id,
+                drafts=[_steer_queued_draft(row, authority)],
+            )
+            return _receipt(row)
     from_turn_id = row.target_turn_id
     from_run_id = row.target_run_id
     turn_id = row.rolled_over_to_turn_id or f"turn-{uuid.uuid5(row.id, 'terminal-rollover').hex}"

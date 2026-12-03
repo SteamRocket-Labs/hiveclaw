@@ -1576,6 +1576,7 @@ async def accept_human_input(
             "request_item_id",
             "fork_after_sequence",
             "terminal_fallback",
+            "requested_kind",
             "runtime_metadata",
             SESSION_COMMAND_AUTHORITY_STAMP_KEY,
         )

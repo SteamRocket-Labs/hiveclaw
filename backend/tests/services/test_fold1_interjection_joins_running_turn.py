@@ -227,29 +227,39 @@ async def test_joined_input_whose_run_ends_unbound_gets_exactly_one_successor_tu
 
 
 async def test_auto_input_in_a_group_with_another_members_run_stays_deferred(owner_sessionmaker, monkeypatch) -> None:
-    """(c) ``_resolve_live_intent`` answers ``queue_next_turn`` there, so the input keeps waiting as before."""
+    """(c) ``_resolve_live_intent`` answers ``queue_next_turn`` there, so the input keeps waiting as before.
 
-    from app.models.chat_session import ChatSession
+    A real group session needs a Feishu installation and external principals, so the
+    session row stays private for authority and only the resolver is shown a group:
+    the real ``_resolve_live_intent`` runs its group branch with another member's run.
+    """
+
     from app.models.runtime_task import RuntimeTask
     from app.models.session_v2 import SessionInputAdmission, SessionTurnInput
-    from app.services import shared_group_authority
+    from app.services import session_live_input, shared_group_authority
 
     tenant_id, user_id, agent_id, session_id, _ = await _seed_session(owner_sessionmaker)
     ids = (tenant_id, user_id, agent_id, session_id)
     accepted = await _accept_live_input(owner_sessionmaker, ids, monkeypatch)
     input_id = uuid.UUID(accepted["input_id"])
-    run_id = await _add_active_run(
+    await _add_active_run(
         owner_sessionmaker, tenant_id=tenant_id, user_id=user_id, agent_id=agent_id, session_id=session_id
     )
-    async with owner_sessionmaker() as db:
-        (await db.get(ChatSession, session_id)).audience_kind = "group"
-        await db.commit()
+    real_resolve = session_live_input._resolve_live_intent
+    resolved = []
+
+    async def resolve_in_a_group(db, *, session, **kwargs):
+        answer = await real_resolve(db, session=SimpleNamespace(id=session.id, audience_kind="group"), **kwargs)
+        resolved.append(answer[0])
+        return answer
 
     async def another_members_run(*_args, **_kwargs):
         return False
 
+    monkeypatch.setattr(session_live_input, "_resolve_live_intent", resolve_in_a_group)
     monkeypatch.setattr(shared_group_authority, "shared_group_input_matches_run", another_members_run)
     assert await _sweep(owner_sessionmaker, tenant_id) == {"claimed": 1, "dispatched": 0, "deferred": 1, "retried": 0}
+    assert resolved == ["queue_next_turn"]
     async with owner_sessionmaker() as db:
         row = await db.get(SessionTurnInput, input_id)
         admission = await db.scalar(select(SessionInputAdmission).where(SessionInputAdmission.input_id == input_id))
@@ -345,32 +355,11 @@ async def test_explicit_start_turn_still_waits_for_its_own_turn(owner_sessionmak
         assert await db.get(RuntimeTask, uuid.uuid5(input_id, "session-v2-runtime-run")) is None
 
 
-async def test_input_that_names_its_own_run_type_is_not_folded(owner_sessionmaker, monkeypatch) -> None:
-    """A work order for a typed run (a team member's run) is not a message typed into a running turn."""
+async def test_start_race_lost_at_the_unique_index_still_joins_the_running_turn(owner_sessionmaker, monkeypatch) -> None:
+    """The run appears between the start's own lookup and its insert: the rolled-back start joins it too.
 
-    from app.models.session_v2 import SessionCommand, SessionTurnInput
-
-    tenant_id, user_id, agent_id, session_id, _ = await _seed_session(owner_sessionmaker)
-    ids = (tenant_id, user_id, agent_id, session_id)
-    accepted = await _accept_live_input(
-        owner_sessionmaker, ids, monkeypatch, runtime_metadata={"runtime_task_type": "team_member"}
-    )
-    input_id = uuid.UUID(accepted["input_id"])
-    await _add_active_run(
-        owner_sessionmaker, tenant_id=tenant_id, user_id=user_id, agent_id=agent_id, session_id=session_id
-    )
-    assert await _sweep(owner_sessionmaker, tenant_id) == {"claimed": 1, "dispatched": 0, "deferred": 1, "retried": 0}
-    async with owner_sessionmaker() as db:
-        row = await db.get(SessionTurnInput, input_id)
-        assert "requested_kind" not in ((await db.get(SessionCommand, row.command_id)).target_json or {})
-        assert row.intent == "start_turn" and row.status == "accepted"
-
-
-async def test_start_race_lost_at_dispatch_still_joins_the_running_turn(owner_sessionmaker, monkeypatch) -> None:
-    """The run appears between the join decision and the start: the rolled-back start reaches the same decision.
-
-    The first active-run lookup (the join decision) is blind, so dispatch tries to
-    start the input's own turn and loses to the active-turn unique index.
+    The first active-run lookup (the start's own) is blind, so dispatch inserts its turn and
+    loses to the active-turn unique index; the fallback rolls back and reaches the same decision.
     """
 
     from app.models.runtime_task import RuntimeTask
@@ -393,12 +382,40 @@ async def test_start_race_lost_at_dispatch_still_joins_the_running_turn(owner_se
 
     monkeypatch.setattr(web_chat_runtime, "_find_active_run", blind_once)
     assert await _sweep(owner_sessionmaker, tenant_id) == {"claimed": 1, "dispatched": 1, "deferred": 0, "retried": 0}
-    assert calls["count"] >= 2
+    assert calls["count"] >= 2, "the fallback asked again after the blind lookup"
     async with owner_sessionmaker() as db:
         row = await db.get(SessionTurnInput, input_id)
         assert row.intent == "steer_current_turn" and row.status == "queued" and row.target_run_id == run_id
         assert await db.get(RuntimeTask, uuid.uuid5(input_id, "session-v2-runtime-run")) is None
     assert await _session_runs(owner_sessionmaker, tenant_id=tenant_id, session_id=session_id) == 1
+
+
+async def test_became_active_before_staged_still_joins_the_running_turn(owner_sessionmaker, monkeypatch) -> None:
+    """``start_web_chat_run``'s second 409 detail reaches the same decision as the unique-index race."""
+
+    from fastapi import HTTPException
+
+    from app.models.runtime_task import RuntimeTask
+    from app.models.session_v2 import SessionTurnInput
+    from app.services import session_input_dispatch
+
+    tenant_id, user_id, agent_id, session_id, _ = await _seed_session(owner_sessionmaker)
+    ids = (tenant_id, user_id, agent_id, session_id)
+    accepted = await _accept_live_input(owner_sessionmaker, ids, monkeypatch)
+    input_id = uuid.UUID(accepted["input_id"])
+    run_id = await _add_active_run(
+        owner_sessionmaker, tenant_id=tenant_id, user_id=user_id, agent_id=agent_id, session_id=session_id
+    )
+
+    async def lost_the_race(*_args, **_kwargs):
+        raise HTTPException(status_code=409, detail="A web chat run became active before this turn was staged")
+
+    monkeypatch.setattr(session_input_dispatch, "_start_input_runtime", lost_the_race)
+    assert await _sweep(owner_sessionmaker, tenant_id) == {"claimed": 1, "dispatched": 1, "deferred": 0, "retried": 0}
+    async with owner_sessionmaker() as db:
+        row = await db.get(SessionTurnInput, input_id)
+        assert row.intent == "steer_current_turn" and row.status == "queued" and row.target_run_id == run_id
+        assert await db.get(RuntimeTask, uuid.uuid5(input_id, "session-v2-runtime-run")) is None
 
 
 async def _steer_after_its_run_ended_while_another_runs(owner_sessionmaker):

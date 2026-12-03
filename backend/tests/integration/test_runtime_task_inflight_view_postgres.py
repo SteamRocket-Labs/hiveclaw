@@ -71,11 +71,13 @@ async def _read(client, agent, session, **params):
 
 async def test_requester_reads_each_task_in_hand_with_colleague_and_label(owner_sessionmaker, app_user_sessionmaker, world):
     tenant, member, _other, assistant, child = world
-    session, other_session = uuid4(), uuid4()
+    session, other_session, child_session = uuid4(), uuid4(), uuid4()
     long_line = "整理第三季度所有客户的回款情况并按区域汇总成一张表，" * 4 + "再标出逾期客户"
+    handed = _task(world, status="suspended", root_user=member, session=session, prompt="\n  写本周销售周报  \n第二行不显示", minutes=1)
+    handed.child_session_id = child_session.hex  # stored compact; the view gives the canonical id the sidebar uses
     async with owner_sessionmaker() as db:
         db.add_all([
-            _task(world, status="suspended", root_user=member, session=session, prompt="\n  写本周销售周报  \n第二行不显示", minutes=1),
+            handed,
             _task(world, status="running", root_user=member, session=session, prompt=long_line, minutes=2),
             _task(world, status="pending", root_user=member, session=session, prompt="", minutes=3),
             _task(world, status="resumable", root_user=member, session=session, prompt="复核合同付款条款", minutes=4),
@@ -95,6 +97,8 @@ async def test_requester_reads_each_task_in_hand_with_colleague_and_label(owner_
         by_status = {view["status"]: view for view in views}
         assert all(view["child_agent_id"] == str(child) and view["child_agent_name"] == "周报助手" for view in views)
         assert by_status["suspended"]["label"] == "写本周销售周报"
+        assert by_status["suspended"]["child_session_id"] == str(child_session)
+        assert by_status["running"]["child_session_id"] is None
         assert by_status["resumable"]["label"] == "复核合同付款条款"
         assert by_status["pending"]["label"] is None
         assert len(by_status["running"]["label"]) == 60 and by_status["running"]["label"].endswith("…")

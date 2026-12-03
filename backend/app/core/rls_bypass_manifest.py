@@ -1212,7 +1212,10 @@ def _grant(
         reason_expression=reason_expression,
         allowed_query_fields=allowed_query_fields,
         owner="platform-security",
-        expires_on=date(2026, 11, 30),
+        # Renewed 2026-12-03 after re-review: since the 2026-11-01 renewal only four
+        # grants were added (runtime_retention, the Telegram webhook operator script,
+        # OIDC account uniqueness, worker due-work discovery), each reviewed at land.
+        expires_on=date(2026, 12, 31),
     )
 
 

@@ -147,3 +147,17 @@ it('replaces the open conversation\'s own running row with its tasks, and keeps 
   expect(withDelegatedTasks(none, [], open)).toBe(none);
   expect(withDelegatedTasks(none, tasks, null)).toBe(none);
 });
+
+// Run 62: the colleague's session for a task is the member's own and the sidebar lists it as that colleague's latest
+// conversation (or the assistant's, as its peer), so the same task showed twice. The task row stands for that session.
+it('drops a sidebar row that is a handed-off task\'s own colleague session, and keeps that colleague\'s other work', () => {
+  const open = { agentId: 'a1', sessionId: 's-a1' };
+  const handed = { ...task('t15', 'c1', '周报助手', 'T15 写周报'), childSessionId: 'child-t15' };
+  const colleagueRow = { ...item('running', 'c1', '周报助手', 'T15 写周报'), sessionId: 'child-t15' };
+  const peerRow = { ...item('running', 'a1', '我的助理', 'T15 写周报'), isAssistant: true, sessionId: 'child-t15' };
+  const colleagueElsewhere = { ...item('running', 'c1', '周报助手', '成员自己和周报助手的另一场'), sessionId: 'member-and-c1' };
+  const waitingThere = { ...item('waiting', 'c1', '周报助手', '等你确认'), sessionId: 'child-t15' };
+
+  expect(withDelegatedTasks([colleagueRow, peerRow, colleagueElsewhere], [handed], open)).toEqual([colleagueElsewhere, handed]);
+  expect(withDelegatedTasks([waitingThere], [handed], open)).toEqual([waitingThere, handed]);
+});

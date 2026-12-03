@@ -210,6 +210,13 @@ def build_runtime_task_view(
         view["child_agent_name"] = getattr(task, "child_agent_name", None)
         # The instruction is shown only to the member whose conversation wrote it; the caller decides (include_label).
         view["label"] = _delegation_label(getattr(task, "prompt", None)) if include_label else None
+        # The colleague's session for this task is the requester's own (the sidebar lists it as that colleague's
+        # conversation); its canonical id lets the 在办 list show the task once, not again as a sidebar row.
+        child_session = getattr(task, "child_session_id", None) if include_label else None
+        try:
+            view["child_session_id"] = str(uuid.UUID(str(child_session))) if child_session else None
+        except ValueError:
+            view["child_session_id"] = None
     if include_diagnostics:
         view["diagnostics"] = {
             "runtime_task_id": str(getattr(task, "id", "")),

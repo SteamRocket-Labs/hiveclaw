@@ -22,6 +22,8 @@ export interface DelegatedTask {
   agentName: string;
   label: string | null;
   createdAt: string | null;
+  /** The colleague's own session for this task (the member's, listed in the sidebar as that colleague's conversation). */
+  childSessionId: string | null;
 }
 
 interface RuntimeTaskView {
@@ -30,6 +32,7 @@ interface RuntimeTaskView {
   child_agent_name?: string | null;
   label?: string | null;
   created_at?: string | null;
+  child_session_id?: string | null;
 }
 
 /** Every 15 s while the conversation says it is running or waiting or the last read listed a task; otherwise no timer. */
@@ -59,7 +62,7 @@ export function useDelegatedTasks(userId: string | undefined): { open: OpenConve
   });
   const tasks = useMemo<DelegatedTask[]>(() => (open && Array.isArray(data) ? data : []).flatMap((view) => (view?.task_id ? [{
     taskId: view.task_id, agentId: view.child_agent_id || '', agentName: view.child_agent_name || '',
-    label: view.label || null, createdAt: view.created_at ?? null,
+    label: view.label || null, createdAt: view.created_at ?? null, childSessionId: view.child_session_id || null,
   }] : [])), [data, open]);
   return { open, tasks };
 }
@@ -67,10 +70,13 @@ export function useDelegatedTasks(userId: string | undefined): { open: OpenConve
 /**
  * The shell's in-flight items with the open conversation's delegated tasks in them. The sidebar names the conversation running
  * because of these very tasks (sidebar_conversations._running_handoffs), so its own running row is replaced by them and the
- * assistant is not counted beside its own handoffs. A waiting row stays: that is a decision the member owes.
+ * assistant is not counted beside its own handoffs. A waiting row stays: that is a decision the member owes. A task's own colleague
+ * session is also a sidebar row (the member's, listed as that colleague's latest conversation): the task row stands for it (run 62).
  */
 export function withDelegatedTasks(items: InflightItem[], tasks: InflightItem[], open: OpenConversation | null): InflightItem[] {
   if (!open || !tasks.length) return items;
-  const rest = items.filter((item) => !(item.state === 'running' && item.agentId === open.agentId && item.sessionId === open.sessionId));
+  const handedOff = new Set(tasks.map((task) => task.childSessionId).filter(Boolean));
+  const rest = items.filter((item) => !(item.state === 'running'
+    && ((item.agentId === open.agentId && item.sessionId === open.sessionId) || handedOff.has(item.sessionId))));
   return [...rest, ...tasks];
 }

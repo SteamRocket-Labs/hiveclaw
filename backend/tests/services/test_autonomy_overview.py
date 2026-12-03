@@ -461,9 +461,16 @@ def test_runtime_task_view_carries_delegation_display_fields_only_when_asked():
     named = build_runtime_task_view(task, include_delegation=True)
     assert named["child_agent_name"] == "周报助手" and named["child_agent_id"] == str(task.child_agent_id)
     assert named["label"] is None
+    assert named["child_session_id"] is None  # only the requester (the label's audience) gets the colleague session
 
     labelled = build_runtime_task_view(task, include_delegation=True, include_label=True)
     assert labelled["label"] == "写本周销售周报"
+    assert labelled["child_session_id"] is None  # the stored "child-session" is not a UUID: no id, no error
+
+    session = uuid4()
+    task.child_session_id = session.hex
+    assert build_runtime_task_view(task, include_delegation=True)["child_session_id"] is None
+    assert build_runtime_task_view(task, include_delegation=True, include_label=True)["child_session_id"] == str(session)
 
 
 @pytest.mark.asyncio

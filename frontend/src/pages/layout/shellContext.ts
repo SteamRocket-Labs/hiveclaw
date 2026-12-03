@@ -10,6 +10,8 @@ export interface InflightItem {
   isAssistant: boolean;
   sessionId: string;
   taskId?: string;
+  /** A handed-off task's colleague session; the sidebar row for that session is this task, not another item. */
+  childSessionId?: string | null;
   state: 'running' | 'waiting';
   preview: string | null;
   lastMessageAt: string | null;

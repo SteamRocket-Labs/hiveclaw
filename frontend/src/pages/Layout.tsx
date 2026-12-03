@@ -384,6 +384,7 @@ export default function Layout() {
             isAssistant: false,
             sessionId: '',
             taskId: task.taskId,
+            childSessionId: task.childSessionId,
             state: 'running' as const,
             preview: task.label,
             lastMessageAt: task.createdAt,

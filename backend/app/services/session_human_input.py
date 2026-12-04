@@ -842,6 +842,13 @@ async def rollover_terminal_steer(
             )
             .with_for_update()
         )
+        if running is not None:
+            from app.services.web_chat_runtime import _terminal_transcript_event_for_run
+
+            # A ghost run (still active, transcript already terminal) is not a turn to join: the
+            # sweep only settles terminal statuses. Read-only here; _find_active_run would commit.
+            if await _terminal_transcript_event_for_run(db, running) is not None:
+                running = None
         session = await db.get(ChatSession, authority.session_id) if running is not None else None
         if session is not None and session.audience_kind == "group":
             from app.services.shared_group_authority import shared_group_input_matches_run

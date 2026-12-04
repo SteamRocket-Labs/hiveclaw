@@ -659,7 +659,10 @@ async def _dispatch_one(
             "input_id": str(row.id),
             "session_id": str(session.id),
         }
+        # A message that asked for plan mode keeps waiting for its own turn: a running turn
+        # that is not in plan mode would silently drop the request.
         joinable = (command.target_json or {}).get("requested_kind") == "auto"
+        joinable = joinable and not _runtime_metadata(command).get("plan_mode_requested")
         try:
             return (
                 await _start_input_runtime(

@@ -1166,7 +1166,14 @@ def fingerprint_rls_bypass_scopes(app_root: Path) -> str:
 # (a terminal steer re-targets to another active chat run of the same session, read-only
 # ghost check) and app/services/session_v2_persistence.py (`requested_kind` joins the
 # accepted target keys). No new bypass scope, callsite or write.
-RLS_BYPASS_SCOPES_SHA256 = "8563c4b689bd79b22449cb9d81ea122e25e7bace1cbf2f34896fa3ac7756e099"
+# slim1 (p1-land79) on top: 823 entries unchanged in count. The only changed hashes are
+# the module sources of app/services/content_input_receipts.py (the model_digests cache
+# and _immutable_model_digest are gone) and app/services/source_read_queries.py (the
+# catalogue's models CTE selects input_bindings for sealed rows), and the module source
+# and _validate_response_payload of
+# app/services/direct_invocation_terminal_boundary_processor.py (the request-hash check
+# uses _model_request_digest). No new bypass scope, callsite or write.
+RLS_BYPASS_SCOPES_SHA256 = "958ee6f40696d5978975c48ee5d357e3725fbd27abaa55d17f394b05b3dbd430"
 
 
 def scan_rls_bypass_callsites(app_root: Path) -> list[RLSBypassCallsite]:

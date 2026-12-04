@@ -228,9 +228,10 @@ async def ledger_result_sources(db, *, tenant_id, agent_id, invocation, model, c
 
 async def _snapshot_sources(db, *, tenant_id, agent_id, actor_id, session_id, scope, identity, active=frozenset()):
     """Each link of the to-do ledger chain is resolved once per round check; every round checks the whole history."""
-    # A link is immutable evidence (written-once proof, committed effect, sealed model, transcript event), so it is
-    # kept where a round keeps such evidence: the preflight's inputs when one is open (whether or not it catalogues
-    # sources), else the open source_resolution() of round assembly. Outside both nothing is shared.
+    # A link rests on a written-once proof, a committed effect and a transcript event; the session owner and the
+    # model's sealed state are observed once per preflight transaction. It is kept in the preflight's inputs when one
+    # is open (whether or not it catalogues sources), else in the open source_resolution() of round assembly; outside
+    # both nothing is shared. Each source it yields is still authorised live for the reader.
     memo = _preflight_inputs(db)
     if memo is None:
         state = _RESOLUTION.get()

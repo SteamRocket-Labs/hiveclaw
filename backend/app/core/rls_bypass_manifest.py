@@ -1160,7 +1160,13 @@ def fingerprint_rls_bypass_scopes(app_root: Path) -> str:
 # produce_terminal_task_completion_notification of
 # app/services/runtime_notification_outbox.py (the summary goes through
 # published_result_summary). No new bypass scope or write.
-RLS_BYPASS_SCOPES_SHA256 = "5ebdd94cadb9a545357a5d37169afcfca32125a31131567be5f19b43ddbba1e1"
+# fold1 (p1-land78) on top: 823 entries unchanged in count. The only changed hashes are
+# the module sources of app/services/session_input_dispatch.py (an `auto` message that
+# loses the start re-resolves and joins the running turn), app/services/session_human_input.py
+# (a terminal steer re-targets to another active chat run of the same session, read-only
+# ghost check) and app/services/session_v2_persistence.py (`requested_kind` joins the
+# accepted target keys). No new bypass scope, callsite or write.
+RLS_BYPASS_SCOPES_SHA256 = "8563c4b689bd79b22449cb9d81ea122e25e7bace1cbf2f34896fa3ac7756e099"
 
 
 def scan_rls_bypass_callsites(app_root: Path) -> list[RLSBypassCallsite]:

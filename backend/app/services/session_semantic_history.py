@@ -329,6 +329,9 @@ async def _excluded_input_ids(
     # admission stores ``carry_forward=next_admitted_turn``), and the carry-forward
     # carries only the hook's additional contexts, so the raw text is read from
     # this checkpoint.  The admission's carry_forward tells the two cancels apart.
+    # A steer or answer still ``queued`` is not bound to a round yet: one aimed at a
+    # run that ended unbound is re-targeted into the next turn, which binds it and
+    # would otherwise read it twice (rows aimed at the current run are "current").
     # Everything excluded is reported under ``excluded_queued_input_ids``.
     prevented_prompt = (
         select(SessionInputAdmission.id)
@@ -344,6 +347,9 @@ async def _excluded_input_ids(
         and_(SessionTurnInput.intent == "start_turn", SessionTurnInput.status == "accepted"),
         SessionTurnInput.status == "rejected",
         and_(SessionTurnInput.status == "cancelled", ~prevented_prompt),
+        and_(
+            SessionTurnInput.intent.in_(("steer_current_turn", "answer_request")), SessionTurnInput.status == "queued"
+        ),
     ]
     if run_id is not None:
         exclusions.append(SessionTurnInput.target_run_id == run_id)

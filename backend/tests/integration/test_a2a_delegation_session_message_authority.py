@@ -737,6 +737,104 @@ async def test_terminal_race_rolls_into_exactly_one_a2a_continuation_successor(o
 
 
 @pytest.mark.asyncio
+async def test_terminal_race_joins_a_running_a2a_continuation_instead_of_opening_another(
+    owner_sessionmaker, monkeypatch
+) -> None:
+    """Decision 2026-12-03 (E2E run 62): a peer message whose turn ended joins the turn that is running.
+
+    Beside the rollover case above: when another a2a_continuation run is running in the same child
+    session, recovery re-targets the steer to it (queued, no successor); if that run also ends
+    unbound, the steer then rolls over into exactly one a2a_continuation successor.
+    """
+
+    from app.services.session_input_dispatch import recover_dispatched_terminal_steers_once
+    from app.services.session_v2_persistence import resolve_session_command_authority
+
+    _bind_db_factories(monkeypatch, owner_sessionmaker)
+    seeded = await _seed_delegation(owner_sessionmaker)
+    accepted = await _continue_delegation_child_as_parent(
+        tenant_id=seeded["tenant_id"],
+        child_session_id=seeded["child_session_id"],
+        parent_agent_id=seeded["parent_agent_id"],
+        user_id=seeded["user_id"],
+        parent_session_id=str(seeded["root_session_id"]),
+        message="Wrap up the appendix.",
+    )
+    assert accepted["status"] == "queued", accepted
+    async with owner_sessionmaker() as db:
+        row = (
+            await db.execute(
+                select(SessionTurnInput).where(
+                    SessionTurnInput.session_id == seeded["child_session_id"],
+                    SessionTurnInput.intent == "steer_current_turn",
+                )
+            )
+        ).scalar_one()
+        input_id, command_id = row.id, row.command_id
+        original_run = await db.get(RuntimeTask, seeded["active_run_id"])
+        running_id, running_turn_id = uuid.uuid4(), f"turn-{uuid.uuid4().hex}"
+    await _terminalize_run(owner_sessionmaker, seeded["active_run_id"])
+    async with owner_sessionmaker() as db:
+        db.add(
+            RuntimeTask(
+                id=running_id,
+                task_type="a2a_continuation",
+                status="running",
+                tenant_id=seeded["tenant_id"],
+                parent_agent_id=original_run.parent_agent_id,
+                child_agent_id=original_run.child_agent_id,
+                prompt="The turn that is running now",
+                parent_session_id=original_run.parent_session_id,
+                child_session_id=original_run.child_session_id,
+                root_user_id=original_run.root_user_id,
+                root_session_id=original_run.root_session_id,
+                delegation_chain_json=original_run.delegation_chain_json,
+                depth=original_run.depth,
+                metadata_json={"turn_id": running_turn_id},
+            )
+        )
+        await db.commit()
+
+    async with owner_sessionmaker() as db:
+        counts = await recover_dispatched_terminal_steers_once(
+            db, worker_id="test-join-1", stale_after=timedelta(seconds=0), tenant_id=seeded["tenant_id"]
+        )
+        assert counts["dispatched"] == 1, counts
+    successor_run_id = uuid.uuid5(input_id, "session-v2-successor-run")
+    async with owner_sessionmaker() as db:
+        row = await db.get(SessionTurnInput, input_id)
+        assert row.status == "queued" and row.target_run_id == running_id and row.target_turn_id == running_turn_id
+        assert row.rolled_over_to_turn_id is None
+        assert await db.get(RuntimeTask, successor_run_id) is None
+        # The peer stamp still rebuilds the peer lane for the re-targeted row.
+        context = await resolve_session_command_authority(
+            db,
+            command=await db.get(SessionCommand, command_id),
+            session=await db.get(ChatSession, seeded["child_session_id"]),
+            action="mutate_session_input",
+        )
+        assert context.authority.authority_source == "a2a_delegation_peer"
+        assert context.authority.principal_id == seeded["user_id"]
+    async with owner_sessionmaker() as db:
+        replay = await recover_dispatched_terminal_steers_once(
+            db, worker_id="test-join-2", stale_after=timedelta(seconds=0), tenant_id=seeded["tenant_id"]
+        )
+        assert replay["claimed"] == 0, replay
+
+    await _terminalize_run(owner_sessionmaker, running_id)
+    async with owner_sessionmaker() as db:
+        counts = await recover_dispatched_terminal_steers_once(
+            db, worker_id="test-join-3", stale_after=timedelta(seconds=0), tenant_id=seeded["tenant_id"]
+        )
+        assert counts["dispatched"] == 1, counts
+    async with owner_sessionmaker() as db:
+        row = await db.get(SessionTurnInput, input_id)
+        assert row.status == "rolled_over" and row.rolled_over_to_turn_id
+        successor = await db.get(RuntimeTask, successor_run_id)
+        assert successor is not None and successor.task_type == "a2a_continuation"
+
+
+@pytest.mark.asyncio
 async def test_tampered_command_stamp_is_denied_on_recovery_rebuild(owner_sessionmaker, monkeypatch) -> None:
     """The target_json stamp only selects the revalidation lane — a forged
     stamp cannot pass the durable binding revalidation on worker recovery."""

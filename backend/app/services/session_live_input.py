@@ -436,6 +436,7 @@ async def submit_live_human_input(
         if replay_conflicts:
             raise IdempotencyConflict(command=existing_command)
         kind = existing_command.command_kind
+        joinable = original_target.get("requested_kind") == "auto"
         target_turn_id = str(original_turn_id) if original_turn_id is not None else None
         target_run_id = original_run_id
         terminal_fallback = str(original_target.get("terminal_fallback") or terminal_fallback)
@@ -453,6 +454,8 @@ async def submit_live_human_input(
             expected_turn_id=expected_turn_id,
             expected_run_id=expected_run_id,
         )
+        # Decision 2026-12-03 (E2E run 62): dispatch asks again whether a turn is running by now.
+        joinable = requested_kind == "auto" and kind == "start_turn"
     if existing_row is None and kind in {"start_turn", "fork_side_thread"}:
         # Exact admission fence: an unknown prior tool effect must be resolved
         # by a platform operator before a fresh run or side branch can repeat
@@ -479,6 +482,7 @@ async def submit_live_human_input(
         ),
         **({"request_item_id": str(request_item_id)} if request_item_id is not None else {}),
         **({"fork_after_sequence": fork_after_sequence} if fork_after_sequence is not None else {}),
+        **({"requested_kind": "auto"} if joinable else {}),
         **({"runtime_metadata": dict(runtime_metadata)} if runtime_metadata else {}),
         **(
             {SESSION_COMMAND_AUTHORITY_STAMP_KEY: dict(command_authority_stamp)}
@@ -496,6 +500,7 @@ async def submit_live_human_input(
                 "request_item_id",
                 "fork_after_sequence",
                 "terminal_fallback",
+                "requested_kind",
                 "runtime_metadata",
                 SESSION_COMMAND_AUTHORITY_STAMP_KEY,
             )

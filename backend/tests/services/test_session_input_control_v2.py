@@ -1137,7 +1137,10 @@ async def test_channel_durable_ingress_persists_canonical_human_input(owner_sess
         assert first_admission is not None
         assert first_admission.dispatch_state == "dispatched", first_admission.dispatch_last_error
         assert first_command.command_kind == "start_turn"
+        # Decision 2026-12-03 (E2E run 62): a member's message and a colleague result join the running turn.
+        # The accepted command records that the member's message was ``auto``-resolved to a new turn.
         assert first_command.target_json == {
+            "requested_kind": "auto",
             "runtime_metadata": {
                 "budget_interactive": False,
                 "channel": "feishu",

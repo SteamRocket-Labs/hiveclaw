@@ -659,6 +659,10 @@ async def _dispatch_one(
             "input_id": str(row.id),
             "session_id": str(session.id),
         }
+        # A message that asked for plan mode keeps waiting for its own turn: a running turn
+        # that is not in plan mode would silently drop the request.
+        joinable = (command.target_json or {}).get("requested_kind") == "auto"
+        joinable = joinable and not _runtime_metadata(command).get("plan_mode_requested")
         try:
             return (
                 await _start_input_runtime(
@@ -681,8 +685,6 @@ async def _dispatch_one(
             # raw violation rather than as the 409 below.
             if not _is_active_web_chat_unique_violation(exc):
                 raise
-            await db.rollback()
-            return active_turn_busy, True
         except HTTPException as exc:
             tool_effect_detail = _tool_effect_reconciliation_detail(exc)
             if tool_effect_detail is not None:
@@ -699,7 +701,33 @@ async def _dispatch_one(
                 )
             if exc.status_code != 409 or exc.detail not in _ACTIVE_TURN_CONFLICT_DETAILS:
                 raise
+        # Another run owns the session.  Decision 2026-12-03 (E2E run 62): a
+        # member's ``auto`` message is treated as if it had arrived a second
+        # later, so it is asked the accept-time question again and joins that
+        # run at its next round (the steer path below).  Any other answer, and
+        # every explicit ``start_turn``, keeps waiting for its own turn.
+        await db.rollback()
+        if not joinable:
             return active_turn_busy, True
+        admission, row, command, authority, agent, user, session = await _dispatch_context(
+            db, admission_id=admission_id
+        )
+        await lock_transcript_session(db, session_id=session.id)
+        from app.services.session_live_input import _resolve_live_intent
+
+        intent, turn_id, run_id = await _resolve_live_intent(
+            db,
+            agent=agent,
+            session=session,
+            authority=authority,
+            requested_kind="auto",
+            expected_turn_id=None,
+            expected_run_id=None,
+        )
+        if intent != "steer_current_turn":
+            return active_turn_busy, True
+        row.intent, row.target_turn_id, row.target_run_id = intent, turn_id, run_id
+        row.terminal_fallback, row.queue_priority = "queue_next_turn", "next"
     if row.intent in {"steer_current_turn", "queue_next_turn", "answer_request"}:
         from app.services.session_human_input import queue_admitted_human_input
 

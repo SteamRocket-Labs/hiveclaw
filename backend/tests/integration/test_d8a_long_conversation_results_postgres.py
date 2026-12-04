@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 
 from app.models.agent import Agent
 from app.models.capability_policy import CapabilityPolicy
@@ -574,8 +574,14 @@ def _write_inline_skill(seed):
         "---", "# Review", "Check evidence before answering."]), encoding="utf-8")
 
 
-async def _returned_result_successor(owner, app_factory, monkeypatch, seed, *, stored_frame=None, member_rounds=()):
-    """A member turn runs; both colleague results return while it finishes; their steer rolls over into a FIFO turn."""
+async def _returned_result_successor(
+    owner, app_factory, monkeypatch, seed, *, stored_frame=None, member_rounds=(), join_message=None,
+):
+    """A member turn runs; both colleague results return while it finishes; their steer rolls over into a FIFO turn.
+
+    With ``join_message`` another member turn is running when the steer is recovered; the steer joins that turn
+    instead (decision 2026-12-03, E2E run 62) and that running turn is returned.
+    """
     import app.runtime.invoker as invoker
     import app.services.web_chat_runtime as web_chat_runtime
     from uuid import uuid5
@@ -612,10 +618,17 @@ async def _returned_result_successor(owner, app_factory, monkeypatch, seed, *, s
         assert member.status == "completed" and steer is not None and steer.status == "queued", (member.status, steer)
         steer_id = steer.id
     await _drain_web_boundaries(owner, seed)
+    running_turn = await _start_member_turn(owner, seed, join_message) if join_message else None
     async with owner() as db:
         recovery = await recover_dispatched_terminal_steers_once(
             db, worker_id="d8a-rollover", stale_after=timedelta(seconds=0), tenant_id=seed["tenant_id"])
         assert recovery["dispatched"] == 1, recovery
+        if running_turn is not None:
+            joined = await db.get(SessionTurnInput, steer_id)
+            assert joined.status == "queued" and joined.target_run_id == running_turn, (joined.status, joined.target_run_id)
+            assert joined.rolled_over_to_turn_id is None
+            assert await db.get(RuntimeTask, uuid5(steer_id, "session-v2-successor-run")) is None
+            return await db.get(RuntimeTask, running_turn)
         successor = await db.get(RuntimeTask, uuid5(steer_id, "session-v2-successor-run"))
         assert successor is not None and successor.metadata_json.get("session_v2_rolled_over_input_id") == str(steer_id)
     return successor
@@ -644,6 +657,53 @@ async def test_delegation_in_the_turn_started_by_a_returned_result_is_not_refuse
     assert len(children) == 1, [(c.status, c.metadata_json) for c in children]
     fresh = await _run_child(owner_sessionmaker, monkeypatch, children[0].id, "T06 = 6912", worker="d8a-child-k")
     assert fresh.status == "completed", (fresh.status, fresh.metadata_json.get("terminal_reason"))
+
+
+@pytest.mark.parametrize("taken_by", ["successor_turn", "running_turn"])
+async def test_returned_results_are_readable_in_the_turn_that_takes_them(
+    owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path, auxiliary_models, taken_by,
+):
+    """(g) Colleague results return while the assistant finishes; their steer is taken by the next turn.
+
+    ``successor_turn``: no other turn is running, so it rolls over into its own FIFO turn (the baseline).
+    ``running_turn``: the member's next message already started a turn; the steer joins it (decision 2026-12-03,
+    E2E run 62). Either way the results are delivered into that turn and read there exactly the same.
+    """
+    from app.models.runtime_notification_outbox import RuntimeNotificationOutbox
+    from app.models.session_v2 import SessionTurnInput
+
+    seed, _ = await _failed_child(owner_sessionmaker, app_user_sessionmaker, monkeypatch, tmp_path,
+        second_child=True, child_success=True, deliver=False, before_parent=_native_context(monkeypatch))
+    first_text, second_text = "Three sales points: quality, service, value.", "T04 Mondays: 7, 14, 21, 28"
+    taking_turn = await _returned_result_successor(owner_sessionmaker, app_user_sessionmaker, monkeypatch, seed,
+        join_message="T09: also list the Fridays." if taken_by == "running_turn" else None)
+    first_id, second_id = seed["child_id"], seed["running_id"]
+    async with owner_sessionmaker() as db:
+        refs = {UUID(row.source_run_id): row.result_ref for row in await db.scalars(
+            select(RuntimeNotificationOutbox).where(RuntimeNotificationOutbox.tenant_id == seed["tenant_id"]))}
+    run, results = await _read_in_run(owner_sessionmaker, monkeypatch, taking_turn.id, [
+        [("check_async_task", {"task_id": str(first_id)}), ("check_async_task", {"task_id": str(second_id)})],
+        [("read_runtime_result", {"result_ref": refs[first_id]}), ("read_runtime_result", {"result_ref": refs[second_id]})],
+    ])
+    assert run.status == "completed", (run.status, run.metadata_json)
+    check_first, check_second, read_first, read_second = results
+    assert _page(check_first, first_id)["result"] == first_text
+    assert _page(check_second, second_id)["result"] == second_text
+    for page, text in ((read_first, first_text), (read_second, second_text)):
+        assert page["status"] == "ok" and text in page["content"], page
+    async with owner_sessionmaker() as db:
+        steers = list(await db.scalars(select(SessionTurnInput).where(
+            SessionTurnInput.session_id == seed["session_id"], SessionTurnInput.intent == "steer_current_turn",
+            or_(SessionTurnInput.target_run_id == taking_turn.id, SessionTurnInput.rolled_over_to_turn_id.is_not(None)))))
+    assert len(steers) == 1, [(s.status, s.target_run_id, s.rolled_over_to_turn_id) for s in steers]
+    steer = steers[0]
+    if taken_by == "running_turn":
+        # The steer that carries the page reached the model in that turn, at one of its rounds, and opened no turn.
+        assert steer.target_run_id == taking_turn.id and steer.status in {"bound", "applied"}, (
+            steer.status, steer.target_run_id)
+        assert steer.bound_round_id and steer.rolled_over_to_turn_id is None
+    else:
+        assert steer.rolled_over_to_turn_id and steer.target_run_id is None, (steer.status, steer.target_run_id)
 
 
 @pytest.mark.parametrize("next_turn", ["returned_result_successor", "member_message"])

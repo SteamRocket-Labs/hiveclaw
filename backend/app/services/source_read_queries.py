@@ -188,12 +188,12 @@ def permission_rows(values):
     return rows
 
 
-def model_request_fallback_column(*, recovery=False, model=SessionModelResult):
-    snapshot = model.model_request_snapshot_json
-    required = model.state.not_in(SEALED_MODEL_STATES)
+def model_request_fallback_column(*, recovery=False):
+    snapshot = SessionModelResult.model_request_snapshot_json
+    required = SessionModelResult.state.not_in(SEALED_MODEL_STATES)
     if recovery:
         # Keep the existing request proof before reconstructing incomplete history.
-        required = required | (snapshot[("input_bindings", "dependency_coverage")] == func.jsonb_build_object("complete", False))
+        required = required | (snapshot[("input_bindings", "dependency_coverage")] == {"complete": False})
     return case((required, snapshot)).label(snapshot.key)
 
 
@@ -275,8 +275,10 @@ async def load_source_catalogue(db, tenant_id, dependencies, closure_sql):
     def columns(model, alias, extra=""):
         return ",".join(f"{alias}.{field}" for field in (fields[model] + " " + extra).split())
 
-    # A sealed request is read through its input_bindings, as model_input_statement() does. Only where recovery
-    # reconstructs incomplete coverage does the whole request travel (model_request_fallback_column(recovery=True)).
+    # A sealed request is read through its input_bindings, as model_input_statement() does, and is not re-hashed:
+    # the app never rewrites a sealed request (every snapshot write in session_model_round is guarded by a
+    # placeholder, prepared, streaming or retry-safe failed state), and model_input_statement() readers already
+    # trust sealed bindings. Only where recovery reconstructs incomplete coverage does the whole request travel.
     model_columns = ",".join(f"m.{field}" for field in MODEL_INPUT_FIELDS.split())
     recovery_snapshot = ("CASE WHEN m.model_request_snapshot_json #> '{input_bindings,dependency_coverage}' = "
         "jsonb_build_object('complete',false) THEN m.model_request_snapshot_json END")

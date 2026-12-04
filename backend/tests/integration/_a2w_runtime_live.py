@@ -32,9 +32,6 @@ async def runtime_live_statements(db, tenant, dependencies, user, monkeypatch):
         runs = {uuid.UUID(row.source_run_id) for key, row in retained.items()
             if isinstance(key, tuple) and key[0] is RuntimeResultObject and row is not None
             and row.source_kind == "a2a_delegation"}
-        from app.models.session_v2 import SessionModelResult
-
-        known_models = {key[1] for key in retained if isinstance(key, tuple) and key[0] is SessionModelResult}
         with monkeypatch.context() as patch:
             patch.setattr(sources, "checkpoint_rows", capture)
             with sources.source_read_checkpoint(kind="runtime_result", phase="live_plan"):
@@ -47,7 +44,7 @@ async def runtime_live_statements(db, tenant, dependencies, user, monkeypatch):
                     await runtime._publication_checkpoint(db, result, agent, session, user.id)
                 await runtime._result_work_checkpoint(db, next(iter(canonical.values()))[0], user)
     assert set(captured) == POINTS, captured.keys()
-    return captured, runs, known_models
+    return captured, runs
 
 
 async def measure_runtime_live(n, app_factory, dependencies, monkeypatch, directory, *, scale, volume):
@@ -56,10 +53,10 @@ async def measure_runtime_live(n, app_factory, dependencies, monkeypatch, direct
     directory.mkdir(parents=True, exist_ok=True)
     async with tenant_scoped_session(n.tenant, session_factory=app_factory) as db:
         user = await db.get(User, n.user)
-        statements, runs, models = await runtime_live_statements(db, n.tenant, dependencies, user, monkeypatch)
+        statements, runs = await runtime_live_statements(db, n.tenant, dependencies, user, monkeypatch)
         from sqlalchemy import select, union_all, func
 
-        old = old_canonical_statement(n.tenant, runs, models)
+        old = old_canonical_statement(n.tenant, runs)
         new = statements["canonical_delegation"]
         difference = union_all(old.except_all(new), new.except_all(old)).subquery()
         differing = (await db.execute(select(func.count()).select_from(difference))).scalar_one()
@@ -67,8 +64,7 @@ async def measure_runtime_live(n, app_factory, dependencies, monkeypatch, direct
             "old": "193e08b4", "differing_rows": differing, "points": sorted(statements)}))
         assert differing == 0, "The canonical live checkpoint must return the complete old row set."
         (directory / f"bindings-scale{scale}-volume{volume}.json").write_text(json.dumps({
-            "tenant": str(n.tenant), "runs": [str(value) for value in runs],
-            "known_models": [str(value) for value in models]}, indent=2))
+            "tenant": str(n.tenant), "runs": [str(value) for value in runs]}, indent=2))
         for point, statement in statements.items():
             sql = str(statement.compile(dialect=db.get_bind().dialect, compile_kwargs={"literal_binds": True}))
             # SQLAlchemy's literal renderer omits UUID casts inside VALUES;
@@ -97,9 +93,9 @@ async def measure_runtime_live(n, app_factory, dependencies, monkeypatch, direct
                 "path": str(path), "server_ms": plan[0]["Execution Time"]}), flush=True)
 
 
-def old_canonical_statement(tenant_id, runs, known_models):
+def old_canonical_statement(tenant_id, runs):
     """Frozen 193e08b4 statement: preserve the complete live row-set oracle."""
-    from sqlalchemy import select, case, func, or_
+    from sqlalchemy import select, func, or_
     from sqlalchemy.orm import aliased
     from app.models.chat_session import ChatSession
     from app.models.chat_transcript_event import ChatTranscriptEvent
@@ -129,13 +125,10 @@ def old_canonical_statement(tenant_id, runs, known_models):
     model_fields = fact_columns(SessionModelResult, "id tenant_id session_id run_id round_id turn_id provider_request_id "
         "model_request_hash state seal_json round_committed_event_id")
     # P3 item 1 (2026-12-03): sealed model requests are not re-hashed on every read. The chosen final round now
-    # arrives as its input_bindings; the whole request travels only for an unsealed round or incomplete coverage.
-    # Every other row and column of this oracle stays frozen.
-    snapshot = SessionModelResult.model_request_snapshot_json
-    model_fields = model_fields.op("||")(func.jsonb_build_object("input_bindings", snapshot["input_bindings"],
-        "model_request_snapshot_json", case((
-            SessionModelResult.state.not_in(("sealed", "round_committed"))
-            | (snapshot[("input_bindings", "dependency_coverage")] == {"complete": False}), snapshot))))
+    # arrives as its input_bindings alone; its consumers never use the request snapshot. Every other row and
+    # column of this oracle stays frozen.
+    model_fields = model_fields.op("||")(func.jsonb_build_object(
+        "input_bindings", SessionModelResult.model_request_snapshot_json["input_bindings"]))
     statement = select(fact_columns(RuntimeTask, "id tenant_id task_type status parent_agent_id child_agent_id "
         "child_agent_name parent_session_id child_session_id root_user_id root_session_id root_runtime_task_id "
         "root_external_principal_id machine_credential_id prompt result_summary metadata_json trace_id depth "

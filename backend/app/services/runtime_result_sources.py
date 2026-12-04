@@ -25,7 +25,7 @@ from app.services.runtime_result_store import published_result_summary
 from app.services.session_model_inputs import _model_dependencies, _stored_dependencies
 from app.services.source_read_queries import (
     RUNTIME_RESULT_FIELDS, SESSION_AUDIENCE_FIELDS, SESSION_ID_FIELDS, SESSION_SOURCE_FIELDS, TRANSCRIPT_EVENT_FIELDS,
-    model_input_statement, model_request_fallback_column,
+    model_input_statement,
 )
 
 
@@ -74,10 +74,9 @@ async def _canonical_checkpoint(db, tenant_id):
         model = aliased(SessionModelResult, select(*(getattr(SessionModelResult, name)
             for name in (fields + " model_request_snapshot_json").split())).where(
                 SessionModelResult.id == chosen).correlate(RuntimeTask, event).offset(0).lateral("selected_model"))
-        # A sealed final round is read through its bindings; the whole request travels only where recovery needs it.
+        # The chosen final round arrives as its bindings alone; its consumers never use the request snapshot.
         model_fields = fact_columns(model, fields).op("||")(func.jsonb_build_object(
-            "input_bindings", model.model_request_snapshot_json["input_bindings"],
-            "model_request_snapshot_json", model_request_fallback_column(recovery=True, model=model)))
+            "input_bindings", model.model_request_snapshot_json["input_bindings"]))
         commit = aliased(ChatTranscriptEvent, select(*(getattr(ChatTranscriptEvent, name) for name in TRANSCRIPT_EVENT_FIELDS.split())).where(
             ChatTranscriptEvent.id == model.round_committed_event_id
         ).correlate(model).offset(0).lateral("selected_commit"))

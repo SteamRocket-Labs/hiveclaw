@@ -8,7 +8,7 @@ from sqlalchemy import JSON, cast, select
 
 from app.database import tenant_scoped_session
 from app.models.invocation_span import InvocationSpan
-from app.services.content_input_receipts import ContentInputReceiptError
+from app.services.content_input_receipts import _DISCLOSURE_SOURCE_VALIDATIONS, ContentInputReceiptError, _preflight_inputs
 from app.services.session_model_inputs import _hash, _model_dependencies, _unique_dependencies, tool_result_source_hash
 from app.services.source_read_queries import model_input_statement
 
@@ -226,6 +226,22 @@ async def ledger_result_sources(db, *, tenant_id, agent_id, invocation, model, c
 
 
 async def _snapshot_sources(db, *, tenant_id, agent_id, actor_id, session_id, scope, identity, active=frozenset()):
+    """Each link of the to-do ledger chain is resolved once per preflight; every round checks the whole history."""
+    cached = _preflight_inputs(db)
+    reuse = cached is not None and not _DISCLOSURE_SOURCE_VALIDATIONS.get().source_catalog
+    key = ("ledger_snapshot", tenant_id, agent_id, actor_id, session_id, json.dumps(scope, sort_keys=True), identity)
+    if reuse and key in cached:
+        return cached[key]
+    # The cycle guard fires only for a link inside (or reaching) a cycle, which is incomplete from any entry.
+    result = await _resolve_snapshot_sources(
+        db, tenant_id=tenant_id, agent_id=agent_id, actor_id=actor_id, session_id=session_id, scope=scope,
+        identity=identity, active=active)
+    if reuse:
+        cached[key] = result
+    return result
+
+
+async def _resolve_snapshot_sources(db, *, tenant_id, agent_id, actor_id, session_id, scope, identity, active):
     from app.models.chat_session import ChatSession
     from app.models.chat_transcript_event import ChatTranscriptEvent
     from app.models.session_v2 import SessionModelResult, SessionToolInvocation

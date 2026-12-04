@@ -2,6 +2,7 @@
 to-do ledger chain is resolved once per preflight."""
 
 import json
+from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 from time import perf_counter
 from uuid import UUID, uuid5
@@ -114,12 +115,14 @@ async def test_parent_read_of_a_colleague_result_never_hauls_or_rehashes_sealed_
     elapsed = perf_counter() - started
     print("SLIM1_READ_WALL_S", round(elapsed, 3), "padded_results", padded, "retained_models", len(retained))
     print("SLIM1_PADDED_HASHES", len(hashed), "snapshots_retained",
-        sum(row.model_request_snapshot_json is not None for row in (*retained, *canonical)))
+        sum(getattr(row, "model_request_snapshot_json", None) is not None for row in (*retained, *canonical)))
     assert page == page_before  # the read validates to the same result as before the padding
     assert sources_after == sources_before  # and to the same sources
 
     assert retained and canonical, (len(retained), len(canonical))
-    assert [row.id for row in (*retained, *canonical) if row.model_request_snapshot_json is not None] == []
+    # A canonical row carries input_bindings alone, so it may have no snapshot attribute at all.
+    assert [row.id for row in (*retained, *canonical)
+        if getattr(row, "model_request_snapshot_json", None) is not None] == []
     assert hashed == [], hashed
 
 
@@ -214,6 +217,8 @@ async def test_each_ledger_link_is_resolved_once_per_preflight(
     from app.models.session_v2 import SessionToolInvocation
     from app.services import work_ledger_tool_sources as ledger
     from app.services.content_input_receipts import group_source_read
+    from app.services.historical_model_inputs import source_resolution
+    from app.services.session_model_inputs import _origin_dependencies
     from app.services.source_read_queries import model_input_statement
 
     links = 30
@@ -240,14 +245,14 @@ async def test_each_ledger_link_is_resolved_once_per_preflight(
                     agent_id=s["agent_id"], invocation=call, model=model, content_hash=proof["content_hash"]))
             return outcomes
 
-        executions = []
-        resolve = ledger._snapshot_sources
+        executions = []  # every time a ledger link is actually resolved, not every time one is asked for
+        resolve = ledger._resolve_snapshot_sources
 
         async def counted(*args, **kwargs):
             executions.append(kwargs["identity"])
             return await resolve(*args, **kwargs)
 
-        monkeypatch.setattr(ledger, "_snapshot_sources", counted)
+        monkeypatch.setattr(ledger, "_resolve_snapshot_sources", counted)
 
         async def measure(preflight):
             executions.clear()
@@ -266,6 +271,31 @@ async def test_each_ledger_link_is_resolved_once_per_preflight(
         assert {ref["source_id"] for ref in cached[-1][0]} == {str(call.id) for call in calls[:-1]}
         assert uncached_count >= links * (links - 1) // 2 - links
         assert cached_count <= 2 * links, cached_count
+
+        # The scopes a real round runs in: the round preflight, and round assembly (build_model_input_bindings
+        # opens exactly source_resolution() and no group scope). Each reaches the ledger through _origin_dependencies,
+        # the way a round's source check does; a call outside any scope shares nothing.
+        refs = [f"session-tool-result:{call.id}" for call in calls]
+
+        async def measure_origins(scope):
+            executions.clear()
+            with scope():
+                outcomes = [await _origin_dependencies(db, tenant_id=s["tenant_id"], agent_id=s["agent_id"], ref=ref)
+                    for ref in refs]
+            return outcomes, len(executions)
+
+        alone, alone_count = await measure_origins(nullcontext)
+        assert all(complete for _dependencies, complete in alone)
+        assert alone_count >= links * (links - 1) // 2 - links, alone_count
+        in_scope = {}
+        for name, scope in (("round preflight", lambda: group_source_read(
+                batch_inputs=True, cache_authority=False, source_catalog=True)),
+                ("round assembly", source_resolution)):
+            in_scope[name] = await measure_origins(scope)
+            print("SLIM1_LEDGER_EXECUTIONS", name, "alone", alone_count, "in scope", in_scope[name][1])
+        for name, (shared, shared_count) in in_scope.items():
+            assert shared == alone, name
+            assert shared_count <= 2 * links, (name, shared_count)
 
         # A broken link in the middle makes every later result incomplete, exactly as without the cache.
         broken = 15

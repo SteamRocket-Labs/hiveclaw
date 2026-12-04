@@ -8,7 +8,8 @@ from sqlalchemy import JSON, cast, select
 
 from app.database import tenant_scoped_session
 from app.models.invocation_span import InvocationSpan
-from app.services.content_input_receipts import _DISCLOSURE_SOURCE_VALIDATIONS, ContentInputReceiptError, _preflight_inputs
+from app.services.content_input_receipts import ContentInputReceiptError, _preflight_inputs
+from app.services.historical_model_inputs import _RESOLUTION
 from app.services.session_model_inputs import _hash, _model_dependencies, _unique_dependencies, tool_result_source_hash
 from app.services.source_read_queries import model_input_statement
 
@@ -226,18 +227,23 @@ async def ledger_result_sources(db, *, tenant_id, agent_id, invocation, model, c
 
 
 async def _snapshot_sources(db, *, tenant_id, agent_id, actor_id, session_id, scope, identity, active=frozenset()):
-    """Each link of the to-do ledger chain is resolved once per preflight; every round checks the whole history."""
-    cached = _preflight_inputs(db)
-    reuse = cached is not None and not _DISCLOSURE_SOURCE_VALIDATIONS.get().source_catalog
+    """Each link of the to-do ledger chain is resolved once per round check; every round checks the whole history."""
+    # A link is immutable evidence (written-once proof, committed effect, sealed model, transcript event), so it is
+    # kept where a round keeps such evidence: the preflight's inputs when one is open (whether or not it catalogues
+    # sources), else the open source_resolution() of round assembly. Outside both nothing is shared.
+    memo = _preflight_inputs(db)
+    if memo is None:
+        state = _RESOLUTION.get()
+        memo = state["ledger"] if state is not None and state["open"] else None
     key = ("ledger_snapshot", tenant_id, agent_id, actor_id, session_id, json.dumps(scope, sort_keys=True), identity)
-    if reuse and key in cached:
-        return cached[key]
+    if memo is not None and key in memo:
+        return memo[key]
     # The cycle guard fires only for a link inside (or reaching) a cycle, which is incomplete from any entry.
     result = await _resolve_snapshot_sources(
         db, tenant_id=tenant_id, agent_id=agent_id, actor_id=actor_id, session_id=session_id, scope=scope,
         identity=identity, active=active)
-    if reuse:
-        cached[key] = result
+    if memo is not None:
+        memo[key] = result
     return result
 
 

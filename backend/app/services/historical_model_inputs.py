@@ -16,13 +16,13 @@ def source_resolution():
     if existing is not None and existing["open"]:
         yield existing
         return
-    state = {"open": True, "active": set(), "models": {}, "recovered": {}, "contexts": {}}
+    state = {"open": True, "active": set(), "models": {}, "recovered": {}, "contexts": {}, "ledger": {}}
     token = _RESOLUTION.set(state)
     try:
         yield state
     finally:
         state["open"] = False
-        for cache in ("models", "recovered", "contexts"):
+        for cache in ("models", "recovered", "contexts", "ledger"):
             state[cache].clear()
         # In-flight readers retain their exact cycle keys until they finish.
         _RESOLUTION.reset(token)

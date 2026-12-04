@@ -418,7 +418,37 @@ async def test_became_active_before_staged_still_joins_the_running_turn(owner_se
         assert await db.get(RuntimeTask, uuid.uuid5(input_id, "session-v2-runtime-run")) is None
 
 
-async def _steer_after_its_run_ended_while_another_runs(owner_sessionmaker):
+async def _make_run_a_ghost(owner_sessionmaker, *, ids, run_id) -> None:
+    """The run stays ``running`` but its transcript already ends with a terminal event (a ghost run)."""
+
+    from app.models.runtime_task import RuntimeTask
+    from app.services import web_chat_runtime
+    from app.services.chat_transcript import append_session_event
+
+    tenant_id, _user_id, agent_id, session_id = ids
+    async with owner_sessionmaker() as db:
+        await append_session_event(
+            db=db,
+            tenant_id=tenant_id,
+            agent_id=agent_id,
+            session_id=session_id,
+            run_id=run_id,
+            event_type="assistant_message",
+            actor_type="assistant",
+            role="assistant",
+            content="The final answer of a turn whose run row never settled",
+            metadata={"status": "completed"},
+            materialize_chat_message=False,
+            bridge_to_t0=False,
+        )
+        await db.commit()
+    async with owner_sessionmaker() as db:
+        run = await db.get(RuntimeTask, run_id)
+        assert run.status == "running"
+        assert await web_chat_runtime._terminal_transcript_event_for_run(db, run) is not None
+
+
+async def _steer_after_its_run_ended_while_another_runs(owner_sessionmaker, *, y_is_a_ghost=False):
     """A steer aimed at X is admitted; X ends; run Y is active when the dispatcher reaches the steer."""
 
     from app.services.session_input_admission import run_user_prompt_admission
@@ -442,6 +472,8 @@ async def _steer_after_its_run_ended_while_another_runs(owner_sessionmaker):
     y_run_id = await _add_active_run(
         owner_sessionmaker, tenant_id=tenant_id, user_id=user_id, agent_id=agent_id, session_id=session_id
     )
+    if y_is_a_ghost:
+        await _make_run_a_ghost(owner_sessionmaker, ids=ids, run_id=y_run_id)
     outcome = await _sweep(owner_sessionmaker, tenant_id)
     return ids, steer.input_id, x_run_id, y_run_id, outcome
 
@@ -543,3 +575,86 @@ async def test_steer_is_never_retargeted_to_the_run_it_was_aimed_at(owner_sessio
         row = await db.get(SessionTurnInput, steer.input_id)
         assert row.status == "rolled_over" and row.target_run_id is None and row.rolled_over_to_turn_id
         assert await db.get(RuntimeTask, uuid.uuid5(steer.input_id, "session-v2-successor-run")) is None
+
+
+async def test_unbound_steer_of_an_ended_run_is_not_history_of_a_turn_that_starts_before_the_sweep(
+    owner_sessionmaker, monkeypatch
+) -> None:
+    """(g) M is folded into Y; Y ends unbound; Z starts before the terminal-steer sweep re-targets M into Z.
+
+    Z loads its history once at start, while M is still a ``queued`` steer of Y. M must not be in
+    it: the sweep then re-targets M into Z and Z's next round binds it, so Z would read M twice.
+    """
+
+    from app.models.session_v2 import SessionTurnInput
+    from app.services.session_semantic_history import load_session_semantic_history
+
+    ids, input_id, y_run_id, outcome = await _joined_running_turn(owner_sessionmaker, monkeypatch)
+    tenant_id, user_id, agent_id, session_id = ids
+    assert outcome == {"claimed": 1, "dispatched": 1, "deferred": 0, "retried": 0}
+    await _run_ended(owner_sessionmaker, y_run_id, agent_id=agent_id, session_id=session_id)
+    z_run_id = await _add_active_run(
+        owner_sessionmaker, tenant_id=tenant_id, user_id=user_id, agent_id=agent_id, session_id=session_id
+    )
+    async with owner_sessionmaker() as db:
+        row = await db.get(SessionTurnInput, input_id)
+        assert row.intent == "steer_current_turn" and row.status == "queued" and row.target_run_id == y_run_id
+        history = await load_session_semantic_history(
+            db, tenant_id=tenant_id, agent_id=agent_id, session_id=session_id, current_run_id=z_run_id
+        )
+    assert CONTENT not in [m.content for m in history.messages]
+
+    await _recover_terminal_steers(owner_sessionmaker, tenant_id)
+    async with owner_sessionmaker() as db:
+        row = await db.get(SessionTurnInput, input_id)
+        assert row.status == "queued" and row.target_run_id == z_run_id and row.rolled_over_to_turn_id is None
+    assert await _bind_at_next_round(owner_sessionmaker, ids=ids, run_id=z_run_id) == [input_id]
+    await _text_reaches_the_model_once(owner_sessionmaker, ids=ids, run_id=z_run_id)
+
+
+async def test_message_that_asked_for_plan_mode_is_not_folded_into_a_running_turn(
+    owner_sessionmaker, monkeypatch
+) -> None:
+    """(h) Folding it into a turn that is not in plan mode would silently drop the request: it keeps waiting."""
+
+    from app.models.runtime_task import RuntimeTask
+    from app.models.session_v2 import SessionCommand, SessionTurnInput
+
+    tenant_id, user_id, agent_id, session_id, _ = await _seed_session(owner_sessionmaker)
+    ids = (tenant_id, user_id, agent_id, session_id)
+    accepted = await _accept_live_input(
+        owner_sessionmaker, ids, monkeypatch, runtime_metadata={"plan_mode_requested": True}
+    )
+    input_id = uuid.UUID(accepted["input_id"])
+    assert accepted["intent"] == "start_turn" and accepted["status"] == "accepted", accepted
+    async with owner_sessionmaker() as db:
+        command = await db.get(SessionCommand, (await db.get(SessionTurnInput, input_id)).command_id)
+        # The composer's flag reaches the command through the ordinary ``runtime_metadata`` path.
+        assert command.target_json["runtime_metadata"]["plan_mode_requested"] is True
+        assert command.target_json["requested_kind"] == "auto"
+    await _add_active_run(
+        owner_sessionmaker, tenant_id=tenant_id, user_id=user_id, agent_id=agent_id, session_id=session_id
+    )
+    assert await _sweep(owner_sessionmaker, tenant_id) == {"claimed": 1, "dispatched": 0, "deferred": 1, "retried": 0}
+    async with owner_sessionmaker() as db:
+        row = await db.get(SessionTurnInput, input_id)
+        assert row.intent == "start_turn" and row.status == "accepted" and row.target_run_id is None
+        assert await db.get(RuntimeTask, uuid.uuid5(input_id, "session-v2-runtime-run")) is None
+
+
+async def test_colleague_result_never_retargets_into_a_ghost_run(owner_sessionmaker) -> None:
+    """(i) Y is still ``running`` but its transcript already ended: the result rolls over as before.
+
+    The terminal-steer sweep only handles runs whose status is terminal, so a result queued on a
+    ghost run could stay queued indefinitely or bind into a turn that has already ended.
+    """
+
+    from app.models.session_v2 import SessionTurnInput
+
+    ids, input_id, _x_run_id, y_run_id, _outcome = await _steer_after_its_run_ended_while_another_runs(
+        owner_sessionmaker, y_is_a_ghost=True
+    )
+    async with owner_sessionmaker() as db:
+        row = await db.get(SessionTurnInput, input_id)
+        assert row.status == "rolled_over" and row.rolled_over_to_turn_id is not None
+        assert row.target_run_id != y_run_id

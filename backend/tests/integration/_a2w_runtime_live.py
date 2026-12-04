@@ -128,9 +128,14 @@ def old_canonical_statement(tenant_id, runs, known_models):
         "correlation_id actor_type event_type visibility_scope listed_surface scope_json content parts_json metadata_json"
     model_fields = fact_columns(SessionModelResult, "id tenant_id session_id run_id round_id turn_id provider_request_id "
         "model_request_hash state seal_json round_committed_event_id")
-    model_fields = model_fields.op("||")(func.jsonb_build_object("model_request_snapshot_json", case((
-        SessionModelResult.id.not_in(known_models) & SessionModelResult.state.in_(("sealed", "round_committed")),
-        SessionModelResult.model_request_snapshot_json))))
+    # P3 item 1 (2026-12-03): sealed model requests are not re-hashed on every read. The chosen final round now
+    # arrives as its input_bindings; the whole request travels only for an unsealed round or incomplete coverage.
+    # Every other row and column of this oracle stays frozen.
+    snapshot = SessionModelResult.model_request_snapshot_json
+    model_fields = model_fields.op("||")(func.jsonb_build_object("input_bindings", snapshot["input_bindings"],
+        "model_request_snapshot_json", case((
+            SessionModelResult.state.not_in(("sealed", "round_committed"))
+            | (snapshot[("input_bindings", "dependency_coverage")] == {"complete": False}), snapshot))))
     statement = select(fact_columns(RuntimeTask, "id tenant_id task_type status parent_agent_id child_agent_id "
         "child_agent_name parent_session_id child_session_id root_user_id root_session_id root_runtime_task_id "
         "root_external_principal_id machine_credential_id prompt result_summary metadata_json trace_id depth "

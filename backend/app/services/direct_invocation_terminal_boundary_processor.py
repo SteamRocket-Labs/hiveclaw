@@ -351,7 +351,9 @@ async def _validate_response_payload(
             or commit_event.agent_id != agent_id
             or commit_event.session_id != terminal_event.session_id
             or commit_event.run_id != task.id
-            or result.model_request_hash != model_hash(result.model_request_snapshot_json)
+            # P3 item 1: a delegated read's sealed final round arrives as its bindings (source_rows); its request
+            # hash was verified when it was sealed.
+            or (source_rows is None and result.model_request_hash != model_hash(result.model_request_snapshot_json))
             or seal.get("result_id") != str(result.id)
             or seal.get("run_id") != str(task.id)
             or seal.get("round_id") != result.round_id

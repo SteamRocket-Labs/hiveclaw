@@ -26,7 +26,15 @@ async def assert_catalogue_rows(db, tenant, dependencies, monkeypatch, *, fixtur
     legacy = LEGACY_SQL.read_text()
     # One PostgreSQL snapshot, JSONB equality and EXCEPT ALL preserve both
     # complete payloads and duplicates without hashing large model snapshots.
-    statement = f"""WITH old_rows AS MATERIALIZED ({legacy}), new_rows AS MATERIALIZED ({current}),
+    # P3 item 1 (2026-12-03): sealed model requests are not re-hashed on every read. A sealed model result now
+    # travels as its input_bindings, never as the whole request snapshot, so both sides compare every column of a
+    # model result and its input_bindings, and leave the request snapshot itself out.
+    statement = f"""WITH old_rows AS MATERIALIZED (SELECT kind, id, CASE WHEN kind = 'session_model_result'
+            THEN (fields - 'model_request_snapshot_json')
+                || jsonb_build_object('input_bindings', fields #> '{{model_request_snapshot_json,input_bindings}}')
+            ELSE fields END AS fields FROM ({legacy}) legacy),
+        new_rows AS MATERIALIZED (SELECT kind, id, CASE WHEN kind = 'session_model_result'
+            THEN fields - 'model_request_snapshot_json' ELSE fields END AS fields FROM ({current}) current_rows),
         difference AS (
             (SELECT * FROM old_rows EXCEPT ALL SELECT * FROM new_rows)
             UNION ALL (SELECT * FROM new_rows EXCEPT ALL SELECT * FROM old_rows)

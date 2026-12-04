@@ -8,7 +8,8 @@ from sqlalchemy import JSON, cast, select
 
 from app.database import tenant_scoped_session
 from app.models.invocation_span import InvocationSpan
-from app.services.content_input_receipts import ContentInputReceiptError
+from app.services.content_input_receipts import ContentInputReceiptError, _preflight_inputs
+from app.services.historical_model_inputs import _RESOLUTION
 from app.services.session_model_inputs import _hash, _model_dependencies, _unique_dependencies, tool_result_source_hash
 from app.services.source_read_queries import model_input_statement
 
@@ -226,6 +227,28 @@ async def ledger_result_sources(db, *, tenant_id, agent_id, invocation, model, c
 
 
 async def _snapshot_sources(db, *, tenant_id, agent_id, actor_id, session_id, scope, identity, active=frozenset()):
+    """Each link of the to-do ledger chain is resolved once per round check; every round checks the whole history."""
+    # A link rests on a written-once proof, a committed effect and a transcript event; the session owner and the
+    # model's sealed state are observed once per preflight transaction. It is kept in the preflight's inputs when one
+    # is open (whether or not it catalogues sources), else in the open source_resolution() of round assembly; outside
+    # both nothing is shared. Each source it yields is still authorised live for the reader.
+    memo = _preflight_inputs(db)
+    if memo is None:
+        state = _RESOLUTION.get()
+        memo = state["ledger"] if state is not None and state["open"] else None
+    key = ("ledger_snapshot", tenant_id, agent_id, actor_id, session_id, json.dumps(scope, sort_keys=True), identity)
+    if memo is not None and key in memo:
+        return memo[key]
+    # The cycle guard fires only for a link inside (or reaching) a cycle, which is incomplete from any entry.
+    result = await _resolve_snapshot_sources(
+        db, tenant_id=tenant_id, agent_id=agent_id, actor_id=actor_id, session_id=session_id, scope=scope,
+        identity=identity, active=active)
+    if memo is not None:
+        memo[key] = result
+    return result
+
+
+async def _resolve_snapshot_sources(db, *, tenant_id, agent_id, actor_id, session_id, scope, identity, active):
     from app.models.chat_session import ChatSession
     from app.models.chat_transcript_event import ChatTranscriptEvent
     from app.models.session_v2 import SessionModelResult, SessionToolInvocation

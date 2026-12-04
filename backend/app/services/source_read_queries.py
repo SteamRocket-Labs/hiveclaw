@@ -259,7 +259,7 @@ async def load_source_catalogue(db, tenant_id, dependencies, closure_sql):
             "permission_expires_at permission_receipt_ref",
         SessionCommand: "id tenant_id session_id namespace principal_type principal_id command_kind "
             "request_json request_hash target_json target_hash",
-        SessionModelResult: MODEL_INPUT_FIELDS + " model_request_snapshot_json",
+        SessionModelResult: MODEL_INPUT_FIELDS + " input_bindings model_request_snapshot_json",
         ChatTranscriptEvent: "id tenant_id agent_id session_id run_id invocation_id result_id content_hash item_kind lifecycle",
         InvocationSpan: "id tenant_id agent_id user_id runtime_task_id session_id trace_id span_id span_type "
             "name status input_hash metadata_json",
@@ -275,6 +275,13 @@ async def load_source_catalogue(db, tenant_id, dependencies, closure_sql):
     def columns(model, alias, extra=""):
         return ",".join(f"{alias}.{field}" for field in (fields[model] + " " + extra).split())
 
+    # A sealed request is read through its input_bindings, as model_input_statement() does, and is not re-hashed:
+    # the app never rewrites a sealed request (every snapshot write in session_model_round is guarded by a
+    # placeholder, prepared, streaming or retry-safe failed state), and model_input_statement() readers already
+    # trust sealed bindings. Only where recovery reconstructs incomplete coverage does the whole request travel.
+    model_columns = ",".join(f"m.{field}" for field in MODEL_INPUT_FIELDS.split())
+    recovery_snapshot = ("CASE WHEN m.model_request_snapshot_json #> '{input_bindings,dependency_coverage}' = "
+        "jsonb_build_object('complete',false) THEN m.model_request_snapshot_json END")
     column = ChatTranscriptEvent.__table__.alias("e").c.metadata_json
     metadata = scope.statements.get("transcript_event_columns")
     if metadata is None:
@@ -312,7 +319,8 @@ async def load_source_catalogue(db, tenant_id, dependencies, closure_sql):
                     AND (m.session_id,m.run_id,m.provider_request_id)=(t.session_id,t.run_id,t.provider_request_id) LIMIT 1) m
         ), models AS (
             SELECT {columns(SessionModelResult,'m')} FROM model_ids i CROSS JOIN LATERAL (
-                SELECT {columns(SessionModelResult,'m')} FROM session_model_results m WHERE m.id=i.id
+                SELECT {model_columns},m.model_request_snapshot_json->'input_bindings' AS input_bindings,
+                    {recovery_snapshot} AS model_request_snapshot_json FROM session_model_results m WHERE m.id=i.id
                     AND m.tenant_id=:tenant_id AND m.state IN ('sealed','round_committed') LIMIT 1
             ) m
         ), events AS (
@@ -397,9 +405,6 @@ async def load_source_catalogue(db, tenant_id, dependencies, closure_sql):
             rows[kind, row.id] = row
             continue
         rows[model, row.id] = row
-        if model is SessionModelResult and isinstance(row.model_request_snapshot_json, dict):
-            snapshot = row.model_request_snapshot_json
-            scope.model_digests[id(snapshot)] = (snapshot, None)
     index_source_catalogue(rows)
     scope.retained.update({key: set(row) if key == "catalogue_sources" else row
         for key, row in rows.items() if _catalogue_key(key, row)})

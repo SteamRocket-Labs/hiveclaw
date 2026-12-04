@@ -311,6 +311,7 @@ async def _validate_response_payload(
         terminal_event.event_type == "result_commit.round_committed" or native_final_id is not None
     ):
         from app.models.session_v2 import SessionModelResult
+        from app.services.content_input_receipts import _model_request_digest
         from app.services.session_model_round import _sha256 as model_hash
 
         statement = select(SessionModelResult).where(
@@ -351,7 +352,7 @@ async def _validate_response_payload(
             or commit_event.agent_id != agent_id
             or commit_event.session_id != terminal_event.session_id
             or commit_event.run_id != task.id
-            or result.model_request_hash != model_hash(result.model_request_snapshot_json)
+            or result.model_request_hash != _model_request_digest(result)
             or seal.get("result_id") != str(result.id)
             or seal.get("run_id") != str(task.id)
             or seal.get("round_id") != result.round_id

@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 import uuid
 
 import pytest
+from sqlalchemy import text
 
 from app.database import tenant_scoped_session
 from app.models.invocation_span import InvocationSpan
@@ -26,12 +27,26 @@ async def assert_catalogue_rows(db, tenant, dependencies, monkeypatch, *, fixtur
     legacy = LEGACY_SQL.read_text()
     # One PostgreSQL snapshot, JSONB equality and EXCEPT ALL preserve both
     # complete payloads and duplicates without hashing large model snapshots.
-    statement = f"""WITH old_rows AS MATERIALIZED ({legacy}), new_rows AS MATERIALIZED ({current}),
+    # P3 item 1 (2026-12-03): sealed model requests are not re-hashed on every read. A sealed model result now
+    # travels as its input_bindings, never as the whole request snapshot, so both sides compare every column of a
+    # model result and its input_bindings, and leave the request snapshot itself out. Where the bindings record
+    # incomplete dependency coverage (recovery) the whole snapshot still travels, and both sides compare it too.
+    statement = f"""WITH old_rows AS MATERIALIZED (SELECT kind, id, CASE WHEN kind = 'session_model_result'
+            THEN (CASE WHEN fields #> '{{model_request_snapshot_json,input_bindings,dependency_coverage}}'
+                = jsonb_build_object('complete', false) THEN fields ELSE fields - 'model_request_snapshot_json' END)
+                || jsonb_build_object('input_bindings', fields #> '{{model_request_snapshot_json,input_bindings}}')
+            ELSE fields END AS fields FROM ({legacy}) legacy),
+        new_rows AS MATERIALIZED (SELECT kind, id, CASE WHEN kind = 'session_model_result'
+            THEN (CASE WHEN fields #> '{{input_bindings,dependency_coverage}}' = jsonb_build_object('complete', false)
+                THEN fields ELSE fields - 'model_request_snapshot_json' END)
+            ELSE fields END AS fields FROM ({current}) current_rows),
         difference AS (
             (SELECT * FROM old_rows EXCEPT ALL SELECT * FROM new_rows)
             UNION ALL (SELECT * FROM new_rows EXCEPT ALL SELECT * FROM old_rows)
         ) SELECT (SELECT count(*) FROM old_rows) AS old_count,
-            (SELECT count(*) FROM new_rows) AS new_count, (SELECT count(*) FROM difference) AS differences"""
+            (SELECT count(*) FROM new_rows) AS new_count, (SELECT count(*) FROM difference) AS differences,
+            (SELECT count(*) FROM new_rows WHERE kind = 'session_model_result'
+                AND fields ? 'model_request_snapshot_json') AS recovery_rows"""
     started = time.perf_counter()
     row = dict((await db.execute(text(statement), parameters)).one()._mapping)
     print("A2W_ROWSET", json.dumps({"fixture": fixture, **row,
@@ -39,6 +54,7 @@ async def assert_catalogue_rows(db, tenant, dependencies, monkeypatch, *, fixtur
     assert row["old_count"] > 0
     assert row["old_count"] == row["new_count"]
     assert row["differences"] == 0
+    return row
 
 
 async def test_r12a_catalogue_rows_and_text_uuid_semantics(
@@ -54,6 +70,13 @@ async def test_r12a_catalogue_rows_and_text_uuid_semantics(
             status="captured", started_at=datetime.now(timezone.utc),
             metadata_json={"purpose": "query row-set comparison"}))
         await db.commit()
+    # Some sealed requests record incomplete dependency coverage, so the oracle compares recovery rows too.
+    async with tenant_scoped_session(n.tenant, session_factory=owner_sessionmaker) as db:
+        await db.execute(text("""UPDATE session_model_results SET model_request_snapshot_json = jsonb_set(
+            model_request_snapshot_json, '{input_bindings,dependency_coverage}', jsonb_build_object('complete', false))
+            WHERE id IN (SELECT id FROM session_model_results WHERE tenant_id = :tenant
+                AND state IN ('sealed', 'round_committed') ORDER BY id LIMIT 3)"""), {"tenant": n.tenant})
+        await db.commit()
     root = _source(n.receipts[-1])
     cases = [("r12a", None), ("kind-agnostic-canonical", ("unknown_kind", str(witness))),
         ("uppercase", ("unknown_kind", str(witness).upper())),
@@ -66,4 +89,5 @@ async def test_r12a_catalogue_rows_and_text_uuid_semantics(
         for name, extra in cases:
             sources = [root] + ([{"source_kind": extra[0], "source_id": extra[1], "source_version": "unused"}]
                 if extra else [])
-            await assert_catalogue_rows(db, n.tenant, sources, monkeypatch, fixture=name)
+            row = await assert_catalogue_rows(db, n.tenant, sources, monkeypatch, fixture=name)
+            assert row["recovery_rows"] > 0, row

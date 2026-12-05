@@ -1173,7 +1173,12 @@ def fingerprint_rls_bypass_scopes(app_root: Path) -> str:
 # and _validate_response_payload of
 # app/services/direct_invocation_terminal_boundary_processor.py (the request-hash check
 # uses _model_request_digest). No new bypass scope, callsite or write.
-RLS_BYPASS_SCOPES_SHA256 = "958ee6f40696d5978975c48ee5d357e3725fbd27abaa55d17f394b05b3dbd430"
+# gap1 (p1-land80) on top: 819 digest entries unchanged in count. The only changed hashes
+# are the module source and append_session_events of app/services/session_v2_persistence.py
+# (one after-commit transcript_t0_bridge wake per call, same pieces as the V1 writer) and the
+# module source of app/services/web_terminal_boundary_processor.py (one timing log line per
+# delivered boundary, ids and milliseconds only). No new bypass scope, callsite or write.
+RLS_BYPASS_SCOPES_SHA256 = "27b1b31568746ab161975328f9db561fc8e0fcda8dd759579097edb82f1c3279"
 
 
 def scan_rls_bypass_callsites(app_root: Path) -> list[RLSBypassCallsite]:

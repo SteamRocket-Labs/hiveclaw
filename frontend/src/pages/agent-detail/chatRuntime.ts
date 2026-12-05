@@ -341,6 +341,18 @@ export function markActiveRunTerminalInRegistry(
 }
 
 /**
+ * Transport-notice updater for the end of a session's run. The "input recorded"
+ * notice belongs to the run a mailbox input joined, so that run's end retires it.
+ * Only that notice: any other transport notice (backfill, access, stop, group
+ * sources) is returned unchanged. Arguments are read when the run ends, not when
+ * React later applies the updater.
+ */
+export function clearInputRecordedNoticeOnRunEnd(inputRecordedNotice: string, endedRunIsActiveSession: boolean) {
+  return (currentNotice: string | null): string | null =>
+    endedRunIsActiveSession && currentNotice === inputRecordedNotice ? null : currentNotice;
+}
+
+/**
  * RuntimePhase — frontend mirror of the backend first-class phase contract
  * (backend/app/runtime/runtime_phase.py, unified design 2026-07-09 §3.3).
  * `idle` is a frontend-only base state meaning "no run in this session".

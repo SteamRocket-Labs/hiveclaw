@@ -22,7 +22,7 @@ import {
     isDraftHumanChatSession,
     isTranscriptOnlySession,
     isUnfinishedSessionRun,
-    markActiveRunTerminalInRegistry, normalizeSessionRunId,
+    markActiveRunTerminalInRegistry, clearInputRecordedNoticeOnRunEnd, normalizeSessionRunId,
     filterSessionsForAgent,
     hasLocalSessionRuntimeState,
     normalizeRuntimeEventMessage,
@@ -444,15 +444,15 @@ function AgentDetailInner() {
         activeRunStateRef.current = next.activeRuns;
         sessionUiStateRef.current = next.uiStates;
         setActiveRunStateBySession(next.activeRuns);
+        if (!run) setTransportNotice(clearInputRecordedNoticeOnRunEnd(inputRecordedNotice(), key === buildSessionRuntimeKey(currentAgentIdRef.current || '', activeSessionIdRef.current || '')));
     };
 
+    const inputRecordedNotice = () => t('agent.chat.inputRecorded', 'Your input is recorded. Follow its application status in this work.');
     const applySubmittedRun = (key: SessionRuntimeKey, payload: SessionStartResponse) => {
         const run = submittedSessionRunState(payload);
         if (run) setActiveRunState(key, run);
         else if (key === buildSessionRuntimeKey(currentAgentIdRef.current || '', activeSessionIdRef.current || '')) {
-            if ('dispatch' in payload && payload.dispatch?.kind === 'mailbox') {
-                setTransportNotice(t('agent.chat.inputRecorded', 'Your input is recorded. Follow its application status in this work.'));
-            }
+            if ('dispatch' in payload && payload.dispatch?.kind === 'mailbox') setTransportNotice(inputRecordedNotice());
         }
     };
 

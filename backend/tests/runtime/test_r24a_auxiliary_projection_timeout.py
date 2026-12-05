@@ -136,8 +136,9 @@ async def _bounded(state, monkeypatch, *, seconds=0.05):
         return await hooks_setup.project_committed_response_complete(copy.deepcopy(state.ctx))
 
 
-def test_auxiliary_projection_wall_time_bound_is_three_seconds():
-    assert hooks_setup.AUX_PROJECTION_TIMEOUT_SECONDS == 3.0
+# gap1 (2026-12-04): production run 63 timed out 7/7 at 3 s, so the bound is 1 s; results under one second are still kept.
+def test_auxiliary_projection_wall_time_bound_is_one_second():
+    assert hooks_setup.AUX_PROJECTION_TIMEOUT_SECONDS == 1.0
 
 
 async def test_under_one_second_keeps_current_session_and_learning_bytes(projections):

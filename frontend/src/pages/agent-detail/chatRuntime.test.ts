@@ -38,6 +38,7 @@ import {
   isTerminalRealtimeChatEvent,
   isTerminalRunAcceptedForActiveRun,
   markActiveRunTerminalInRegistry,
+  clearInputRecordedNoticeOnRunEnd,
   normalizeSessionRunId,
   reconcileSessionTranscriptSafely,
   shouldClearStaleRuntimeState,
@@ -777,6 +778,18 @@ describe('chatRuntime helpers', () => {
       null, null, () => {});
     expect(shouldIgnoreObservedActiveRun({ key: 'agent-1:session-2',
       run: { runId: 'late-active-read', status: 'running' }, terminalRunIds, terminalSessionKeys })).toBe(true);
+  });
+
+  // gap1 (2026-12-04): the input-recorded notice belongs to the run it joined.
+  it('gap1 retires only the input-recorded notice, and only when the active session run ends', () => {
+    const recorded = 'Your input is recorded. Follow its application status in this work.';
+    const activeEnds = clearInputRecordedNoticeOnRunEnd(recorded, true);
+    expect(activeEnds(recorded)).toBeNull();
+    expect(clearInputRecordedNoticeOnRunEnd(recorded, false)(recorded)).toBe(recorded);
+    expect(activeEnds('Stop request recorded.')).toBe('Stop request recorded.');
+    expect(activeEnds('Earlier messages are still loading. Please wait.'))
+      .toBe('Earlier messages are still loading. Please wait.');
+    expect(activeEnds(null)).toBeNull();
   });
 
   it('uses UUID identity rather than wire formatting for terminal run ownership', () => {

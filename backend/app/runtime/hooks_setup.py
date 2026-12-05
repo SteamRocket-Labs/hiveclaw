@@ -44,7 +44,7 @@ _DEFAULT_HOOK_REGISTRY = hook_registry
 _T2_BACKGROUND_TASKS: dict[str, asyncio.Task[None]] = {}
 _REQUIRED_TURN_BOUNDARY_MARKER = "required_terminal_boundary_projected"
 _REQUIRED_RESPONSE_COMPLETE_MARKER = "required_response_complete_projected"
-AUX_PROJECTION_TIMEOUT_SECONDS = 3.0
+AUX_PROJECTION_TIMEOUT_SECONDS = 1.0
 
 
 # ── Logging-only handlers (Phase 0, kept for events without active handler) ──

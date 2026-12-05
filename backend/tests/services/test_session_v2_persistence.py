@@ -1204,3 +1204,128 @@ async def test_app_role_rls_hides_and_blocks_cross_tenant_session_v2_rows(
                 {"session_id": session_c, "tenant_id": tenant_c},
             )
         await db.rollback()
+
+
+# gap1 (2026-12-04): Session V2 transcript writes wake the T0 sweeper after commit.
+def _t0_wake_draft(session_id):
+    from app.services.session_v2_persistence import SessionEventDraft
+
+    return SessionEventDraft(
+        item_id=uuid.uuid4(),
+        item_kind="runtime_failure",
+        lifecycle="recorded",
+        scope={"level": "session", "session_id": str(session_id), "thread_id": str(session_id)},
+        actor={"type": "runtime"},
+        payload={"domain": "fixture", "code": "t0-wake"},
+    )
+
+
+@pytest.fixture
+def published_t0_wakes(monkeypatch):
+    from app.services import runtime_control_bus
+
+    published: list[dict] = []
+
+    async def record_publish(**kwargs):
+        published.append(kwargs)
+
+    monkeypatch.setattr(runtime_control_bus, "publish_transcript_t0_bridge", record_publish)
+    return published
+
+
+async def test_committed_event_group_wakes_the_t0_sweeper_once_after_commit(
+    owner_sessionmaker, published_t0_wakes
+) -> None:
+    from app.services.session_v2_persistence import append_session_events
+
+    tenant_id, _user_id, agent_id, session_id = await _seed_session(owner_sessionmaker)
+    async with owner_sessionmaker() as db:
+        rows = await append_session_events(
+            db,
+            tenant_id=tenant_id,
+            agent_id=agent_id,
+            session_id=session_id,
+            drafts=[_t0_wake_draft(session_id) for _ in range(3)],
+        )
+        assert len(rows) == 3
+        assert {row.projection_status for row in rows} == {"pending"}
+        await asyncio.sleep(0)
+        assert published_t0_wakes == []
+        await db.commit()
+    await asyncio.sleep(0.05)
+
+    assert published_t0_wakes == [
+        {
+            "transcript_event_id": rows[-1].id,
+            "agent_id": agent_id,
+            "session_id": session_id,
+            "tenant_id": tenant_id,
+        }
+    ]
+
+
+async def test_rolled_back_event_group_publishes_no_t0_wake(owner_sessionmaker, published_t0_wakes) -> None:
+    from app.services.session_v2_persistence import append_session_events
+
+    tenant_id, _user_id, agent_id, session_id = await _seed_session(owner_sessionmaker)
+    async with owner_sessionmaker() as db:
+        await append_session_events(
+            db,
+            tenant_id=tenant_id,
+            agent_id=agent_id,
+            session_id=session_id,
+            drafts=[_t0_wake_draft(session_id)],
+        )
+        await db.rollback()
+    await asyncio.sleep(0.05)
+
+    assert published_t0_wakes == []
+
+
+async def test_call_that_wrote_no_pending_rows_publishes_no_t0_wake(
+    owner_sessionmaker, published_t0_wakes
+) -> None:
+    from app.services.session_v2_persistence import append_session_events
+
+    tenant_id, _user_id, agent_id, session_id = await _seed_session(owner_sessionmaker)
+    async with owner_sessionmaker() as db:
+        with pytest.raises(ValueError, match="event group cannot be empty"):
+            await append_session_events(
+                db, tenant_id=tenant_id, agent_id=agent_id, session_id=session_id, drafts=[]
+            )
+        await db.commit()
+    await asyncio.sleep(0.05)
+
+    assert published_t0_wakes == []
+
+
+async def test_failed_t0_wake_publish_is_a_warning_and_never_fails_the_commit(
+    owner_sessionmaker, monkeypatch, caplog
+) -> None:
+    import logging
+
+    from app.services import runtime_control_bus
+    from app.services.session_v2_persistence import append_session_events
+
+    async def broken_publish(**kwargs):
+        raise ConnectionError("redis unavailable")
+
+    monkeypatch.setattr(runtime_control_bus, "publish_transcript_t0_bridge", broken_publish)
+    tenant_id, _user_id, agent_id, session_id = await _seed_session(owner_sessionmaker)
+    with caplog.at_level(logging.WARNING):
+        async with owner_sessionmaker() as db:
+            rows = await append_session_events(
+                db,
+                tenant_id=tenant_id,
+                agent_id=agent_id,
+                session_id=session_id,
+                drafts=[_t0_wake_draft(session_id)],
+            )
+            await db.commit()
+        await asyncio.sleep(0.05)
+
+    assert any("T0 wake publish failed" in record.getMessage() for record in caplog.records)
+    async with owner_sessionmaker() as db:
+        assert await db.scalar(
+            select(func.count()).select_from(type(rows[0])).where(type(rows[0]).session_id == session_id)
+        ) == 1

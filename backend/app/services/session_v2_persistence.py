@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import uuid
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
@@ -13,6 +14,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
+from app.database import schedule_after_commit
 from app.models.chat_session import ChatSession
 from app.models.chat_transcript_event import ChatTranscriptEvent
 from app.models.session_v2 import (
@@ -26,6 +28,7 @@ from app.models.user import User
 from app.services.chat_transcript import lock_transcript_session
 from app.services.session_event_contract import validate_session_event
 
+logger = logging.getLogger(__name__)
 
 _COMMAND_NAMESPACES = {"human_input", "control_input", "evaluation_feedback", "turn_replacement"}
 _HUMAN_INPUT_INTENTS = {
@@ -1517,6 +1520,30 @@ async def append_session_events(
     await db.flush()
     db.add_all(outboxes)
     await db.flush()
+    # Same advisory wake as chat_transcript.append_session_event: once per call,
+    # after the outer commit. A failed publish only waits for the periodic sweep.
+    pending_rows = [row for row in rows if row.projection_status == "pending"]
+    if pending_rows:
+        wake_event_id = pending_rows[-1].id
+
+        async def _publish_committed_transcript_wake() -> None:
+            from app.services.runtime_control_bus import publish_transcript_t0_bridge
+
+            try:
+                await publish_transcript_t0_bridge(
+                    transcript_event_id=wake_event_id,
+                    agent_id=agent_uuid,
+                    session_id=session_uuid,
+                    tenant_id=tenant_uuid,
+                )
+            except Exception as exc:  # pending projection is durably recovered by the T0 sweeper.
+                logger.warning("[SessionV2] post-commit T0 wake publish failed event=%s: %s", wake_event_id, exc)
+
+        schedule_after_commit(
+            db,
+            _publish_committed_transcript_wake,
+            description=f"transcript-t0-bridge:{wake_event_id}",
+        )
     return rows
 
 

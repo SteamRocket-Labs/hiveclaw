@@ -215,7 +215,11 @@ async def test_required_t2_rejects_persisted_failed_job(monkeypatch, tmp_path) -
 
 
 @pytest.mark.parametrize("has_bound_goal", [False, True])
-async def test_success_processor_orders_projection_seal_learning_and_summary(monkeypatch, has_bound_goal) -> None:
+async def test_success_processor_orders_projection_seal_learning_and_summary(
+    monkeypatch, caplog, has_bound_goal
+) -> None:
+    import json
+    import logging
     from contextlib import asynccontextmanager
     from app.services import chat_transcript, goal_continuation_service
     from app.services.web_terminal_boundary_processor import WebTerminalBoundaryProcessor
@@ -301,7 +305,8 @@ async def test_success_processor_orders_projection_seal_learning_and_summary(mon
     monkeypatch.setattr(chat_transcript, "lock_transcript_session", lambda *_args, **_kwargs: _async_value(None))
     monkeypatch.setattr(goal_continuation_service, "continue_committed_goal_turn", continue_goal)
 
-    receipt = await processor(item)
+    with caplog.at_level(logging.INFO, logger="app.services.web_terminal_boundary_processor"):
+        receipt = await processor(item)
     # The summary projection is detached from delivery: it runs after the last
     # committed boundary part (goal continuation) instead of before it.
     from app.services.web_terminal_boundary_processor import _SUMMARY_PROJECTION_TASKS
@@ -322,6 +327,16 @@ async def test_success_processor_orders_projection_seal_learning_and_summary(mon
     assert len(receipt["response_projection_sha256"]) == 64
     assert f"runtime-terminal-boundary://{item.id}" in receipt["source_refs"]
     assert all("/hook/" not in ref and "/response-complete" not in ref for ref in receipt["source_refs"])
+    # gap1: one timing line per delivered boundary, numbers and identifiers only.
+    timing_lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("web_terminal_boundary_timing ")]
+    assert len(timing_lines) == 1
+    timing = json.loads(timing_lines[0].removeprefix("web_terminal_boundary_timing "))
+    assert set(timing) == {
+        "runtime_task_id", "session_id", "event_kind", "load_ms", "t0_bridge_ms", "verify_ms", "seal_ms",
+        "response_ms", "goal_ms", "total_ms",
+    }
+    assert timing["runtime_task_id"] == str(item.runtime_task_id) and timing["event_kind"] == "turn_stop"
+    assert all(isinstance(timing[key], int) and timing[key] >= 0 for key in timing if key.endswith("_ms"))
 
 
 async def test_pending_t0_catchup_prevents_seal_learning_summary_and_ack(monkeypatch) -> None:

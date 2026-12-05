@@ -19,6 +19,7 @@ import json
 import logging
 import math
 from pathlib import Path
+import time
 from typing import Any
 import uuid
 
@@ -70,6 +71,24 @@ _SUMMARY_PROJECTION_SCHEMA = "terminal_summary_projection.v1"
 # references). Purely in-process bookkeeping; the durable state is the summary
 # projection itself.
 _SUMMARY_PROJECTION_TASKS: set[asyncio.Task[None]] = set()
+_BOUNDARY_TIMING_STEPS = ("load_ms", "t0_bridge_ms", "verify_ms", "seal_ms", "response_ms", "goal_ms")
+
+
+def _log_boundary_timing(item: ClaimedTerminalBoundary, marks: Mapping[str, float]) -> None:
+    """One info line of step durations for a delivered boundary: ids and numbers only."""
+
+    timing: dict[str, Any] = {
+        "runtime_task_id": str(item.runtime_task_id),
+        "session_id": str(item.session_id),
+        "event_kind": item.event_kind,
+    }
+    previous = marks["start"]
+    for step in _BOUNDARY_TIMING_STEPS:
+        # A step that did not run has no mark and counts as 0.
+        timing[step] = round((marks[step] - previous) * 1000) if step in marks else 0
+        previous = marks.get(step, previous)
+    timing["total_ms"] = round((time.perf_counter() - marks["start"]) * 1000)
+    logger.info("web_terminal_boundary_timing %s", json.dumps(timing, separators=(",", ":")))
 
 
 @dataclass(frozen=True, slots=True)
@@ -1625,15 +1644,20 @@ class WebTerminalBoundaryProcessor:
         task.add_done_callback(_SUMMARY_PROJECTION_TASKS.discard)
 
     async def __call__(self, item: ClaimedTerminalBoundary) -> Mapping[str, Any]:
+        marks = {"start": time.perf_counter()}
         material = await self._load(item)
+        marks["load_ms"] = time.perf_counter()
         projected = await self._bridge_to_t0(
             transcript_event_id=material.terminal_event_id,
             attempts=self._bridge_attempts,
         )
         if not projected:
             raise WebTerminalBoundaryPending("terminal transcript T0 projection is pending")
+        marks["t0_bridge_ms"] = time.perf_counter()
         await self._verify_t0_frontier(material)
+        marks["verify_ms"] = time.perf_counter()
         seal = await self._seal_turn(item=item, material=material)
+        marks["seal_ms"] = time.perf_counter()
         receipt: dict[str, Any] = {
             "boundary_id": str(item.id),
             "terminal_event_id": str(material.terminal_event_id),
@@ -1647,8 +1671,11 @@ class WebTerminalBoundaryProcessor:
             ],
         }
         if material.event_kind == "turn_abort" or material.response_commit is None:
-            return normalize_terminal_boundary_binding(receipt)
+            delivered = normalize_terminal_boundary_binding(receipt)
+            _log_boundary_timing(item, marks)
+            return delivered
         response_sha256, response_source_refs = await self._project_response(item, material)
+        marks["response_ms"] = time.perf_counter()
         receipt["source_refs"] = list(dict.fromkeys([*receipt["source_refs"], *response_source_refs]))
         receipt["response_projection_sha256"] = response_sha256
         if material.has_bound_goal:
@@ -1668,6 +1695,7 @@ class WebTerminalBoundaryProcessor:
                 if task is None:
                     raise TerminalBoundaryCanonicalMismatch("Goal continuation runtime task disappeared")
                 await continue_committed_goal_turn(db, task=task)
+            marks["goal_ms"] = time.perf_counter()
         # Every committed boundary part the next turn depends on is now done:
         # the T0 transcript frontier, the sealed turn boundary, the required
         # RESPONSE_COMPLETE projection, and goal continuation. The session
@@ -1689,4 +1717,6 @@ class WebTerminalBoundaryProcessor:
         # dead-letter redrive (or an owner-approved sweep), never a widening
         # of this delivery path.
         self._spawn_detached_summary_projection(material)
-        return normalize_terminal_boundary_binding(receipt)
+        delivered = normalize_terminal_boundary_binding(receipt)
+        _log_boundary_timing(item, marks)
+        return delivered

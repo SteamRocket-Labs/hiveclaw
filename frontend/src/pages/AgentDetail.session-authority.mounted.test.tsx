@@ -1970,6 +1970,35 @@ it('trusts a mailbox receipt even without a local active run id', async () => {
   expect(mocks.chatProps.transportNotice).toBe('Your input is recorded. Follow its application status in this work.');
 });
 
+// gap1 (2026-12-04): the "input recorded" notice belongs to the run it joined and goes away when that run ends.
+it('clears the input-recorded notice when the run it joined ends', async () => {
+  mocks.activeSessionRun = { run_id: 'joined-run', status: 'running' };
+  mocks.startSessionRun.mockResolvedValue({ schema: 'hive.human_input_receipt', admission_state: 'admitted',
+    status: 'queued', target_run_id: 'joined-run', run: null, dispatch: { kind: 'mailbox' } });
+  await composeOrdinaryMessage();
+  await waitFor(() => expect(mocks.chatProps.activeRunId).toBe('joined-run'));
+  await act(async () => { expect(await mocks.chatProps.onSendChatMsg()).toBe(true); });
+  expect(mocks.chatProps.transportNotice).toBe('Your input is recorded. Follow its application status in this work.');
+  mocks.activeSessionRun = null;
+  await act(async () => { receiveLiveMessage({ type: 'done', run_id: 'joined-run', content: '' }); });
+  await waitFor(() => expect(mocks.chatProps.activeRunId).toBeNull());
+  expect(mocks.chatProps.transportNotice).toBeNull();
+});
+
+it('keeps a stop notice when the run ends', async () => {
+  mocks.activeSessionRun = { run_id: 'stopping-run', status: 'running' };
+  mocks.cancelSessionRun.mockResolvedValue({ accepted: true });
+  await mountOwnedArtifactWork();
+  await waitFor(() => expect(mocks.chatProps.activeRunId).toBe('stopping-run'));
+  await act(async () => { await mocks.chatProps.onAbortGeneration(); });
+  const stopNotice = 'Stop request recorded. Waiting for the run to settle.';
+  expect(mocks.chatProps.transportNotice).toBe(stopNotice);
+  mocks.activeSessionRun = null;
+  await act(async () => { receiveLiveMessage({ type: 'done', run_id: 'stopping-run', content: '' }); });
+  await waitFor(() => expect(mocks.chatProps.activeRunId).toBeNull());
+  expect(mocks.chatProps.transportNotice).toBe(stopNotice);
+});
+
 it('preserves base acceptance for other deferred codes', async () => {
   mocks.startSessionRun.mockResolvedValue({ schema: 'hive.human_input_receipt', admission_state: 'admitted',
     status: 'accepted', run: null, dispatch: { kind: 'deferred', code: 'execution_denied' } });
